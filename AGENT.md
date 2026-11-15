@@ -1,4 +1,4 @@
-# agent.md — Vegas
+# AGENT.md — Vegas
 
 Guidance for AI coding agents working in this repository.
 
