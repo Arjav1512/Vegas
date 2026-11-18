@@ -1,0 +1,31 @@
+# CODEOWNERS for Vegas
+#
+# Replace @REPLACE_WITH_OWNER with the owner's GitHub username (or a team, e.g. @your-org/vegas-maintainers).
+# GitHub then requests the owner's review automatically on every pull request.
+#
+# The owner is the sole approver of stack, dependencies, and infrastructure
+# (docs/technical-decisions.md), so every path is owned.
+#
+# Solo maintainer? Do NOT enable "Require review from Code Owners" in branch protection:
+# GitHub does not let you approve your own pull requests, so it would block your merges.
+# Enable it once a second maintainer can review.
+#
+# Later rules take precedence over earlier ones.
+
+*                               @REPLACE_WITH_OWNER
+
+# Specs, decisions, and agent instructions
+/docs/                          @REPLACE_WITH_OWNER
+/AGENT.md                       @REPLACE_WITH_OWNER
+/CLAUDE.md                      @REPLACE_WITH_OWNER
+/vegas_architecture.excalidraw  @REPLACE_WITH_OWNER
+
+# Security, licensing, and repository settings
+/SECURITY.md                    @REPLACE_WITH_OWNER
+/LICENSE                        @REPLACE_WITH_OWNER
+/.github/                       @REPLACE_WITH_OWNER
+
+# Highest-risk code paths (created in Phases 1–2; see docs/mvp-plan.md §4)
+/engine/                        @REPLACE_WITH_OWNER
+/events/                        @REPLACE_WITH_OWNER
+/tests/fixtures/                @REPLACE_WITH_OWNER

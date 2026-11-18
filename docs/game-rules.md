@@ -7,7 +7,7 @@
 
 | Tag | Meaning | Agent rule |
 |---|---|---|
-| `[C]` | Confirmed (README, agent.md, diagram) | Implement as written |
+| `[C]` | Confirmed (README, AGENT.md, diagram) | Implement as written |
 | `[D]` | Derived from standard NLHE rules | Implement; flag conflicts |
 | `[A]` | Assumption, not yet approved | Implement behind config; list in PR |
 | `OQ-n` | Open question (PRD §22) | Do not decide; keep configurable |

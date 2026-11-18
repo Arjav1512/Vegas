@@ -1,6 +1,6 @@
 # security.md — Vegas
 
-> Security, privacy and fairness rules. Source: `agent.md` invariants, `PRD.md` §5 and §18.
+> Security, privacy and fairness rules. Source: `AGENT.md` invariants, `PRD.md` §5 and §18.
 > Any change that weakens a rule here MUST be rejected or escalated to the owner.
 
 ## 1. Invariants (hard gates)

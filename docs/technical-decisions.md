@@ -1,13 +1,13 @@
 # technical-decisions.md — Vegas
 
 > Decision log. **Stack is TBD.** Nothing in §3 is approved until its status is `Accepted` by the owner.
-> Agents: propose, never choose. Write an ADR in `docs/adr/` when a decision is accepted, then update this file, `agent.md` and the diagram.
+> Agents: propose, never choose. Write an ADR in `docs/adr/` when a decision is accepted, then update this file, `AGENT.md` and the diagram.
 
 ## 1. Status Legend
 
 | Status | Meaning | Agent may implement? |
 |---|---|---|
-| `Locked` | Confirmed by README / agent.md / diagram | Yes |
+| `Locked` | Confirmed by README / AGENT.md / diagram | Yes |
 | `Accepted` | Owner approved; ADR exists | Yes |
 | `Proposed` | Options written; awaiting owner | No |
 | `Open` | Not yet analyzed | No |
@@ -19,19 +19,19 @@
 
 | ID | Decision | Source |
 |---|---|---|
-| L-01 | Game engine owns live state; AI coaching is post-hand and advisory | agent.md |
+| L-01 | Game engine owns live state; AI coaching is post-hand and advisory | AGENT.md |
 | L-02 | Six logical components: Client App, API + Identity, Room + Poker Engine, Hand Event Pipeline, Poker Analysis Engine, Player Memory + Coach | Diagram |
 | L-03 | Four logical stores: Relational Domain Store, Live State + Cache, Durable Hand Event Log, Intelligence + Knowledge Store | Diagram |
-| L-04 | Rules engine pure, deterministic, no I/O, injected seedable RNG | agent.md |
-| L-05 | Hand event log append-only; corrections are new events | agent.md |
-| L-06 | Every event and job carries a schema version; old events replayable | agent.md |
-| L-07 | Analysis async, triggered on hand close, idempotent, versioned | agent.md |
+| L-04 | Rules engine pure, deterministic, no I/O, injected seedable RNG | AGENT.md |
+| L-05 | Hand event log append-only; corrections are new events | AGENT.md |
+| L-06 | Every event and job carries a schema version; old events replayable | AGENT.md |
+| L-07 | Analysis async, triggered on hand close, idempotent, versioned | AGENT.md |
 | L-08 | Live → intelligence communication is one-way (event log + job queue); Room + Engine has no dependency on analysis/coach | Diagram, PRD ARCH-001/002 |
 | L-09 | Transport: HTTPS API + WebSocket | Diagram |
-| L-10 | Variant: NLHE only in v1 | agent.md |
+| L-10 | Variant: NLHE only in v1 | AGENT.md |
 | L-11 | Solver integration optional, later (Phase 9) | Diagram |
 | L-12 | Search index for knowledge library only if needed | Diagram |
-| L-13 | No dependency or infra added without owner approval | agent.md |
+| L-13 | No dependency or infra added without owner approval | AGENT.md |
 
 ## 3. Conventions `[A]` (apply regardless of stack)
 
@@ -53,8 +53,8 @@
 
 | ID | Decision | Status | Blocking | OQ | ADR |
 |---|---|---|---|---|---|
-| TD-001 | Backend language(s) | Open | Phase 0 | OQ-21 | — |
-| TD-002 | Rules engine language / sharing with client | Open | Phase 1 | OQ-21 | — |
+| TD-001 | Backend language(s) | Proposed | Phase 0 | OQ-21 | [0001](adr/0001-language-for-engine-and-backend.md) |
+| TD-002 | Rules engine language / sharing with client | Proposed | Phase 1 | OQ-21 | [0001](adr/0001-language-for-engine-and-backend.md) |
 | TD-003 | Repo structure (monorepo vs multi) + build tooling | Open | Phase 0 | OQ-21 | — |
 | TD-004 | Test framework + property-testing library | Open | Phase 1 | OQ-21 | — |
 | TD-005 | Relational Domain Store technology | Open | Phase 3 | OQ-22 | — |
@@ -83,6 +83,8 @@
 Options are inputs to the owner's decision. Agents MUST NOT implement any of them until `Accepted`.
 
 ### TD-001 / TD-002 Language
+Full options memo with tooling per option and a non-binding recommendation: `docs/adr/0001-language-for-engine-and-backend.md` (`Proposed`).
+
 | Option | Pros | Cons |
 |---|---|---|
 | TypeScript end-to-end | One language for client/server; engine shareable for UI hints | Slower for heavy equity Monte Carlo |
@@ -145,7 +147,7 @@ Any option must satisfy: opaque IDs only, cache by version key, validator, templ
 
 1. Agent drafts options (≥ 2) with trade-offs under §5 → status `Proposed`.
 2. Owner selects → agent writes ADR `docs/adr/NNNN-<slug>.md` → status `Accepted`.
-3. Agent updates this register, `agent.md`, diagram (if architectural) and `mvp-plan.md` (if scope).
+3. Agent updates this register, `AGENT.md`, diagram (if architectural) and `mvp-plan.md` (if scope).
 4. Reversing a decision → new ADR, old one `Superseded`.
 
 ### ADR Template
@@ -181,3 +183,4 @@ Any option must satisfy: opaque IDs only, cache by version key, validator, templ
 | Date | Change | By |
 |---|---|---|
 | 2026-10-23 | Initial register; all TDs `Open` | Owner |
+| 2026-11-16 | TD-001/TD-002 → `Proposed` (ADR 0001). Phase 0 narrowed to Phase 1 needs; store, sign-in and hosting decisions deferred to their blocking phases | Owner |

@@ -1,35 +1,56 @@
-logs
-*.log
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-lerna-debug.log*
+# Vegas .gitignore
+# Stack-neutral until TD-001 (language) is Accepted in docs/technical-decisions.md.
+# Add language- and tool-specific entries in the same PR that introduces the tooling.
 
-node_modules
-dist
-dist-ssr
-*.local
+# --- Secrets and local configuration (never commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets/
 
-# Test artifacts
-playwright-report
-test-results
-coverage
-.bolt
+# --- OS files ---
+.DS_Store
+Thumbs.db
+desktop.ini
 
+# --- Editors and IDEs ---
 .vscode/*
 !.vscode/extensions.json
-.idea
-.DS_Store
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
-.env
+.idea/
+*.swp
+*.swo
+*~
 
-# Supabase CLI working state (contains pooler URL with credentials,
-# linked project metadata, version pins). Never commit.
+# --- Logs ---
+logs/
+*.log
+
+# --- Build, test and coverage output ---
+dist/
+build/
+out/
+coverage/
+test-results/
+tmp/
+
+# --- Local data ---
+# Fixtures are synthetic and committed under tests/fixtures/.
+# Real hand histories, exports and database dumps must never be committed.
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+exports/
+
+# --- Additional local and tool-specific state ---
+node_modules/
+dist-ssr/
+*.local
+playwright-report/
+.bolt/
 supabase/.temp/
 supabase/.branches/
 .gstack/

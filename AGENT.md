@@ -13,6 +13,20 @@ Loop: **Play → Remember → Analyze → Explain → Improve**
 - Planned, not started. Repository is private.
 - Architecture: draft v0.1 (`vegas_architecture.excalidraw`).
 - Tech stack: **TBD**. Do not pick languages, frameworks, databases or vendors without explicit approval from the owner. Propose options with trade-offs instead.
+- Current phase: **Phase 0 — Decisions**. ADR 0001 (language) is `Proposed`, awaiting the owner.
+
+## Key Documents
+
+| File | Purpose |
+|---|---|
+| `docs/PRD.md` | Requirements, data models, API, roadmap, open questions (`OQ-*`) |
+| `docs/game-rules.md` | Canonical NLHE rules for the engine |
+| `docs/security.md` | Invariants, threat model, PR security checklist |
+| `docs/technical-decisions.md` | Decision register; only `Locked`/`Accepted` decisions may be implemented |
+| `docs/mvp-plan.md` | Phases, tasks, acceptance and exit criteria |
+| `docs/adr/` | Architecture decision records |
+| `docs/design.md` | UI/UX design brief |
+| `docs/architecture.svg` | Rendered diagram; source is `vegas_architecture.excalidraw` |
 
 ## Core Design Rule
 
@@ -82,11 +96,11 @@ Good: "You did X because of Y. Given the range, position, pot odds and previous 
 
 ## Agent Working Rules
 
-- Read `README.md` and `vegas_architecture.excalidraw` before large changes.
+- Read `README.md`, the key documents above and the architecture diagram before large changes.
 - Keep the rules engine pure and deterministic; inject randomness (shuffles) via a seedable source so hands are reproducible in tests.
 - Write tests for every rule change: blinds, betting rounds, side pots, all-ins, split pots, hand ranking, showdown order.
 - Do not add dependencies or infrastructure without approval while the stack is TBD.
-- Update this file and the architecture diagram when architecture decisions are made.
+- Update this file, the architecture diagram and `docs/architecture.svg` when architecture decisions are made.
 - Keep commits small and scoped; describe the why in commit messages.
 - Never commit secrets, tokens or real user data.
 

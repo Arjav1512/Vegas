@@ -1,7 +1,7 @@
 # mvp-plan.md — Vegas
 
-> Execution plan for building Vegas with Claude Code. Follows the build order in `agent.md` and phases in `PRD.md` §21.
-> Read with: `agent.md`, `PRD.md`, `game-rules.md`, `security.md`, `technical-decisions.md`.
+> Execution plan for building Vegas with Claude Code. Follows the build order in `AGENT.md` and phases in `PRD.md` §21.
+> Read with: `AGENT.md`, `PRD.md`, `game-rules.md`, `security.md`, `technical-decisions.md`.
 
 ## 1. MVP Definition `[A]` (owner to confirm)
 
@@ -19,7 +19,7 @@
 
 | Milestone | Phases | Outcome | Users |
 |---|---|---|---|
-| M0 Decisions | 0 | Stack + stores approved, repo skeleton, CI | Owner |
+| M0 Decisions | 0 | Language + repo + test tooling approved, repo skeleton, CI (stores deferred) | Owner |
 | M1 Engine | 1 | Pure NLHE engine, full test matrix green | — |
 | M2 Event Log | 2 | Append-only log, replay identity | — |
 | M3 Playable | 3 | Rooms, invites, WS play, reconnect, minimal table UI | Internal alpha |
@@ -35,11 +35,17 @@ Rule: do not start a phase until the previous phase's exit criteria are all chec
 ## 3. Phase Breakdown
 
 ### Phase 0 — Decisions (blocking)
-- [ ] Owner answers `OQ-1`, `OQ-3`, `OQ-4`, `OQ-6`, `OQ-13`, `OQ-21`, `OQ-22`
-- [ ] Agent writes options memo per layer in `technical-decisions.md` (≥ 2 options, trade-offs)
-- [ ] Owner approves; ADRs written in `docs/adr/`
-- [ ] Repo skeleton, formatter, linter, test runner, CI (owner-approved tools only)
-- **Exit:** every TD marked `Blocking: Phase 0/1` is `Accepted`.
+Scope: only what Phase 1 needs. The rules engine is pure (no I/O), so store, auth and hosting decisions wait for the phase that first needs them (`Blocking` column in `technical-decisions.md` §4).
+- [x] Repo cleanup: LICENSE, `.gitignore`, `CLAUDE.md` imports, `SECURITY.md`, PR/issue templates, CODEOWNERS, `docs/adr/`, rendered diagram
+- [ ] Owner answers `OQ-1`, `OQ-3`, `OQ-4`, `OQ-6`, `OQ-13`, `OQ-21` (language and repo tooling)
+- [x] Options memo for language: ADR 0001 (`Proposed`)
+- [ ] Owner decides ADR 0001 (TD-001/TD-002); ADRs written for TD-003 (repo structure) and TD-004 (test tooling)
+- [ ] TD-020 (game rules: `OQ-4`, `OQ-6`, `OQ-13`) and TD-022 (play money: `OQ-1`) recorded
+- [ ] Repo skeleton, formatter, linter, test runner, CI with engine-purity check (owner-approved tools only)
+- [ ] GitHub settings: branch protection on `main` (PR + green CI, no force push), labels (`adr`, `open-question`, `phase-n`, `invariant`, `security`), milestones M0–M7, secret scanning
+- [ ] Recommended: Phase 1 fixtures drafted as language-neutral data from `game-rules.md` §14
+- **Exit:** every TD marked `Blocking: Phase 0` or `Phase 1` is `Accepted`.
+- **Deferred out of Phase 0:** `OQ-22` stores (TD-005…TD-009, decided before Phases 2–5), `OQ-9` sign-in (TD-012, before Phase 4), hosting (TD-013, before Phase 3).
 
 ### Phase 1 — Rules engine
 | Task | Output | Acceptance |
@@ -147,7 +153,7 @@ Rule: do not start a phase until the previous phase's exit criteria are all chec
 
 ### 5.1 CLAUDE.md imports
 ```text
-@agent.md
+@AGENT.md
 @docs/PRD.md
 @docs/game-rules.md
 @docs/mvp-plan.md

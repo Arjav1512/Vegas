@@ -8,11 +8,11 @@ Thanks for helping build it. This guide explains how to contribute without break
 
 ## Project Status
 
-- **Planned, not started.** The repository is private.
-- **Tech stack is TBD.** No language, framework, database, host, or vendor has been chosen.
-- **There are no install, build, or test commands yet.** They will be added to this file once `TD-001`, `TD-003`, and `TD-004` are `Accepted` in `docs/technical-decisions.md`.
+- **Phase 0 — Decisions.** There is no application code yet, and the repository is private.
+- **Tech stack is TBD.** No language, framework, database, host, or vendor has been chosen. [ADR 0001](docs/adr/0001-language-for-engine-and-backend.md) proposes language options and is awaiting the owner.
+- **There are no install, build, or test commands yet.** They will be added to this file in the same pull request that introduces the tooling, once `TD-001`, `TD-003`, and `TD-004` are `Accepted`.
 
-Until Phase 0 is complete, contributions are documentation, decision proposals, and answers to open questions.
+Until Phase 0 is complete, contributions are documentation fixes, decision proposals, answers to open questions, and language-neutral test fixtures.
 
 ## Table of Contents
 
@@ -28,7 +28,7 @@ Until Phase 0 is complete, contributions are documentation, decision proposals, 
 - [Rules Engine Guidelines](#rules-engine-guidelines)
 - [Testing](#testing)
 - [Pull Requests](#pull-requests)
-- [Reporting Bugs and Rule Discrepancies](#reporting-bugs-and-rule-discrepancies)
+- [Issues](#issues)
 - [Security Issues](#security-issues)
 - [AI Coding Agents](#ai-coding-agents)
 - [License](#license)
@@ -37,27 +37,29 @@ Until Phase 0 is complete, contributions are documentation, decision proposals, 
 
 | File | What it covers |
 |---|---|
-| `README.md` | Vision and planned features |
+| `README.md` | Vision, status, roadmap |
 | `AGENT.md` | Architecture v0.1, invariants, build order, working rules |
-| `PRD.md` | Full requirements with IDs, data models, API, roadmap, open questions |
+| `docs/PRD.md` | Full requirements with IDs, data models, API, roadmap, open questions |
 | `docs/game-rules.md` | Canonical No-Limit Texas Hold'em rules for the engine |
 | `docs/security.md` | Invariants, threat model, hidden-information rules, PR security checklist |
 | `docs/technical-decisions.md` | Decision register, candidate options, ADR process |
 | `docs/mvp-plan.md` | Phases, tasks, acceptance and exit criteria |
-| `vegas_architecture.excalidraw` | Architecture diagram |
+| `docs/design.md` | UI/UX design brief and open design questions |
+| `docs/adr/` | Architecture decision records |
+| `docs/architecture.svg` | Architecture diagram (source: `vegas_architecture.excalidraw`) |
 
-If `docs/game-rules.md` and `PRD.md` conflict, stop and ask the owner. Do not pick one.
+If `docs/game-rules.md` and `docs/PRD.md` conflict, stop and ask the owner. Do not pick one.
 
 ## Ground Rules
 
 1. **Propose, never choose.** The owner is the sole approver of stack, dependencies, and infrastructure. Do not add a language, framework, library, database, or vendor without a decision marked `Accepted`.
 2. **The game engine owns live state. AI coaching is post-hand and advisory.** Analysis and coaching never read, write, or influence a live hand. No feature may give a player real-time assistance.
 3. **Work phase by phase.** Do not start a phase until every exit criterion of the previous phase in `docs/mvp-plan.md` is checked.
-4. **Do not resolve open questions.** Items tagged `OQ-n` belong to the owner. Implement behind a config flag or interface and list the question in your PR.
+4. **Do not resolve open questions.** Items tagged `OQ-n` belong to the owner. Implement behind a config flag or interface and list the question in your pull request.
 5. **One task per pull request.** Keep changes small and scoped.
 6. **Stop and ask** if a task seems to require weakening an invariant.
 
-Scope reminders: v1 is No-Limit Texas Hold'em only, private rooms only, and play money only. Real money is out of scope and would require legal review first (`OQ-1`).
+Scope reminders: v1 is No-Limit Texas Hold'em only and private rooms only. Real money is out of scope and would require legal review first (`OQ-1`).
 
 ## Invariants
 
@@ -84,8 +86,8 @@ Statements in the docs carry a provenance tag. Respect it.
 |---|---|---|
 | `[C]` | Confirmed | Implement as written |
 | `[D]` | Derived from a confirmed item or standard NLHE rules | Implement; flag any conflict |
-| `[A]` | Assumption, not yet approved | Implement behind config; list it in your PR |
-| `OQ-n` | Open question (`PRD.md` §22) | Do not decide; keep it configurable |
+| `[A]` | Assumption, not yet approved | Implement behind config; list it in your pull request |
+| `OQ-n` | Open question (`docs/PRD.md` §22) | Do not decide; keep it configurable |
 
 Requirements use the format `<AREA>-<NNN>`, for example `ENG-017` or `SEC-005`. Areas: `INV`, `ENG`, `EVT`, `ROOM`, `AUTH`, `PROF`, `ANL`, `MEM`, `COACH`, `KB`, `UI`, `NFR`, `SEC`. Reference the relevant IDs in commits and pull requests.
 
@@ -93,9 +95,10 @@ Requirements use the format `<AREA>-<NNN>`, for example `ENG-017` or `SEC-005`. 
 
 **Now (Phase 0 — Decisions):**
 
-- Write options memos for `Open` decisions in `docs/technical-decisions.md` (at least two options with trade-offs each).
+- Review the options in [ADR 0001](docs/adr/0001-language-for-engine-and-backend.md) or draft memos for other `Open` decisions in `docs/technical-decisions.md`.
 - Fix errors, gaps, and contradictions in the docs.
-- Raise questions about ambiguous rules or requirements.
+- Raise or clarify open questions.
+- Draft Phase 1 test fixtures as language-neutral data (JSON or YAML) from the test matrix in `docs/game-rules.md` §14. Each case lists config, seats and stacks, button, seed or fixed deck, actions, and the expected pots, winners, or errors.
 
 **After Phase 0 exits (Phase 1 — Rules engine):**
 
@@ -105,13 +108,13 @@ Later phases follow the order in `docs/mvp-plan.md`. MVP is Phases 0–7.
 
 ## Proposing a Technical Decision
 
-1. Add at least two options with pros and cons under §5 of `docs/technical-decisions.md` and set the status to `Proposed`.
-2. The owner selects an option.
-3. Write an ADR at `docs/adr/NNNN-<slug>.md` using the template in `docs/technical-decisions.md` §6, and set the status to `Accepted`.
-4. Update the decision register, `AGENT.md`, the architecture diagram (if architectural), and `docs/mvp-plan.md` (if scope changes).
+1. Open a **Decision proposal** issue, or copy `docs/adr/0000-template.md` to `docs/adr/NNNN-<slug>.md` with status `Proposed`.
+2. Give at least two options with pros and cons, and set the decision's status to `Proposed` in the register in `docs/technical-decisions.md` §4.
+3. The owner selects an option. The ADR's status becomes `Accepted` and its Decision section is filled in.
+4. Update the decision register, `AGENT.md`, the architecture diagram and `docs/architecture.svg` (if architectural), and `docs/mvp-plan.md` (if scope changes).
 5. To reverse a decision, write a new ADR and mark the old one `Superseded`.
 
-Only `Locked` and `Accepted` decisions may be implemented.
+Only `Locked` and `Accepted` decisions may be implemented. See `docs/adr/README.md` for the index.
 
 ## Workflow
 
@@ -123,12 +126,12 @@ Only `Locked` and `Accepted` decisions may be implemented.
    ```
 
    Types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `adr`.
-   Examples: `docs/clarify-odd-chip-rule`, `adr/td-001-backend-language`, `feat/1.2-hand-evaluator`.
+   Examples: `docs/clarify-odd-chip-rule`, `adr/0002-repo-structure`, `feat/1.2-hand-evaluator`.
 
 3. Plan first. List the files you will touch and the tests you will add.
 4. Write failing tests, then the minimal code to pass them.
 5. Run the full test suite.
-6. Open a pull request against `main`.
+6. Open a pull request against `main`. The pull request template fills in automatically.
 
 ## Commit Messages
 
@@ -185,19 +188,11 @@ Never log or expose hole cards, burn cards, deck order, or seeds. Folded and muc
 - Schema changes require a version bump, an upcaster, and a golden fixture.
 - Fixtures are synthetic. Never commit real user data.
 
-The full list of test layers and their gates is in `PRD.md` §20.1.
+The full list of test layers and their gates is in `docs/PRD.md` §20.1.
 
 ## Pull Requests
 
-Describe your change like this:
-
-```text
-Phase: <n>   Task: <id> <name>
-Requirements: <IDs, e.g. ENG-012, ENG-013>
-What changed and why:
-Open questions touched (OQ-n) and how they stay configurable:
-Assumptions implemented ([A] items):
-```
+The template in `.github/pull_request_template.md` loads automatically. Fill in the phase, task, requirement IDs, open questions touched, and assumptions implemented, then work through both checklists.
 
 **Definition of Done**
 
@@ -219,27 +214,29 @@ Assumptions implemented ([A] items):
 - [ ] The engine is still pure (no I/O, no global RNG)
 - [ ] The event log is still append-only
 
-## Reporting Bugs and Rule Discrepancies
+Documentation-only pull requests can mark items that don't apply as N/A.
 
-Open an issue and include:
+## Issues
 
-- A clear title and what you expected versus what happened
-- The section of `docs/game-rules.md` or the requirement ID involved
-- For game logic: table config, seats and stacks, button position, RNG seed, and the full action sequence in card notation (for example, hole cards `Ah Kd`, board `Qs Jh 2c`)
-- Only synthetic or test hands. Do not paste real players' hole cards, seeds, or tokens.
+Blank issues are disabled. Choose the template that fits:
 
-For documentation problems, quote the conflicting passages and say which files they come from.
+| Template | Use it for |
+|---|---|
+| Bug report | Behaviour that differs from the specs |
+| Rules or docs discrepancy | Contradictions, gaps, or errors in the docs |
+| Decision proposal | Options for a `TD-*` decision |
+| Open question | Raising or answering an `OQ-*` item |
+
+For game-logic bugs, include the table config, seats and stacks, button, RNG seed or fixed deck, and the full action sequence in card notation. Use only synthetic hands. Never paste real players' hole cards, seeds, or tokens.
 
 ## Security Issues
 
-Do **not** open an issue for anything that could leak hidden information, predict the shuffle, bypass room access, or expose tokens or secrets. Contact the repository owner privately instead.
-
-If you suspect a hidden-information leak or an exposed secret, follow `docs/security.md` §12: preserve the evidence, stop the affected service if one is running, and notify the owner immediately.
+Do **not** open an issue for anything that could leak hidden information, predict the shuffle, bypass room access, or expose tokens or secrets. Follow [`SECURITY.md`](SECURITY.md) instead.
 
 ## AI Coding Agents
 
-Agents follow the same rules as human contributors, plus the working rules in `AGENT.md` and `PRD.md` §26. In short: read the docs before large changes, plan first, write tests first, add no dependencies, change no invariants, and never resolve an `OQ-n` yourself.
+Agents follow the same rules as human contributors, plus the working rules in `AGENT.md` and `docs/PRD.md` §26. In short: read the docs before large changes, plan first, write tests first, add no dependencies, change no invariants, and never resolve an `OQ-n` yourself.
 
 ## License
 
-By contributing, you agree that your contributions are licensed under the project's MIT License. See `LICENSE`.
+By contributing, you agree that your contributions are licensed under the project's MIT License. See [`LICENSE`](LICENSE).

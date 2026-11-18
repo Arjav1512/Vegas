@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2700 1450" width="2700" height="1450" role="img" aria-label="Vegas proposed system architecture v0.1">
+<title>Vegas proposed system architecture v0.1</title>
+<rect x="0" y="0" width="2700" height="1450" rx="0" fill="#FAFBFC" stroke="none" stroke-width="0"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="40" fill="#1E293B" text-anchor="start" font-weight="700" xml:space="preserve"><tspan x="80" y="81.8">VEGAS  /  PROPOSED SYSTEM ARCHITECTURE</tspan></text>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="23" fill="#52616B" text-anchor="start" xml:space="preserve"><tspan x="82" y="133.7">Play → Remember → Analyze → Explain → Improve</tspan></text>
+<rect x="1960" y="64" width="630" height="62" rx="15.5" fill="#FFF8E8" stroke="#C89D48" stroke-width="2"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="17" fill="#77571B" text-anchor="middle" xml:space="preserve"><tspan x="2275" y="101.9">DRAFT • TECH STACK AND IMPLEMENTATION TBD</tspan></text>
+<rect x="1760" y="143" width="830" height="58" rx="14.5" fill="#F7F4FF" stroke="#7B61B8" stroke-width="1.5"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="16" fill="#55418E" text-anchor="middle" xml:space="preserve"><tspan x="2175" y="177.1">DESIGN RULE: game engine owns live state; AI coaching is post-hand and advisory.</tspan></text>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="17" fill="#52616B" text-anchor="start" xml:space="preserve"><tspan x="80" y="226.1">LIVE PLAY → POST-HAND INTELLIGENCE</tspan></text>
+<polyline points="445,382.5 502,382.5" fill="none" stroke="#64748B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="489.6,389.1 502,382.5 489.6,375.9" fill="none" stroke="#64748B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="875,382.5 932,382.5" fill="none" stroke="#64748B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="919.6,389.1 932,382.5 919.6,375.9" fill="none" stroke="#64748B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1305,382.5 1362,382.5" fill="none" stroke="#64748B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1349.6,389.1 1362,382.5 1349.6,375.9" fill="none" stroke="#64748B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1735,382.5 1792,382.5" fill="none" stroke="#64748B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="1779.6,389.1 1792,382.5 1779.6,375.9" fill="none" stroke="#64748B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="2165,382.5 2222,382.5" fill="none" stroke="#64748B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<polyline points="2209.6,389.1 2222,382.5 2209.6,375.9" fill="none" stroke="#64748B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="80" y="260" width="360" height="245" rx="32" fill="#EAF3FF" stroke="#4B80C9" stroke-width="2.4"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="23" fill="#1E293B" text-anchor="start" font-weight="700" xml:space="preserve"><tspan x="100" y="299.7">Client App</tspan></text>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="18" fill="#1E293B" text-anchor="start" xml:space="preserve"><tspan x="100" y="344.0">Lobby + private share links</tspan><tspan x="100" y="366.5">Poker table + live actions</tspan><tspan x="100" y="389.0">Profiles + hand replay</tspan><tspan x="100" y="411.5">Coach dashboard + theory library</tspan></text>
+<rect x="510" y="260" width="360" height="245" rx="32" fill="#EAF3FF" stroke="#4B80C9" stroke-width="2.4"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="23" fill="#1E293B" text-anchor="start" font-weight="700" xml:space="preserve"><tspan x="530" y="299.7">API + Identity</tspan></text>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="18" fill="#1E293B" text-anchor="start" xml:space="preserve"><tspan x="530" y="344.0">Sign-in, sessions, access checks</tspan><tspan x="530" y="366.5">HTTPS API + WebSocket entry</tspan><tspan x="530" y="389.0">Rate limits + invite-token checks</tspan><tspan x="530" y="411.5">Profile and report reads</tspan></text>
+<rect x="940" y="260" width="360" height="245" rx="32" fill="#E9F7F0" stroke="#378460" stroke-width="2.4"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="23" fill="#1E293B" text-anchor="start" font-weight="700" xml:space="preserve"><tspan x="960" y="299.7">Room + Poker Engine</tspan></text>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="18" fill="#1E293B" text-anchor="start" xml:space="preserve"><tspan x="960" y="344.0">Room lifecycle, seats, reconnects</tspan><tspan x="960" y="366.5">Authoritative rules + turn order</tspan><tspan x="960" y="389.0">Pot, stack, legal-action validation</tspan><tspan x="960" y="411.5">Single source of truth for live play</tspan></text>
+<rect x="1370" y="260" width="360" height="245" rx="32" fill="#FFF3DE" stroke="#B9822F" stroke-width="2.4"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="23" fill="#1E293B" text-anchor="start" font-weight="700" xml:space="preserve"><tspan x="1390" y="299.7">Hand Event Pipeline</tspan></text>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="18" fill="#1E293B" text-anchor="start" xml:space="preserve"><tspan x="1390" y="344.0">Append-only action/state history</tspan><tspan x="1390" y="366.5">Position, context + hand outcome</tspan><tspan x="1390" y="389.0">Hand close → async analysis job</tspan><tspan x="1390" y="411.5">Idempotent, versioned processing</tspan></text>
+<rect x="1800" y="260" width="360" height="245" rx="32" fill="#F1ECFF" stroke="#7B61B8" stroke-width="2.4"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="23" fill="#1E293B" text-anchor="start" font-weight="700" xml:space="preserve"><tspan x="1820" y="299.7">Poker Analysis Engine</tspan></text>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="18" fill="#1E293B" text-anchor="start" xml:space="preserve"><tspan x="1820" y="344.0">Replay + decision feature extraction</tspan><tspan x="1820" y="366.5">Pot odds, equity, ranges, position</tspan><tspan x="1820" y="389.0">Compare action to strategy baselines</tspan><tspan x="1820" y="411.5">Solver integration: optional later</tspan></text>
+<rect x="2230" y="260" width="360" height="245" rx="32" fill="#F1ECFF" stroke="#7B61B8" stroke-width="2.4"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="23" fill="#1E293B" text-anchor="start" font-weight="700" xml:space="preserve"><tspan x="2250" y="299.7">Player Memory + Coach</tspan></text>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="18" fill="#1E293B" text-anchor="start" xml:space="preserve"><tspan x="2250" y="344.0">Longitudinal style + tendencies</tspan><tspan x="2250" y="366.5">Strengths, leaks, progress trends</tspan><tspan x="2250" y="389.0">Evidence-grounded explanations</tspan><tspan x="2250" y="411.5">Theory, terms + poker history</tspan><tspan x="2250" y="434.0">Personalized next-step training</tspan></text>
+<polyline points="690,505 690,1010" fill="none" stroke="#CDD5DA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="16 12"/>
+<polyline points="1120,505 1120,1010" fill="none" stroke="#CDD5DA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="16 12"/>
+<polyline points="1550,505 1550,1010" fill="none" stroke="#CDD5DA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="16 12"/>
+<polyline points="1980,505 2110,1010" fill="none" stroke="#CDD5DA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="16 12"/>
+<polyline points="2410,505 2270,1010" fill="none" stroke="#CDD5DA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="16 12"/>
+<rect x="530" y="690" width="320" height="42" rx="10.5" fill="#FAFBFC" stroke="#E0E6EA" stroke-width="1"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="15" fill="#52616B" text-anchor="middle" xml:space="preserve"><tspan x="690" y="715.8">profile / room metadata</tspan></text>
+<rect x="960" y="690" width="320" height="42" rx="10.5" fill="#FAFBFC" stroke="#E0E6EA" stroke-width="1"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="15" fill="#52616B" text-anchor="middle" xml:space="preserve"><tspan x="1120" y="715.8">presence / fast room state</tspan></text>
+<rect x="1390" y="690" width="320" height="42" rx="10.5" fill="#FAFBFC" stroke="#E0E6EA" stroke-width="1"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="15" fill="#52616B" text-anchor="middle" xml:space="preserve"><tspan x="1550" y="715.8">durable hand history</tspan></text>
+<rect x="1840" y="690" width="700" height="42" rx="10.5" fill="#FAFBFC" stroke="#E0E6EA" stroke-width="1"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="15" fill="#52616B" text-anchor="middle" xml:space="preserve"><tspan x="2190" y="715.8">features, trends, coach reports + knowledge</tspan></text>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="17" fill="#52616B" text-anchor="start" xml:space="preserve"><tspan x="80" y="916.1">PERSISTENCE, PLAYER MEMORY &amp; LEARNING</tspan></text>
+<rect x="500" y="1010" width="380" height="175" rx="32" fill="#F3F6F7" stroke="#75848C" stroke-width="2"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="20" fill="#1E293B" text-anchor="start" font-weight="700" xml:space="preserve"><tspan x="518" y="1044.9">Relational Domain Store</tspan></text>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="16" fill="#1E293B" text-anchor="start" xml:space="preserve"><tspan x="518" y="1082.1">Users, profiles, memberships</tspan><tspan x="518" y="1102.1">Rooms + hand metadata</tspan><tspan x="518" y="1122.1">Stats, permissions, report references</tspan></text>
+<rect x="930" y="1010" width="380" height="175" rx="32" fill="#F3F6F7" stroke="#75848C" stroke-width="2"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="20" fill="#1E293B" text-anchor="start" font-weight="700" xml:space="preserve"><tspan x="948" y="1044.9">Live State + Cache</tspan></text>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="16" fill="#1E293B" text-anchor="start" xml:space="preserve"><tspan x="948" y="1082.1">Presence + room/session snapshots</tspan><tspan x="948" y="1102.1">Reconnect state + pub/sub fan-out</tspan><tspan x="948" y="1122.1">Expiring invite tokens</tspan></text>
+<rect x="1360" y="1010" width="380" height="175" rx="32" fill="#F3F6F7" stroke="#75848C" stroke-width="2"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="20" fill="#1E293B" text-anchor="start" font-weight="700" xml:space="preserve"><tspan x="1378" y="1044.9">Durable Hand Event Log</tspan></text>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="16" fill="#1E293B" text-anchor="start" xml:space="preserve"><tspan x="1378" y="1082.1">Ordered actions + state transitions</tspan><tspan x="1378" y="1102.1">Replayable decision context</tspan><tspan x="1378" y="1122.1">Audit trail + event schema versions</tspan></text>
+<rect x="1790" y="1010" width="800" height="175" rx="32" fill="#F3F6F7" stroke="#75848C" stroke-width="2"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="20" fill="#1E293B" text-anchor="start" font-weight="700" xml:space="preserve"><tspan x="1808" y="1044.9">Intelligence + Knowledge Store</tspan></text>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="16" fill="#1E293B" text-anchor="start" xml:space="preserve"><tspan x="1808" y="1082.1">Feature snapshots + player trends     •     Coach reports + improvement history</tspan><tspan x="1808" y="1102.1">Curated poker theory, terminology + historical-player content</tspan><tspan x="1808" y="1122.1">Document/search index may be added if the knowledge library requires it</tspan></text>
+<rect x="80" y="1230" width="2510" height="96" rx="24" fill="#F6F8F9" stroke="#AAB5BB" stroke-width="1.5"/>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="17" fill="#1E293B" text-anchor="start" xml:space="preserve"><tspan x="104" y="1262.1">CROSS-CUTTING CONTROLS</tspan></text>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="16" fill="#52616B" text-anchor="start" xml:space="preserve"><tspan x="430" y="1262.1">Authorization + room ownership   •   Input validation + rate limits   •   Telemetry, traces + audit logs</tspan><tspan x="430" y="1282.1">Secrets/config   •   Backups + retention   •   Versioned events/jobs   •   Recovery + reconnect handling</tspan></text>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="15" fill="#52616B" text-anchor="start" xml:space="preserve"><tspan x="82" y="1374.2">SOLID ARROWS = primary product / processing flow     ·     DASHED LINES = persisted data dependency</tspan></text>
+<text font-family="Helvetica, Arial, 'Segoe UI', sans-serif" font-size="14" fill="#52616B" text-anchor="end" xml:space="preserve"><tspan x="2590" y="1373.2">VEGAS  •  ARCHITECTURE V0.1</tspan></text>
+</svg>
