@@ -1,46 +1,48 @@
 ---
 name: Bug report
-about: Behaviour that differs from the specs (game rules, API, UI, analysis, coach)
+about: Behaviour that differs from the specs (game rules, table, ledger, API, UI)
 title: "[Bug] "
 labels: bug
 ---
 
 <!--
-Security problems (hidden-card leaks, predictable shuffle, room-access bypass, exposed secrets)
-must NOT be reported here. Follow SECURITY.md instead.
-Use synthetic data only. Never paste real hole cards, seeds, tokens, or personal data.
+Security or fairness problems (hidden-card leaks, deck bias, verification bypass, table-access bypass,
+exposed secrets) must NOT be reported here. Follow SECURITY.md instead.
+Use synthetic data only. Never paste real cards, seeds, tokens, or personal data.
 -->
 
 ## Summary
 
-<!-- One or two sentences describing the problem. -->
+<!-- One or two sentences. -->
 
 ## Expected Behaviour
 
-<!-- What should happen? Cite the spec: e.g. docs/game-rules.md §10.3, ENG-017. -->
+<!-- Cite the spec, e.g. docs/game-rules.md §12.2, HOME-001. -->
 
 ## Actual Behaviour
 
-<!-- What happens instead? Include error codes such as BAD_AMOUNT or NOT_YOUR_TURN. -->
+<!-- Include error codes such as BAD_AMOUNT or NOT_YOUR_TURN. -->
 
 ## Reproduction
 
 For game-logic bugs, fill in everything that applies:
 
-- **Table config:** <!-- blinds, ante, max seats, starting stack -->
-- **Seats and stacks:** <!-- e.g. seat 1: 200, seat 2: 150, seat 3: 40 -->
+- **Variant:** <!-- NLHE / PLO4 / PIN / DBO -->
+- **Home-game rules on:** <!-- run it twice, bomb pot (amount, boards), 7-2 (amount), rabbit hunt -->
+- **Table config:** <!-- blinds, ante, seats, buy-in range -->
+- **Seats and stacks:** <!-- e.g. seat 1: 200, seat 2: 150 -->
 - **Button seat:**
-- **RNG seed or fixed deck:**
-- **Hole cards and board:** <!-- card notation, e.g. seat 1 Ah Kd; board Qs Jh 2c 7d 9s -->
-- **Action sequence:** <!-- e.g. PREFLOP: s3 RAISE to 6, s1 CALL, s2 ALL_IN 40 ... -->
+- **Seed or fixed deck:**
+- **Hole cards, discards and boards:** <!-- card notation; label boards and runs -->
+- **Input sequence:** <!-- e.g. PREFLOP: s3 RAISE to 7, s1 CALL; DISCARD: s1 Kd ... -->
 
-For other bugs, list the steps to reproduce.
+For other bugs, list the steps.
 
 ## Environment
 
 - **Commit SHA:**
-- **Versions:** <!-- engineVersion / schemaVersion / analysisVersion / coachVersion, if relevant -->
-- **Client:** <!-- browser and OS, if relevant -->
+- **Versions:** <!-- engineVersion / fairnessVersion / schemaVersion -->
+- **Client:** <!-- browser, OS, installed PWA or browser tab, layout (portrait/landscape), theme -->
 
 ## Logs or Screenshots
 

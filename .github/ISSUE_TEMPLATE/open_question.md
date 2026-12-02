@@ -9,12 +9,12 @@ labels: open-question
 
 ## Question
 
-- **ID:** <!-- existing OQ-n from docs/PRD.md §22, or "new" -->
+- **ID:** <!-- existing OQ-n from docs/PRD.md §17, or "new" -->
 - **Question:**
 
 ## Why It Matters
 
-<!-- What it affects: rules, data model, privacy, UI, cost, legal. -->
+<!-- What it affects: rules, fairness, privacy, ledger, UI, cost, legal. -->
 
 ## Options
 
@@ -30,4 +30,4 @@ labels: open-question
 
 ## Resolution
 
-<!-- Filled in by the owner. Then update docs/PRD.md §22 and any affected docs. -->
+<!-- Filled in by the owner. Then move it to docs/PRD.md §16 (Resolved) and update affected docs. -->

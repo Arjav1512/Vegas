@@ -41,7 +41,7 @@ See docs/technical-decisions.md §6 and docs/adr/README.md.
 
 ## Invariant Check
 
-- [ ] `INV-1` … `INV-10` unaffected or strengthened by every option
+- [ ] `INV-1` … `INV-13` unaffected or strengthened by every option
 
 ## Next Step
 
