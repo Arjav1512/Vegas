@@ -24,4 +24,4 @@
 
 ## Invariant check
 
-- [ ] INV-1…INV-10 unaffected or strengthened
+- [ ] INV-1…INV-13 unaffected or strengthened

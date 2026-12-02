@@ -1,15 +1,15 @@
 # technical-decisions.md — Vegas
 
-> Decision log. **Stack is TBD.** Nothing in §3 is approved until its status is `Accepted` by the owner.
-> Agents: propose, never choose. Write an ADR in `docs/adr/` when a decision is accepted, then update this file, `AGENT.md` and the diagram.
+> Decision log. **The stack is TBD.** The owner is the sole approver of every language, framework, database, vendor and dependency.
+> Agents: propose options with trade-offs, never choose. When the owner accepts a decision, write an ADR in `docs/adr/`, then update this file, `AGENT.md`, `architecture.md` and `mvp-plan.md` as needed.
 
 ## 1. Status Legend
 
 | Status | Meaning | Agent may implement? |
 |---|---|---|
-| `Locked` | Confirmed by README / AGENT.md / diagram | Yes |
+| `Locked` | Confirmed product or architecture rule | Yes |
 | `Accepted` | Owner approved; ADR exists | Yes |
-| `Proposed` | Options written; awaiting owner | No |
+| `Proposed` | Options written; awaiting the owner | No |
 | `Open` | Not yet analyzed | No |
 | `Superseded` | Replaced by a later decision | No |
 
@@ -19,162 +19,169 @@
 
 | ID | Decision | Source |
 |---|---|---|
-| L-01 | Game engine owns live state; AI coaching is post-hand and advisory | AGENT.md |
-| L-02 | Six logical components: Client App, API + Identity, Room + Poker Engine, Hand Event Pipeline, Poker Analysis Engine, Player Memory + Coach | Diagram |
-| L-03 | Four logical stores: Relational Domain Store, Live State + Cache, Durable Hand Event Log, Intelligence + Knowledge Store | Diagram |
-| L-04 | Rules engine pure, deterministic, no I/O, injected seedable RNG | AGENT.md |
-| L-05 | Hand event log append-only; corrections are new events | AGENT.md |
-| L-06 | Every event and job carries a schema version; old events replayable | AGENT.md |
-| L-07 | Analysis async, triggered on hand close, idempotent, versioned | AGENT.md |
-| L-08 | Live → intelligence communication is one-way (event log + job queue); Room + Engine has no dependency on analysis/coach | Diagram, PRD ARCH-001/002 |
-| L-09 | Transport: HTTPS API + WebSocket | Diagram |
-| L-10 | Variant: NLHE only in v1 | AGENT.md |
-| L-11 | Solver integration optional, later (Phase 9) | Diagram |
-| L-12 | Search index for knowledge library only if needed | Diagram |
-| L-13 | No dependency or infra added without owner approval | AGENT.md |
+| L-01 | Play money only, permanently; no currency, payments or prizes | Owner brief |
+| L-02 | Private tables only; no public lobbies, bots, native apps or AI/analysis product | Owner brief |
+| L-03 | Web app, installable as a PWA | Owner brief |
+| L-04 | Server authoritative; clients send intents and render only server-provided legal actions | Owner brief |
+| L-05 | Rules engine pure and deterministic: no I/O, injected seedable RNG, integer chips, raise-to amounts | Owner brief |
+| L-06 | Engine variant-pluggable from day one (hole cards, discards, boards, board structure, betting structure) | Owner brief |
+| L-07 | `viewFor` is the only producer of client-visible hand state | Owner brief |
+| L-08 | Append-only, versioned event log; history, replays, ledger and stats are derived from it | Owner brief |
+| L-09 | Invite tokens ≥ 128-bit, hashed, expiring, revocable | Owner brief |
+| L-10 | Provably fair: per-hand server commit, client seed commit-then-reveal, keyed shuffle, session-end reveal to participants | Owner brief, RQ-2–RQ-4 |
+| L-11 | No in-hand HUD, equity, odds, strength labels or opponent stats; no machine-readable hand log during play | Owner brief |
+| L-12 | Guests and accounts at the same table; account sign-up through a `SignupPolicy` (allowlist now, open later) | Owner brief, RQ-1 |
+| L-13 | Transport: HTTPS API + WebSocket | Architecture v1.0 |
+| L-14 | One-way flow from event log to projections; live play never waits on them | Architecture v1.0 |
+| L-15 | No dependency or infrastructure added without owner approval | Owner brief |
 
-## 3. Conventions `[A]` (apply regardless of stack)
+## 3. Conventions `[C]` (apply regardless of stack)
 
 | Topic | Convention |
 |---|---|
 | Chips | Integers only |
 | Cards | `Ah`, `Td` (rank + suit) |
-| IDs | Opaque, type-prefixed: `usr_`, `room_`, `hand_`, `inv_`, `rep_`, `evt_` |
+| Bet amounts | Raise-to totals |
+| IDs | Opaque, type-prefixed: `usr_`, `gst_`, `tbl_`, `ses_`, `hand_`, `inv_`, `sp_` (session alias), `evt_`, `shr_`, `club_` |
 | Time | UTC, ISO-8601 |
 | API | `/api/v1`, JSON, cursor pagination, error envelope `{error:{code,message,details}}` |
-| Bet amounts | Raise-to totals |
-| Versions | `schemaVersion`, `engineVersion`, `analysisVersion`, `coachVersion`, `promptVersion`, `jobVersion` |
-| Idempotency key | `hash(jobType, handId|playerId, version)` |
-| Job retries | Exponential backoff, max 5, then DLQ + alert |
+| Versions | `schemaVersion` (events), `engineVersion`, `fairnessVersion`, `projectionVersion`, `statsVersion` |
+| Hash domain labels | `vegas/<purpose>/v<n>` |
 
 ---
 
 ## 4. Decision Register
 
-| ID | Decision | Status | Blocking | OQ | ADR |
-|---|---|---|---|---|---|
-| TD-001 | Backend language(s) | Proposed | Phase 0 | OQ-21 | [0001](adr/0001-language-for-engine-and-backend.md) |
-| TD-002 | Rules engine language / sharing with client | Proposed | Phase 1 | OQ-21 | [0001](adr/0001-language-for-engine-and-backend.md) |
-| TD-003 | Repo structure (monorepo vs multi) + build tooling | Open | Phase 0 | OQ-21 | — |
-| TD-004 | Test framework + property-testing library | Open | Phase 1 | OQ-21 | — |
-| TD-005 | Relational Domain Store technology | Open | Phase 3 | OQ-22 | — |
-| TD-006 | Live State + Cache technology | Open | Phase 3 | OQ-22 | — |
-| TD-007 | Durable Hand Event Log technology | Open | Phase 2 | OQ-22 | — |
-| TD-008 | Intelligence + Knowledge Store technology | Open | Phase 5 | OQ-22 | — |
-| TD-009 | Job queue technology | Open | Phase 5 | OQ-22 | — |
-| TD-010 | WebSocket server approach | Open | Phase 3 | OQ-21 | — |
-| TD-011 | Client form factor + UI framework | Open | Phase 3 | OQ-12 | — |
-| TD-012 | Authentication method / provider | Open | Phase 4 | OQ-9 | — |
-| TD-013 | Hosting + deployment | Open | Phase 3 | OQ-21 | — |
-| TD-014 | Observability (traces, metrics, logs) | Open | Phase 3 | — | — |
-| TD-015 | Encryption approach for restricted event fields | Open | Phase 2 | — | — |
-| TD-016 | Equity calculation approach | Open | Phase 5 | — | — |
-| TD-017 | Strategy baseline source | Open | Phase 5 | OQ-5 | — |
-| TD-018 | LLM provider (or template-only) | Open | Phase 7 | OQ-15 | — |
-| TD-019 | Solver choice | Open | Phase 9 | — | — |
-| TD-020 | Game rules: seats, reveal, dead button, odd chip | Open | Phase 1 | OQ-4, OQ-6, OQ-13 | — |
-| TD-021 | Chips economy (buy-in, re-buy, bankroll) | Open | Phase 3 | OQ-7 | — |
-| TD-022 | Play-money only confirmation | Open | Phase 0 | OQ-1 | — |
+| ID | Decision | Status | Blocking | ADR |
+|---|---|---|---|---|
+| TD-001 | Backend language(s) | Proposed | Phase 0 | [0001](adr/0001-language-for-engine-and-backend.md) |
+| TD-002 | Engine language and sharing with the client (verifier, replayer) | Proposed | Phase 1 | [0001](adr/0001-language-for-engine-and-backend.md) |
+| TD-003 | Repo structure (monorepo vs multi) + build tooling | Open | Phase 0 | — |
+| TD-004 | Test framework + property-testing library | Open | Phase 1 | — |
+| TD-005 | Relational Domain Store technology | Open | Phase 3 | — |
+| TD-006 | Live State + Cache technology | Open | Phase 3 | — |
+| TD-007 | Durable Event Log technology | Open | Phase 2 | — |
+| TD-008 | Client framework + PWA tooling | Open | Phase 3 | — |
+| TD-009 | HTTP API framework | Open | Phase 3 | — |
+| TD-010 | WebSocket / realtime server approach | Open | Phase 3 | — |
+| TD-011 | Hosting + deployment | Open | Phase 3 | — |
+| TD-012 | Sign-in method / auth provider (`OQ-1`) | Open | Phase 7 | — |
+| TD-013 | Crypto primitives for the fairness protocol (hash, KDF, keyed generator) | Open | Phase 2 | — |
+| TD-014 | Encryption of restricted event fields | Open | Phase 2 | — |
+| TD-015 | Observability (traces, metrics, logs) | Open | Phase 3 | — |
+| TD-016 | Equity calculation for the all-in EV stat | Open | Phase 8 | — |
+| TD-017 | Fonts, asset pipeline and licensing | Open | Phase 4 | — |
+| TD-018 | Hand-history export formats (PokerStars text, Vegas JSON schema) | Open | Phase 8 | — |
+| TD-019 | Projection worker / job runner | Open | Phase 3 | — |
+
+Product rule decisions that were open in v0.1 are now resolved (`PRD.md` §16). Remaining product questions: `PRD.md` §17.
 
 ---
 
-## 5. Candidate Options (not approved — for owner review)
+## 5. Candidate Options (not approved; for owner review)
 
 Options are inputs to the owner's decision. Agents MUST NOT implement any of them until `Accepted`.
 
 ### TD-001 / TD-002 Language
-Full options memo with tooling per option and a non-binding recommendation: `docs/adr/0001-language-for-engine-and-backend.md` (`Proposed`).
+Full memo: [ADR 0001](adr/0001-language-for-engine-and-backend.md) (`Proposed`).
 
 | Option | Pros | Cons |
 |---|---|---|
-| TypeScript end-to-end | One language for client/server; engine shareable for UI hints | Slower for heavy equity Monte Carlo |
-| Go backend + TS client | Strong concurrency for WS rooms; simple deploys | Engine not shareable with client |
-| Rust engine/analysis + TS elsewhere | Fast, safe equity/evaluator; WASM possible | Steeper curve; two languages |
-| Python analysis + other for live | Rich numeric/ML ecosystem for analysis/baselines | Two runtimes; slower live path if used there |
+| TypeScript end-to-end | One language; the engine and fairness code run in the browser verifier and replayer unchanged; shared schemas | Slower for evaluator-heavy work (all-in EV, Omaha); IEEE-754 numbers need care |
+| Go backend + TS client | Strong concurrency for WebSocket tables; simple deploys | Verifier needs a second implementation or Go→WASM (large bundle); duplicated schemas |
+| Rust engine + TS elsewhere | Fastest evaluator; compile-time purity; WASM verifier shares the exact engine | Steepest curve; two languages plus a WASM boundary |
+
+### TD-003 Repo structure
+| Option | Pros | Cons |
+|---|---|---|
+| Monorepo with packages (`engine`, `fairness`, `server`, `client`) | Shared code and schemas; one CI; atomic changes | Tooling setup |
+| Separate repos | Independent releases | Version skew between engine copies, against NFR-010 |
 
 ### TD-005 Relational Domain Store
 | Option | Pros | Cons |
 |---|---|---|
-| PostgreSQL | ACID, FKs, JSON columns, mature | Ops if self-hosted |
-| MySQL | Mature, widely hosted | Weaker JSON/feature set for this use |
-| SQLite (dev only) | Zero setup | Not for multi-instance prod |
+| PostgreSQL | ACID, JSON columns, mature, can host the event log too | Ops if self-hosted |
+| SQLite (dev / single-node) | Zero setup | Not for multi-instance production |
+| MySQL | Mature, widely hosted | Weaker JSON features for this use |
 
 ### TD-006 Live State + Cache
 | Option | Pros | Cons |
 |---|---|---|
-| Redis / Redis-compatible | TTL, pub/sub, fast | Extra service; persistence config needed |
-| In-process + snapshot to event log | Simplest | Single instance; scaling harder |
+| Redis-compatible store | TTL, pub/sub, fast | Extra service; persistence config |
+| In-process state + snapshots to the relational store | Simplest for 100 tables (NFR-004) | One instance per table; scaling needs table affinity |
 
-### TD-007 Durable Hand Event Log
+### TD-007 Durable Event Log
 | Option | Pros | Cons |
 |---|---|---|
-| Append-only table in relational store | One fewer system; transactions; unique `(handId, seq)` | Must enforce no UPDATE/DELETE via permissions |
-| Dedicated event store | Built for append-only streams | New infra |
-| Log/stream platform (e.g. Kafka-class) | High throughput, fan-out | Heavy for v1 scale |
+| Append-only table in the relational store | One fewer system; transactions; unique `(streamId, seq)` | Enforce no UPDATE/DELETE via permissions |
+| Dedicated event store | Built for streams | New infrastructure |
+| Log platform (Kafka-class) | Throughput, fan-out | Heavy for v1 scale |
 
-### TD-009 Job Queue
+### TD-008 Client framework + PWA
 | Option | Pros | Cons |
 |---|---|---|
-| DB-backed queue | No new infra; transactional enqueue | Throughput ceiling |
-| Redis-based queue | Fast; reuses cache infra | Durability tuning |
-| Managed cloud queue | Durable, scalable | Vendor lock-in |
+| Component framework with a canvas or SVG table layer | Rich UI ecosystem; table rendering optimized separately | Two rendering models to keep consistent |
+| DOM/CSS-only table | Simplest accessibility; easy theming with CSS variables | Harder to reach realistic lighting and 60 fps animation on low-end phones |
+| Game-rendering library (WebGL) for the table | Best visuals and animation | Accessibility layer must be built in parallel; larger bundle |
 
-### TD-016 Equity
+### TD-010 Realtime
 | Option | Pros | Cons |
 |---|---|---|
-| Seeded Monte Carlo + exact enumeration when cheap | Simple; CI reportable; deterministic | Compute cost multiway |
-| Precomputed tables (preflop) + MC postflop | Fast preflop | Table generation/storage |
+| Raw WebSocket server with our own protocol (`PRD.md` §11.3) | Full control of `seq`, de-dup, redaction | Reconnect and backpressure handled by us |
+| Realtime library with rooms and reconnect | Faster to build | Must not leak frames across recipients; library protocol adds surface |
+| Managed realtime service | No ops | Per-recipient redaction must still happen server-side; vendor lock-in |
 
-### TD-017 Baseline
+### TD-011 Hosting
 | Option | Pros | Cons |
 |---|---|---|
-| Hand-authored preflop charts + heuristic postflop | Fast to ship, explainable | Lower accuracy; more `UNCLEAR` |
-| Precomputed solver outputs | Higher accuracy | Licensing, storage, coverage gaps |
-| Trained model | Generalizes | Data, eval and explainability burden |
+| Single region PaaS with managed database | Simple; fits v1 scale | Long-lived WebSocket support and sticky routing vary by provider |
+| Containers on a VM / managed container service | Control over sockets and affinity | More ops |
+| Serverless + managed realtime | Scales to zero | Stateful tables fit poorly |
 
-### TD-018 LLM
+### TD-012 Sign-in (`OQ-1`)
 | Option | Pros | Cons |
 |---|---|---|
-| Template-only | Zero cost, fully grounded | Less natural language |
-| Hosted LLM provider + validator | Natural explanations | Cost, retention terms, latency |
-| Self-hosted model | Data control | Ops and quality burden |
+| Email magic link | No passwords; allowlist by email is natural | Needs an email provider; deliverability |
+| OAuth (e.g. Google, Apple) | Familiar; no email sending | Provider accounts required; allowlist by provider email |
+| Passkeys | Phishing-resistant | Recovery flow needed; newer for some users |
 
-Any option must satisfy: opaque IDs only, cache by version key, validator, template fallback (`security.md` §9).
+### TD-013 Fairness crypto primitives
+| Option | Pros | Cons |
+|---|---|---|
+| SHA-256 commitments + HMAC-SHA-256 key derivation + HMAC-SHA-256 counter-mode generator | Available in every platform and browser natively; easy to re-implement in an independent verifier | Slower than a stream cipher (irrelevant: ~51 draws per hand) |
+| SHA-256 + HKDF + ChaCha20 keystream | Standard KDF; fast generator | ChaCha20 not in every browser's native crypto API (needs a small vetted implementation) |
+| BLAKE3 for hashing and XOF | Fast, single primitive | Not native in browsers; less familiar to verifier authors |
+
+Any option must: be domain-separated, produce unbiased integers via rejection sampling, and come with published test vectors.
+
+### TD-014 Restricted field encryption
+| Option | Pros | Cons |
+|---|---|---|
+| Application-level envelope encryption with a per-session data key | Fine-grained; supports session purge by key deletion | Key management |
+| Database-level column encryption + strict roles | Simpler | Coarser control |
+
+### TD-016 Equity (all-in EV)
+| Option | Pros | Cons |
+|---|---|---|
+| Exact enumeration when cheap + seeded Monte Carlo otherwise | Deterministic, simple | Multiway Omaha preflop needs sampling |
+| Precomputed preflop tables + enumeration postflop | Fast | Table generation and storage per variant |
+
+### TD-019 Projection runner
+| Option | Pros | Cons |
+|---|---|---|
+| Workers tailing the event log table | No new infrastructure | Throughput ceiling (fine for v1) |
+| Queue-based workers | Durable, scalable | Extra service |
 
 ---
 
 ## 6. Decision Process
 
-1. Agent drafts options (≥ 2) with trade-offs under §5 → status `Proposed`.
-2. Owner selects → agent writes ADR `docs/adr/NNNN-<slug>.md` → status `Accepted`.
-3. Agent updates this register, `AGENT.md`, diagram (if architectural) and `mvp-plan.md` (if scope).
-4. Reversing a decision → new ADR, old one `Superseded`.
+1. Agent drafts ≥ 2 options with trade-offs (here or as an ADR with status `Proposed`).
+2. Owner selects → agent writes or completes the ADR → status `Accepted`.
+3. Agent updates this register, `AGENT.md`, `architecture.md` (if architectural) and `mvp-plan.md` (if scope).
+4. Reversing a decision → new ADR; old one `Superseded`.
 
-### ADR Template
-```markdown
-# ADR NNNN: <Title>
-
-- Status: Proposed | Accepted | Superseded by ADR XXXX
-- Date: YYYY-MM-DD
-- Decision ID: TD-0XX
-- Related: OQ-xx, <REQ IDs>
-
-## Context
-<Problem, constraints, requirements affected>
-
-## Options
-1. <Option A> — pros / cons
-2. <Option B> — pros / cons
-
-## Decision
-<Chosen option>
-
-## Consequences
-<Positive, negative, follow-up work, migration>
-
-## Invariant check
-- [ ] INV-1…INV-10 unaffected or strengthened
-```
+ADR template: [`docs/adr/0000-template.md`](adr/0000-template.md).
 
 ---
 
@@ -182,5 +189,6 @@ Any option must satisfy: opaque IDs only, cache by version key, validator, templ
 
 | Date | Change | By |
 |---|---|---|
-| 2026-10-23 | Initial register; all TDs `Open` | Owner |
-| 2026-11-16 | TD-001/TD-002 → `Proposed` (ADR 0001). Phase 0 narrowed to Phase 1 needs; store, sign-in and hosting decisions deferred to their blocking phases | Owner |
+| 2026-10-23 | Initial register (AI-coach plan v0.1) | Owner |
+| 2026-11-16 | TD-001/TD-002 → `Proposed` (ADR 0001) | Owner |
+| 2026-12-02 | Rescope to home-game platform: locked decisions rewritten; register renumbered (TD-008 client, TD-012 sign-in, TD-013 fairness crypto, TD-017 assets, TD-018 export, TD-019 projections); analysis, coach and knowledge decisions removed. Old register archived at tag `archive/old-plan-v0.1` | Owner + agent |
