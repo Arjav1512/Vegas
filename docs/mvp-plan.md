@@ -30,6 +30,20 @@ To get NLHE playable with friends as early as possible, a **walking skeleton** p
 | Minimal UI | Phase 3 (3.12) | Table screen in landscape and portrait with the classic red look | Full Phase 4 design, themes, PWA, accessibility audit |
 | Not in the skeleton | Phase 3 | — | Host controls (pause, blinds, stack adjustments, co-hosts, removal), session ledger and settlement, chat, session end and reveal |
 
+## 1b. Table Experience (2026-12-02) `[C]`
+
+Owner-requested work on `feat/table-experience` pulls more forward, after testing the skeleton:
+
+| Pulled forward | From | Content |
+|---|---|---|
+| Create-table validation, no max buy-in (RQ-44) | Phase 3 | Inline validation; unlimited rebuys between hands |
+| Table feel | Phase 4 (4.2–4.4, 4.9 partly) | Large readable layout, original card back, chip movement, deal/flip/fold/winner animations, Web Audio sounds, emoji reactions, personal settings (`design.md` §4, §10) |
+| Home-game rules | Phase 6 (all) and Phase 9 (high hand, session-only jackpot) | Engine first with test-matrix entries, then table settings and rule UI (RQ-45–RQ-49) |
+| Minimal session end, co-hosts, time bank, notices feed | Phase 3 (3.1, 3.7, 3.8 partly) | RQ-46, RQ-47, RQ-48 |
+| Playwright end-to-end tests | Phase 4 (4.4 partly) | 2- and 3-context browser tests in CI |
+
+Full phase exit criteria still apply later.
+
 ## 2. Milestones
 
 | Milestone | Phase | Outcome | Users |

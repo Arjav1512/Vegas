@@ -123,6 +123,9 @@ Slots used by table size (`maxSeats`, not occupancy, so seats never jump):
 
 ## 4. Table Anatomy `[C]`
 
+### 4.0 Scale `[C]` (2026-12-02)
+Everything on the table is sized relative to the table's own width (CSS container units), with readable minimums for phones and caps for large screens. Names, stacks, the pot, bets, buttons and cards are deliberately large: a stack must be readable at arm's length on a laptop and at a glance on a phone. Minimums: names 14 px, stacks 16 px, pot 20 px, bet amounts 15 px, action buttons 56 px tall.
+
 ### 4.1 Room background
 Dark room with a low-contrast tonal pattern (original geometric or damask-like motif, ≤ 6% luminance difference) that never competes with the cards. A soft vignette darkens the corners.
 
@@ -141,13 +144,17 @@ Dark room with a low-contrast tonal pattern (original geometric or damask-like m
 - The acting seat's plate gets a thin timer bar; the hero gets the green glow (§4.9).
 
 ### 4.4 Cards
-- Hero's face-up cards are larger than opponents' (about 1.6×).
-- Card faces: large rank and suit index top-left, large centre suit pip; designed for legibility at 28 px wide.
+- Hero's face-up cards are larger than opponents' (about 1.6×); board cards sit between the two. A personal "larger cards" option scales all three up by about 20%.
+- Card faces: large rank and suit index top-left, a big suit pip bottom-right; legible at 36 px wide.
+- **Card back (original, classic red):** deep red gradient with a fine cream diamond lattice, a cream border inside a thin gold frame, and a round dark-red medallion with a gold serif "V". Drawn in CSS so it scales without assets. Opponents show two fanned backs over the avatar, large enough to read as "this player has cards".
+- Folded cards slide down toward the table and fade out; a folded hero keeps seeing their own cards, dimmed.
 - Two-colour deck by default; four-colour deck option (§9).
 - Shown cards at showdown flip in place over the opponent's avatar.
 
 ### 4.5 Bets and chips
-A small chip stack in front of each player toward the pot, with the amount below it. Stacks use the theme's chip set; the number is always the source of truth (chip stacks are decorative and capped at 8 chips high).
+A chip stack in front of each player toward the pot with a large amount pill beside it. The hero's bet sits further in so it never touches their (bigger) cards; in portrait, side seats' bets sit further in so they clear the name plates. The number is always the source of truth (chip stacks are decorative, 1–5 chips by size).
+
+**Chip movement:** bets slide from the player to their bet spot; at the end of each street every bet sweeps into the pot; an uncalled bet slides back to its owner with "+50 back"; winnings slide from the pot to each winner with "+145" rising above the seat.
 
 ### 4.6 Pot
 - "Pot 145" above the board.
@@ -161,7 +168,7 @@ A small chip stack in front of each player toward the pot, with the amount below
 - **Rabbit hunt cards:** dashed outline and a "Rabbit" label, so they are never mistaken for the real board.
 
 ### 4.8 Dealer button
-A white "D" disc on the felt, in front of the button seat, offset toward the pot.
+A white "D" disc on the felt, part way toward the pot and offset sideways, so it never sits under the name plate or on the bet line.
 
 ### 4.9 Hero
 - Bottom centre on the rail.
@@ -195,6 +202,20 @@ A white "D" disc on the felt, in front of the button seat, offset toward the pot
 - Desktop: a collapsible panel on the right; collapsed state shows an unread count.
 - Mobile: a chat icon with an unread dot; opens a bottom sheet over the lower half of the table, never covering the action bar while it is your turn.
 - Muted players see "You are muted by the host."
+
+### 4.11a Winner moment `[C]`
+- The cards that make each winning hand (hole and board) glow gold and lift slightly; shown losing hands dim.
+- The winner's seat gets a pulsing gold ring and a gold hand-name badge ("Flush, ace high").
+- Split pots highlight every winner; side-pot and run awards each fly to their own winners.
+- A result line under the board names who won which pot and with what.
+
+### 4.11b Turn indicator
+The acting seat's avatar pulses (gold); on your turn your seat glows green and pulses. The timer bar sits in the name plate.
+
+### 4.13 Emoji reactions `[C]`
+- A fixed set: 😂 😮 🔥 😡 👏 🙏 💀 🃏, opened from a round button at the bottom-left edge of the table, never over the action bar.
+- Tapping one floats it above your seat for every player (about 2.4 s) with a soft "pop".
+- Seated players only; one every 2 seconds (the server enforces it; the tray greys out meanwhile). Reactions are not logged.
 
 ### 4.12 Menu
 Top-left button (☰). Items: Lobby, Leave seat, Sit out / Sit in, Ledger, Table info (variant, stakes, rules on), Invite, Fairness (current commitment, how it works), Settings, Host panel (host and co-hosts).
@@ -247,7 +268,9 @@ Club home (logo, next/active table, recent sessions), leaderboard per season, ja
 - Disclosure banner: "Verification reveals every card of the session, including folded and mucked hands."
 
 ### 5.10 Settings
-Theme (per viewer), card faces, card backs, four-colour deck, chip set, sounds (on/off and volume, default off per `OQ-8`), reduced motion (follows OS by default), table zoom.
+**Personal settings (built, opened from Menu → Settings; saved in this browser):** sound on/off (default off per `OQ-8`) with a Test button, volume, animations (Off / Normal / Fast; Off by default when the system asks for reduced motion), four-colour deck, larger cards.
+Later: theme (per viewer), card faces, card backs, chip set, table zoom.
+**Table settings** (host and co-hosts) are specified with the home-game rules UI (Phase 6 pulled forward, `mvp-plan.md` §1b).
 
 ---
 
@@ -371,9 +394,35 @@ Theme-aware, text alternatives for every chart, values labelled directly, no col
 
 ## 10. Motion & Sound
 
-- Deal: cards slide from the dealer position (≤ 200 ms each). Chips: slide to pot at street end (≤ 300 ms). Flip at showdown: 250 ms.
-- Reduced motion (OS setting or app toggle): no sliding or flipping; cards and chips appear in place with a short fade (≤ 100 ms).
-- Sounds: original set; off by default until the player enables them (`OQ-8`); a distinct "your turn" alert, also available as vibration on supported phones.
+### 10.1 Motion `[C]`
+- **Deal:** card backs fly from the dealer button to each seat, one card at a time in deal order; hole cards pop in as they land.
+- **Board:** new cards flip in one after another, after the previous street's bets have swept into the pot. An all-in runout deals each street with a pause, so it reads as a sequence.
+- **Showdown:** shown hands flip in show order; then the winner moment (§4.11a).
+- **Chips:** see §4.5. **Fold:** cards slide away. **Turn:** pulse (§4.11b).
+- Timings are planned from the server's per-snapshot cues (`security.md` §7) by a pure, tested planner (`apps/web/src/lib/cuePlan.ts`). Normal speed: deal 85 ms per card, chips 360 ms, sweep 440 ms, board 160 ms per card, award 640 ms. "Fast" uses 55% of these.
+- **Off** (personal setting; the default when the system asks for reduced motion): nothing moves; cards and chips appear in place; reactions appear and fade without travelling. Sounds still play.
+- A hidden tab gets no animations or sounds; on return the player sees the current state at once.
+- The server lengthens the pause before the next hand by the time a runout or showdown needs to play out.
+
+### 10.2 Sound `[C]`
+All sounds are synthesised at runtime with the Web Audio API: no audio files, so nothing to license (§12). Default off until the player enables them (`OQ-8`). Mute and volume in personal settings.
+
+| Moment | Sound |
+|---|---|
+| Card dealt | short filtered "thwip" |
+| Card flip (board, showdown) | two quick paper clicks |
+| Check | double knuckle tap |
+| Call / bet / blind | 3 ceramic chip clacks |
+| Raise | 5 clacks with a small rising tone |
+| All-in | chip cascade with a low swell |
+| Fold | soft swish |
+| Chips sweep into the pot | rising swish with many small clacks |
+| Your turn | two-note chime |
+| Timer running low | tick each second in your last 5 s |
+| Win | short major arpeggio and chips |
+| Emoji reaction | bubble pop |
+| Run-it-twice prompt | two-tone question (Phase 6 UI) |
+| 7-2 bounty, bomb pot, bad beat jackpot | three distinct short fanfares (Phase 6 UI) |
 
 ---
 

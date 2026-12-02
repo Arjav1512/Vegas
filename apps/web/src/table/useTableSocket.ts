@@ -1,4 +1,6 @@
-import type { ClientMessage, ServerMessage, TableView } from "@vegas/protocol";
+import type { ClientMessage, Reaction, ServerMessage, TableView } from "@vegas/protocol";
+import type { LiveReaction } from "./Effects";
+import { play } from "../lib/sound";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { messageFor } from "../lib/copy";
 import { randomId } from "../lib/session";
@@ -16,6 +18,7 @@ export function useTableSocket(tableId: string, guestToken: string) {
   const [status, setStatus] = useState<SocketStatus>("connecting");
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [reactions, setReactions] = useState<LiveReaction[]>([]);
   const offsetRef = useRef(0);
   const wsRef = useRef<WebSocket | null>(null);
   const waiters = useRef(new Map<string, (r: Reply) => void>());
@@ -55,6 +58,13 @@ export function useTableSocket(tableId: string, guestToken: string) {
             if (msg.type === "REJECT") setNotice(messageFor(msg.code, msg.message));
             waiters.current.get(msg.intentId)?.(msg);
             waiters.current.delete(msg.intentId);
+            break;
+          }
+          case "REACTION": {
+            const r: LiveReaction = { id: `${msg.id}-${Date.now()}`, seat: msg.seat, emoji: msg.emoji };
+            setReactions((list) => [...list.slice(-12), r]);
+            play("reaction");
+            setTimeout(() => setReactions((list) => list.filter((x) => x.id !== r.id)), 2600);
             break;
           }
           case "ERROR":
@@ -101,8 +111,13 @@ export function useTableSocket(tableId: string, guestToken: string) {
     });
   }, []);
 
+  const react = useCallback((emoji: Reaction) => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "REACT", emoji } satisfies ClientMessage));
+  }, []);
+
   /** Server time now, corrected by the measured clock offset (UI-003). */
   const serverNow = useCallback(() => Date.now() + offsetRef.current, []);
 
-  return { view, status, notice, clearNotice: () => setNotice(null), send, pending, serverNow };
+  return { view, status, notice, clearNotice: () => setNotice(null), send, pending, serverNow, reactions, react };
 }

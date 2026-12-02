@@ -80,3 +80,24 @@ describe("routes", () => {
     expect(matchRoute("/admin")).toEqual({ name: "notFound" });
   });
 });
+
+describe("bet and dealer placement", () => {
+  it("puts bets toward the pot, further in for the hero (whose cards sit above the seat)", async () => {
+    const { betPoint } = await import("../src/lib/layout");
+    const hero = betPoint({ x: 50, y: 96 }, true);
+    const opp = betPoint({ x: 50, y: 96 }, false);
+    expect(hero.y).toBeLessThan(opp.y);
+    expect(hero.x).toBe(50);
+  });
+  it("offsets the dealer button sideways from the line to the centre", async () => {
+    const { dealerPoint, betPoint } = await import("../src/lib/layout");
+    for (const seat of [{ x: 50, y: 96 }, { x: 97, y: 55 }, { x: 3, y: 55 }, { x: 50, y: 3 }]) {
+      const d = dealerPoint(seat);
+      const b = betPoint(seat, false);
+      expect(Math.hypot(d.x - b.x, (d.y - b.y) / 2)).toBeGreaterThan(4);
+      expect(Math.hypot(d.x - seat.x, (d.y - seat.y) / 2)).toBeGreaterThan(8);
+      // and it moves toward the centre, not away from it
+      expect(Math.hypot(d.x - 50, (d.y - 50) / 2)).toBeLessThan(Math.hypot(seat.x - 50, (seat.y - 50) / 2));
+    }
+  });
+});

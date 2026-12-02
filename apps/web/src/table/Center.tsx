@@ -1,40 +1,53 @@
 import type { TableView } from "@vegas/protocol";
 import { formatChips } from "../lib/amount";
 import { cardsLabel } from "../lib/cards";
-import { towardCenter, type Point } from "../lib/layout";
+import { betPoint, dealerPoint, type Orientation, type Point } from "../lib/layout";
 import { Card, EmptySlot } from "./Card";
+import { ChipStack } from "./Effects";
 
-/** Pot, side pots and board(s) in the middle of the felt (design.md §4.6–4.7). */
-export function Center({ view }: { view: TableView }) {
+/** Pot (always visible, large), side pots and board(s) in the middle of the felt (design.md §4.6–4.7). */
+export function Center({ view, boardDelays, winningCards, winDelay }: { view: TableView; boardDelays: Readonly<Record<string, number>>; winningCards: ReadonlySet<string>; winDelay: number }) {
   const hand = view.hand;
   const boards = hand?.boards.length ? hand.boards : [[]];
   const pots = hand?.pots ?? [];
   const streetBets = hand?.seats.reduce((a, s) => a + s.streetContribution, 0) ?? 0;
   const collected = pots.reduce((a, p) => a + p.amount, 0);
+  const total = hand ? collected + streetBets : 0;
   return (
     <div className="center">
       <div className="pot-line" aria-live="polite">
         {hand ? (
           <>
-            <span className="pot">Pot {formatChips(collected + streetBets)}</span>
-            {pots.length > 1 && pots.slice(1).map((p, i) => <span key={i} className="side-pot">Side pot {i + 1} · {formatChips(p.amount)}</span>)}
+            <span className="pot">
+              <span className="pot-label">Pot</span> {formatChips(total)}
+            </span>
+            {pots.length > 1 &&
+              pots.slice(1).map((p, i) => (
+                <span key={i} className="side-pot">
+                  Side pot {i + 1} · {formatChips(p.amount)}
+                </span>
+              ))}
           </>
         ) : (
-          <span className="pot pot-idle">{view.config.smallBlind}/{view.config.bigBlind} No-Limit Hold'em</span>
+          <span className="pot pot-idle">
+            {view.config.smallBlind}/{view.config.bigBlind} No-Limit Hold'em
+          </span>
         )}
       </div>
       {boards.map((board, b) => (
         <div key={b} className="board" aria-label={board.length ? `${boards.length > 1 ? `Board ${b + 1}: ` : "Board: "}${cardsLabel(board)}` : "Board: no cards yet"}>
           {boards.length > 1 && <span className="board-label">Board {b + 1}</span>}
-          {Array.from({ length: 5 }, (_, i) => (board[i] ? <Card key={board[i]} card={board[i]!} /> : <EmptySlot key={`e${i}`} />))}
+          {Array.from({ length: 5 }, (_, i) =>
+            board[i] ? <Card key={`${view.handNumber}-${board[i]}`} card={board[i]!} variant="board" enter="flip" delayMs={boardDelays[board[i]!] ?? 0} win={winningCards.has(board[i]!)} /> : <EmptySlot key={`e${i}`} />,
+          )}
         </div>
       ))}
-      {hand?.result && <ResultLine view={view} />}
+      {hand?.result && <ResultLine view={view} delay={winDelay} />}
     </div>
   );
 }
 
-function ResultLine({ view }: { view: TableView }) {
+function ResultLine({ view, delay }: { view: TableView; delay: number }) {
   const r = view.hand!.result!;
   const names = new Map(view.seats.filter((s) => s.player).map((s) => [s.seat, s.player!.nickname]));
   const lines = r.pots.flatMap((p) =>
@@ -46,7 +59,7 @@ function ResultLine({ view }: { view: TableView }) {
     }),
   );
   return (
-    <div className="result" role="status">
+    <div className="result" role="status" style={{ animationDelay: `${delay}ms` }}>
       {lines.map((l, i) => (
         <div key={i}>{l}</div>
       ))}
@@ -54,38 +67,30 @@ function ResultLine({ view }: { view: TableView }) {
   );
 }
 
-/** Each player's current-street bet, part way toward the pot (design.md §4.5). */
-export function Bets({ view, positions }: { view: TableView; positions: Map<number, Point> }) {
+/** Each player's current-street bet, large and in front of them, toward the pot (design.md §4.5). */
+export function Bets({ view, positions, orientation }: { view: TableView; positions: ReadonlyMap<number, Point>; orientation: Orientation }) {
   const hand = view.hand;
   if (!hand) return null;
+  const bp = positions.get(hand.button);
+  const dealer = bp ? dealerPoint(bp, orientation) : null;
   return (
     <>
       {hand.seats
         .filter((s) => s.streetContribution > 0)
         .map((s) => {
-          // The hero's larger cards sit above their seat, so their bet goes further in to stay visible.
-          const p = towardCenter(positions.get(s.seat)!, s.seat === view.you.seat ? 0.56 : 0.34);
+          const p = betPoint(positions.get(s.seat)!, s.seat === view.you.seat, orientation);
           return (
             <div key={s.seat} className="bet" style={{ left: `${p.x}%`, top: `${p.y}%` }} aria-label={`Bet ${s.streetContribution}`}>
-              <span className="chips" aria-hidden="true">
-                <i />
-                <i />
-                <i />
-              </span>
+              <ChipStack amount={s.streetContribution} />
               <span className="bet-amount">{formatChips(s.streetContribution)}</span>
             </div>
           );
         })}
-      {(() => {
-        const bp = positions.get(hand.button);
-        if (!bp) return null;
-        const d = towardCenter(bp, 0.2);
-        return (
-          <div className="dealer" style={{ left: `calc(${d.x}% + 26px)`, top: `${d.y}%` }} aria-label="Dealer button">
-            D
-          </div>
-        );
-      })()}
+      {dealer && (
+        <div className="dealer" style={{ left: `${dealer.x}%`, top: `${dealer.y}%` }} aria-label="Dealer button">
+          D
+        </div>
+      )}
     </>
   );
 }

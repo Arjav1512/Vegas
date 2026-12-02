@@ -325,6 +325,11 @@ Full design: `design.md`.
 | UI-007 | Accessibility: four-colour deck, text alternatives, suits never by colour alone, 44 px targets, WCAG AA, reduced motion. | `[C]` |
 | UI-008 | Installable PWA (manifest, icons, app shell cached). Play requires a connection. | `[C]` |
 | UI-009 | Desktop keyboard shortcuts: F fold, C check/call, R raise, Enter confirm. | `[A]` |
+| UI-010 | Large, readable table: names, stacks, pot, bets, buttons and cards sized to the table and readable on laptop and phone (`design.md` §4.0). | `[C]` |
+| UI-011 | Motion: dealing, board and showdown flips, chip movement (bets, sweep into pot, uncalled return, winnings with "+N"), fold, turn indicator, winner moment; scalable and switchable off; respects reduced motion (`design.md` §10.1). | `[C]` |
+| UI-012 | Original synthesised sounds for every table moment in `design.md` §10.2, with mute and volume. | `[C]` |
+| UI-013 | Emoji reactions from a fixed set, floating above the sender's seat for everyone, rate-limited server-side, not logged. | `[C]` |
+| UI-014 | Personal settings (sound, volume, animations, four-colour deck, larger cards), saved per browser. | `[C]` |
 
 ---
 
@@ -705,6 +710,12 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-42 | CODEOWNERS | `@Arjav1512` |
 | RQ-43 | Numbering | Requirements and questions restart for the new plan |
 | RQ-44 | Buy-ins and rebuys (2026-12-02) | No maximum buy-in. Rebuys unlimited, any time between hands, each at least the min buy-in |
+| RQ-45 | Run-it-twice votes (2026-12-02) | Shown live as players agree ("<name> wants to run it twice"); asked of every player in the pot every time (no "always" setting); 10 s, no answer = decline |
+| RQ-46 | Ending a session (2026-12-02) | Minimal host "End session" now: finish the hand, return the session jackpot pro rata, show final stacks, stop dealing (no ledger yet) |
+| RQ-47 | Co-hosts (2026-12-02) | Host-only "Make co-host" now, so co-hosts can change table settings |
+| RQ-48 | Player chat (2026-12-02) | Not now. Settings changes and table events go to a system-only notices feed |
+| RQ-49 | Home-game rules timing (2026-12-02) | Run it twice, rabbit hunt, 7-2, bomb pots, high hand and the session bad beat jackpot pulled forward from Phase 6/9 into the table-experience work |
+| RQ-50 | Reactions (2026-12-02) | Fixed set 😂 😮 🔥 😡 👏 🙏 💀 🃏, 1 per 2 s per player |
 
 ---
 

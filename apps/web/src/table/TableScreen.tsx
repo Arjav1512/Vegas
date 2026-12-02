@@ -1,14 +1,20 @@
 import type { TableView } from "@vegas/protocol";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { planCues, winningCards, type Plan } from "../lib/cuePlan";
+import { speedFactor, usePrefs } from "../lib/prefs";
+import { play } from "../lib/sound";
 import { formatChips } from "../lib/amount";
 import { cardsLabel } from "../lib/cards";
-import { orientationFor, seatPositions } from "../lib/layout";
+import { orientationFor, seatPositions, type Point } from "../lib/layout";
 import { navigate } from "../lib/router";
 import { invitePath } from "../lib/session";
 import { buyInError } from "../lib/validate";
 import { ActionBar } from "./ActionBar";
 import { Bets, Center } from "./Center";
+import { FlightLayer, ReactionLayer } from "./Effects";
+import { ReactionTray } from "./ReactionTray";
 import { Seat } from "./Seat";
+import { SettingsPanel } from "./SettingsPanel";
 import { useTableSocket } from "./useTableSocket";
 
 function useOrientation() {
@@ -49,8 +55,12 @@ async function copyText(text: string): Promise<boolean> {
 }
 
 export function TableScreen({ tableId, guestToken }: { tableId: string; guestToken: string }) {
-  const { view, status, notice, clearNotice, send, pending, serverNow } = useTableSocket(tableId, guestToken);
+  const { view, status, notice, clearNotice, send, pending, serverNow, reactions, react } = useTableSocket(tableId, guestToken);
   const orientation = useOrientation();
+  const prefs = usePrefs();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const positions = useMemo(() => (view ? seatPositions(view.config.maxSeats, view.you.seat, orientation) : new Map<number, Point>()), [view?.config.maxSeats, view?.you.seat, orientation]);
+  const { plan, planKey } = usePlan(view, positions, speedFactor(prefs.animation), orientation);
   const [sitSeat, setSitSeat] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [chipsOpen, setChipsOpen] = useState(false);
@@ -77,17 +87,20 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
   if (!view) return <main className="page"><p className="loading">Connecting to the table…</p></main>;
 
   return (
-    <div className={`table-screen ${orientation}`}>
-      <TopBar view={view} menuOpen={menuOpen} setMenuOpen={setMenuOpen} send={send} onAddChips={() => setChipsOpen(true)} />
+    <div className={`table-screen ${orientation}${prefs.fourColour ? " four-colour" : ""}${prefs.largerCards ? " larger-cards" : ""} motion-${prefs.animation}`}>
+      <TopBar view={view} menuOpen={menuOpen} setMenuOpen={setMenuOpen} send={send} onAddChips={() => setChipsOpen(true)} onSettings={() => setSettingsOpen(true)} />
       {status === "reconnecting" && (
         <div className="banner" role="status">
           Reconnecting… your seat is kept.
         </div>
       )}
-      <TableArea view={view} orientation={orientation} serverNow={serverNow} onSit={setSitSeat} />
+      <TableArea view={view} orientation={orientation} positions={positions} plan={plan} planKey={planKey} serverNow={serverNow} onSit={setSitSeat} reactions={reactions}>
+        <ReactionTray onReact={react} disabled={view.you.seat === null} />
+      </TableArea>
       <Announcer view={view} />
       <BottomArea view={view} pending={pending} send={send} onAddChips={() => setChipsOpen(true)} />
       {sitSeat !== null && <BuyInDialog view={view} mode={{ kind: "sit", seat: sitSeat }} onClose={() => setSitSeat(null)} send={send} />}
+      {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
       {chipsOpen && <BuyInDialog view={view} mode={{ kind: "rebuy" }} onClose={() => setChipsOpen(false)} send={send} />}
       {notice && (
         <div className="toast" role="alert" onClick={clearNotice}>
@@ -100,7 +113,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
 
 type Send = ReturnType<typeof useTableSocket>["send"];
 
-function TopBar({ view, menuOpen, setMenuOpen, send, onAddChips }: { view: TableView; menuOpen: boolean; setMenuOpen: (b: boolean) => void; send: Send; onAddChips: () => void }) {
+function TopBar({ view, menuOpen, setMenuOpen, send, onAddChips, onSettings }: { view: TableView; menuOpen: boolean; setMenuOpen: (b: boolean) => void; send: Send; onAddChips: () => void; onSettings: () => void }) {
   const me = view.seats.find((s) => s.seat === view.you.seat)?.player;
   const invite = invitePath(view.tableId);
   const [copied, setCopied] = useState(false);
@@ -137,6 +150,9 @@ function TopBar({ view, menuOpen, setMenuOpen, send, onAddChips }: { view: Table
                 Leave seat
               </button>
             )}
+            <button role="menuitem" onClick={onSettings}>
+              Settings
+            </button>
             <button role="menuitem" onClick={() => navigate("/")}>
               Lobby
             </button>
@@ -154,9 +170,54 @@ function TopBar({ view, menuOpen, setMenuOpen, send, onAddChips }: { view: Table
   );
 }
 
-function TableArea({ view, orientation, serverNow, onSit }: { view: TableView; orientation: "landscape" | "portrait"; serverNow: () => number; onSit: (seat: number) => void }) {
-  const positions = useMemo(() => seatPositions(view.config.maxSeats, view.you.seat, orientation), [view.config.maxSeats, view.you.seat, orientation]);
+/** Computes the animation plan for each new snapshot, plays its sounds, and the "your turn" chime. */
+function usePlan(view: TableView | null, positions: ReadonlyMap<number, { x: number; y: number }>, speed: number, orientation: "landscape" | "portrait"): { plan: Plan | null; planKey: number } {
+  const prev = useRef<TableView | null>(null);
+  const [state, setState] = useState<{ plan: Plan | null; planKey: number }>({ plan: null, planKey: 0 });
+  useEffect(() => {
+    if (!view) return;
+    const before = prev.current;
+    prev.current = view;
+    if (view.cues.length === 0 && before) {
+      if (!before.legal && view.legal) play("yourTurn");
+      return;
+    }
+    // A hidden tab (another app or browser tab in front) gets no animations or sounds: when the player comes
+    // back they see the current state at once instead of a backlog of queued motion.
+    const hidden = document.visibilityState === "hidden";
+    const plan = planCues(before, view, positions, hidden ? 0 : speed, orientation);
+    if (!hidden) for (const s of plan.sounds) play(s.name, s.at);
+    if (view.legal && !before?.legal) play("yourTurn", plan.total);
+    setState((st) => ({ plan, planKey: st.planKey + 1 }));
+    // positions and speed are read when a snapshot arrives; changing them does not re-trigger a plan.
+  }, [view]);
+  return state;
+}
+
+function TableArea({
+  view,
+  orientation,
+  positions,
+  plan,
+  planKey,
+  serverNow,
+  onSit,
+  reactions,
+  children,
+}: {
+  view: TableView;
+  orientation: "landscape" | "portrait";
+  positions: ReadonlyMap<number, { x: number; y: number }>;
+  plan: Plan | null;
+  planKey: number;
+  serverNow: () => number;
+  onSit: (seat: number) => void;
+  reactions: Parameters<typeof ReactionLayer>[0]["reactions"];
+  children: ReactNode;
+}) {
   const hero = view.you.seat !== null && view.turn?.seat === view.you.seat;
+  const win = useMemo(() => winningCards(view), [view]);
+  const winDelay = plan?.winnerAt ?? 0;
   return (
     <div className="table-area">
       <div className={`table ${orientation}${hero ? " hero-turn" : ""}`}>
@@ -167,12 +228,31 @@ function TableArea({ view, orientation, serverNow, onSit }: { view: TableView; o
             VEGAS
           </div>
         </div>
-        <Center view={view} />
-        <Bets view={view} positions={positions} />
+        <Center view={view} boardDelays={plan?.boardDelays ?? {}} winningCards={win.cards} winDelay={winDelay} />
+        <Bets view={view} positions={positions} orientation={orientation} />
         {view.seats.map((slot) => (
-          <Seat key={slot.seat} slot={slot} pos={positions.get(slot.seat)!} view={view} isHero={slot.seat === view.you.seat} serverNow={serverNow} onSit={onSit} />
+          <Seat
+            key={slot.seat}
+            slot={slot}
+            pos={positions.get(slot.seat)!}
+            view={view}
+            isHero={slot.seat === view.you.seat}
+            serverNow={serverNow}
+            onSit={onSit}
+            fx={{
+              cardDelay: plan?.seatCardDelays[slot.seat],
+              justFolded: plan?.folds.includes(slot.seat) ?? false,
+              winner: win.winners.has(slot.seat),
+              loser: win.losers.has(slot.seat),
+              winDelay,
+              winningCards: win.cards,
+            }}
+          />
         ))}
+        {plan && <FlightLayer planKey={planKey} flights={plan.flights} labels={plan.labels} />}
+        <ReactionLayer reactions={reactions} positions={positions} />
       </div>
+      {children}
     </div>
   );
 }

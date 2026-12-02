@@ -226,6 +226,8 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
 | No live stats | Personal stats update only after the session ends (`RQ-36`). No endpoint returns any player's stats for a live session. |
 | Minimal frames | Frames carry only what the current view needs. No hidden fields "for later". |
 | Rate limits | WebSocket message rate and REST rate limits per connection, user and IP. |
+| Animation cues are not a log | A snapshot may carry `cues`: the public events of the single change that produced it (seat, action, amount, counts). They never contain cards, are empty on joins, reconnects and presence updates, and are not kept: the next snapshot replaces them. Everything in a cue is already visible by comparing two consecutive snapshots, so cues add no information, only timing for animations. |
+| Reactions | Emoji reactions are a fixed set of 8, from seated players only, at most one per 2 s per player (server-enforced), broadcast and never written to the event log. They carry a seat number and an emoji, nothing else. |
 | No public API | There is no documented third-party API for live tables. |
 
 ---
