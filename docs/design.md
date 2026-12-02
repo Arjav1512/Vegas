@@ -1,158 +1,445 @@
 # design.md — Vegas
 
-> UI/UX design brief. Requirements live in `PRD.md` §16 (screens, interaction rules `UI-001`…`UI-010`) and §8 (user flows). This file holds design direction, layout proposals, and open design questions.
-> Status: draft. Visual identity and client form factor are open (`OQ-12`). Design work starts with the minimal table UI in Phase 3.
-> Tags follow `PRD.md` §0.1: `[C]` confirmed, `[D]` derived, `[A]` assumption awaiting the owner.
+> UI/UX design brief. Requirements: `PRD.md` §8.15 (`UI-*`) and the feature sections it links. Rules for what may appear on the table: `security.md` §1 (INV-8, INV-9) and §7.
+> Tags: `[C]` confirmed by the owner, `[D]` derived, `[A]` assumption (a starting point for design iteration).
 
-## 1. Design Principles
+## 1. Principles
 
-1. **A fair table.** The table shows only what a player could see at a real table. No analysis, equity, odds, coach content, or opponent stats appear during a hand (core design rule, `PRD.md` §16.1). `[C]`
-2. **The server is the authority.** The UI renders state and action buttons only from what the server sends, and never decides legality itself (`UI-001`, `INV-1`). `[C]`
-3. **Learn after, not during.** Coaching surfaces appear only after a hand is `COMPLETED`, and the table never waits for them (`INV-6`). `[C]`
-4. **Grounded, humble coaching.** Every claim shows its numbers and confidence, in advisory wording, never absolute verdicts (`PRD.md` §13, `COACH-013`). `[C]`
-5. **Accessible by default.** WCAG 2.1 AA contrast, text alternatives for cards, suit never conveyed by colour alone, 44 px touch targets, keyboard shortcuts (`UI-006`…`UI-008`). `[A]`
-6. **Mobile first.** Every screen works from 360 px wide up to desktop (`UI-010`). `[A]`
+1. **A real table, warm and atmospheric.** Classic casino realism, not flat or minimal (except the opt-in minimal theme). `[C]`
+2. **A fair table.** Only what a player at a real table could see. No HUDs, equity, odds, hand-strength labels or opponent stats during a hand. Hand names appear only after betting is over. `[C]` INV-8
+3. **The server decides.** The UI renders state and actions only from server frames and never computes legality. `[C]` UI-001
+4. **Cards first.** Nothing (theme, texture, animation, chat) may reduce card legibility. `[C]`
+5. **Thumb-friendly.** Every control is reachable and ≥ 44 px on a phone. `[C]`
+6. **Original.** Every texture, pattern, chip, avatar, card face, card back and sound is created for Vegas (§12). `[C]`
 
-## 2. Information Architecture `[A]`
+---
+
+## 2. Information Architecture
 
 ```text
-Lobby (home)
-├── Create room → Room settings → Table
-├── My rooms → Table
-└── Recent coach reports → Coach report
+Landing
+├── Create table → Table settings → Table (host)
+├── Join with link → Invite preview → Nickname or Sign in → Seat picker → Table
+├── My sessions (account) → Session summary → Ledger · Settlement · Verify · Hands
+├── History (account) → Hand list → Replayer → Share / Export
+├── Stats (account)
+├── Clubs (account) → Club → Sessions · Leaderboard · Jackpot · Members · Defaults
+└── Settings → Profile · Theme · Cards · Sound · Motion
 
-Invite link → Invite preview → Sign in (if needed) → Seat picker → Table
-
-History → Hand list → Replay → Coach report
-Coach → Dashboard (style, leaks, strengths, trends, training)
-Library → Theory · Terminology · History · Legendary players
-Profile → Stats (per visibility setting)
+Table (full-screen mode)
+└── Menu: Lobby · Leave seat · Sit out/in · Ledger · Table info · Invite · Fairness · Settings · Host panel (host/co-host)
 ```
 
-Primary navigation: **Lobby · History · Coach · Library · Profile.** The table is a full-screen mode with its own minimal controls; it is entered from the Lobby or an invite link, never from the main navigation.
+The table is a full-screen mode. Lobby, Leave and Settings live in the **Menu**, never beside the action buttons. `[C]`
 
-## 3. Key Flows
+---
 
-| Flow | Steps | Source |
+## 3. Layout System `[C]`
+
+- **Landscape layout** when viewport width ≥ height × 1.1 (desktops, tablets in landscape, phones held sideways). `[C]` RQ-40, ratio `[A]`
+- **Portrait layout** otherwise: vertical oval table, hero at the bottom, opponents along the sides and top, action bar full width below the table. `[C]`
+- The table scales to fit the viewport with a fixed aspect ratio (landscape oval 2:1, portrait oval 1:1.6) `[A]`. UI chrome (menu button, chat, action bar) sits outside the oval.
+- Minimum supported viewport: 360 × 640 portrait `[A]`.
+
+### 3.1 Landscape wireframe
+
+```text
+┌──────────────────────────────────────────────────────────────────────┐
+│ ☰ Menu                                   Blinds 1/2 · NLHE   💬 Chat │
+│            (S4)  ●Ana        ●Ben (S5)                         ┌────┐│
+│     (S3) ●Cat   ▯▯           ▯▯       ●Dan (S6)                │chat││
+│            ▯▯   ╭──────────────────────────╮    ▯▯             │    ││
+│               ╭─╯   ◖ chips 20     Pot 145  ╰─╮                │    ││
+│  (S2) ●Eve ▯▯ │   [Ah][Kd][7c][ ░ ][ ░ ]  (D) │ ▯▯ ●Fay (S7)   │    ││
+│   1,240       ╰─╮   ◖ 20      ◖ 40         ╭─╯   860           │    ││
+│            ▯▯   ╰──────────────────────────╯   ▯▯              └────┘│
+│      (S1) ●Gus          ┏━━━━━━━━━━━┓        ●Hal (S8)               │
+│                         ┃ [Q♠] [Q♥] ┃  ← hero cards (larger)        │
+│                         ┃  ● You    ┃  green glow on your turn      │
+│                         ┃  1,980    ┃                               │
+│                         ┃ ▬▬▬▬▬ 18s ┃  timer bar                    │
+│                         ┗━━━━━━━━━━━┛                               │
+│        [ Fold ]   [ Check ]   [ Raise ▸ 40 ] [−][+] Min ½ ¾ Pot All-in│
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+### 3.2 Portrait wireframe
+
+```text
+┌──────────────────────────────┐
+│ ☰            1/2 NLHE     💬•│
+│        ●Ana(S4) ●Ben(S5)     │
+│   ●Cat(S3) ╭────────╮ ●Dan(S6)│
+│           ╱   Pot 145 ╲       │
+│  ●Eve(S2)│ [Ah][Kd][7c]│●Fay  │
+│          │  [ ░ ][ ░ ] │(S7)  │
+│  ●Gus(S1)│ ◖20     (D) │●Hal  │
+│           ╲     ◖40   ╱  (S8) │
+│            ╰─────────╯        │
+│        [Q♠]   [Q♥]            │
+│          ● You 1,980          │
+│         ▬▬▬▬▬▬▬ 18s           │
+├──────────────────────────────┤
+│ [Fold] [Check] [Raise ▸ 40]   │
+│ [−] [ 40 ] [+]  Min ½ ¾ Pot AI│
+└──────────────────────────────┘
+```
+
+### 3.3 Seat slots `[A]`
+
+Slots are positions on the table box (x %, y %), clockwise from the hero at slot 0. `T` is top centre.
+
+| Slot | Landscape (x, y) | Portrait (x, y) |
 |---|---|---|
-| Host a game | Lobby → Create room (blinds, starting stack, seats, action timer) → Copy invite link → Share outside the app | `PRD.md` §8.1 |
-| Join a game | Open link → Invite preview (room name, host, free seats) → Sign in if needed → Join → Pick a seat → Table | `PRD.md` §8.1, `OQ-8` for guests |
-| Play a hand | Your turn → Act from server-provided buttons → Hand result → Next hand starts automatically after 5 s | `docs/mvp-plan.md` 3.2 |
-| Get a report | Hand result shows "Report will be ready shortly" → Notification on `REPORT_READY` → Open report | `PRD.md` §8.2 |
-| Review and improve | History → Hand → Replay with decision markers → Coach report → Learn link → Library entry | `PRD.md` §8.4 |
-| Reconnect | Banner with retry status; table stays visible from the last snapshot; resume on reconnect | `PRD.md` §8.3, `UI-004` |
+| 0 (hero) | 50, 96 | 50, 97 |
+| 1 | 18, 88 | 8, 80 |
+| 2 | 3, 55 | 4, 58 |
+| 3 | 12, 18 | 6, 34 |
+| 4 | 36, 4 | 22, 8 |
+| T | 50, 3 | 50, 3 |
+| 5 | 64, 4 | 78, 8 |
+| 6 | 88, 18 | 94, 34 |
+| 7 | 97, 55 | 96, 58 |
+| 8 | 82, 88 | 92, 80 |
 
-## 4. Table Screen `[A]`
+Slots used by table size (`maxSeats`, not occupancy, so seats never jump):
 
-### 4.1 Layout
+| maxSeats | Slots |
+|---|---|
+| 2 | 0, T |
+| 3 | 0, 3, 6 |
+| 4 | 0, 2, T, 7 |
+| 5 | 0, 2, 4, 5, 7 |
+| 6 | 0, 2, 3, T, 6, 7 |
+| 7 | 0, 2, 3, 4, 5, 6, 7 |
+| 8 | 0, 1, 2, 3, T, 6, 7, 8 |
+| 9 | 0–8 |
 
-- Seats are arranged around an oval. The viewing player's seat is always at the bottom centre, whatever their seat number.
-- The board and pots sit in the centre. Side pots are shown separately, each labelled with its amount.
-- The action bar is at the bottom, within thumb reach on phones.
+- A seated viewer's seat is always rotated to slot 0. `[C]`
+- A viewer without a seat sees seat 1 at slot 0 and empty seats as "Sit here".
+- Bets sit on the line from each seat toward the pot, at about 30% of the way.
 
-### 4.2 Seat
+---
 
-Each seat shows: display name, avatar, stack, current street bet, dealer button (if applicable), and status — acting (with a timer ring), folded, all-in, sitting out, or disconnected.
+## 4. Table Anatomy `[C]`
 
-### 4.3 Action Bar
+### 4.1 Room background
+Dark room with a low-contrast tonal pattern (original geometric or damask-like motif, ≤ 6% luminance difference) that never competes with the cards. A soft vignette darkens the corners.
 
-- Buttons come only from the server's `legalActions` (`UI-001`): Fold, Check or Call *amount*, Bet or Raise.
-- The bet slider is bounded by `minRaiseTo` and `maxRaiseTo`. Amounts are **raise-to totals**, matching the engine convention.
-- Preset buttons (for example ½ pot, ¾ pot, pot, all-in) are clamped to the legal bounds.
-- Buttons disable on click until `ACK` or `REJECT` arrives (`UI-002`).
-- Keyboard shortcuts on desktop: F fold, C check/call, R raise (`UI-007`).
-- Fold is never the most prominent button, and folding when a check is free asks for confirmation.
+### 4.2 Table
+- Realistic oval with **deep red felt**, a soft radial light brighter at the centre, and subtle felt texture (original noise texture, not a photo).
+- Thick dark leather rail with subtle highlights along the top edge and a soft drop shadow onto the felt.
+- A faint inner betting line, an oval inset about 12% from the rail.
+- A subtle wordmark in the felt ("VEGAS", or the club logo when one is set), at ≤ 10% opacity, below centre so it never sits under the board.
 
-### 4.4 Table States
+### 4.3 Seats
+- Circular avatar on the rail (photo or initials on a theme-tinted disc).
+- Name plate below: name (truncated with an ellipsis at 12 characters) and stack.
+- Opponents' face-down cards fan above their avatar (2, 3 or 4 cards; fan angle narrows as count grows).
+- Status badges on the plate: All-in, Sitting out, Away, Disconnected, Waiting for BB, Host, Co-host. Icon + text, never colour alone.
+- Folded, away and sitting-out players dim to about 40% opacity.
+- The acting seat's plate gets a thin timer bar; the hero gets the green glow (§4.9).
+
+### 4.4 Cards
+- Hero's face-up cards are larger than opponents' (about 1.6×).
+- Card faces: large rank and suit index top-left, large centre suit pip; designed for legibility at 28 px wide.
+- Two-colour deck by default; four-colour deck option (§9).
+- Shown cards at showdown flip in place over the opponent's avatar.
+
+### 4.5 Bets and chips
+A small chip stack in front of each player toward the pot, with the amount below it. Stacks use the theme's chip set; the number is always the source of truth (chip stacks are decorative and capped at 8 chips high).
+
+### 4.6 Pot
+- "Pot 145" above the board.
+- Side pots shown separately beside it: "Side pot 1 · 210", each with its own small chip stack.
+- During split or run-it-twice awards, each portion animates to its winner(s) with a label ("Board 1", "Run 2").
+
+### 4.7 Board
+- Five centred slots. Empty slots are faint translucent placeholders.
+- **Double board:** two boards stacked, each labelled ("Board 1", "Board 2"). The pot sits above both.
+- **Run it twice:** the second run's cards appear in a second row labelled "Run 2"; shared cards are shown once, spanning both rows. With double board, four rows (Board 1 Run 1, Board 1 Run 2, …) shrink to fit; labels stay visible.
+- **Rabbit hunt cards:** dashed outline and a "Rabbit" label, so they are never mistaken for the real board.
+
+### 4.8 Dealer button
+A white "D" disc on the felt, in front of the button seat, offset toward the pot.
+
+### 4.9 Hero
+- Bottom centre on the rail.
+- On your turn: a soft green glow around the seat, plus a thin timer bar with seconds under the name plate.
+- In the last 10 seconds the timer bar turns to the warning colour and the time-bank control appears.
+- The screen reader announces "Your turn. To call 20. Pot 145." (no strength or odds).
+
+### 4.10 Action bar `[C]`
+
+```text
+[ Fold ]   [ Check / Call 20 ]   [ Raise ▸ 60 ]
+                                  [−] [ 60 ] [+]   Min · ½ Pot · ¾ Pot · Pot · All-in
+```
+
+| Rule | Detail |
+|---|---|
+| Buttons | Exactly three: Fold, Check/Call, Bet/Raise. Built only from the server's legal actions. |
+| Prominence | Check/Call is the primary (filled) button; Raise is secondary (filled, theme accent); Fold is tertiary (outline). Fold is never the most prominent. |
+| Raise controls | Amount field, −/+ buttons (step = big blind `[A]`), and presets. Amounts are raise-to totals. |
+| Presets | Min, ½ Pot, ¾ Pot, Pot, All-in. Every preset is clamped to `[minRaiseTo, maxRaiseTo]`; duplicates collapse; a preset equal to the stack is labelled All-in. |
+| Pot-limit | "Pot" equals the pot-limit maximum. All-in appears only when the stack is at or below the maximum. |
+| All-in | Only ever a preset inside the raise controls, never a separate button next to Raise. |
+| Free check | Folding when a check is free asks "Fold instead of checking?" |
+| Confirm | On phones, tapping Raise opens the raise controls; a second tap confirms. On desktop, Enter confirms. |
+| Pending | All buttons disable from tap until `ACK` or `REJECT`. |
+| Advance actions `[A]` | When it is not your turn: "Check/Fold", "Check", "Call 20". They contain no information beyond what is on the table. |
+| Placement | Menu, Lobby, Leave and Settings are never in or beside the action bar. |
+| Shortcuts | F fold, C check/call, R raise, Enter confirm, Esc cancel. |
+
+### 4.11 Chat `[C]`
+- Desktop: a collapsible panel on the right; collapsed state shows an unread count.
+- Mobile: a chat icon with an unread dot; opens a bottom sheet over the lower half of the table, never covering the action bar while it is your turn.
+- Muted players see "You are muted by the host."
+
+### 4.12 Menu
+Top-left button (☰). Items: Lobby, Leave seat, Sit out / Sit in, Ledger, Table info (variant, stakes, rules on), Invite, Fairness (current commitment, how it works), Settings, Host panel (host and co-hosts).
+
+---
+
+## 5. Screens
+
+### 5.1 Landing and create table
+- Landing: "Create a table" and "Join with a link".
+- Create table: variant, blinds, ante, seats (2–9), buy-in range, action timer, time bank, guests allowed, approve buy-ins, rebuy limit; home-game rules section (Phase 6); presets (Phase 9). Sensible defaults pre-filled.
+- Result: the table opens with the invite link and a Copy button.
+
+### 5.2 Join and identity
+- Invite preview: table name, host, variant, stakes, free seats, guests allowed.
+- Guest: nickname field + "I am 18 or older" checkbox → Join.
+- Sign in (Phase 7): sign-in method per `OQ-1`; non-allowlisted users see "Accounts are invite-only for now. You can still join as a guest."
+- Fairness note on first join: "Every hand can be verified after the session ends. Verification also reveals folded and mucked cards." (`security.md` §5.7)
+- Guest reclaim on a new device: "Reclaim my seat" → waiting for host approval.
+
+### 5.3 Host panel
+Sheet with tabs: **Requests** (buy-ins, rebuys, reclaims, with Approve/Deny), **Players** (stack, adjust with reason, remove, make co-host, mute), **Game** (blinds and ante for next hand, pause/resume, trigger bomb pot, end session), **Invites** (create, copy, revoke), **Audit** (all host actions, visible to every player in a read-only version).
+
+### 5.4 Ledger and settlement
+- Table per player: buy-ins, rebuys, adjustments, cash-out, stack, net (positive and negative shown with + / − signs and an icon, not colour alone).
+- Settlement: "Ana pays Ben 340" rows; heading "Settle up outside the app". Chips only, no currency.
+- Club jackpot line when relevant.
+
+### 5.5 Session summary (after end)
+Ledger, settlement, high hand of the night (Phase 9), number of hands, verify button, hands list (accounts).
+
+### 5.6 History, replayer, share (Phase 8)
+- Hand list with filters (table, club, variant, date).
+- Replayer: the same table rendering, with transport controls (start, back, play/pause, forward, end), street markers, and a speed control. Rendered from the viewer's perspective.
+- Share: creates a link; option to anonymize names; revoke.
+- Shared hand page: the replayer, read-only, shown cards only.
+- Export: PokerStars text (NLHE, PLO4) or Vegas JSON.
+
+### 5.7 Stats (Phase 8)
+Per variant: VPIP, PFR, 3-bet %, BB/100, hands played; session graph (net per session); all-in EV line alongside actual results. Clear note: "Only you can see these." Uses the shared charting rules in §8.6.
+
+### 5.8 Clubs and jackpot (Phase 9)
+Club home (logo, next/active table, recent sessions), leaderboard per season, jackpot balance and history, members and roles, default table settings.
+
+### 5.9 Verify page
+- Pick a session (ended) → list of hands with status chips: Verified ✓, Mismatch ✕, Server-only !, Seed missing ! (icon + text).
+- Hand detail: commitments, seeds, recomputed deck, and which cards were checked against what the player saw.
+- "How this works" explainer in plain language.
+- Disclosure banner: "Verification reveals every card of the session, including folded and mucked hands."
+
+### 5.10 Settings
+Theme (per viewer), card faces, card backs, four-colour deck, chip set, sounds (on/off and volume, default off per `OQ-8`), reduced motion (follows OS by default), table zoom.
+
+---
+
+## 6. Table States `[C]`
+
+Every state below has a design for both layouts and every theme (§7).
 
 | State | What the player sees |
 |---|---|
-| Waiting for players | Seats with "Sit here", invite link shortcut |
-| Your turn | Action bar enabled, timer from server `deadline` (`UI-003`) |
-| Others acting | Action bar disabled; acting seat highlighted |
-| All-in runout | Board deals with no action bar; revealed hands shown per reveal rules |
-| Showdown / result | Winners per pot, amounts, hand names (for example "Flush, ace high") |
-| Between hands | Countdown to the next hand |
-| Disconnected | Non-blocking banner; last snapshot stays visible (`UI-004`) |
-| Paused / closed | Clear message with the reason and next steps |
+| Waiting for players | Empty seats as "Sit here"; invite shortcut; host sees Start (enabled at ≥ 2 eligible) |
+| Seat picker / buy-in | Amount slider within range, with min/max; "Request" when approval is on |
+| Buy-in pending | Own plate shows "Waiting for host"; host sees a request badge on the Menu |
+| Waiting for BB | Plate badge "Waiting for BB" with "Post now" option |
+| Hand starting | Fairness indicator (small lock icon pulses while seeds are exchanged), cards dealt |
+| Your turn | Green glow, timer bar with seconds, action bar enabled |
+| Others acting | Action bar shows advance actions; acting seat's plate shows its timer bar |
+| Time bank | Timer bar switches to time-bank colour with "+45s" label |
+| Pineapple discard | Hero's three cards enlarged: "Choose a card to discard" → tap to lift → Discard. Others show "Choosing…" then "Discarded" |
+| All-in | "All-in" badge on plate; stacks show 0 |
+| Run-it-twice vote | Inline bar "Run it twice?" Yes / No with 10 s countdown; then "Running it twice" or "Running once" |
+| Runout | No action bar; board deals with pauses between streets; all non-folded hands face up |
+| Double board | Two labelled boards; awards labelled per board |
+| Showdown | Cards flip in show order; hand name under each shown hand (first time hand names appear) |
+| Winner / split | Pot portions move to winners with labels ("Board 2", "Run 1", "Split"); winning cards highlighted |
+| Bomb pot | Banner "Bomb pot · 5 BB" at hand start; felt badge for the hand; "Double board" tag when set |
+| 7-2 bounty | "7-2 bounty" toast; chips fly from each payer to the winner |
+| Post-hand window | Show-cards toggles on hero's cards; Rabbit hunt button if available; countdown to next hand |
+| Rabbit hunt | Rabbit cards appear in the empty slots with dashed outline and "Rabbit" label |
+| Jackpot hit | Full-table celebration (respects reduced motion); payout breakdown |
+| High hand | Small trophy badge on the plate for the session leader (Phase 9) |
+| Between hands | Countdown "Next hand in 4"; last-hand summary available from a small chip (visual only) |
+| Paused | Dimmed felt with "Paused by host" and who paused |
+| Sitting out | Own plate dimmed with "Sit in" button; seat kept |
+| Away / disconnected (others) | Dimmed plate with "Away" or "Disconnected" badge |
+| Reconnecting (self) | Non-blocking banner "Reconnecting…" with retry; last snapshot visible; action bar disabled |
+| Removed | Full-screen message "You were removed from this table by the host" with Lobby button |
+| Muted | Chat input replaced with "You are muted by the host" |
+| Session ended | Overlay with summary, ledger, settlement, verify |
+| Table full | Join shows "All seats are taken" |
+| Error | Friendly copy (§13); never raw codes |
 
-### 4.5 Must Never Appear on the Table
+---
 
-Equity, odds, hand-strength meters, coach notes, opponent stats or style labels, and any card the viewer is not entitled to see (`INV-2`).
+## 7. Visual QA Matrix
 
-## 5. Cards and Chips `[A]`
+Visual regression snapshots cover: every state in §6 × {landscape, portrait} × {classic red, green, blue, minimal dark} × {2, 6, 9 seats} × {NLHE, PLO4, PIN, DBO} where the state applies. Phase 4 covers classic red and NLHE; later phases add their variants and themes.
 
-- Every card has a text alternative, for example "Ace of hearts" (`UI-006`).
-- Suit symbols are always shown, so colour is never the only indicator. An optional four-colour deck setting can add a further cue.
-- Face-down cards for opponents look identical regardless of what they hold.
-- Mucked and folded hands are never revealed, including in results, replays, and reports (`INV-9`).
-- Chips are whole numbers with thousands separators. A toggle switches to big blinds (`UI-005`); BB values are shown to one decimal place.
+---
 
-## 6. Post-Hand Screens
+## 8. Themes & Tokens `[C]`
 
-### 6.1 Replay
+### 8.1 Model
+- A theme is a set of **design tokens plus assets**, chosen **per viewer**. Swapping a theme never changes layout.
+- Layers, each switchable independently: felt, rail, background, card faces, card backs, chips, sounds.
+- Themes never affect card legibility: card face tokens are constrained (§8.4).
+- Classic red is the default. `[C]` RQ-39
+- The host cannot force a theme; a club may set the felt wordmark logo. `[C]` RQ-41
 
-- Controls: start, back, forward, end, autoplay; street markers; decision markers flagged by the coach.
-- Rendered from the viewer's perspective with the same redaction as live play.
-- Opponent hands revealed at showdown are labelled as *outcome context* (`ANL-015`).
+### 8.2 Token list
 
-### 6.2 Coach Report
+| Group | Tokens |
+|---|---|
+| Room | `room.bg`, `room.pattern.asset`, `room.pattern.opacity`, `room.vignette` |
+| Felt | `felt.center`, `felt.edge`, `felt.light.intensity`, `felt.texture.asset`, `felt.line`, `felt.wordmark.opacity` |
+| Rail | `rail.base`, `rail.highlight`, `rail.shadow`, `rail.width`, `rail.texture.asset` (none in minimal) |
+| Surfaces | `plate.bg`, `plate.border` (none in minimal), `sheet.bg`, `overlay.bg` |
+| Text | `text.primary`, `text.secondary`, `text.onFelt`, `text.disabled` |
+| Accents | `accent.turnGlow`, `accent.timer`, `accent.timerWarn`, `accent.timeBank`, `accent.primary`, `accent.focus` |
+| Actions | `action.primary.bg/fg`, `action.secondary.bg/fg`, `action.tertiary.border/fg` |
+| Status | `status.allIn`, `status.away`, `status.win`, `status.error` (always paired with icon + text) |
+| Cards | `card.face.bg`, `card.ink.spade/heart/diamond/club` (2- and 4-colour sets), `card.back.asset`, `card.radius`, `card.shadow` |
+| Chips | `chip.set.asset`, denomination colours `chip.1/5/25/100/500/1k/5k` |
+| Type | `font.ui`, `font.numeric` (tabular figures), `font.cardIndex`, size scale |
+| Motion | `motion.deal`, `motion.chip`, `motion.flip`, `motion.glow` (all → 0 under reduced motion) |
+| Sound | `sound.set` (deal, check, bet, fold, turn alert, win), `sound.volume` |
 
-- At most three decision cards per hand, ordered by impact (`COACH-016`).
-- Each card follows the coaching structure (`COACH-010`): what you did → likely reasoning → what the numbers say → better line → why it's better → your pattern → confidence.
-- Classification badge: `GOOD`, `ACCEPTABLE`, `INACCURACY`, `MISTAKE`, `BLUNDER`, or `UNCLEAR` (`ANL-011`). Badges use an icon and text, not colour alone.
-- Estimated numbers show their uncertainty, for example "equity ≈ 31% (±2%)".
-- Confidence is always visible, with an uncertainty sentence when it is low or medium (`COACH-012`).
-- Terms link to the library (`COACH-018`).
+### 8.3 Theme values `[A]` (starting points; original palettes)
 
-### 6.3 Coach Dashboard
+| Token | Classic red (default) | Green | Blue | Minimal dark |
+|---|---|---|---|---|
+| `room.bg` | `#141014` | `#0F1412` | `#0E1218` | `#0E0F11` |
+| `felt.center` | `#9A1E26` | `#22744A` | `#22598A` | none (glow instead) |
+| `felt.edge` | `#4C0B12` | `#0C3522` | `#0B2438` | — |
+| `felt.line` | `#FFFFFF` @ 10% | `#FFFFFF` @ 10% | `#FFFFFF` @ 10% | — |
+| `rail.base` | `#2B1A14` | `#2A2016` | `#1C1D22` | none |
+| `rail.highlight` | `#6A4632` | `#6B5636` | `#4A4E58` | — |
+| `plate.bg` | `#1B1416` @ 92% | `#121A16` @ 92% | `#111722` @ 92% | transparent |
+| `text.primary` | `#F5EEE6` | `#F1F4EF` | `#EEF2F7` | `#E9EAEC` |
+| `text.secondary` | `#BCB0A5` | `#AEB9B1` | `#A9B3C1` | `#9A9DA3` |
+| `accent.turnGlow` | `#3FD27E` | `#9BE8B8` | `#4FE08E` | `#2EBF6B` |
+| `accent.timer` | `#E8B04A` | `#E8B04A` | `#E8B04A` | `#F2A93B` (only accent) |
+| `accent.timerWarn` | `#E85C40` | `#E85C40` | `#E85C40` | `#F2A93B` (pulses instead) |
+| `action.primary.bg` | `#F2E6D4` | `#EAF2E8` | `#E6EEF8` | `#E9EAEC` |
+| `action.secondary.bg` | `#C9963A` | `#C9963A` | `#4F8FD6` | `#2A2C30` |
 
-- Style label shown only after 200 hands; below that, a progress indicator explains how many hands are needed (`PRD.md` §16.1).
-- Top 3 leaks and top 3 strengths, each with its sample size.
-- Metrics below their display threshold are hidden or badged as a small sample (`PRD.md` §14.3).
-- Trend charts per window and personalized training drills (`COACH-019`).
+**Minimal dark** `[C]`: no drawn table and no rail; the play area is suggested by a soft green radial glow (`accent.turnGlow` at about 12% opacity); no borders around text; one amber accent, used only for the timer.
 
-## 7. Content and Tone `[A]`
+Every theme must pass the checks in §11 before shipping.
 
-- Plain English first; jargon is linked to the library (`UI-009`).
-- Advisory, encouraging coaching voice. Praise good decisions briefly.
-- Error codes map to friendly messages. Examples:
+### 8.4 Card face constraints
+- `card.face.bg` luminance ≥ 0.85; every `card.ink.*` contrast ≥ 7:1 against it.
+- Index size and layout are fixed across themes; themes change ink, face texture (subtle) and backs only.
+- Card backs must look identical for every card (no information in backs).
+
+### 8.5 Fonts `[A]`
+One UI family and one numeric family with tabular figures, both under licences that allow self-hosting and redistribution in a web app (choice: `TD-017`).
+
+### 8.6 Charts (stats, ledger graphs)
+Theme-aware, text alternatives for every chart, values labelled directly, no colour-only distinctions.
+
+---
+
+## 9. Cards & Chips
+
+- **Text alternatives:** every card has an accessible name ("Ace of hearts"); face-down cards are "Card, face down". Boards are announced in order.
+- **Suits never by colour alone:** suit symbols are always visible; the four-colour deck adds a second cue. Four-colour default inks `[A]`: spades `#1A1A1A`, hearts `#C8102E`, diamonds `#1F5FBF`, clubs `#1E7B3A`.
+- **Chips:** original designs, distinct by colour **and** edge pattern; amounts always shown as numbers with thousands separators.
+- **Face-down cards** look identical regardless of what they hold; discards disappear face down.
+
+---
+
+## 10. Motion & Sound
+
+- Deal: cards slide from the dealer position (≤ 200 ms each). Chips: slide to pot at street end (≤ 300 ms). Flip at showdown: 250 ms.
+- Reduced motion (OS setting or app toggle): no sliding or flipping; cards and chips appear in place with a short fade (≤ 100 ms).
+- Sounds: original set; off by default until the player enables them (`OQ-8`); a distinct "your turn" alert, also available as vibration on supported phones.
+
+---
+
+## 11. Accessibility Checklist `[C]`
+
+- [ ] Four-colour deck option
+- [ ] Text alternatives for cards, chips, badges and charts
+- [ ] Suits and statuses never conveyed by colour alone
+- [ ] Touch targets ≥ 44 × 44 px
+- [ ] WCAG 2.1 AA contrast for all text in every theme (≥ 4.5:1 body, ≥ 3:1 large text and UI components)
+- [ ] Reduced-motion support
+- [ ] Keyboard operation of the whole table with visible focus; shortcuts in §4.10
+- [ ] Screen-reader announcements for turn, actions, streets and results (never odds or strength)
+- [ ] Usable at 360 px wide and at 200% zoom
+
+Anti-HUD measures never remove accessible names (`security.md` §7).
+
+---
+
+## 12. Originality & Assets `[C]`
+
+- All textures, patterns, chips, avatars, card designs and sounds are original to Vegas.
+- Do not reproduce any reference image, competitor design, stock artwork or trademarked card design.
+- Assets are stored with their source files and a short provenance note (who made it, how, licence).
+- Default avatars are initials on tinted discs; no generated faces of real people.
+
+---
+
+## 13. Content & Copy
+
+Plain, friendly, short. Error codes map to messages; raw codes never appear.
 
 | Code | Message |
 |---|---|
 | `INVITE_EXPIRED` | This invite link has expired. Ask the host for a new one. |
-| `ROOM_FULL` | All seats at this table are taken. |
-| `NOT_YOUR_TURN` | Hold on — it's not your turn yet. |
-| `HAND_NOT_COMPLETE` | The report will be available once this hand is over. |
+| `INVITE_REVOKED` | This invite link was turned off by the host. |
+| `GUESTS_NOT_ALLOWED` | This table is for signed-in players. Sign in to join. |
+| `NOT_ALLOWLISTED` | Accounts are invite-only for now. You can still join tables as a guest. |
+| `TABLE_FULL` | All seats are taken. |
+| `NOT_YOUR_TURN` | Hold on, it's not your turn yet. |
+| `BUY_IN_PENDING` | Waiting for the host to approve your buy-in. |
+| `REBUY_LIMIT` | You've reached this table's rebuy limit. |
+| `SESSION_LIVE` | Hand history opens when the session ends. |
+| `SESSION_ENDED` | This session has ended. |
+| `RATE_LIMITED` | Slow down a little and try again. |
 
-## 8. Accessibility Checklist
+---
 
-- [ ] WCAG 2.1 AA contrast for all text (`UI-008`)
-- [ ] Card and chip text alternatives (`UI-006`)
-- [ ] Suit and badge meaning never conveyed by colour alone
-- [ ] Touch targets ≥ 44 px; keyboard shortcuts and visible focus states (`UI-007`)
-- [ ] Screen-reader announcements for turn changes, actions, and results
-- [ ] Respects reduced-motion settings for dealing and chip animations
-- [ ] Usable at 360 px width (`UI-010`)
-
-## 9. Open Design Questions
-
-| ID | Question | Design impact |
-|---|---|---|
-| `OQ-12` | Client form factor (web, PWA, native) and visual identity | Everything visual; blocks the Phase 4 friends beta look |
-| `OQ-4` | Max seats (6-max, 9-max, both) | Table layout density, especially on phones |
-| `OQ-6` | Showdown reveal rules, "show anyway" option | Result screen controls |
-| `OQ-8` | Guest joins without an account | Join flow length |
-| `OQ-11` | Can room members see each other's stats? | Profile and dashboard visibility controls |
-| `OQ-18` | Provably-fair shuffle verification for players | Hand result or history detail |
-| `OQ-23` | Spectators, and any delay on public actions | Spectator view and seat picker |
-
-## 10. Deliverables by Phase `[A]`
+## 14. Deliverables by Phase
 
 | Phase | Design deliverable |
 |---|---|
-| 3 | Minimal, functional table UI (styling optional) |
-| Before 4 | Visual identity and form factor (`OQ-12`) |
-| 4 | Lobby, invite preview, history, replay, profile |
-| 5–7 | Hand result report state, coach report, coach dashboard |
-| 8 | Theory library |
+| 3 | Minimal functional table (both layouts), join flow, host panel, ledger, chat |
+| 4 | Full table in classic red, all NLHE states in §6, PWA icons and splash, verify page, accessibility pass |
+| 5 | PLO4 (4-card fans), Pineapple discard step, double board |
+| 6 | Run-it-twice, bomb pot, 7-2, rabbit hunt, show-cards states |
+| 7 | Sign-in, account ledger, guest-to-account prompt |
+| 8 | History, replayer, share page, stats |
+| 9 | Clubs, leaderboards, jackpot, high hand, presets; green, blue and minimal dark themes |
+
+---
+
+## 15. Open Design Questions
+
+| ID | Question | Interim |
+|---|---|---|
+| `OQ-8` | Sounds on by default? | Off |
+| D-1 `[A]` | Exact seat slot coordinates and the portrait oval ratio | Values in §3.3, to be tuned with real devices |
+| D-2 `[A]` | Advance actions (Check/Fold, Call) | Included |
+| D-3 `[A]` | Landscape threshold ratio | width ≥ height × 1.1 |
