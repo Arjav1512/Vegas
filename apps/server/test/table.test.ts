@@ -251,7 +251,7 @@ describe("leaving and buying in again", () => {
     const all = [host, b, c];
     await allUntil(all, (v) => v.handNumber === 1 && v.turn !== null, "hand 1");
     for (let guard = 0; guard < 20 && host.latest!.hand?.status === "BETTING"; guard++) await passive(all, "shove");
-    srv.time.advance(5000);
+    srv.time.advance(15_000); // break plus runout animation time
     await host.until(() => host.latest!.seats.some((s) => s.player?.status === "BUSTED"), "someone busted");
     const bustedSeat = host.latest!.seats.find((s) => s.player?.status === "BUSTED")!.seat;
     const busted = all.find((x) => x.seat === bustedSeat)!;
@@ -263,3 +263,36 @@ describe("leaving and buying in again", () => {
     }, "rebought");
   });
 });
+
+describe("cues and reactions", () => {
+  it("attaches cues to the snapshot that follows an action, and not to later presence updates", async () => {
+    const { host, b, c } = await threeSeated();
+    await host.intent({ type: "START" });
+    const all = [host, b, c];
+    await allUntil(all, (v) => v.handNumber === 1 && v.turn !== null, "hand 1");
+    const first = host.frames.find((f) => f.type === "SNAPSHOT" && f.table.handNumber === 1);
+    expect(first && first.type === "SNAPSHOT" && first.table.cues.map((x) => x.kind)).toEqual(["HAND_STARTED", "BLIND", "BLIND"]);
+    const a = await actorReady(all);
+    await a.act("FOLD");
+    await sync(all);
+    expect(host.latest!.cues).toEqual([expect.objectContaining({ kind: "ACTION", seat: a.seat, action: "FOLD" })]);
+    await b.close();
+    await host.until(() => host.latest!.seats[2]!.player!.connected === false, "presence");
+    expect(host.latest!.cues).toEqual([]);
+  });
+
+  it("broadcasts reactions to everyone, from seated players only, at most one per 2 s", async () => {
+    const { host, b, c } = await threeSeated();
+    host.sendRaw({ type: "REACT", emoji: "🔥" });
+    await Promise.all([host, b, c].map((x) => x.until(() => x.frames.some((f) => f.type === "REACTION"), "reaction")));
+    expect(c.frames.find((f) => f.type === "REACTION")).toMatchObject({ type: "REACTION", seat: 1, emoji: "🔥" });
+    host.sendRaw({ type: "REACT", emoji: "😂" });
+    await host.until(() => host.frames.some((f) => f.type === "ERROR" && f.code === "RATE_LIMITED"), "rate limited");
+    srv.time.advance(2000);
+    host.sendRaw({ type: "REACT", emoji: "👏" });
+    await b.until(() => b.frames.filter((f) => f.type === "REACTION").length === 2, "second reaction");
+    host.sendRaw({ type: "REACT", emoji: "🍆" });
+    await host.until(() => host.frames.some((f) => f.type === "ERROR" && f.code === "VALIDATION"), "invalid emoji");
+  });
+});
+

@@ -148,6 +148,9 @@ describe("showdown order and mucking (§11.3)", () => {
       ["SHOWDOWN_REVEAL", 2],
       ["SHOWDOWN_REVEAL", 3],
     ]);
-    expect(r.state.result!.reveals.find((x) => x.seat === 3)!.handNames).toEqual(["Pair of aces"]);
+    const winner = r.state.result!.reveals.find((x) => x.seat === 3)!;
+    expect(winner.handNames).toEqual(["Pair of aces"]);
+    // The best five cards of the winning hand are exposed for the highlight: the aces plus the top three board cards.
+    expect([...winner.bestCards[0]!].sort()).toEqual(["Ad", "Ah", "Kc", "Qd", "9h"].sort());
   });
 });

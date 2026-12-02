@@ -70,6 +70,7 @@ describe("parseClientMessage", () => {
       { type: "SIT_IN", intentId: "i6" },
       { type: "LEAVE_SEAT", intentId: "i7" },
       { type: "REBUY", intentId: "i8", amount: 100 },
+      { type: "REACT", emoji: "🔥" },
     ]) {
       expect(ok(f)).toEqual({ ok: true, value: f });
     }
@@ -85,6 +86,8 @@ describe("parseClientMessage", () => {
     ["short token", { type: "HELLO", tableId: "t", guestToken: "abc" }],
     ["non-numeric ping", { type: "PING", t: "now" }],
     ["array", ["START"]],
+    ["reaction outside the fixed set", { type: "REACT", emoji: "🍆" }],
+    ["reaction with text", { type: "REACT", emoji: "hello" }],
   ];
   for (const [label, frame] of bad) it(`rejects ${label}`, () => expect(ok(frame).ok).toBe(false));
   it("rejects invalid JSON and oversized frames", () => {

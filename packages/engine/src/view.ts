@@ -34,7 +34,7 @@ export interface ResultView {
     readonly amount: number;
     readonly portions: { readonly run: number; readonly board: number; readonly amount: number; readonly winners: number[]; readonly shares: { seat: number; amount: number }[]; readonly handName: string | null }[];
   }[];
-  readonly reveals: { readonly seat: number; readonly cards: Card[]; readonly handNames: string[] }[];
+  readonly reveals: { readonly seat: number; readonly cards: Card[]; readonly handNames: string[]; readonly bestCards: Card[][] }[];
   readonly mucks: number[];
 }
 
@@ -93,7 +93,7 @@ export function viewFor(state: HandState, viewer: number | null): HandView {
             amount: p.amount,
             portions: p.portions.map((q) => ({ run: q.run, board: q.board, amount: q.amount, winners: [...q.winners], shares: q.shares.map((s) => ({ ...s })), handName: q.handName })),
           })),
-          reveals: state.result.reveals.map((r) => ({ seat: r.seat, cards: [...r.cards], handNames: [...r.handNames] })),
+          reveals: state.result.reveals.map((r) => ({ seat: r.seat, cards: [...r.cards], handNames: [...r.handNames], bestCards: r.bestCards.map((b) => [...b]) })),
           mucks: [...state.result.mucks],
         }
       : null,

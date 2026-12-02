@@ -17,8 +17,9 @@ import {
   type Rng,
   type RuleErrorCode,
 } from "@vegas/engine";
-import type { ErrorCode, IntentMessage, LegalView, SeatSlot, ServerMessage, TableView } from "@vegas/protocol";
-import { PROTOCOL_VERSION } from "@vegas/protocol";
+import type { Cue, ErrorCode, IntentMessage, LegalView, Reaction, SeatSlot, ServerMessage, TableView } from "@vegas/protocol";
+import { PROTOCOL_VERSION, REACTION_COOLDOWN_MS } from "@vegas/protocol";
+import { cuesFrom, postHandExtraMs } from "./cues";
 import type { Clock, Timers } from "./clock";
 import type { EventLog, NewEvent } from "./eventlog";
 import { newId } from "./tokens";
@@ -58,6 +59,7 @@ interface Participant {
   consecutiveTimeouts: number;
   /** Rebuys requested during a hand, added when it closes (RQ-44). */
   pendingChips: number;
+  lastReactionAt: number;
   readonly sockets: Set<Connection>;
   readonly intents: Map<string, ServerMessage>;
 }
@@ -92,6 +94,9 @@ export class Table {
   private nextHandTimer: unknown = null;
   private nextHandAt: number | null = null;
   private seq = 0;
+  /** Cues for the next broadcast only (the change that is about to be shown). */
+  private pendingCues: Cue[] = [];
+  private reactionSeq = 0;
   private readonly sessionStream: string;
 
   constructor(
@@ -121,6 +126,7 @@ export class Table {
       needsBigBlind: false,
       consecutiveTimeouts: 0,
       pendingChips: 0,
+      lastReactionAt: Number.NEGATIVE_INFINITY,
       sockets: new Set(),
       intents: new Map(),
     });
@@ -354,6 +360,8 @@ export class Table {
   private commit(state: HandState, events: readonly DomainEvent[]): void {
     this.record(this.handStream(), events);
     this.hand = state;
+    const cues = cuesFrom(events);
+    this.pendingCues.push(...cues);
     this.clearTurnTimer();
     if (state.status === "BETTING" && state.toAct !== null) {
       const seat = state.toAct;
@@ -366,7 +374,7 @@ export class Table {
       const handNumber = this.handNumber;
       this.turnTimer = this.deps.timers.setTimeout(() => this.onTimeout(handNumber, seat), this.config.actionTimeoutSec * 1000);
     } else if (state.status === "POST_HAND") {
-      this.scheduleNextHand();
+      this.scheduleNextHand(postHandExtraMs(cues));
     }
     this.broadcast();
   }
@@ -389,9 +397,9 @@ export class Table {
     if (r.ok) this.commit(r.state, r.events);
   }
 
-  private scheduleNextHand(): void {
+  private scheduleNextHand(extraMs = 0): void {
     this.cancelNextHand();
-    const ms = this.config.betweenHandsSec * 1000;
+    const ms = this.config.betweenHandsSec * 1000 + extraMs;
     this.nextHandAt = this.deps.clock.now() + ms;
     this.nextHandTimer = this.deps.timers.setTimeout(() => this.closeAndContinue(), ms);
   }
@@ -502,6 +510,7 @@ export class Table {
       turn,
       legal,
       canStart: p.isHost && idle && this.nextHandTimer === null && this.eligible().length >= 2,
+      cues: this.pendingCues,
     };
   }
 
@@ -513,6 +522,19 @@ export class Table {
       const table = this.snapshotFor(p.alias)!;
       for (const s of p.sockets) s.send({ type: "SNAPSHOT", seq: this.seq, serverNow, table });
     }
+    this.pendingCues = [];
+  }
+
+  /** Emoji reaction: seated players only, fixed set, one per REACTION_COOLDOWN_MS. Not logged (like chat). */
+  react(alias: string, emoji: Reaction): Outcome {
+    const p = this.participants.get(alias);
+    if (!p || p.seat === null) return no("NOT_SEATED", "Take a seat to react.");
+    const now = this.deps.clock.now();
+    if (now - p.lastReactionAt < REACTION_COOLDOWN_MS) return no("RATE_LIMITED", "One reaction every 2 seconds.");
+    p.lastReactionAt = now;
+    const msg: ServerMessage = { type: "REACTION", id: `r${++this.reactionSeq}`, seat: p.seat, emoji };
+    for (const q of this.participants.values()) for (const s of q.sockets) s.send(msg);
+    return ok;
   }
 
   /** Stops timers (server shutdown, tests). */

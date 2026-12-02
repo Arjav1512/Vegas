@@ -1,7 +1,7 @@
 // game-rules.md §13, §19.5 — ranking, kickers, wheel, hand names; Omaha 2 + 3 rule.
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { bestHandValue, canonicalDeck, describeHand, evaluateHand, handCategory, rankValue, type Card } from "../src/index";
+import { bestFive, bestHandValue, canonicalDeck, describeHand, evaluateHand, handCategory, rankValue, type Card } from "../src/index";
 
 const h = (s: string) => s.split(" ") as Card[];
 const ev = (s: string) => evaluateHand(h(s));
@@ -129,6 +129,34 @@ describe("property: fast 7-card evaluator equals brute force over all 21 five-ca
         expect(evaluateHand(seven)).toBe(brute);
       }),
       { numRuns: 3000, seed: 20261202 },
+    );
+  });
+});
+
+describe("bestFive (cards that make the hand, for the winner highlight)", () => {
+  it("returns the five cards of the best hand", () => {
+    expect([...bestFive("ANY_FIVE", h("Ah Kh"), h("Qh Jh Th 2c 3d"))].sort()).toEqual(h("Ah Kh Qh Jh Th").sort());
+  });
+  it("picks the top five of a six-card flush", () => {
+    expect([...bestFive("ANY_FIVE", h("Ah 2h"), h("Kh 9h 7h 4h Qc"))].sort()).toEqual(h("Ah Kh 9h 7h 4h").sort());
+  });
+  it("returns the board when the board plays", () => {
+    expect([...bestFive("ANY_FIVE", h("2c 3d"), h("As Ks Qs Js Ts"))].sort()).toEqual(h("As Ks Qs Js Ts").sort());
+  });
+  it("follows the Omaha two-plus-three rule", () => {
+    const five = bestFive("EXACTLY_TWO_PLUS_THREE", h("As Ad 2c 3d"), h("8c 8d 8h 8s Kc"));
+    expect(five.filter((c) => ["As", "Ad", "2c", "3d"].includes(c))).toHaveLength(2);
+    expect(evaluateHand(five)).toBe(bestHandValue("EXACTLY_TWO_PLUS_THREE", h("As Ad 2c 3d"), h("8c 8d 8h 8s Kc")));
+  });
+  it("always has the same value as bestHandValue (property)", () => {
+    fc.assert(
+      fc.property(fc.shuffledSubarray(canonicalDeck(), { minLength: 7, maxLength: 7 }), (seven) => {
+        const [hole, board] = [seven.slice(0, 2), seven.slice(2)];
+        const five = bestFive("ANY_FIVE", hole, board);
+        expect(five).toHaveLength(5);
+        expect(evaluateHand(five)).toBe(bestHandValue("ANY_FIVE", hole, board));
+      }),
+      { numRuns: 1000, seed: 7 },
     );
   });
 });

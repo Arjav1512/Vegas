@@ -114,6 +114,24 @@ export function bestHandValue(handUse: HandUse, hole: readonly Card[], board: re
   return best;
 }
 
+/**
+ * The five cards that make the best hand (for the winner highlight, design.md §6). Ties between equal-valued
+ * fives are broken by the first one found in a fixed combination order, so the result is deterministic.
+ */
+export function bestFive(handUse: HandUse, hole: readonly Card[], board: readonly Card[]): Card[] {
+  const candidates = handUse === "ANY_FIVE" ? combinations([...hole, ...board], 5) : combinations(hole, 2).flatMap((h) => combinations(board, 3).map((b) => [...h, ...b]));
+  let best: Card[] = [];
+  let bestValue = -1;
+  for (const five of candidates) {
+    const v = evaluateHand(five);
+    if (v > bestValue) {
+      bestValue = v;
+      best = five;
+    }
+  }
+  return best;
+}
+
 export function handCategory(value: HandValue): number {
   return Math.floor(value / 2 ** 20);
 }

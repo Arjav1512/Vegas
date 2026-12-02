@@ -4,7 +4,7 @@
  */
 import { canonicalDeck, type Card } from "./cards";
 import { deckFits } from "./deal";
-import { bestHandValue, describeHand } from "./evaluator";
+import { bestFive, bestHandValue, describeHand } from "./evaluator";
 import { buildPots, splitAmount } from "./pots";
 import { shuffle, type Rng } from "./rng";
 import type {
@@ -478,7 +478,8 @@ function showdown(s: HandState, events: DomainEvent[]): void {
     if (s.allInRunout || reveals.length === 0 || canWin) {
       st.shown = true;
       const names = v.map(describeHand);
-      reveals.push({ seat: st.seat, cards: [...st.holeCards], values: [...v], handNames: names });
+      const bestCards = s.boards.map((b) => bestFive(s.handUse, st.holeCards, b));
+      reveals.push({ seat: st.seat, cards: [...st.holeCards], values: [...v], handNames: names, bestCards });
       events.push(pub("SHOWDOWN_REVEAL", { seat: st.seat, cards: [...st.holeCards], values: [...v], handNames: names }));
       pots.forEach((p, pi) => {
         if (!p.eligible.includes(st.seat)) return;

@@ -82,7 +82,7 @@ describe("full session end to end", () => {
     expect(JSON.stringify(ben.frames)).not.toContain('"8s"'); // Ana's mucked card never reached Ben
 
     // Hand 2 after the 5 s break.
-    srv.time.advance(5000);
+    srv.time.advance(15_000); // 5 s break plus time for runout and showdown animations
     await allUntil(all, (v) => v.handNumber === 2 && v.turn !== null, "hand 2");
     // After hand 1 the stacks are Ana 198, Ben 58, Cat 124; shown here after blinds (Ana BB 2, Cat SB 1).
     expect(ana.latest!.seats.map((s) => s.player?.stack ?? null)).toEqual([196, null, 58, null, 123, null]);
@@ -124,7 +124,7 @@ describe("full session end to end", () => {
     expect(total).toBe(380);
 
     // The session continues: hand 3 is dealt with everyone still holding chips.
-    srv.time.advance(5000);
+    srv.time.advance(15_000); // 5 s break plus time for runout and showdown animations
     await allUntil(all, (v) => v.handNumber === 3, "hand 3");
     expect(ana2.latest!.seats.filter((s) => s.player).map((s) => s.player!.stack + (ana2.latest!.hand!.seats.find((h) => h.seat === s.seat)?.streetContribution ?? 0))).toEqual([74, 174, 132]);
   });

@@ -216,6 +216,11 @@ export function createApp(deps: AppDeps): App {
         send({ type: "ERROR", code: "UNAUTHENTICATED", message: "Say HELLO first." });
         return;
       }
+      if (msg.type === "REACT") {
+        const r = session.table.react(session.alias, msg.emoji);
+        if (!r.ok) send({ type: "ERROR", code: r.code, message: r.message });
+        return;
+      }
       send(session.table.handle(session.alias, msg));
     });
 

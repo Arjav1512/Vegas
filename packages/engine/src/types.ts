@@ -114,6 +114,8 @@ export interface Reveal {
   /** One value and name per board. */
   readonly values: number[];
   readonly handNames: string[];
+  /** Per board: the five cards of the best hand (public: shown hole cards and board cards only). */
+  readonly bestCards: Card[][];
 }
 
 export interface HandResult {

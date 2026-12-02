@@ -95,9 +95,32 @@ export interface JoinResponse {
 
 export type ActionKind = "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN";
 
+/** The fixed reaction set (design.md §4.13). Anything else is rejected. */
+export const REACTIONS = ["😂", "😮", "🔥", "😡", "👏", "🙏", "💀", "🃏"] as const;
+export type Reaction = (typeof REACTIONS)[number];
+/** Minimum gap between two reactions from the same player. */
+export const REACTION_COOLDOWN_MS = 2000;
+
+/**
+ * Animation cues: the public events produced by the change that caused one snapshot, in order.
+ * They describe only that change (never history) and contain nothing the snapshot does not already
+ * make public (seat numbers, amounts, counts), so they are not a hand log (security.md §7, INV-9).
+ */
+export type Cue =
+  | { readonly kind: "HAND_STARTED"; readonly button: number; readonly seats: readonly number[] }
+  | { readonly kind: "BLIND"; readonly seat: number; readonly amount: number; readonly dead: boolean }
+  | { readonly kind: "ACTION"; readonly seat: number; readonly action: "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE"; readonly amount: number | null; readonly allIn: boolean; readonly timeout: boolean }
+  | { readonly kind: "UNCALLED"; readonly seat: number; readonly amount: number }
+  | { readonly kind: "COLLECT" }
+  | { readonly kind: "STREET"; readonly street: "FLOP" | "TURN" | "RIVER"; readonly run: number; readonly board: number; readonly count: number }
+  | { readonly kind: "REVEAL"; readonly seat: number }
+  | { readonly kind: "MUCK"; readonly seat: number }
+  | { readonly kind: "AWARD"; readonly pot: number; readonly run: number; readonly board: number; readonly shares: readonly { readonly seat: number; readonly amount: number }[] };
+
 export type ClientMessage =
   | { readonly type: "HELLO"; readonly tableId: string; readonly guestToken: string }
   | { readonly type: "PING"; readonly t: number }
+  | { readonly type: "REACT"; readonly emoji: Reaction }
   | { readonly type: "SIT"; readonly intentId: string; readonly seat: number; readonly buyIn: number }
   | { readonly type: "START"; readonly intentId: string }
   | { readonly type: "ACTION"; readonly intentId: string; readonly handNumber: number; readonly action: ActionKind; readonly amount?: number }
@@ -135,7 +158,7 @@ export interface HandResultView {
       readonly handName: string | null;
     }[];
   }[];
-  readonly reveals: readonly { readonly seat: number; readonly cards: readonly string[]; readonly handNames: readonly string[] }[];
+  readonly reveals: readonly { readonly seat: number; readonly cards: readonly string[]; readonly handNames: readonly string[]; readonly bestCards: readonly (readonly string[])[] }[];
   readonly mucks: readonly number[];
 }
 
@@ -205,6 +228,8 @@ export interface TableView {
   /** Present only for the acting player, only on their turn. */
   readonly legal: LegalView | null;
   readonly canStart: boolean;
+  /** What changed to produce this snapshot (empty for joins, reconnects and presence updates). */
+  readonly cues: readonly Cue[];
 }
 
 export type ServerMessage =
@@ -213,7 +238,8 @@ export type ServerMessage =
   | { readonly type: "ACK"; readonly intentId: string }
   | { readonly type: "REJECT"; readonly intentId: string; readonly code: ErrorCode; readonly message: string }
   | { readonly type: "ERROR"; readonly code: ErrorCode; readonly message: string }
-  | { readonly type: "PONG"; readonly t: number; readonly serverNow: number };
+  | { readonly type: "PONG"; readonly t: number; readonly serverNow: number }
+  | { readonly type: "REACTION"; readonly id: string; readonly seat: number; readonly emoji: Reaction };
 
 // ---------------------------------------------------------------- validation
 
@@ -303,6 +329,12 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       if (e) return fail(e);
       if (typeof data.t !== "number" || !Number.isFinite(data.t)) return fail("PING needs a numeric t");
       return { ok: true, value: { type: "PING", t: data.t } };
+    }
+    case "REACT": {
+      const e = check(["emoji"]);
+      if (e) return fail(e);
+      if (!(REACTIONS as readonly unknown[]).includes(data.emoji)) return fail("unknown reaction");
+      return { ok: true, value: { type: "REACT", emoji: data.emoji as Reaction } };
     }
     case "SIT": {
       const e = check(["intentId", "seat", "buyIn"]);
