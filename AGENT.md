@@ -39,6 +39,8 @@ pnpm check          # lint + typecheck + tests (run before every commit)
 pnpm test:coverage  # engine coverage
 ```
 
+CI runs lint, typecheck and tests on every push and PR. To run the app and test from a phone, follow README "Run Locally".
+
 ## Where Things Live
 
 | Need | Read |

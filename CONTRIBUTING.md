@@ -23,6 +23,8 @@ pnpm test:coverage    # engine coverage report
 pnpm check            # lint + typecheck + test; run before every commit
 ```
 
+CI (`.github/workflows/ci.yml`) runs `pnpm lint`, `pnpm typecheck` and `pnpm test` on every push and pull request, installing with `--frozen-lockfile`. Actions are pinned to full commit SHAs; update a pin only to a release at least 7 days old.
+
 Adding a dependency: get the owner's approval first, add it with an exact version (`.npmrc` sets `save-exact`), and respect the 7-day release-age rule in `pnpm-workspace.yaml` (ADR 0002).
 
 ## Read These First

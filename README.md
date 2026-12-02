@@ -24,9 +24,66 @@ Not planned: real money, public lobbies, bots, native apps, AI coaching or analy
 
 ## Status
 
-🚧 **Phase 0 — Decisions.** Documentation only; no application code yet. The repository is private.
+🚧 **Phase 0 — Decisions, plus a walking skeleton.** You can play No-Limit Hold'em with friends on your local network today (see below). Everything else in the feature list is still planned. The repository is private.
 
-The tech stack has not been chosen. The owner approves every language, framework, database and vendor through [`docs/technical-decisions.md`](docs/technical-decisions.md) and ADRs in [`docs/adr/`](docs/adr/). [ADR 0001](docs/adr/0001-language-for-engine-and-backend.md) proposes language options.
+Stack (accepted 2026-12-02): TypeScript end-to-end in a pnpm monorepo, Node.js with a plain WebSocket server, React + Vite, Vitest + fast-check, in-memory storage for now ([ADR 0001](docs/adr/0001-language-for-engine-and-backend.md), [0002](docs/adr/0002-monorepo-runtimes-and-interim-storage.md), [0003](docs/adr/0003-test-tooling-and-purity-guards.md)).
+
+## Run Locally
+
+### 1. Install the tools (once)
+
+- **Node.js 22.12 or newer.** With nvm: `nvm install` (reads `.nvmrc`). Check with `node --version`.
+- **pnpm 11.** `corepack enable && corepack prepare pnpm@11.18.0 --activate`, or `npm install -g pnpm@11.18.0`. Check with `pnpm --version`.
+
+### 2. Install and start
+
+```bash
+git clone https://github.com/Arjav1512/Vegas.git
+cd Vegas
+pnpm install        # exact versions from pnpm-lock.yaml
+pnpm dev            # starts the game server (:8787) and the web app (:5173)
+```
+
+Open **http://localhost:5173**.
+
+### 3. Play
+
+1. Enter a table name and your nickname, tick "I am 18 or older", and press **Create table**.
+2. Copy the invite link shown under the table (or **Menu → Copy invite link**).
+3. Open the link in another browser tab, window or private window for each extra player. **Each tab is a separate player**: the seat is remembered per tab, and refreshing a tab keeps your seat.
+4. Everyone clicks **Sit here** on an empty seat and chooses a buy-in.
+5. The host presses **Start game**. Hands then deal automatically 5 seconds after each other.
+
+### 4. Play from phones on the same Wi-Fi
+
+`pnpm dev` listens on your local network as well as `localhost`. The terminal prints the address to use, for example:
+
+```text
+[vegas] from a phone on your Wi-Fi: http://192.168.1.23:5173
+```
+
+Vite also lists the same address as `Network:`. Then:
+
+1. Create the table from that LAN address, not from `localhost`, so the invite link points at an address phones can reach.
+2. Send the invite link to the phones (any messaging app).
+3. On macOS, allow incoming connections for `node` if the firewall asks.
+
+Anyone on the same network can open the app; access to a table still needs its invite link. Use this on a home or trusted network only.
+
+### Useful commands
+
+| Command | What it does |
+|---|---|
+| `pnpm dev` | Server + web app with reload on save |
+| `pnpm check` | Lint, typecheck and all tests (what CI runs) |
+| `pnpm test` | All tests (engine property tests take about a minute) |
+| `pnpm test:coverage` | Engine coverage report (≥ 95% branches enforced) |
+
+Ports: the server uses `PORT` (default 8787); the web app uses 5173. If you change the server port, start the web app with `VEGAS_SERVER=http://127.0.0.1:<port>`.
+
+### Current limits
+
+Everything is kept in memory: restarting `pnpm dev` ends every table. NLHE only; no accounts, ledger, history or themes yet. The shuffle uses the platform CSPRNG; provably fair mode arrives in Phase 2.
 
 An earlier plan for an AI-coach product is archived at git tag `archive/old-plan-v0.1`.
 

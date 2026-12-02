@@ -9,6 +9,18 @@ import { scriptedRng } from "./seeded-rng";
 
 /** Rng that drives shuffle(canonicalDeck()) to exactly `order` (52 distinct cards). */
 export function rngForDeck(order: readonly Card[]): Rng {
+  return scriptedRng(deckPicks(order));
+}
+
+/** Rng that produces the given decks for consecutive hands, then falls back to `after` (for example a seeded RNG). */
+export function rngForDecks(orders: readonly (readonly Card[])[], after: Rng): Rng {
+  const queue = orders.flatMap((o) => deckPicks(o));
+  let i = 0;
+  return { nextUint32: () => (i < queue.length ? queue[i++]! : after.nextUint32()) };
+}
+
+/** The raw values Fisher–Yates must draw to turn the canonical deck into `order`. */
+export function deckPicks(order: readonly Card[]): number[] {
   if (order.length !== 52 || new Set(order).size !== 52) throw new Error("rngForDeck needs 52 distinct cards");
   const arr = canonicalDeck();
   const picks: number[] = [];
@@ -18,7 +30,7 @@ export function rngForDeck(order: readonly Card[]): Rng {
     picks.push(j);
     [arr[i], arr[j]] = [arr[j]!, arr[i]!];
   }
-  return scriptedRng(picks);
+  return picks;
 }
 
 export interface StackSpec {
