@@ -1,22 +1,26 @@
 # security.md — Vegas
 
-> Security, privacy and fairness rules. Source: `AGENT.md` invariants, `PRD.md` §5 and §18.
-> Any change that weakens a rule here MUST be rejected or escalated to the owner.
+> Security, privacy and fairness rules. Any change that weakens a rule here MUST be rejected or escalated to the owner.
+> Related: `PRD.md` §8.5 (identity), §10 (event log), §11 (API); `game-rules.md` (what the engine reveals); `technical-decisions.md` (crypto primitives, `TD-013`).
+> Tags: `[C]` confirmed by the owner, `[D]` derived, `[A]` assumption, `OQ-n` open (`PRD.md` §17).
 
 ## 1. Invariants (hard gates)
 
 | ID | Rule | Verify |
 |---|---|---|
-| INV-1 | Server is authoritative. Never trust client game state, cards or legality. | Fuzz forged/illegal actions → all rejected |
-| INV-2 | Hidden info stays hidden: no hole cards / deck state to other clients, logs, APIs or analysis until hand over and reveal rules allow. | Per-recipient payload snapshots; log-scrub tests |
-| INV-3 | Hand event log append-only. Corrections = new events. | No UPDATE/DELETE path; store permissions |
-| INV-4 | Every event and job versioned; old events replayable. | Replay fixtures per schema version |
-| INV-5 | Analysis jobs idempotent. | Run twice → byte-identical |
-| INV-6 | Live play never blocks on analysis/coach/AI. | Chaos tests |
-| INV-7 | Room access needs valid unexpired invite or membership. | Expired/forged/revoked token tests |
-| INV-8 | Analysis uses only decision-time info of the acting player. | Masked-input tests |
-| INV-9 | Coach never reveals opponent cards not shown at showdown. | Output scanner |
-| INV-10 | Rules engine pure and deterministic. | Property tests |
+| INV-1 | **Server authoritative.** Clients send intents. The server never trusts client game state, cards, amounts or legality. | Fuzz forged and illegal intents → all rejected |
+| INV-2 | **Hidden information stays hidden.** Hole cards, discards, burn cards, undealt deck order and seeds never reach another client, a log, a trace, an error or an API during the session. The only exception is the session-end seed reveal to participants (§5.7). | Per-recipient payload snapshots; log-scrub tests |
+| INV-3 | **`viewFor` is the only producer of client-visible hand state.** | Code review item; architecture test that no other path serializes `HandState` |
+| INV-4 | **Append-only event log.** No updates or deletes of individual events; corrections are new events. History, replays, the ledger and stats are derived from the log. | No UPDATE/DELETE path; store permissions; rebuild-from-log tests |
+| INV-5 | **Versioned events.** Every event carries `schemaVersion`; old events stay replayable. | Replay fixtures per schema version |
+| INV-6 | **Pure, deterministic engine.** No I/O, injected RNG, integer chips. | Property tests; CI purity check |
+| INV-7 | **Table access** requires a valid, unexpired, unrevoked invite token, or an existing seat or membership. | Expired, forged and revoked token tests |
+| INV-8 | **No in-hand assistance.** No HUD, equity, odds, hand-strength labels or opponent stats on the table, or from any endpoint, during a hand. | UI review checklist; API tests for 409 on live data |
+| INV-9 | **No machine-readable hand log during play** (§7). | Contract tests on the WebSocket protocol; no history endpoints for live sessions |
+| INV-10 | **No single party controls the deck.** The server commits to its seed before any client seed is revealed, and client seeds are committed before any is revealed (§5). | Protocol tests; verifier fixtures |
+| INV-11 | **Integer chips, conserved.** Stacks, pots, jackpot balance and ledger always reconcile. | Property tests; ledger reconciliation tests |
+| INV-12 | **Play money only.** No payments, no cash-out value, no currency anywhere in the product. | Review checklist |
+| INV-13 | **Live play never blocks** on projections, stats, exports or any non-live work. | Chaos tests (projection workers down) |
 
 ---
 
@@ -24,155 +28,272 @@
 
 | Threat | Asset | Control |
 |---|---|---|
-| Client sends forged action/amount | Game integrity | Engine validation, `legalActions` only (INV-1) |
-| Client reads opponent cards from payload | Hidden info | `viewFor` single path (INV-2) |
-| Hole cards in logs/traces/errors | Hidden info | Log scrubber, typed redaction |
-| Predictable shuffle | Fairness | CSPRNG, unbiased Fisher–Yates, seed never exposed |
-| Invite link guessing / reuse | Room access | ≥ 128-bit token, hashed, TTL, revocable, rate-limited |
-| Session theft | Accounts | Secure cookies/tokens, revocation, HTTPS/WSS |
-| Live assistance via analysis endpoints | Fairness | 409 for non-completed hands; post-hand only |
-| Replay of old WS frames / duplicate intents | Integrity | `intentId` de-dup, `seq`, `STALE_HAND` |
-| Coach leaks private data | Privacy | Closed input set, validator |
-| LLM provider retains data | Privacy | Opaque IDs only; provider terms reviewed |
-| Event log tampering | Audit | Append-only, restricted writer identity, backups |
-| Abuse / DoS | Availability | Rate limits per user + IP, payload size limits |
-| Collusion / multi-accounting | Fairness | `OQ-19` (lower risk: friends-only, no money) |
+| Client sends forged action or amount | Game integrity | Engine validation, `legalActions` only (INV-1) |
+| Client reads opponent cards from a payload | Hidden info | `viewFor` single path (INV-2, INV-3) |
+| Hole cards or seeds in logs, traces or errors | Hidden info | Typed redaction, log scrubber test (§8) |
+| Server operator stacks the deck | Fairness | Commit-reveal with client seeds (§5) |
+| A player biases the deck with their seed | Fairness | Client seed commit-then-reveal (§5.3) |
+| Operator leaks live cards to a friend | Fairness | **Not prevented** by the protocol (§5.8); mitigated by access controls on restricted data and audit |
+| Third-party HUD scrapes the table | Fairness | No hand log during play, per-session aliases, no live history or stats endpoints (§7) |
+| Invite link guessing or reuse | Table access | ≥ 128-bit tokens, hashed, TTL, revocable, rate-limited (§6) |
+| Guest seat hijack | Seat integrity | Guest token bound to the seat; host-approved reclaim (§4.3) |
+| Session theft | Accounts | Secure, HTTP-only cookies; revocation; HTTPS/WSS |
+| Replayed WebSocket frames or duplicate intents | Integrity | `intentId` de-dup, `seq`, `STALE_HAND` |
+| Host abuses stack adjustments | Ledger integrity | Every adjustment is an event, visible to all players in the audit log `[C]` RQ-28 |
+| Chat abuse | Players | Host mute and remove; rate limits; chat deleted at session end `[C]` RQ-33 |
+| Mass sign-up or abuse | Availability | Allowlist sign-up `[C]`; rate limits per user and IP |
+| Collusion between players | Fairness | Out of scope to detect in v1 (friends-only, play money) |
 
 ---
 
 ## 3. Hidden Information
 
-- `viewFor(state, viewer)` is the ONLY producer of client-visible game state. Code review item. `[C]`
-- A viewer receives: own hole cards; board; public actions; stacks; pots; cards legally revealed at showdown.
-- A viewer NEVER receives: other hole cards, mucked cards, burn cards, deck order, seed, deck commitment preimage.
-- `legalActions` sent only to the acting seat.
-- Spectator view (if `OQ-23` allows): no hole cards at all; optional delay.
-- Replay is rendered per viewer from the event log with the same redaction.
-- Folded and mucked hands remain hidden forever, in every API, replay, report and export.
+### 3.1 Rules
+- `viewFor(state, viewer)` is the ONLY producer of client-visible hand state. `[C]`
+- A viewer receives: own hole cards and own discard; boards; public actions; stacks; pots; cards revealed at showdown or shown by choice; rabbit-hunt cards.
+- A viewer NEVER receives during the session: other players' hole cards or discards, mucked or folded cards, burn cards, undealt deck order, server or client seeds (other than their own client seed), RIT votes before all are in.
+- `legalActions` are sent only to the acting seat.
+- Folded and mucked hands are never shown by any API, replay, history, share link or export. After the session-end reveal they become computable from the seeds by participants who run the verifier; that is the accepted disclosure in §5.7, and no Vegas screen ever renders them.
 
-### Event visibility classes `[A]`
+### 3.2 Event visibility classes `[C]`
+
 | Class | Example | Readable by |
 |---|---|---|
-| `PUBLIC` | `ACTION_TAKEN`, `STREET_DEALT` | Room members (redacted view) |
-| `SEAT_PRIVATE` | `HOLE_CARDS_DEALT` | That seat; pipeline/replay service identity |
-| `SYSTEM_RESTRICTED` | seed, deck order | Pipeline/replay service identity only |
+| `PUBLIC` | `ACTION_TAKEN`, `STREET_DEALT`, `CARDS_SHOWN` | Table participants (via `viewFor` and history projections) |
+| `SEAT_PRIVATE` | `HOLE_CARDS_DEALT`, `DISCARD_MADE` card | That seat; the Table service and replay identity |
+| `SYSTEM_RESTRICTED` | server seed, client seed preimages before reveal, deck order | Table service identity only, until the session-end reveal |
+
+### 3.3 Spectators
+Not in v1 `[C]` RQ-14. A connected user without a seat receives `viewFor(state, NONE)`: public information only.
 
 ---
 
-## 4. Randomness & Fairness
+## 4. Identity: Guests and Accounts
 
-| Rule | Tag |
+### 4.1 Two kinds of player `[C]`
+
+| | Guest | Account |
+|---|---|---|
+| How | Opens an invite link, picks a nickname | Signs in (method `OQ-1`) |
+| Sign-up gate | None (needs a valid invite link) | **Allowlist** managed by the owner `[C]`; open sign-up later by config |
+| Plays a full game | Yes | Yes |
+| Can host | Yes `[C]` RQ-6 (see `OQ-2`) | Yes |
+| Ledger | That session only | Across sessions, with lifetime totals |
+| Hand history, stats, clubs | Not kept after the session | Kept |
+| Identity across sessions | None: a new pseudonym each session | Stable account |
+
+Both can sit at the same table. The host decides whether a table allows guests. `[C]`
+
+### 4.2 Sign-up policy `[C]`
+- Account creation is checked by a single `SignupPolicy`: `ALLOWLIST` now, `OPEN` later. Switching is a configuration change, not a code change.
+- The allowlist holds normalized sign-in identifiers (for example a lower-cased email). It is restricted data (§8) and managed only by the platform admin (the owner) `OQ-7`.
+- Everything that open sign-up needs is built from the start: per-IP and per-user rate limits, account-level abuse flags and a disable switch.
+
+### 4.3 Guest tokens `[C]` RQ-8
+- Joining as a guest creates a `guestSession` with a ≥ 128-bit random token, stored hashed on the server and in an HTTP-only, secure, same-site cookie scoped to the app.
+- The token identifies the guest's seat, buy-ins and ledger rows for that session only.
+- **Reconnect on the same browser:** the cookie restores the seat automatically.
+- **Different device or cleared cookies:** the guest asks to reclaim their seat by nickname; the host (or a co-host) approves. The old token is revoked on approval.
+- Guest tokens expire at the end of the post-session access window (`OQ-3`, default 30 days `[A]`).
+
+### 4.4 Guest signs in mid-session `[C]` RQ-7
+- After the guest confirms, the session's seat, buy-ins, ledger rows and hands **from that session** move to the account. The guest token is revoked.
+- Nothing from earlier sessions is linked, ever.
+- The change is recorded as a table event (`GUEST_LINKED_ACCOUNT`) so the ledger stays derivable from the log.
+
+### 4.5 Pseudonyms and data lifecycle `[C]` RQ-9, RQ-10
+- Within stored hands, a guest appears as a per-session pseudonym: "Nickname (guest)". The pseudonym is never linked across sessions.
+- After a session ends, the host and logged-in participants keep the session record (ledger, settlement, verify data, their own hands). Guest participants can open it with their browser token during the access window (`OQ-3`).
+- Guest results never enter any lifetime ledger, leaderboard or stats.
+- Retention and purge: `OQ-4`. A purge removes a whole session's streams as one audited operation; it never edits individual events (INV-4).
+
+### 4.6 Sessions and authentication
+- Account sessions are revocable; sign-out invalidates server-side. `[C]`
+- WebSocket authenticates on upgrade (account cookie or guest cookie); seat and table access is re-checked on `JOIN_TABLE` and `RESUME`. `[C]`
+
+### 4.7 Authorization matrix `[C]`
+
+| Action | Required |
 |---|---|
-| Production shuffle uses a CSPRNG from the platform's secure source. | `[A]` ENG-003 |
-| Fisher–Yates with unbiased index selection (rejection sampling, no modulo bias). | `[A]` |
-| RNG injected; tests use seedable RNG; test RNG MUST NOT be reachable in production build/config. | `[C]` + `[A]` |
-| Seed / deck order never sent to clients, never logged, stored only encrypted/restricted. | `[A]` SEC-005 |
-| `deckCommitment = sha256(deckOrder ‖ salt)` stored at `HAND_STARTED`. | `[A]` |
-| Provably-fair reveal to players: `OQ-18`. | open |
+| Create a table | Account, or guest when guest hosting is enabled (`OQ-2`) |
+| Join a table / open WebSocket for it | Valid invite token or existing seat or membership (INV-7); guest only if the table allows guests |
+| Sit, buy in, rebuy | Seated participant; host approval when required |
+| Approve buy-ins, adjust stacks, pause, change blinds, remove players, manage invites, trigger bomb pots | Host or co-host |
+| Appoint or remove co-hosts, end the session, transfer host | Host only |
+| View session ledger | Session participants |
+| View session-end seed reveal and verify page | Session participants, after the session ends |
+| View a hand replay | Participant in that hand, after the hand closed and the session ended (`HIST`) |
+| Open a shared hand link | Anyone with the link `[C]` RQ-34; shows only cards that were shown |
+| View own stats and lifetime ledger | The account itself; never other users |
+| Manage the sign-up allowlist | Platform admin |
+| Club actions | Club roles (`PRD.md` §8.10) |
+
+An authorization matrix test covers every endpoint × role.
 
 ---
 
-## 5. Identity, Sessions, Authorization
+## 5. Randomness and the Provably Fair Protocol
 
-- Sign-in method: `OQ-9`. Do not choose.
-- Sessions revocable; sign-out invalidates server-side. `[A]`
-- WebSocket authenticates on upgrade; membership re-checked on `JOIN_ROOM` and `RESUME`. `[C]`
-- Authorization per request `[C]`:
+### 5.1 Goals `[C]`
+- The deck for every hand is a uniform random permutation.
+- **No single party** (the server operator included, or any one player) can choose or predict the deck.
+- Every participant can verify every hand of the session after it ends.
+- Provably fair is **always on** `[C]` RQ-3.
 
-| Resource | Required |
+### 5.2 Building blocks `[C]`
+- Server seeds come from the platform CSPRNG (32 bytes).
+- Client seeds come from the browser's CSPRNG (32 bytes).
+- `H` = SHA-256. `HMAC` = HMAC-SHA-256. Final choice of the keyed generator: `TD-013`.
+- Every hash input is domain-separated (a fixed `vegas/...` label) and length-prefixed.
+- The engine receives only an `Rng`. It never sees seeds (INV-6).
+
+### 5.3 Per-hand protocol `[C]`
+
+Notation: hand `h` in session `S`; dealt-in seats `i ∈ D_h`; `alias_i` is the per-session alias of seat `i`'s player (§7).
+
+| Step | Who | What |
+|---|---|---|
+| 1. Server commit | Server | Draws `serverSeed_h`. Publishes `C_h = H("vegas/server/v1" ‖ S ‖ h ‖ serverSeed_h)` to every seated player before any client seed for `h` is revealed. |
+| 2. Client commit | Each client | Draws `clientSeed_{i,h}`. Sends `c_{i,h} = H("vegas/client/v1" ‖ S ‖ h ‖ alias_i ‖ clientSeed_{i,h})`. |
+| 3. Commit close | Server | At hand start, fixes `D_h` and the set of received commits. Broadcasts `C_h` and all commits for `h`. No reveal is accepted before this broadcast. |
+| 4. Client reveal | Each client | Sends `clientSeed_{i,h}`. The server rejects a seed that does not match its commit. The server does **not** relay any reveal to other clients before the deadline. |
+| 5. Derive key | Server | `K_h = HMAC(serverSeed_h, "vegas/deck/v1" ‖ S ‖ h ‖ C_h ‖ list of (alias_i ‖ clientSeed_{i,h}) for every revealed seat, sorted by seat)` |
+| 6. Shuffle | Server | Builds the keyed generator from `K_h` (`TD-013`), passes it to the engine as `Rng`; the engine runs Fisher–Yates (`game-rules.md` §4.2). |
+| 7. Record | Server | `HAND_STARTED` includes `C_h`, the commits, which seats revealed, and `deckCommitment = H("vegas/deck-order/v1" ‖ deck order)`. Seeds are `SYSTEM_RESTRICTED`. |
+
+**Pipelining (no added latency):** steps 1–2 for hand `h+1` happen during hand `h` or the between-hands window. A client sends its commit for `h+1` together with its reveal for `h`. Only step 4 waits at hand start, inside the between-hands countdown.
+
+### 5.4 Missing seeds `[C]`
+- A seat that has not committed by step 3 is dealt in but contributes no seed for that hand.
+- A seat that committed but does not reveal by the deadline (default 2 s `[A]`) is excluded from `K_h`. The hand is dealt and the hand record marks the seat "seed missing".
+- If no client seed is revealed, the hand is dealt from `serverSeed_h` alone and marked **server-only**. The verify page shows this.
+- A seat with "seed missing" on 3 consecutive hands gets a table notice `[A]`.
+
+### 5.5 What withholding can do
+Because reveals are not relayed before the deadline, an honest server prevents any player from seeing other seeds before revealing. If the operator colludes with a player, that player can see the other seeds and decide whether to withhold their own. This gives a choice between at most two decks per hand. It is visible on the verify page as "seed missing". This residual risk is accepted and documented. `[C]`
+
+### 5.6 Verification algorithm `[C]`
+Each client stores locally, for every hand it played: `C_h`, the commit set, its own `clientSeed`, its own hole cards and the public cards. After the session ends, the verify page:
+1. Downloads the reveal bundle (§5.7).
+2. Checks `H(serverSeed_h)` against the `C_h` **stored on that client during the hand** (not the server's copy).
+3. Checks every revealed `clientSeed` against its commit, and that its own seed is included.
+4. Recomputes `K_h`, the shuffle and the deal order (`game-rules.md` §4.3) **in the browser**, using the published verifier code.
+5. Checks that the recomputed deck matches its own hole cards, every board card, every shown card, rabbit-hunt cards and `deckCommitment`.
+6. Reports per hand: verified, mismatch (with detail), server-only or seed missing.
+
+The verifier is the same engine and fairness code that the server runs (see ADR 0001). A plain-text description of the algorithm is published so anyone can write an independent verifier.
+
+### 5.7 Session-end reveal `[C]` RQ-2, RQ-5
+- A session ends when the host ends it or after 30 minutes with no hands. The reveal bundle is produced then and never earlier.
+- The bundle contains, for every hand: `serverSeed_h`, all revealed client seeds, all commits, and `engineVersion`.
+- **Only session participants** (anyone dealt into at least one hand) can download it.
+- **Accepted disclosure:** with the bundle, a participant can compute every card of every hand in the session, including folded and mucked hands, discards, burns and the undealt deck. Before a session starts, and on the verify page, the UI says so plainly, for example: "When this session ends, players can verify every hand. Verification also reveals folded and mucked cards."
+- Vegas screens (history, replay, share links, exports) still never render unshown cards.
+
+### 5.8 What the protocol does not prove
+- It does not stop a dishonest operator from **seeing** cards during a hand and leaking them. That is a trust-in-operator issue, mitigated by restricting access to live state and by audit logs.
+- It does not detect players sharing their cards with each other outside the app.
+- It proves the deck was fixed before any client seed was revealed and depended on every revealed client seed.
+
+### 5.9 Test RNG
+The seedable test RNG MUST NOT be reachable in a production build or configuration. CI checks this.
+
+---
+
+## 6. Invite Tokens `[C]`
+
+- ≥ 128 bits from the CSPRNG, URL-safe encoding.
+- Store `tokenHash` only; never plaintext in the database, logs or traces.
+- Default TTL 24 h; the host can revoke any time.
+- Acceptance rate-limited (for example 10/min/IP).
+- The preview endpoint reveals only the table name, host display name, variant, stakes, free seats and whether guests are allowed.
+- Responses: invalid `404 INVITE_INVALID`, expired `410 INVITE_EXPIRED`, revoked `410 INVITE_REVOKED`, ended `409 SESSION_ENDED`, guests not allowed `403 GUESTS_NOT_ALLOWED`.
+- Removing a player revokes any invite they created (co-hosts) and their seat; existing tokens they hold stop working for them. `[A]`
+
+---
+
+## 7. Anti-HUD Measures
+
+Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is impossible: a client can always read its own WebSocket frames and page, and accessibility requires text alternatives for cards. **Accessibility always wins over anti-scraping.**
+
+| Measure | Detail |
 |---|---|
-| Create room | Authenticated user |
-| Read room / join WS room | Membership (INV-7) |
-| Mutate room, invites, remove member | Ownership |
-| Replay / analysis / report of a hand | Participant in that hand AND hand `COMPLETED` |
-| Another user's stats | Shared room membership AND visibility allows (`OQ-11`, default private) |
-
-- Authz matrix test covers every endpoint × role.
-
----
-
-## 6. Invite Tokens `[C]` + `[A]`
-
-- ≥ 128 bits from CSPRNG, URL-safe encoding.
-- Store `tokenHash` only; never plaintext in DB, logs or traces.
-- Default TTL 24 h; owner can revoke any time.
-- Acceptance rate-limited (e.g. 10/min/IP).
-- Preview endpoint reveals only room name, host display name, free seats.
-- Responses: invalid `404 INVITE_INVALID`, expired `410 INVITE_EXPIRED`, revoked `INVITE_REVOKED`, closed `409 ROOM_CLOSED`.
-- Max uses / guest joins / revoke-on-removal: `OQ-8`.
+| No hand log during play | The client holds only the current hand's state. No list of past hands, no structured action history, no export, no history endpoint is reachable for a live session. |
+| Last-hand summary only | The table may show a visual summary of the previous hand (`RQ-35`), rendered from current state, not a downloadable log. It is cleared when the next hand starts. |
+| Per-session aliases | WebSocket frames identify players by a per-session alias (`sp_…`), never account IDs. A scraper cannot join a player across sessions from frame data. |
+| No live stats | Personal stats update only after the session ends (`RQ-36`). No endpoint returns any player's stats for a live session. |
+| Minimal frames | Frames carry only what the current view needs. No hidden fields "for later". |
+| Rate limits | WebSocket message rate and REST rate limits per connection, user and IP. |
+| No public API | There is no documented third-party API for live tables. |
 
 ---
 
-## 7. Input Validation & Rate Limits
+## 8. Input Validation, Rate Limits, Data Protection
 
-- Validate every REST body and WS frame against a schema; reject unknown fields. `[A]`
-- Max WS frame size and message rate per connection `[A]`; exceed → `RATE_LIMITED` then disconnect.
-- Every mutating client message carries `intentId`; server de-duplicates (same `intentId` → same `ACK`). `[A]`
-- Every state-bearing server frame carries `seq`; gaps → client `RESUME`.
-- All amounts are integers; reject negatives, non-integers, overflow.
-- Rate limits per user and per IP on all API and WS entry points. `[C]`
+### 8.1 Validation and limits
+- Validate every REST body and WebSocket frame against a schema; reject unknown fields. `[C]`
+- Maximum frame size and message rate per connection; exceeding them → `RATE_LIMITED`, then disconnect.
+- Every mutating client message carries an `intentId`; the server de-duplicates it (same `intentId` → same `ACK`).
+- Every state-bearing server frame carries `seq`; a gap makes the client send `RESUME`.
+- All amounts are integers; reject negatives, non-integers and overflow.
+- Rate limits per user, per guest token and per IP on every entry point. `[C]`
 
----
-
-## 8. Data Protection
+### 8.2 Data protection
 
 | Data | At rest | In logs/traces | Exposed via API |
 |---|---|---|---|
-| Hole cards (during/after hand) | Encrypted or restricted | Never | Per reveal rules only |
-| Seed / deck order | Encrypted, restricted | Never | Never (`OQ-18`) |
-| Invite tokens | Hash only | Never | Only to owner on creation |
-| Session secrets | Hashed/managed | Never | Never |
-| Email | Restricted | Never | Self only |
-| Stats | Normal | Opaque IDs only | Per visibility |
+| Hole cards, discards | Restricted (`SEAT_PRIVATE`), encrypted `TD-014` | Never | Owner only; others per reveal rules |
+| Seeds, deck order | Restricted, encrypted | Never | Participants after session end only |
+| Invite and guest tokens | Hash only | Never | Plaintext only to the creator, once |
+| Session secrets | Hashed or managed | Never | Never |
+| Email / sign-in identifier, allowlist | Restricted | Never | Self and platform admin only |
+| Chat | Live state only; deleted at session end | Never | Table participants during the session |
+| Ledger, stats | Normal | Opaque IDs only | Per §4.7 |
 
 - Transport: HTTPS/WSS only. `[C]`
-- Secrets in managed secret store/config, never in repo. `[C]`
-- Automated log scrubber test: fail build if logs/traces contain card patterns tied to private fields, tokens or secrets. `[C]`
+- Secrets live in a managed secret store or environment config, never in the repository. `[C]`
+- An automated log-scrubber test fails the build if logs or traces contain card patterns tied to private fields, seeds, tokens or secrets. `[C]`
 
 ---
 
-## 9. AI / Coach Safety
+## 9. Legal Boundary `[C]`
 
-- Coach and analysis never touch live hands (core design rule). `[C]`
-- Room + Engine has no code, network or queue dependency on analysis/coach (ARCH-001).
-- No endpoint returns analysis/equity/report for a non-`COMPLETED` hand → `409 HAND_NOT_COMPLETE`.
-- `REPORT_READY` sent only after `COMPLETED`.
-- Coach input = closed set: player's `DecisionFeatures`, redacted replay, own `PlayerTrend`s, KB slugs. Nothing else.
-- LLM requests (if any, `OQ-15`): opaque IDs only; no email, names or other users' private data. Provider retention terms reviewed before selection.
-- Grounding validator rejects output with numbers not in inputs or unrevealed opponent cards → retry once → template mode.
-- Opponent modelling for exploitative advice: `OQ-17` (privacy implication; default off).
+- Play money only, permanently. No payments, purchases, prizes, cash-out value or chip sales.
+- No currency symbols or currency fields anywhere, including the ledger and settlement view (`RQ-12`). Settlement shows chips and says players settle outside the app.
+- Users confirm they are 18 or older at sign-up and guest join (self-declared) `[C]` RQ-11.
+- Any change that touches money requires legal review first and is outside the product scope.
 
 ---
 
-## 10. Privacy, Retention, Audit
+## 10. Audit
 
-- Stats private by default. `[A]`
-- Account deletion behaviour (anonymize vs delete; effect on others' replays): `OQ-10`.
-- Hand-history retention: `OQ-10`.
-- Audit-log: owner actions, membership changes, invite create/revoke, `CORRECTION` events. `[C]`
-- Backups: relational store + event log daily; restore tested quarterly. `[C]`
-- Never commit real user data; fixtures are synthetic.
-- Real money: out of scope; any change requires legal review first (`OQ-1`).
+Audit-logged as table or platform events `[C]`: host and co-host actions (approvals, stack adjustments, blind changes, removals, pauses), invite create and revoke, guest seat reclaims, guest-to-account links, allowlist changes, corrections, session purges. Stack adjustments are visible to every player at the table.
+
+Backups: relational store and event log daily; restore tested quarterly. `[C]`
 
 ---
 
 ## 11. PR Security Checklist
 
-- [ ] No client-trusted state, cards or legality
-- [ ] All client-facing game state goes through `viewFor`
-- [ ] No hole cards, seeds, deck order, tokens or secrets in logs, errors, traces
-- [ ] New endpoint/WS message has schema validation, rate limit, authz test
-- [ ] Analysis/report paths return 409 for live hands
-- [ ] Engine still pure (no I/O, no global RNG)
-- [ ] Event log still append-only; schema changes versioned
-- [ ] No new dependency without `Accepted` TD
-- [ ] No secrets or real data committed
+- [ ] No client-trusted state, cards, amounts or legality
+- [ ] All client-facing hand state goes through `viewFor`
+- [ ] No hole cards, discards, seeds, deck order, tokens or secrets in logs, errors or traces
+- [ ] No hand log, history or stats reachable for a live session; frames use per-session aliases
+- [ ] No in-hand equity, odds, hand-strength labels or opponent stats
+- [ ] New endpoint or WebSocket message has schema validation, a rate limit and an authorization test
+- [ ] Engine still pure (no I/O, no global RNG); test RNG unreachable in production
+- [ ] Fairness protocol order intact (server commit → client commits → close → reveals)
+- [ ] Event log still append-only; schema changes versioned with an upcaster and fixture
+- [ ] No currency, payment or prize concepts introduced
+- [ ] No new dependency without an `Accepted` TD
+- [ ] No secrets or real user data committed
 
 ## 12. Incident Handling `[A]`
 
 | Event | Action |
 |---|---|
-| Suspected hidden-info leak | Stop affected room service; preserve logs; fix; notify owner |
-| Event replay mismatch | `INTEGRITY_ERROR`, alert, no features written, investigate |
-| Token/secret exposure | Rotate immediately; revoke sessions/invites |
-| DLQ growth | Alert; analysis down does not affect play (INV-6) |
+| Suspected hidden-information leak | Stop affected table service; preserve logs; fix; notify the owner |
+| Verifier mismatch reported | Freeze the session record; investigate; notify affected participants |
+| Event replay mismatch | `INTEGRITY_ERROR`, alert, stop projections for that stream, investigate |
+| Token or secret exposure | Rotate immediately; revoke sessions, guest tokens and invites |
+| Projection lag | Alert; live play unaffected (INV-13) |

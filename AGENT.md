@@ -1,114 +1,68 @@
 # AGENT.md — Vegas
 
-Guidance for AI coding agents working in this repository.
+Guidance for AI coding agents (and people) working in this repository.
 
 ## Project
 
-Vegas is "Stockfish, but for poker": an online poker platform for private games with friends, plus a post-game analysis engine and AI coach that learns each player's style over time.
+Vegas is private online poker for a friend group's home games: a host creates a table, shares a link, and friends join from any device, as guests or with accounts. Play money only. Web app, installable as a PWA. 2–9 seats.
 
-Loop: **Play → Remember → Analyze → Explain → Improve**
+v1: No-Limit Hold'em, Pot-Limit Omaha (4 card), Pineapple Hold'em, Double Board Omaha; home-game rules (run it twice, bomb pots, 7-2, rabbit hunt, show cards); provably fair shuffle with a verify page; host controls; session and lifetime ledger with settlement; clubs, leaderboards, jackpot; hand history, replayer, export; private personal stats; themes; accessibility.
+
+Out of scope: real money, public lobbies, bots, native apps, AI coaching or analysis.
 
 ## Status
 
-- Planned, not started. Repository is private.
-- Architecture: draft v0.1 (`vegas_architecture.excalidraw`).
-- Tech stack: **TBD**. Do not pick languages, frameworks, databases or vendors without explicit approval from the owner. Propose options with trade-offs instead.
-- Current phase: **Phase 0 — Decisions**. ADR 0001 (language) is `Proposed`, awaiting the owner.
+- **Phase 0 — Decisions.** Docs only; no application code.
+- **Tech stack: TBD.** The owner is the sole approver. Never pick a language, framework, database, vendor or dependency. Propose options with trade-offs (`docs/technical-decisions.md`). ADR 0001 (language) is `Proposed`.
+- Old AI-coach plan: git tag `archive/old-plan-v0.1`. Nothing from it applies unless re-adopted in these docs.
 
-## Key Documents
+## Non-negotiable Principles
 
-| File | Purpose |
+1. **Server authoritative.** Clients send intents and render only server-provided state and legal actions.
+2. **Pure engine.** No I/O, injected seedable RNG, integer chips, raise-to amounts, deterministic.
+3. **Variant-pluggable engine.** Hole cards, discards, boards, board structure and betting structure are data (`docs/game-rules.md` §2). Never hard-code NLHE assumptions such as "2 hole cards" or "1 board".
+4. **`viewFor` is the only producer of client-visible hand state.** Hole cards, discards, burns, deck order and seeds never leak to other clients, logs or APIs.
+5. **Append-only, versioned event log.** History, replays, the ledger and stats are projections of it.
+6. **Fair table.** No HUD, equity, odds, hand-strength labels or opponent stats during a hand. No machine-readable hand log during play.
+7. **No single party controls the deck.** Server commit → client seed commits → reveals → keyed shuffle. Seeds are revealed at session end to participants only.
+8. **Play money only.** No currency anywhere.
+
+Hard gates: `INV-1`…`INV-13` in `docs/security.md` §1. If a task would weaken one, stop and ask the owner.
+
+## Where Things Live
+
+| Need | Read |
 |---|---|
-| `docs/PRD.md` | Requirements, data models, API, roadmap, open questions (`OQ-*`) |
-| `docs/game-rules.md` | Canonical NLHE rules for the engine |
-| `docs/security.md` | Invariants, threat model, PR security checklist |
-| `docs/technical-decisions.md` | Decision register; only `Locked`/`Accepted` decisions may be implemented |
-| `docs/mvp-plan.md` | Phases, tasks, acceptance and exit criteria |
-| `docs/adr/` | Architecture decision records |
-| `docs/design.md` | UI/UX design brief |
-| `docs/architecture.svg` | Rendered diagram; source is `vegas_architecture.excalidraw` |
+| Requirements, flows, data model, API, edge cases, open questions | `docs/PRD.md` |
+| Rules for every variant and home-game rule, test matrix | `docs/game-rules.md` |
+| Invariants, identity (guest vs account), fairness protocol, anti-HUD | `docs/security.md` |
+| Table design, layouts, states, themes, accessibility | `docs/design.md` |
+| Components and data flow | `docs/architecture.md` |
+| Stack decisions and options | `docs/technical-decisions.md`, `docs/adr/` |
+| Phases, tasks, exit criteria | `docs/mvp-plan.md` |
 
-## Core Design Rule
+Read the documents relevant to your task before making changes. If two documents conflict, stop and ask the owner.
 
-**The game engine owns live state. AI coaching is post-hand and advisory.**
+## Tags
 
-- The coach and analysis engine never read, write or influence a live hand.
-- No real-time assistance to any player during play.
-- Analysis runs only after a hand closes.
+`[C]` confirmed by the owner · `[D]` derived from standard rules · `[A]` assumption: implement behind config and list in the PR · `OQ-n` open question: never decide it yourself · `RQ-n` resolved question (`docs/PRD.md` §16).
 
-## Architecture (v0.1)
+## Conventions
 
-### Live play → post-hand intelligence
+Integer chips · cards `Ah`, `Td` · raise-to amounts · opaque type-prefixed IDs (`usr_`, `gst_`, `tbl_`, `ses_`, `hand_`, `sp_`, `evt_`) · UTC ISO-8601 · `/api/v1` JSON with `{error:{code,message,details}}` · every event has `schemaVersion`; every hand pins `engineVersion` and `fairnessVersion`.
 
-1. **Client App**: lobby, private share links, poker table, live actions, profiles, hand replay, coach dashboard, theory library.
-2. **API + Identity**: sign-in, sessions, access checks, HTTPS API + WebSocket entry, rate limits, invite-token checks, profile and report reads.
-3. **Room + Poker Engine**: room lifecycle, seats, reconnects, authoritative rules and turn order, pot/stack/legal-action validation. Single source of truth for live play.
-4. **Hand Event Pipeline**: append-only action/state history with position, context and outcome. Hand close triggers an async analysis job. Processing is idempotent and versioned.
-5. **Poker Analysis Engine**: replay and decision feature extraction (pot odds, equity, ranges, position), comparison against strategy baselines. Solver integration is optional, later.
-6. **Player Memory + Coach**: longitudinal style and tendencies, strengths, leaks, progress trends, evidence-grounded explanations, theory/terms/history, personalized next-step training.
+## Build Order
 
-### Persistence
+Follow `docs/mvp-plan.md`: 0 Decisions → 1 Engine core + NLHE → 2 Event log + fairness → 3 Live NLHE (alpha) → 4 Full UI (beta) → 5 PLO4, Pineapple, DBO → 6 Home-game rules (**MVP**) → 7 Accounts → 8 History and stats → 9 Clubs and jackpot. Do not start a phase until the previous phase's exit criteria are met.
 
-| Store | Holds | Used by |
-|---|---|---|
-| Relational Domain Store | users, profiles, memberships, rooms, hand metadata, stats, permissions, report references | API + Identity |
-| Live State + Cache | presence, room/session snapshots, reconnect state, pub/sub fan-out, expiring invite tokens | Room + Poker Engine |
-| Durable Hand Event Log | ordered actions and state transitions, replayable decision context, audit trail, event schema versions | Hand Event Pipeline |
-| Intelligence + Knowledge Store | feature snapshots, player trends, coach reports, improvement history, curated theory/terminology/history content (search index only if needed) | Analysis Engine, Coach |
+## Working Rules
 
-### Cross-cutting
-
-Authorization and room ownership, input validation and rate limits, telemetry/traces/audit logs, secrets and config, backups and retention, versioned events and jobs, recovery and reconnect handling.
-
-## Invariants (never break)
-
-1. Server is authoritative. Never trust client-submitted game state, card values or action legality.
-2. Hidden information stays hidden. Never send a player's hole cards or deck state to other clients; never expose them in logs, APIs or analysis until the hand is over and reveal rules allow it.
-3. Hand event log is append-only. No updates or deletes; corrections are new events.
-4. Every event and job carries a schema version. Old events must remain replayable.
-5. Analysis jobs are idempotent. Re-running a job for the same hand and version produces the same result.
-6. Live play must never block on analysis, coaching or any AI call.
-7. Room access requires a valid, unexpired invite token or membership.
-
-## Coaching Standard
-
-Explanations must be grounded in the hand's actual data, not generic advice.
-
-Bad: "You made a bad move."
-Good: "You did X because of Y. Given the range, position, pot odds and previous action, Z was better, and here's why."
-
-- Cite concrete numbers (pot odds, equity, stack-to-pot ratio) when used.
-- Reference the player's own historical tendencies when relevant.
-- State uncertainty when equity or ranges are estimated.
-- Frame advice as advisory, never as certain.
-
-## Suggested Build Order
-
-1. Poker rules engine (pure, deterministic, fully unit-tested; no I/O).
-2. Hand event schema + append-only log.
-3. Rooms, seats, invite links, WebSocket play.
-4. Accounts, profiles, hand history and replay.
-5. Post-hand analysis (pot odds, equity, position features).
-6. Player memory and trend aggregation.
-7. AI coach explanations.
-8. Theory, terminology and poker history library.
-9. Optional solver integration.
-
-## Agent Working Rules
-
-- Read `README.md`, the key documents above and the architecture diagram before large changes.
-- Keep the rules engine pure and deterministic; inject randomness (shuffles) via a seedable source so hands are reproducible in tests.
-- Write tests for every rule change: blinds, betting rounds, side pots, all-ins, split pots, hand ranking, showdown order.
-- Do not add dependencies or infrastructure without approval while the stack is TBD.
-- Update this file, the architecture diagram and `docs/architecture.svg` when architecture decisions are made.
-- Keep commits small and scoped; describe the why in commit messages.
-- Never commit secrets, tokens or real user data.
-
-## Open Decisions
-
-- Language, frameworks and hosting.
-- Concrete databases for each store.
-- Game variants beyond No-Limit Texas Hold'em.
-- Equity/range calculation approach and solver choice.
-- LLM provider for coach explanations.
-- Data retention policy for hand histories.
+- One task per session/PR. Plan first, write failing tests, then the minimal code.
+- Every rule change ships with tests from `docs/game-rules.md` §19. Use seeded RNGs or fixed decks.
+- Keep the engine and fairness module pure; the test RNG must be unreachable in production.
+- No dependency or infrastructure without an `Accepted` TD.
+- Schema change → version bump + upcaster + fixture.
+- Never log or expose hole cards, discards, seeds, deck order, tokens or secrets.
+- Fixtures are synthetic; never commit real user data or secrets.
+- Update the docs (and `docs/architecture.md`) when a decision changes them.
+- Small commits; messages explain *why*.

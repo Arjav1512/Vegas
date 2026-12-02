@@ -1,9 +1,6 @@
 # CODEOWNERS for Vegas
 #
-# Replace @REPLACE_WITH_OWNER with the owner's GitHub username (or a team, e.g. @your-org/vegas-maintainers).
-# GitHub then requests the owner's review automatically on every pull request.
-#
-# The owner is the sole approver of stack, dependencies, and infrastructure
+# The owner is the sole approver of scope, stack, dependencies and infrastructure
 # (docs/technical-decisions.md), so every path is owned.
 #
 # Solo maintainer? Do NOT enable "Require review from Code Owners" in branch protection:
@@ -12,20 +9,20 @@
 #
 # Later rules take precedence over earlier ones.
 
-*                               @REPLACE_WITH_OWNER
+*                       @Arjav1512
 
 # Specs, decisions, and agent instructions
-/docs/                          @REPLACE_WITH_OWNER
-/AGENT.md                       @REPLACE_WITH_OWNER
-/CLAUDE.md                      @REPLACE_WITH_OWNER
-/vegas_architecture.excalidraw  @REPLACE_WITH_OWNER
+/docs/                  @Arjav1512
+/AGENT.md               @Arjav1512
+/CLAUDE.md              @Arjav1512
 
 # Security, licensing, and repository settings
-/SECURITY.md                    @REPLACE_WITH_OWNER
-/LICENSE                        @REPLACE_WITH_OWNER
-/.github/                       @REPLACE_WITH_OWNER
+/SECURITY.md            @Arjav1512
+/LICENSE                @Arjav1512
+/.github/               @Arjav1512
 
-# Highest-risk code paths (created in Phases 1–2; see docs/mvp-plan.md §4)
-/engine/                        @REPLACE_WITH_OWNER
-/events/                        @REPLACE_WITH_OWNER
-/tests/fixtures/                @REPLACE_WITH_OWNER
+# Highest-risk code paths (created from Phase 1; see docs/mvp-plan.md §4)
+/packages/engine/       @Arjav1512
+/packages/fairness/     @Arjav1512
+/packages/protocol/     @Arjav1512
+/tests/fixtures/        @Arjav1512

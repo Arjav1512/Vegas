@@ -1,28 +1,35 @@
 # ADR 0001: Language for the Rules Engine and Backend
 
 - Status: Proposed
-- Date: 2026-11-16
-- Decision ID: TD-001, TD-002 (shapes TD-003 and TD-004)
-- Related: OQ-21; INV-10; L-04, L-08; NFR-002, NFR-003, NFR-007, NFR-012; ANL-014
+- Date: 2026-11-16 (context revised 2026-12-02 for the home-game rescope)
+- Decision ID: TD-001, TD-002 (shapes TD-003, TD-004, TD-008, TD-013)
+- Related: INV-6 (pure engine), INV-10 (no single party controls the deck); L-05, L-06, L-10; NFR-002, NFR-004, NFR-010; FAIR-004, STAT-004
 
 > This is an options memo. Nothing here may be implemented until the owner fills in the Decision section and the status becomes `Accepted`.
 
+## Revision note (2026-12-02)
+
+The product changed from an AI-coach platform to a private home-game platform (old plan: tag `archive/old-plan-v0.1`). Three things changed the trade-offs:
+
+1. **The verifier runs in the browser.** Players must be able to verify every hand without trusting the server (`security.md` §5.6). The verifier needs the exact shuffle, deal order and fairness derivation the server uses. Sharing that code between server and client is now a correctness and trust requirement, not a convenience.
+2. **More evaluation work.** Omaha evaluates 60 combinations per player per board; DBO doubles that; the all-in EV stat (post-session) needs equity for Hold'em and Omaha. All of it is off the live path.
+3. **No analysis product.** The Python option existed for analysis and strategy baselines. It no longer serves a requirement and is dropped.
+
 ## Context
 
-Phase 1 builds a pure, deterministic No-Limit Hold'em rules engine. The language chosen for it constrains everything after, because the same engine must be importable by the Room service (live play), the Analysis engine (replay), and the tests (`game-rules.md` §1).
-
-Requirements that bear on the choice:
+Phase 1 builds a pure, deterministic, variant-pluggable rules engine (NLHE first, designed for PLO4, Pineapple and DBO). The same engine must be importable by the Table Service (live play), replay, the browser verifier and the replayer, and the tests (`game-rules.md` §1).
 
 | Requirement | What it demands of the language |
 |---|---|
-| INV-10, L-04 | Pure module, no I/O, injected seedable RNG; ideally purity enforced by tooling rather than review |
-| NFR-012 | Any historical hand replayable bit-for-bit given its `engineVersion`, so no hidden sources of non-determinism |
-| Chips are integers | Exact integer arithmetic with overflow guards |
-| NFR-002 | `apply()` p99 ≤ 2 ms per action (easy for every option) |
-| NFR-003, ANL-014 | Post-hand equity by Monte Carlo (≥ 20,000 samples) plus exact enumeration when cheap, within a p95 60 s analysis budget. This is the only CPU-heavy path, and it runs asynchronously, off the live path (INV-6) |
-| NFR-007 | 500 rooms, 3,000 concurrent WebSocket connections, 50 hands/s (modest for every option) |
-| UI-001 | The client renders only server `legalActions`, so the client never *needs* the engine; sharing it helps only for replay and display |
-| L-08 | Live → intelligence is one-way via the event log and job queue, so analysis can later run in a different runtime without touching the engine |
+| INV-6, L-05 | Pure module, no I/O, injected RNG; ideally purity enforced by tooling |
+| L-06 | Data-driven variant framework (`game-rules.md` §2) |
+| NFR-010 | Any hand replayable bit-for-bit given its `engineVersion`; no hidden non-determinism |
+| FAIR-004, INV-10 | The same shuffle, deal order and key derivation in the browser verifier as on the server |
+| Integer chips | Exact integer arithmetic with overflow guards |
+| NFR-002 | `apply()` p99 ≤ 2 ms (easy in every option) |
+| NFR-004 | 100 tables, 900 WebSocket connections (modest in every option) |
+| STAT-004 | Post-session equity for all-in EV, including Omaha (CPU-heavy but asynchronous, INV-13) |
+| UI-001 | The client never needs the engine for legality; it needs it only for the verifier and replayer |
 | Team | Small team, owner-approved dependencies only, agent-assisted development |
 
 ## Options
@@ -30,104 +37,79 @@ Requirements that bear on the choice:
 ### A. TypeScript end-to-end
 
 **Pros**
-
-- One language for engine, server, analysis, and client. The engine is a package imported directly by the Room service, analysis workers, and a client-side replay viewer.
-- Event and WebSocket schemas are defined once and shared, which simplifies contract tests.
-- Mature WebSocket ecosystem and fast iteration; the smallest Phase 0 setup.
+- One language for engine, fairness module, server and client. The browser verifier and replayer import the same packages the server runs, so "verified in the browser" means verified with the server's own code.
+- Event and WebSocket schemas defined once and shared.
+- Mature WebSocket and PWA ecosystem; the smallest Phase 0 setup.
+- Native Web Crypto (SHA-256, HMAC) in browsers and the server runtime, matching TD-013's first option.
 
 **Cons**
+- Slowest of the three for tight evaluator loops (Omaha all-in EV). Acceptable because it runs post-session.
+- Numbers are IEEE-754 doubles: integer chips are exact only up to 2^53, and no fractional arithmetic is allowed (already a convention). `BigInt` or careful byte handling is needed for the keyed generator.
+- No built-in seedable PRNG; the test RNG is a small in-repo module.
+- Static types vanish at runtime, so every boundary needs schema validation (already required).
 
-- Slowest of the four options for tight numeric loops (equity Monte Carlo, multiway enumeration).
-- Numbers are IEEE-754 doubles: integer chips are exact only up to 2^53, and the engine must avoid any fractional arithmetic. The integer-chips convention already requires this.
-- No built-in seedable PRNG. Tests need a small in-repo PRNG (a few dozen lines, no dependency); production wraps the platform CSPRNG (`crypto.randomInt` in Node.js draws unbiased integers in a range).
-- Static types vanish at runtime, so every boundary still needs schema validation (already required by `security.md` §7).
+**Determinism traps:** `Math.random`, `Date`, floating-point math, object key ordering assumptions.
 
-**Determinism traps:** `Math.random`, `Date`, and floating-point math inside the engine.
-
-**Tooling this implies (for TD-003 / TD-004):** monorepo with pnpm workspaces; Vitest with V8 coverage; fast-check for property tests; ESLint + Prettier (or Biome). Engine purity enforced with ESLint `no-restricted-imports` and `no-restricted-globals` rules scoped to the engine package.
+**Tooling this implies (TD-003 / TD-004):** monorepo with workspaces; a test runner with coverage; a property-testing library; a linter and formatter with import and global restrictions scoped to the engine and fairness packages.
 
 ### B. Go backend + TypeScript client
 
 **Pros**
-
-- Excellent concurrency model for many long-lived WebSocket connections and per-room processes.
-- Compiled, fast, simple single-binary deploys.
-- Native 64-bit integers; seedable PRNGs in the standard library (`math/rand/v2`) and `crypto/rand` for production.
+- Excellent concurrency for long-lived WebSocket connections and per-table goroutines.
+- Compiled, fast, single-binary deploys; native 64-bit integers; standard-library crypto.
 
 **Cons**
-
-- The engine cannot be shared with the TypeScript client. The replay viewer must consume server-rendered `viewFor` frames (which aligns well with INV-2) or re-implement display logic.
-- Event and WebSocket schemas are written twice or generated from a shared schema, which adds tooling.
+- The browser verifier needs either a second implementation in TypeScript (two implementations that must stay bit-identical, against NFR-010 and the trust goal) or Go compiled to WebAssembly (multi-megabyte bundle on phones).
+- Schemas written twice or generated.
 - Two languages from day one.
 
-**Determinism traps:** Go deliberately randomizes map iteration order, so the engine must never iterate a map where order matters.
+**Determinism traps:** randomized map iteration order.
 
-**Tooling this implies:** Go modules; `go test` with coverage; `pgregory.net/rapid` for property tests; `gofmt` and golangci-lint, with the `depguard` and `forbidigo` linters enforcing engine purity.
+**Tooling this implies:** Go modules; `go test`; a property-testing library; `gofmt` and a linter with import restrictions for the engine.
 
-### C. Rust engine and analysis + TypeScript elsewhere
-
-**Pros**
-
-- Fastest evaluator and equity estimator, with strong correctness guarantees and explicit, checked integer arithmetic.
-- The engine crate can be `no_std` (with `alloc`), so the standard library's file, network, and clock APIs are unavailable to it at compile time. Combined with the owner-approved dependency rule, this is the strongest purity enforcement of any option.
-- Compiles to WebAssembly, so the same engine can run in the client and inside a TypeScript Room service.
-
-**Cons**
-
-- Steepest learning curve and slowest iteration speed.
-- Two languages plus a WebAssembly or native-binding boundary to build, test, and debug.
-- Opens an extra decision: whether the Room service is Rust or TypeScript calling into Rust.
-
-**Determinism traps:** the default `HashMap` iteration order is randomized; use `BTreeMap` or `Vec` in the engine.
-
-**Tooling this implies:** Cargo workspace; `cargo test`; `proptest` for property tests; `clippy` and `rustfmt`; `cargo-llvm-cov` for coverage; `wasm-pack` for client builds.
-
-### D. Python analysis + another language for live play
+### C. Rust engine and fairness + TypeScript elsewhere
 
 **Pros**
-
-- The richest numeric and machine-learning ecosystem, useful for strategy baselines or a trained model (`OQ-5`, Phase 5+).
+- Fastest evaluator and equity code, with checked integer arithmetic.
+- The engine crate can be `no_std` (with `alloc`), so file, network and clock APIs are unavailable at compile time: the strongest purity enforcement.
+- Compiles to WebAssembly, so the browser verifier and replayer run the exact engine; a TypeScript server can call it too.
 
 **Cons**
+- Steepest learning curve and slowest iteration.
+- Two languages plus a WebAssembly boundary to build, test and debug.
+- Opens a follow-up decision: is the Table Service Rust, or TypeScript calling into Rust?
 
-- Does not answer the Phase 1 question by itself. Analysis must replay hands with the same engine, so either the engine is implemented twice (two implementations that must stay bit-identical, against NFR-012) or analysis calls across a language boundary.
-- Two runtimes from day one.
-- Slow for the hand evaluator without native extensions.
+**Determinism traps:** randomized `HashMap` iteration; use ordered collections in the engine.
 
-**Determinism traps:** iteration order of sets of strings depends on hash randomization; floating-point math.
-
-**Note:** because of L-08, a Python analysis worker can be added later at TD-016 / TD-017 time without changing the engine language. This option does not need to be decided now.
+**Tooling this implies:** Cargo workspace; `cargo test`; a property-testing crate; `clippy`, `rustfmt`; coverage tooling; a WASM build tool.
 
 ## Comparison
 
-| Criterion | A: TypeScript | B: Go + TS | C: Rust + TS | D: Python + other |
-|---|---|---|---|---|
-| Languages to maintain | 1 | 2 | 2 + WASM boundary | 2+ |
-| Engine shared with analysis | Yes | Yes | Yes | No, or cross-language |
-| Engine shared with client | Yes | No | Yes (WASM) | Depends |
-| Evaluator / equity speed | Adequate (post-hand, async) | Good | Best | Poor without native code |
-| Many WebSocket connections | Good | Excellent | Excellent | Depends on live language |
-| Engine purity enforcement | Lint rules | Lint rules | Compile time (`no_std`) | Lint rules |
-| Phase 0 setup effort | Lowest | Medium | Highest | Medium |
+| Criterion | A: TypeScript | B: Go + TS | C: Rust + TS |
+|---|---|---|---|
+| Languages to maintain | 1 | 2 | 2 + WASM boundary |
+| Same engine in browser verifier | Yes, natively | Second implementation or large WASM | Yes (WASM) |
+| Evaluator / equity speed | Adequate (post-session) | Good | Best |
+| Many WebSocket connections | Good | Excellent | Excellent |
+| Purity enforcement | Lint rules | Lint rules | Compile time (`no_std`) |
+| Phase 0 setup effort | Lowest | Medium | Highest |
 
 ## Recommendation (Non-Binding)
 
-**Option A, TypeScript end-to-end**, with the hand evaluator and equity estimator behind a narrow interface (for example `evaluate(cards) → rank` and `estimateEquity(spot, rng, samples) → { equity, ci }`). If Phase 5 profiling shows the NFR-003 budget is at risk, those two functions can be replaced with a Rust/WebAssembly implementation without touching the rest of the system.
+**Option A, TypeScript end-to-end**, with the hand evaluator and equity estimator behind narrow interfaces (`evaluate(hole, board, handUse) → value` and `estimateEquity(spot, rng, samples) → {equity, ci}`). If profiling shows the post-session stats budget is at risk, those two functions can be replaced by a Rust/WASM implementation without touching the rest.
 
 Reasoning:
+- The browser verifier is the deciding requirement, and A gives it the server's own code with no extra boundary.
+- Live-path performance needs are modest at v1 scale (NFR-002, NFR-004).
+- The only heavy computation (equity) is post-session and asynchronous.
 
-- Phase 1 is pure rules logic, where language speed does not matter and NFR-002 is easy in any option.
-- The only expensive path, equity, is post-hand and asynchronous (INV-6), so its speed never affects live play.
-- One language keeps Phase 0 small and lets event schemas be shared between server and client.
-
-**Prefer C instead** if solver integration and heavy multiway analysis are expected to be central to the product and the owner is comfortable with Rust.
-**Prefer B instead** if the owner already works in Go and wants the live server optimized first, accepting duplicated schemas.
+**Prefer C** if the owner is comfortable with Rust and wants compile-time purity and the fastest evaluator from day one.
+**Prefer B** if the owner already works in Go and accepts a separate verifier implementation with cross-implementation test vectors.
 
 ### Questions for the Owner
-
-1. Which languages are you, and likely contributors, already fluent in?
-2. Do you want a client-side replay viewer that runs the engine, or are server-rendered views enough?
-3. How central do you expect solver-grade analysis (Phase 9) to be?
+1. Which languages are you, and likely contributors, fluent in?
+2. How much do you value compile-time purity enforcement over setup speed?
+3. Do you plan future variants with heavy evaluation (for example Stud hi-lo, 5- or 6-card Omaha)?
 
 ## Decision
 
@@ -136,14 +118,14 @@ _Pending. To be filled in by the owner: the chosen option and any modifications.
 ## Consequences
 
 Once accepted:
-
-- Write ADR 0002 for repo structure and build tooling (`TD-003`) and ADR 0003 for the test framework and property-testing library (`TD-004`), using the tooling listed under the chosen option.
-- Add the formatter, linter, test runner, coverage, and CI, including an automated engine-purity check.
+- Write ADRs for repo structure (TD-003) and test tooling (TD-004) using the tooling under the chosen option.
+- Add formatter, linter, test runner, coverage and CI, including automated engine and fairness purity checks and a check that the test RNG is unreachable in production builds.
 - Add language-specific entries to `.gitignore` and the real commands to `CONTRIBUTING.md`.
-- Update the register in `technical-decisions.md`, the Tech stack line in `AGENT.md`, and `docs/mvp-plan.md` Phase 0.
+- Update the register in `technical-decisions.md`, the Tech stack line in `AGENT.md`, and `mvp-plan.md` Phase 0.
 
 ## Invariant Check
 
-- [x] Every option can satisfy INV-1…INV-10.
-- [x] INV-10 enforcement differs: lint rules (A, B, D) versus compile-time guarantees (C). Whichever option is chosen, CI must fail on engine purity violations.
-- [x] NFR-012 requires avoiding the determinism traps listed for the chosen option and pinning `engineVersion` on every hand.
+- [x] Every option can satisfy INV-1…INV-13.
+- [x] INV-6 enforcement differs: lint rules (A, B) versus compile time (C). Whichever is chosen, CI must fail on purity violations.
+- [x] INV-10 and FAIR-004: A and C share one implementation with the browser; B needs cross-implementation test vectors.
+- [x] NFR-010 requires avoiding the listed determinism traps and pinning `engineVersion` and `fairnessVersion` on every hand.

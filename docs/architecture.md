@@ -1,0 +1,177 @@
+# architecture.md — Vegas
+
+> Logical architecture, v1.0 (2026-12-02). Replaces the v0.1 Excalidraw diagram (archived at tag `archive/old-plan-v0.1`).
+> Technology-neutral: no language, framework, database or vendor is implied. Choices go through `technical-decisions.md`.
+> Diagrams are Mermaid and render on GitHub. Update this file in the same PR as any architectural decision.
+
+## 1. Components and Trust Boundaries
+
+```mermaid
+flowchart LR
+    subgraph Device["Player device (untrusted)"]
+        PWA["Client PWA<br/>table UI · themes · chat<br/>seed commit/reveal · local commitment store<br/>verifier (after session)"]
+    end
+
+    subgraph Edge["Edge"]
+        GW["HTTPS + WSS entry<br/>TLS · rate limits · size limits"]
+    end
+
+    subgraph Core["Server (trusted)"]
+        API["API + Identity<br/>accounts · guests · allowlist · invites<br/>authz · sessions · REST"]
+        TS["Table Service<br/>tables · seats · timers · time bank<br/>host controls · buy-ins · reconnect<br/>WS fan-out (viewFor per recipient)"]
+        ENG["Rules Engine (library)<br/>pure · deterministic · variants<br/>viewFor"]
+        FAIR["Fairness Module (library)<br/>seed commits · key derivation<br/>keyed RNG · reveal bundle"]
+        PROJ["Projection Workers<br/>ledger · settlement · history<br/>stats · leaderboards · jackpot"]
+    end
+
+    subgraph Stores["Stores (logical)"]
+        REL[("Relational Domain Store<br/>users · allowlist · tables · sessions<br/>participants · invites · clubs · presets")]
+        LIVE[("Live State + Cache<br/>table snapshots · presence · chat<br/>timers · pub/sub · guest tokens")]
+        LOG[("Durable Event Log<br/>table-session streams · hand streams<br/>append-only · versioned")]
+        READ[("Read Models<br/>ledgers · hand index · stats<br/>leaderboards · share links")]
+        ASSET[("Static Assets<br/>app shell · themes · cards · sounds")]
+    end
+
+    PWA <-->|HTTPS / WSS| GW
+    GW --> API
+    GW <--> TS
+    API --> REL
+    API --> READ
+    TS --> ENG
+    TS --> FAIR
+    TS <--> LIVE
+    TS -->|append before ACK| LOG
+    LOG -->|async, one-way| PROJ
+    PROJ --> READ
+    PWA -.->|static| ASSET
+```
+
+**Boundary rules** `[C]`
+- The client is untrusted: it sends intents and seeds; it never decides legality (INV-1).
+- The Rules Engine and Fairness Module are pure libraries with no I/O. Only the Table Service calls them during play. The verifier in the client reuses the same code.
+- Every client-bound hand frame is produced by `viewFor` inside the Table Service (INV-3).
+- Data flows one way from the event log to projections. The Table Service never reads a projection during a hand and never waits for one (INV-13).
+- Seeds and private cards live only in the Table Service, the live state store and restricted event fields (`security.md` §3.2, §8.2).
+- No endpoint serves history, replays, stats or seeds for a live session (INV-9).
+
+## 2. Component Responsibilities
+
+| Component | Owns | Never does |
+|---|---|---|
+| Client PWA | Rendering, input, themes, accessibility, local commitment store, client seeds, verifier | Computing legality, holding a hand log during play |
+| API + Identity | Sign-in (`OQ-1`), allowlist, guest sessions, invites, authorization, REST reads | Live game state |
+| Table Service | Live tables and sessions, timers, host controls, buy-ins, fairness protocol orchestration, fan-out, recovery | Calling projections or any non-live work in the hand path |
+| Rules Engine | Rules, legal actions, pots, settlement, `viewFor` | I/O, clocks, global randomness |
+| Fairness Module | Commitments, key derivation, keyed RNG, reveal bundle, verification logic | I/O; holding seeds beyond what it is given |
+| Projection Workers | Ledger, settlement, history index, stats, leaderboards, jackpot balance | Writing to the event log; serving data for a live session |
+
+## 3. Live Action Round-Trip
+
+```mermaid
+sequenceDiagram
+    participant C as Acting client
+    participant O as Other clients
+    participant T as Table Service
+    participant E as Engine
+    participant L as Event Log
+    C->>T: ACTION {intentId, raiseTo}
+    T->>T: de-dup intentId · check seat and turn
+    T->>E: apply(state, input)
+    alt illegal
+        E-->>T: RuleError
+        T-->>C: REJECT {intentId, code}
+    else legal
+        E-->>T: newState + events
+        T->>L: append events (durable)
+        T-->>C: ACK {intentId}
+        T-->>C: ACTION_APPLIED (viewFor seat)
+        T-->>O: ACTION_APPLIED (viewFor each seat)
+        T-->>O: TURN (next actor only)
+    end
+```
+
+## 4. Provably Fair Hand Lifecycle
+
+```mermaid
+sequenceDiagram
+    participant Cs as Clients (dealt in)
+    participant T as Table Service
+    participant F as Fairness Module
+    participant E as Engine
+    participant L as Event Log
+    Note over T,Cs: during hand h-1 / countdown
+    T->>F: serverSeed(h) from CSPRNG
+    F-->>T: C_h = H(server ‖ S ‖ h ‖ seed)
+    T-->>Cs: FAIRNESS_COMMIT C_h
+    Cs->>T: SEED_COMMIT c_i (with reveal for h-1)
+    T->>L: SERVER_SEED_COMMITTED, CLIENT_SEED_COMMITTED
+    Note over T: hand h starts
+    T-->>Cs: COMMITS_CLOSED (C_h + commit set)
+    Cs->>T: SEED_REVEAL seed_i
+    T->>F: verify reveals, derive K_h, keyed Rng
+    T->>E: newHand(..., Rng)
+    E-->>T: HAND_STARTED (+ deckCommitment)
+    T->>L: append (seeds restricted)
+    Note over Cs,L: … hand plays …
+    Note over T: session ends
+    T->>F: build reveal bundle
+    T->>L: SEEDS_REVEALED
+    Cs->>T: GET reveal (participants only)
+    Cs->>Cs: verifier: check C_h vs locally stored, recompute decks
+```
+
+## 5. Session End
+
+```mermaid
+flowchart TD
+    A[Host ends session / 30 min idle] --> B{Hand in progress?}
+    B -- yes --> C[Finish hand] --> D
+    B -- no --> D[Cash out all seated players]
+    D --> E[Append SESSION_ENDED]
+    E --> F[Append SEEDS_REVEALED]
+    F --> G[Projections: final ledger, settlement, history, stats, leaderboards]
+    G --> H[Session summary + verify page available to participants]
+```
+
+## 6. Event Log → Projections
+
+```mermaid
+flowchart LR
+    subgraph Log["Durable Event Log"]
+        TSS["Table-session streams<br/>seats · buy-ins · cash-outs<br/>adjustments · host actions<br/>fairness · reveal"]
+        HS["Hand streams<br/>engine domain events"]
+    end
+    TSS --> LED["Session ledger + settlement"]
+    HS --> LED
+    LED --> LIFE["Lifetime ledger (accounts)"]
+    LED --> LB["Club leaderboards"]
+    HS --> HIST["Hand history index + replays"]
+    HS --> STATS["Personal stats (ended sessions)"]
+    HS --> JP["Jackpot balance / high hand"]
+    TSS --> JP
+```
+
+Every projection is rebuildable from the log and carries its logic version. A version bump triggers a rebuild (INV-4).
+
+## 7. Recovery
+
+- The Table Service writes a live snapshot after each hand transition (to Live State) and appends events to the log before acknowledging.
+- On restart: load the latest snapshot, replay later log events through the engine, re-arm timers from stored deadlines, and accept `RESUME` from clients. Target ≤ 10 s (NFR-006).
+- If the snapshot is missing, rebuild from the log alone (slower, same result).
+
+## 8. Variant Plug-in Shape
+
+```mermaid
+flowchart LR
+    VS["VariantSpec<br/>holeCards · discard · boards<br/>boardStreets · betting · handUse"] --> CORE
+    HM["HandModifiers<br/>boards override · bomb pot<br/>RIT · bounty · drop"] --> CORE
+    CORE["Engine core<br/>deal · betting · pots<br/>portions (runs × boards) · settle · viewFor"]
+    CORE --> BET["Betting structures<br/>NO_LIMIT · POT_LIMIT"]
+    CORE --> EVAL["Evaluators<br/>HIGH_STANDARD (ANY_FIVE / 2+3)"]
+```
+
+Details: `game-rules.md` §2.
+
+## 9. What This Diagram Does Not Decide
+
+Language, frameworks, databases, queue or worker technology, hosting, CDN, and whether components are separate processes or one deployable. See `technical-decisions.md` §4.

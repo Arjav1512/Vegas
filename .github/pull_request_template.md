@@ -1,7 +1,7 @@
 <!--
 Read CONTRIBUTING.md before opening a pull request.
 One task per pull request. Documentation-only PRs can mark checklist items that don't apply as N/A.
-Never paste real hole cards, seeds, tokens, or user data here.
+Never paste real cards, seeds, tokens, or user data here.
 -->
 
 ## Summary
@@ -11,8 +11,9 @@ Never paste real hole cards, seeds, tokens, or user data here.
 ## Scope
 
 - **Phase:** <!-- e.g. 1 -->
-- **Task:** <!-- e.g. 1.2 Hand evaluator (docs/mvp-plan.md) -->
-- **Requirements:** <!-- e.g. ENG-012, ENG-013 -->
+- **Task:** <!-- e.g. 1.5 No-limit betting (docs/mvp-plan.md) -->
+- **Requirements:** <!-- e.g. ENG-002, FAIR-001 -->
+- **Variants / home-game rules affected:** <!-- NLHE, PLO4, PIN, DBO; RIT, bomb pot, 7-2, rabbit, show cards; or none -->
 - **Decisions relied on:** <!-- TD-xxx / ADR NNNN — must be Locked or Accepted -->
 - **Closes:** <!-- #issue -->
 
@@ -23,28 +24,27 @@ Never paste real hole cards, seeds, tokens, or user data here.
 
 ## Testing
 
-<!--
-Which tests were added or changed?
-For engine changes, list the docs/game-rules.md §14 matrix items covered.
--->
+<!-- Tests added or changed. For engine work, list the docs/game-rules.md §19 items covered. -->
 
 ## Definition of Done
 
 - [ ] Tests cover new or changed behaviour, and the suite is green
-- [ ] No invariant (`INV-1` … `INV-10`) is weakened
+- [ ] No invariant (`INV-1` … `INV-13`) is weakened
 - [ ] No unapproved dependency or infrastructure
 - [ ] Schema changes are versioned, with an upcaster and fixture
-- [ ] Docs updated if an architecture decision changed (`AGENT.md`, diagram + `docs/architecture.svg`, `docs/PRD.md`)
+- [ ] Docs updated if a decision or the architecture changed (`AGENT.md`, `docs/architecture.md`, `docs/PRD.md`)
 - [ ] No secrets, tokens, or real user data
 - [ ] Commit messages explain why
 
-## Security Checklist (`docs/security.md` §11)
+## Security and Fairness Checklist (`docs/security.md` §11)
 
-- [ ] No client-trusted state, cards, or legality
-- [ ] All client-facing game state goes through `viewFor`
-- [ ] No hole cards, seeds, deck order, tokens, or secrets in logs, errors, or traces
-- [ ] Every new endpoint or WebSocket message has schema validation, a rate limit, and an authorization test
-- [ ] Analysis and report paths return 409 for live hands
-- [ ] The engine is still pure (no I/O, no global RNG)
-- [ ] The event log is still append-only; schema changes are versioned
-- [ ] No new dependency without an `Accepted` TD
+- [ ] No client-trusted state, cards, amounts, or legality
+- [ ] All client-facing hand state goes through `viewFor`
+- [ ] No hole cards, discards, seeds, deck order, tokens, or secrets in logs, errors, or traces
+- [ ] No hand log, history, or stats reachable for a live session; frames use per-session aliases
+- [ ] No in-hand equity, odds, hand-strength labels, or opponent stats
+- [ ] New endpoint or WebSocket message has schema validation, a rate limit, and an authorization test
+- [ ] Engine and fairness module still pure; test RNG unreachable in production
+- [ ] Fairness protocol order intact (server commit → client commits → close → reveals)
+- [ ] Event log still append-only
+- [ ] No currency, payment, or prize concepts

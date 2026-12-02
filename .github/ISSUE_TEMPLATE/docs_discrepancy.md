@@ -1,13 +1,13 @@
 ---
 name: Rules or docs discrepancy
-about: A contradiction, gap, or error in the specs (PRD, game rules, security, plans)
+about: A contradiction, gap, or error in the specs (PRD, game rules, security, design, plans)
 title: "[Docs] "
 labels: documentation
 ---
 
 ## Where
 
-<!-- Files and sections involved, e.g. docs/game-rules.md §7.4 and docs/PRD.md ENG-014. -->
+<!-- Files and sections involved, e.g. docs/game-rules.md §8.6 and docs/PRD.md HOME-001. -->
 
 ## What Conflicts or Is Missing
 
