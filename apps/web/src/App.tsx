@@ -1,10 +1,41 @@
-import { PROTOCOL_VERSION } from "@vegas/protocol";
+import { CreateTable } from "./pages/CreateTable";
+import { Join } from "./pages/Join";
+import { matchRoute, navigate, usePath } from "./lib/router";
+import { seatToken } from "./lib/session";
+import { TableScreen } from "./table/TableScreen";
 
 export function App() {
-  return (
-    <main style={{ fontFamily: "system-ui, sans-serif", padding: 24, color: "#F5EEE6", background: "#141014", minHeight: "100vh" }}>
-      <h1>Vegas</h1>
-      <p>Walking skeleton (protocol v{PROTOCOL_VERSION}). The table arrives in checkpoint (d).</p>
-    </main>
-  );
+  const route = matchRoute(usePath());
+  switch (route.name) {
+    case "home":
+      return <CreateTable />;
+    case "join":
+      return <Join token={route.token} />;
+    case "table": {
+      const token = seatToken(route.tableId);
+      if (!token) {
+        return (
+          <main className="page">
+            <div className="panel">
+              <h1 className="brand">VEGAS</h1>
+              <p>This tab isn't seated at this table. Open the invite link to join.</p>
+            </div>
+          </main>
+        );
+      }
+      return <TableScreen key={route.tableId} tableId={route.tableId} guestToken={token} />;
+    }
+    default:
+      return (
+        <main className="page">
+          <div className="panel">
+            <h1 className="brand">VEGAS</h1>
+            <p>Page not found.</p>
+            <button className="btn btn-primary" onClick={() => navigate("/")}>
+              Create a table
+            </button>
+          </div>
+        </main>
+      );
+  }
 }
