@@ -86,3 +86,19 @@ describe("RateLimiter", () => {
     expect(rl.take("a")).toBe(true);
   });
 });
+
+describe("lanAddresses", () => {
+  it("lists reachable IPv4 addresses and skips loopback, link-local and IPv6", async () => {
+    const { lanAddresses } = await import("../src/net");
+    const base = { netmask: "", mac: "00:00:00:00:00:00", cidr: null, scopeid: 0 };
+    const addrs = lanAddresses({
+      lo0: [{ ...base, address: "127.0.0.1", family: "IPv4", internal: true }],
+      en0: [
+        { ...base, address: "192.168.1.23", family: "IPv4", internal: false },
+        { ...base, address: "fe80::1", family: "IPv6", internal: false },
+      ],
+      en8: [{ ...base, address: "169.254.10.20", family: "IPv4", internal: false }],
+    } as never);
+    expect(addrs).toEqual(["192.168.1.23"]);
+  });
+});
