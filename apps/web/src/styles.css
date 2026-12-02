@@ -929,3 +929,35 @@ select {
     animation: none !important;
   }
 }
+
+/* ---------------------------------------------------------------- form fields */
+
+.field {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.field-invalid input {
+  border-color: #ff7a66;
+  box-shadow: 0 0 0 1px #ff7a66;
+}
+
+.field-error {
+  color: #ffb3a6;
+  font-size: 0.82rem;
+}
+
+.field-hint {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.row-2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.chip-presets {
+  display: flex;
+  gap: 8px;
+}

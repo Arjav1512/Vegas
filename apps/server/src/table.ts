@@ -28,7 +28,6 @@ export interface TableConfig {
   readonly bigBlind: number;
   readonly maxSeats: number;
   readonly minBuyIn: number;
-  readonly maxBuyIn: number;
   readonly actionTimeoutSec: number;
   readonly betweenHandsSec: number;
 }
@@ -57,6 +56,8 @@ interface Participant {
   leaveAfterHand: boolean;
   needsBigBlind: boolean;
   consecutiveTimeouts: number;
+  /** Rebuys requested during a hand, added when it closes (RQ-44). */
+  pendingChips: number;
   readonly sockets: Set<Connection>;
   readonly intents: Map<string, ServerMessage>;
 }
@@ -119,6 +120,7 @@ export class Table {
       leaveAfterHand: false,
       needsBigBlind: false,
       consecutiveTimeouts: 0,
+      pendingChips: 0,
       sockets: new Set(),
       intents: new Map(),
     });
@@ -202,7 +204,7 @@ export class Table {
     if (p.seat !== null) return no("ALREADY_SEATED", "You already have a seat.");
     if (seat < 1 || seat > this.config.maxSeats) return no("VALIDATION", "That seat does not exist.");
     if (this.seats[seat - 1] !== null) return no("SEAT_TAKEN", "That seat is taken.");
-    if (buyIn < this.config.minBuyIn || buyIn > this.config.maxBuyIn) return no("BUY_IN_OUT_OF_RANGE", `Buy in between ${this.config.minBuyIn} and ${this.config.maxBuyIn}.`);
+    if (buyIn < this.config.minBuyIn) return no("BUY_IN_TOO_SMALL", `Buy in with at least ${this.config.minBuyIn}.`);
     this.seats[seat - 1] = p.alias;
     Object.assign(p, { seat, stack: buyIn, sittingOut: false, sitOutAfterHand: false, leaveAfterHand: false, consecutiveTimeouts: 0 });
     p.needsBigBlind = this.started && this.handNumber > 0;
@@ -267,21 +269,37 @@ export class Table {
     return ok;
   }
 
+  /**
+   * Adds chips: any number of times, any amount at or above the min buy-in, no maximum (RQ-44).
+   * Between hands the chips are added at once; during a hand they are queued and added when it closes.
+   */
   private rebuy(p: Participant, amount: number): Outcome {
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
-    if (this.inLiveHand(p) || p.stack > 0) return no("NOT_BUSTED", "You can buy in again once you have no chips and the hand is over.");
-    if (amount < this.config.minBuyIn || amount > this.config.maxBuyIn) return no("BUY_IN_OUT_OF_RANGE", `Buy in between ${this.config.minBuyIn} and ${this.config.maxBuyIn}.`);
-    Object.assign(p, { stack: amount, sittingOut: false, consecutiveTimeouts: 0 });
-    p.needsBigBlind = this.started && this.handNumber > 0;
-    this.record(this.sessionStream, [{ type: "REBUY", visibility: "PUBLIC", payload: { alias: p.alias, amount } }]);
+    if (amount < this.config.minBuyIn) return no("BUY_IN_TOO_SMALL", `Add at least ${this.config.minBuyIn}.`);
+    if (this.inLiveHand(p)) {
+      p.pendingChips += amount;
+      this.record(this.sessionStream, [{ type: "REBUY_QUEUED", visibility: "PUBLIC", payload: { alias: p.alias, amount } }]);
+      return ok;
+    }
+    this.addChips(p, amount);
     this.maybeResume();
     return ok;
+  }
+
+  private addChips(p: Participant, amount: number): void {
+    const wasBusted = p.stack === 0;
+    p.stack += amount;
+    if (wasBusted) {
+      Object.assign(p, { sittingOut: false, consecutiveTimeouts: 0 });
+      p.needsBigBlind = this.started && this.handNumber > 0;
+    }
+    this.record(this.sessionStream, [{ type: "REBUY", visibility: "PUBLIC", payload: { alias: p.alias, amount } }]);
   }
 
   private vacate(p: Participant): void {
     if (p.seat !== null) this.seats[p.seat - 1] = null;
     this.record(this.sessionStream, [{ type: "SEAT_LEFT", visibility: "PUBLIC", payload: { alias: p.alias, stack: p.stack } }]);
-    Object.assign(p, { seat: null, stack: 0, leaveAfterHand: false, sitOutAfterHand: false, sittingOut: false, needsBigBlind: false });
+    Object.assign(p, { seat: null, stack: 0, pendingChips: 0, leaveAfterHand: false, sitOutAfterHand: false, sittingOut: false, needsBigBlind: false });
   }
 
   // ------------------------------------------------------------ hand lifecycle
@@ -399,6 +417,10 @@ export class Table {
       }
     }
     for (const p of this.participants.values()) {
+      if (p.pendingChips > 0 && p.seat !== null && !p.leaveAfterHand) {
+        this.addChips(p, p.pendingChips);
+        p.pendingChips = 0;
+      }
       if (p.leaveAfterHand) this.vacate(p);
       else if (p.sitOutAfterHand) {
         p.sittingOut = true;
@@ -458,7 +480,7 @@ export class Table {
       started: this.started,
       handNumber: this.handNumber,
       nextHandAt: this.nextHandAt,
-      you: { alias: p.alias, nickname: p.nickname, isHost: p.isHost, seat: p.seat },
+      you: { alias: p.alias, nickname: p.nickname, isHost: p.isHost, seat: p.seat, pendingChips: p.pendingChips },
       seats,
       hand: handView
         ? {

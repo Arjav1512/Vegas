@@ -164,7 +164,7 @@ Hard gates: `security.md` §1 (`INV-1`…`INV-13`). Summary: server authoritativ
 
 | ID | Requirement | Source |
 |---|---|---|
-| SEAT-001 | A participant may take any empty seat and requests a buy-in within the table's range. | `[C]` |
+| SEAT-001 | A participant may take any empty seat with a buy-in of at least the table's minimum (no maximum). | `[C]` RQ-44 |
 | SEAT-002 | New or returning players choose "wait for big blind" or "post big blind now". | `[C]` RQ-14 |
 | SEAT-003 | The action timer is enforced server-side. On expiry the time bank is used automatically if any remains, then `TIMEOUT` (check if legal, else fold). | `[C]` |
 | SEAT-004 | Time bank: 60 s per session, +5 s every 10 hands played, capped at the table's `timeBankSec` max `[A]`. | `[C]` RQ-31 |
@@ -181,7 +181,7 @@ Hard gates: `security.md` §1 (`INV-1`…`INV-13`). Summary: server authoritativ
 | ID | Requirement | Source |
 |---|---|---|
 | HOST-001 | Approve or deny buy-ins and rebuys (table setting: approval required, default on). | `[C]` |
-| HOST-002 | Rebuy rules: only between hands, when the stack is below the max buy-in; per-session rebuy limit (count, or off). | `[C]` RQ-29 |
+| HOST-002 | Rebuys: unlimited, any time between hands, each at least the min buy-in; no maximum buy-in. A rebuy requested during a hand is added when the hand ends. (Host approval of buy-ins, HOST-001, still applies once built.) | `[C]` RQ-44 |
 | HOST-003 | Pause and resume, between hands only. | `[C]` RQ-30 |
 | HOST-004 | Change blinds and ante, effective next hand. | `[C]` |
 | HOST-005 | Adjust a player's stack with a mandatory reason. Every adjustment is an event shown to all players in the table's audit log. By default it counts as a buy-in correction so the ledger stays zero-sum `[A]`. | `[C]` RQ-28 |
@@ -610,7 +610,7 @@ Frames identify players by alias only (`security.md` §7).
 | E15 | Host ends session mid-hand | Hand finishes, then session ends | TBL-006 |
 | E16 | Host disconnects | Co-hosts act; otherwise host-only actions wait | HOST-008 |
 | E17 | Rebuy requested mid-hand | Queued for between hands | HOST-002 |
-| E18 | Player busts with rebuy limit reached | Seat stays, sitting out, until they leave or the host adjusts | HOST-002 |
+| E18 | Player busts | Seat stays as "Out of chips" until they buy in again (any amount ≥ min) or leave | HOST-002 |
 | E19 | Only two players and one busts | Table returns to `OPEN`; no hand starts | TBL-004 |
 | E20 | 3-handed → heads-up | Heads-up blinds and order next hand | `game-rules.md` §5.3 |
 | E21 | Client commits seed but never reveals | Seat excluded from key; "seed missing" | `security.md` §5.4 |
@@ -689,7 +689,7 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-26 | Odd chip, button | Odd chip clockwise from the button; simple moving button |
 | RQ-27 | Co-host powers | Everything except removing the host or ending the club (also: appointing co-hosts, transferring host, ending the session `[A]`) |
 | RQ-28 | Stack adjustments | Visible to all players in the audit log |
-| RQ-29 | Rebuys | Between hands, below max buy-in, host approval, per-session limit |
+| RQ-29 | Rebuys | *Superseded by RQ-44* |
 | RQ-30 | Pause | Between hands only |
 | RQ-31 | Time bank | 60 s per session, +5 s every 10 hands |
 | RQ-32 | Auto sit-out | After 2 consecutive timeouts |
@@ -704,6 +704,7 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-41 | Host theme control | Club logo yes; theme is each viewer's choice |
 | RQ-42 | CODEOWNERS | `@Arjav1512` |
 | RQ-43 | Numbering | Requirements and questions restart for the new plan |
+| RQ-44 | Buy-ins and rebuys (2026-12-02) | No maximum buy-in. Rebuys unlimited, any time between hands, each at least the min buy-in |
 
 ---
 

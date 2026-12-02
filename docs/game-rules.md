@@ -100,7 +100,7 @@ Some properties change per hand, not per variant. They are passed to `newHand` a
 | `smallBlind` | int | ≥ 1 | 1 | `[A]` |
 | `bigBlind` | int | ≥ `smallBlind` | 2 | `[A]` |
 | `ante` | int | ≥ 0 | 0 | `[A]` |
-| `minBuyIn` / `maxBuyIn` | int | `bigBlind` ≤ min ≤ max | 40 BB / 200 BB | `[A]` |
+| `minBuyIn` | int | ≥ `bigBlind` | 40 BB | `[C]` RQ-44: there is **no maximum buy-in**; rebuys are unlimited, any time between hands, each at least `minBuyIn` |
 | `actionTimeoutSec` | int | 10–120 | 30 | `[A]` |
 | `timeBankSec` | int | 0–300 | 60 per session, +5 every 10 hands | `[C]` RQ-31 |
 | `betweenHandsSec` | int | 3–15 | 5 | `[A]` |

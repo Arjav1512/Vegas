@@ -35,7 +35,7 @@ describe("REST API", () => {
     const t = await createTable(srv.base);
     const r = await get(srv.base, `/api/invites/${t.inviteToken}`);
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ tableName: "Test table", hostNickname: "Host", variant: "NLHE", smallBlind: 1, bigBlind: 2, maxSeats: 6, freeSeats: 6, minBuyIn: 40, maxBuyIn: 400, guestsAllowed: true });
+    expect(r.body).toEqual({ tableName: "Test table", hostNickname: "Host", variant: "NLHE", smallBlind: 1, bigBlind: 2, maxSeats: 6, freeSeats: 6, minBuyIn: 40, guestsAllowed: true });
   });
 
   it("rejects unknown, malformed and expired invites", async () => {

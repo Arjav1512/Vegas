@@ -39,7 +39,6 @@ export class Registry {
         bigBlind: req.bigBlind,
         maxSeats: req.maxSeats,
         minBuyIn: req.minBuyIn,
-        maxBuyIn: req.maxBuyIn,
         actionTimeoutSec: req.actionTimeoutSec,
         betweenHandsSec: BETWEEN_HANDS_SEC,
       },
@@ -78,7 +77,6 @@ export class Registry {
         maxSeats: t.config.maxSeats,
         freeSeats: t.freeSeats,
         minBuyIn: t.config.minBuyIn,
-        maxBuyIn: t.config.maxBuyIn,
         guestsAllowed: true,
       },
     };

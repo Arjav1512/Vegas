@@ -25,7 +25,7 @@ To get NLHE playable with friends as early as possible, a **walking skeleton** p
 | Tables, invites, guests | Phase 3 (3.1–3.3) | Create table, 128-bit hashed expiring invites, guest join with nickname and 18+ | Host-approved seat reclaim on a new device; HTTP-only cookie instead of the per-tab `sessionStorage` token (`security.md` §4.3 deviation) |
 | WebSocket play | Phase 3 (3.4) | `intentId` de-dup, `seq`, aliases, per-recipient `viewFor` snapshots | Delta frames (PRD §11.3) instead of full snapshots |
 | Timers | Phase 3 (3.7) | Server-side action timer, check/fold on timeout, sit-out after 2 timeouts | Time bank |
-| Seating | Phase 3 (3.6) | Sit with buy-in, post-to-play big blind, sit out/in, leave, buy in again when busted | Host approval of buy-ins, wait-for-BB option, rebuy limits |
+| Seating | Phase 3 (3.6) | Sit with buy-in, post-to-play big blind, sit out/in, leave, buy in again when busted | Host approval of buy-ins, wait-for-BB option (rebuy limits dropped: RQ-44) |
 | Reconnect | Phase 3 (3.11 partly) | Seat kept while disconnected; refresh restores the view | Recovery after a server restart (needs durable stores, TD-005–007) |
 | Minimal UI | Phase 3 (3.12) | Table screen in landscape and portrait with the classic red look | Full Phase 4 design, themes, PWA, accessibility audit |
 | Not in the skeleton | Phase 3 | — | Host controls (pause, blinds, stack adjustments, co-hosts, removal), session ledger and settlement, chat, session end and reveal |

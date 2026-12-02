@@ -48,7 +48,7 @@ export function Join({ token }: { token: string }) {
         <h1 className="brand">VEGAS</h1>
         <h2>{preview.tableName}</h2>
         <p className="lede">
-          Hosted by {preview.hostNickname} · No-Limit Hold'em {preview.smallBlind}/{preview.bigBlind} · {preview.freeSeats} of {preview.maxSeats} seats free
+          Hosted by {preview.hostNickname} · No-Limit Hold'em {preview.smallBlind}/{preview.bigBlind} · min buy-in {preview.minBuyIn} · {preview.freeSeats} of {preview.maxSeats} seats free
         </p>
         <label>
           Your nickname

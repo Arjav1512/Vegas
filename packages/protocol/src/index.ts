@@ -19,12 +19,11 @@ export type ErrorCode =
   | "NOT_SEATED"
   | "ALREADY_SEATED"
   | "SEAT_TAKEN"
-  | "BUY_IN_OUT_OF_RANGE"
+  | "BUY_IN_TOO_SMALL"
   | "NOT_ENOUGH_PLAYERS"
   | "HAND_IN_PROGRESS"
   | "NO_HAND"
   | "STALE_HAND"
-  | "NOT_BUSTED"
   | "NOT_YOUR_TURN"
   | "ILLEGAL_ACTION"
   | "BAD_AMOUNT"
@@ -41,6 +40,7 @@ export const LIMITS = {
   tableName: { min: 1, max: 40 },
   blind: { min: 1, max: 1_000_000 },
   seats: { min: 2, max: 9 },
+  /** No product maximum (RQ-44); this is only an integer-overflow guard. */
   buyIn: { max: 1_000_000_000 },
   actionTimeoutSec: { min: 10, max: 120 },
   intentId: { min: 1, max: 64 },
@@ -56,8 +56,8 @@ export interface CreateTableRequest {
   readonly smallBlind: number;
   readonly bigBlind: number;
   readonly maxSeats: number;
+  /** Smallest buy-in or rebuy. There is no maximum and no limit on rebuys (RQ-44). */
   readonly minBuyIn: number;
-  readonly maxBuyIn: number;
   readonly actionTimeoutSec: number;
   readonly ageConfirmed: true;
 }
@@ -78,7 +78,6 @@ export interface InvitePreview {
   readonly maxSeats: number;
   readonly freeSeats: number;
   readonly minBuyIn: number;
-  readonly maxBuyIn: number;
   readonly guestsAllowed: boolean;
 }
 
@@ -190,7 +189,6 @@ export interface TableView {
     readonly bigBlind: number;
     readonly maxSeats: number;
     readonly minBuyIn: number;
-    readonly maxBuyIn: number;
     readonly actionTimeoutSec: number;
     readonly betweenHandsSec: number;
   };
@@ -199,7 +197,8 @@ export interface TableView {
   readonly handNumber: number;
   /** Server epoch ms when the next hand starts (between-hands countdown), else null. */
   readonly nextHandAt: number | null;
-  readonly you: { readonly alias: string; readonly nickname: string; readonly isHost: boolean; readonly seat: number | null };
+  /** pendingChips: rebuys requested during a hand, added when it ends. */
+  readonly you: { readonly alias: string; readonly nickname: string; readonly isHost: boolean; readonly seat: number | null; readonly pendingChips: number };
   readonly seats: readonly SeatSlot[];
   readonly hand: HandPublicView | null;
   readonly turn: { readonly seat: number; readonly deadline: number } | null;
@@ -248,21 +247,20 @@ export function cleanName(v: unknown, limits: { min: number; max: number }, labe
 
 export function parseCreateTable(body: unknown): Parsed<CreateTableRequest> {
   if (!isObj(body)) return fail("body must be an object");
-  const extra = onlyKeys(body, ["tableName", "hostNickname", "smallBlind", "bigBlind", "maxSeats", "minBuyIn", "maxBuyIn", "actionTimeoutSec", "ageConfirmed"]);
+  const extra = onlyKeys(body, ["tableName", "hostNickname", "smallBlind", "bigBlind", "maxSeats", "minBuyIn", "actionTimeoutSec", "ageConfirmed"]);
   if (extra) return fail(extra);
   const name = cleanName(body.tableName, LIMITS.tableName, "Table name");
   if (!name.ok) return name;
   const nick = cleanName(body.hostNickname, LIMITS.nickname, "Nickname");
   if (!nick.ok) return nick;
-  const { smallBlind, bigBlind, maxSeats, minBuyIn, maxBuyIn, actionTimeoutSec } = body;
+  const { smallBlind, bigBlind, maxSeats, minBuyIn, actionTimeoutSec } = body;
   if (!isInt(smallBlind, LIMITS.blind.min, LIMITS.blind.max)) return fail("smallBlind must be a whole number ≥ 1");
   if (!isInt(bigBlind, smallBlind, LIMITS.blind.max)) return fail("bigBlind must be a whole number ≥ smallBlind");
   if (!isInt(maxSeats, LIMITS.seats.min, LIMITS.seats.max)) return fail("maxSeats must be 2–9");
   if (!isInt(minBuyIn, bigBlind, LIMITS.buyIn.max)) return fail("minBuyIn must be at least the big blind");
-  if (!isInt(maxBuyIn, minBuyIn, LIMITS.buyIn.max)) return fail("maxBuyIn must be at least minBuyIn");
   if (!isInt(actionTimeoutSec, LIMITS.actionTimeoutSec.min, LIMITS.actionTimeoutSec.max)) return fail("actionTimeoutSec must be 10–120");
   if (body.ageConfirmed !== true) return fail("you must confirm you are 18 or older");
-  return { ok: true, value: { tableName: name.value, hostNickname: nick.value, smallBlind, bigBlind, maxSeats, minBuyIn, maxBuyIn, actionTimeoutSec, ageConfirmed: true } };
+  return { ok: true, value: { tableName: name.value, hostNickname: nick.value, smallBlind, bigBlind, maxSeats, minBuyIn, actionTimeoutSec, ageConfirmed: true } };
 }
 
 export function parseJoin(body: unknown): Parsed<JoinRequest> {

@@ -61,7 +61,6 @@ export const TABLE: CreateTableRequest = {
   bigBlind: 2,
   maxSeats: 6,
   minBuyIn: 40,
-  maxBuyIn: 400,
   actionTimeoutSec: 30,
   ageConfirmed: true,
 };

@@ -65,7 +65,7 @@ describe("seating and starting", () => {
     const b = await TestClient.connect(srv.port, t.tableId, await joinTable(srv.base, t.inviteToken, "Ben"));
     clients.push(host, b);
     expect(await host.intent({ type: "START" })).toMatchObject({ type: "REJECT", code: "NOT_ENOUGH_PLAYERS" });
-    expect(await host.intent({ type: "SIT", seat: 2, buyIn: 10 })).toMatchObject({ type: "REJECT", code: "BUY_IN_OUT_OF_RANGE" });
+    expect(await host.intent({ type: "SIT", seat: 2, buyIn: 10 })).toMatchObject({ type: "REJECT", code: "BUY_IN_TOO_SMALL" });
     expect(await host.intent({ type: "SIT", seat: 7, buyIn: 100 })).toMatchObject({ type: "REJECT", code: "VALIDATION" });
     expect(await host.intent({ type: "SIT", seat: 2, buyIn: 100 })).toMatchObject({ type: "ACK" });
     expect(await host.intent({ type: "SIT", seat: 4, buyIn: 100 })).toMatchObject({ type: "REJECT", code: "ALREADY_SEATED" });
@@ -225,20 +225,41 @@ describe("leaving and buying in again", () => {
     expect(leaver.latest!.you.seat).toBeNull();
   });
 
-  it("a busted player can buy in again and posts a big blind to come back in", async () => {
+  it("rebuys during a hand are queued, can repeat, and are added when the hand ends (RQ-44)", async () => {
     const { host, b, c } = await threeSeated();
     await host.intent({ type: "START" });
     const all = [host, b, c];
     await allUntil(all, (v) => v.handNumber === 1 && v.turn !== null, "hand 1");
-    expect(await host.intent({ type: "REBUY", amount: 100 })).toMatchObject({ type: "REJECT", code: "NOT_BUSTED" });
-    // Everyone all-in until someone busts.
+    expect(await host.intent({ type: "REBUY", amount: 39 })).toMatchObject({ type: "REJECT", code: "BUY_IN_TOO_SMALL" });
+    expect(await host.intent({ type: "REBUY", amount: 100 })).toMatchObject({ type: "ACK" });
+    expect(await host.intent({ type: "REBUY", amount: 50 })).toMatchObject({ type: "ACK" });
+    await host.until(() => host.latest!.you.pendingChips === 150, "pending 150");
+    for (let guard = 0; guard < 20 && host.latest!.hand?.status === "BETTING"; guard++) await passive(all, "fold");
+    await allUntil(all, (v) => v.hand?.status === "POST_HAND", "hand over");
+    const before = host.latest!.hand!.seats.find((s) => s.seat === 1)!.stack;
+    srv.time.advance(5000);
+    await allUntil(all, (v) => v.handNumber === 2, "hand 2");
+    const v = host.latest!;
+    const committed = v.hand!.seats.find((s) => s.seat === 1)!.streetContribution;
+    expect(v.you.pendingChips).toBe(0);
+    expect(v.seats[0]!.player!.stack + committed).toBe(before + 150);
+  });
+
+  it("a busted player can buy in again for any amount at or above the minimum, with no cap", async () => {
+    const { host, b, c } = await threeSeated();
+    await host.intent({ type: "START" });
+    const all = [host, b, c];
+    await allUntil(all, (v) => v.handNumber === 1 && v.turn !== null, "hand 1");
     for (let guard = 0; guard < 20 && host.latest!.hand?.status === "BETTING"; guard++) await passive(all, "shove");
     srv.time.advance(5000);
     await host.until(() => host.latest!.seats.some((s) => s.player?.status === "BUSTED"), "someone busted");
     const bustedSeat = host.latest!.seats.find((s) => s.player?.status === "BUSTED")!.seat;
     const busted = all.find((x) => x.seat === bustedSeat)!;
-    expect(await busted.intent({ type: "REBUY", amount: 5 })).toMatchObject({ type: "REJECT", code: "BUY_IN_OUT_OF_RANGE" });
-    expect(await busted.intent({ type: "REBUY", amount: 150 })).toMatchObject({ type: "ACK" });
-    await busted.until(() => busted.latest!.seats.find((s) => s.seat === bustedSeat)!.player!.stack === 150 || busted.latest!.seats.find((s) => s.seat === bustedSeat)!.player!.inHand, "rebought");
+    expect(await busted.intent({ type: "REBUY", amount: 5 })).toMatchObject({ type: "REJECT", code: "BUY_IN_TOO_SMALL" });
+    expect(await busted.intent({ type: "REBUY", amount: 25_000 })).toMatchObject({ type: "ACK" });
+    await busted.until(() => {
+      const seat = busted.latest!.seats.find((s) => s.seat === bustedSeat)!.player!;
+      return seat.stack === 25_000 || seat.inHand;
+    }, "rebought");
   });
 });

@@ -205,7 +205,8 @@ Top-left button (☰). Items: Lobby, Leave seat, Sit out / Sit in, Ledger, Table
 
 ### 5.1 Landing and create table
 - Landing: "Create a table" and "Join with a link".
-- Create table: variant, blinds, ante, seats (2–9), buy-in range, action timer, time bank, guests allowed, approve buy-ins, rebuy limit; home-game rules section (Phase 6); presets (Phase 9). Sensible defaults pre-filled.
+- Create table: variant, blinds, ante, seats (2–9), minimum buy-in (no maximum, RQ-44), action timer, time bank, guests allowed, approve buy-ins; home-game rules section (Phase 6); presets (Phase 9). Sensible defaults pre-filled.
+- Validation is inline and immediate: small blind ≤ big blind; minimum buy-in ≥ big blind; whole positive numbers only (no leading zeros, decimals or signs); timer 10–120 s. Each invalid field shows its message under it, and **Create** stays disabled until the form is valid. The server checks the same rules.
 - Result: the table opens with the invite link and a Copy button.
 
 ### 5.2 Join and identity
@@ -414,7 +415,7 @@ Plain, friendly, short. Error codes map to messages; raw codes never appear.
 | `TABLE_FULL` | All seats are taken. |
 | `NOT_YOUR_TURN` | Hold on, it's not your turn yet. |
 | `BUY_IN_PENDING` | Waiting for the host to approve your buy-in. |
-| `REBUY_LIMIT` | You've reached this table's rebuy limit. |
+| `BUY_IN_TOO_SMALL` | That's below the table's minimum buy-in. |
 | `SESSION_LIVE` | Hand history opens when the session ends. |
 | `SESSION_ENDED` | This session has ended. |
 | `RATE_LIMITED` | Slow down a little and try again. |

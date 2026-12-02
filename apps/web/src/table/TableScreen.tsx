@@ -5,6 +5,7 @@ import { cardsLabel } from "../lib/cards";
 import { orientationFor, seatPositions } from "../lib/layout";
 import { navigate } from "../lib/router";
 import { invitePath } from "../lib/session";
+import { buyInError } from "../lib/validate";
 import { ActionBar } from "./ActionBar";
 import { Bets, Center } from "./Center";
 import { Seat } from "./Seat";
@@ -52,6 +53,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
   const orientation = useOrientation();
   const [sitSeat, setSitSeat] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [chipsOpen, setChipsOpen] = useState(false);
 
   useEffect(() => {
     if (!notice) return;
@@ -76,7 +78,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
 
   return (
     <div className={`table-screen ${orientation}`}>
-      <TopBar view={view} menuOpen={menuOpen} setMenuOpen={setMenuOpen} send={send} />
+      <TopBar view={view} menuOpen={menuOpen} setMenuOpen={setMenuOpen} send={send} onAddChips={() => setChipsOpen(true)} />
       {status === "reconnecting" && (
         <div className="banner" role="status">
           Reconnecting… your seat is kept.
@@ -84,8 +86,9 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
       )}
       <TableArea view={view} orientation={orientation} serverNow={serverNow} onSit={setSitSeat} />
       <Announcer view={view} />
-      <BottomArea view={view} pending={pending} send={send} />
-      {sitSeat !== null && <SitDialog view={view} seat={sitSeat} onClose={() => setSitSeat(null)} send={send} />}
+      <BottomArea view={view} pending={pending} send={send} onAddChips={() => setChipsOpen(true)} />
+      {sitSeat !== null && <BuyInDialog view={view} mode={{ kind: "sit", seat: sitSeat }} onClose={() => setSitSeat(null)} send={send} />}
+      {chipsOpen && <BuyInDialog view={view} mode={{ kind: "rebuy" }} onClose={() => setChipsOpen(false)} send={send} />}
       {notice && (
         <div className="toast" role="alert" onClick={clearNotice}>
           {notice}
@@ -97,7 +100,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
 
 type Send = ReturnType<typeof useTableSocket>["send"];
 
-function TopBar({ view, menuOpen, setMenuOpen, send }: { view: TableView; menuOpen: boolean; setMenuOpen: (b: boolean) => void; send: Send }) {
+function TopBar({ view, menuOpen, setMenuOpen, send, onAddChips }: { view: TableView; menuOpen: boolean; setMenuOpen: (b: boolean) => void; send: Send; onAddChips: () => void }) {
   const me = view.seats.find((s) => s.seat === view.you.seat)?.player;
   const invite = invitePath(view.tableId);
   const [copied, setCopied] = useState(false);
@@ -122,6 +125,11 @@ function TopBar({ view, menuOpen, setMenuOpen, send }: { view: TableView; menuOp
             {me && me.status === "SITTING_OUT" && (
               <button role="menuitem" onClick={() => void send({ type: "SIT_IN" })}>
                 Sit in
+              </button>
+            )}
+            {me && (
+              <button role="menuitem" onClick={() => onAddChips()}>
+                Add chips
               </button>
             )}
             {me && (
@@ -169,11 +177,10 @@ function TableArea({ view, orientation, serverNow, onSit }: { view: TableView; o
   );
 }
 
-function BottomArea({ view, pending, send }: { view: TableView; pending: boolean; send: Send }) {
+function BottomArea({ view, pending, send, onAddChips }: { view: TableView; pending: boolean; send: Send; onAddChips: () => void }) {
   const me = view.seats.find((s) => s.seat === view.you.seat)?.player;
   const invite = invitePath(view.tableId);
   const [copied, setCopied] = useState(false);
-  const [rebuy, setRebuy] = useState(view.config.maxBuyIn);
 
   if (view.legal) {
     return <ActionBar view={view} legal={view.legal} pending={pending} onAct={(action, amount) => void send(amount === undefined ? { type: "ACTION", handNumber: view.handNumber, action } : { type: "ACTION", handNumber: view.handNumber, action, amount })} />;
@@ -205,12 +212,12 @@ function BottomArea({ view, pending, send }: { view: TableView; pending: boolean
       {me?.status === "BUSTED" && (
         <div className="rebuy">
           <span>Out of chips.</span>
-          <input type="number" min={view.config.minBuyIn} max={view.config.maxBuyIn} value={rebuy} onChange={(e) => setRebuy(Number(e.target.value))} aria-label="Buy-in amount" />
-          <button className="btn btn-primary" disabled={pending} onClick={() => void send({ type: "REBUY", amount: rebuy })}>
+          <button className="btn btn-primary" disabled={pending} onClick={onAddChips}>
             Buy in again
           </button>
         </div>
       )}
+      {view.you.pendingChips > 0 && <p>+{formatChips(view.you.pendingChips)} chips will be added after this hand.</p>}
       <NextHand view={view} />
     </div>
   );
@@ -228,31 +235,57 @@ function NextHand({ view }: { view: TableView }) {
   return <p className="next-hand">Next hand in {secs}</p>;
 }
 
-function SitDialog({ view, seat, onClose, send }: { view: TableView; seat: number; onClose: () => void; send: Send }) {
-  const [buyIn, setBuyIn] = useState(view.config.maxBuyIn);
+function BuyInDialog({ view, mode, onClose, send }: { view: TableView; mode: { kind: "sit"; seat: number } | { kind: "rebuy" }; onClose: () => void; send: Send }) {
+  const suggested = Math.max(view.config.minBuyIn, view.config.bigBlind * 100);
+  const [text, setText] = useState(String(mode.kind === "sit" ? suggested : view.config.minBuyIn));
   const [busy, setBusy] = useState(false);
+  const error = buyInError(text, view.config.minBuyIn);
+  const midHand = mode.kind === "rebuy" && view.hand !== null && view.hand.status !== "CLOSED" && view.hand.seats.some((s) => s.seat === view.you.seat);
   const submit = async () => {
+    if (error) return;
     setBusy(true);
-    const r = await send({ type: "SIT", seat, buyIn });
+    const amount = Number(text);
+    const r = await send(mode.kind === "sit" ? { type: "SIT", seat: mode.seat, buyIn: amount } : { type: "REBUY", amount });
     setBusy(false);
     if (r.type === "ACK") onClose();
   };
+  const title = mode.kind === "sit" ? `Seat ${mode.seat}` : "Add chips";
   return (
     <div className="dialog-backdrop" onClick={onClose}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="sit-title" onClick={(e) => e.stopPropagation()}>
-        <h2 id="sit-title">Seat {seat}</h2>
-        <label>
-          Buy-in ({formatChips(view.config.minBuyIn)}–{formatChips(view.config.maxBuyIn)})
-          <input type="range" min={view.config.minBuyIn} max={view.config.maxBuyIn} step={view.config.bigBlind} value={buyIn} onChange={(e) => setBuyIn(Number(e.target.value))} />
-          <input type="number" min={view.config.minBuyIn} max={view.config.maxBuyIn} value={buyIn} onChange={(e) => setBuyIn(Number(e.target.value))} />
+      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="buyin-title" onClick={(e) => e.stopPropagation()}>
+        <h2 id="buyin-title">{title}</h2>
+        <label className={error ? "field field-invalid" : "field"}>
+          {mode.kind === "sit" ? "Buy-in" : "Amount"} (at least {formatChips(view.config.minBuyIn)}, no maximum)
+          <input
+            value={text}
+            inputMode="numeric"
+            pattern="[1-9][0-9]*"
+            autoFocus
+            aria-invalid={error ? true : undefined}
+            aria-describedby="buyin-error"
+            onChange={(e) => setText(e.target.value.replace(/\s/g, ""))}
+            onKeyDown={(e) => e.key === "Enter" && void submit()}
+          />
+          {error && (
+            <span id="buyin-error" className="field-error" role="alert">
+              {error}
+            </span>
+          )}
         </label>
-        <p className="hint">Play chips only. Settle up outside the app.</p>
+        <div className="chip-presets">
+          {[1, 2, 5].map((m) => (
+            <button key={m} className="btn btn-preset" onClick={() => setText(String(view.config.minBuyIn * m))}>
+              {formatChips(view.config.minBuyIn * m)}
+            </button>
+          ))}
+        </div>
+        <p className="hint">{midHand ? "You're in a hand: the chips are added when it ends." : "Play chips only. Settle up outside the app."}</p>
         <div className="dialog-actions">
           <button className="btn btn-fold" onClick={onClose}>
             Cancel
           </button>
-          <button className="btn btn-primary" disabled={busy} onClick={() => void submit()}>
-            Sit down
+          <button className="btn btn-primary" disabled={busy || error !== null} onClick={() => void submit()}>
+            {mode.kind === "sit" ? "Sit down" : "Add chips"}
           </button>
         </div>
       </div>

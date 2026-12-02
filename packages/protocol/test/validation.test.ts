@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanName, parseClientMessage, parseCreateTable, parseJoin, PROTOCOL_VERSION } from "../src/index";
 
-const goodTable = { tableName: "Friday game", hostNickname: "Ana", smallBlind: 1, bigBlind: 2, maxSeats: 6, minBuyIn: 80, maxBuyIn: 400, actionTimeoutSec: 30, ageConfirmed: true };
+const goodTable = { tableName: "Friday game", hostNickname: "Ana", smallBlind: 1, bigBlind: 2, maxSeats: 6, minBuyIn: 80, actionTimeoutSec: 30, ageConfirmed: true };
 
 describe("protocol version", () => {
   it("is a positive integer", () => expect(Number.isInteger(PROTOCOL_VERSION) && PROTOCOL_VERSION > 0).toBe(true));
@@ -32,7 +32,8 @@ describe("parseCreateTable", () => {
     ["too many seats", { ...goodTable, maxSeats: 10 }],
     ["one seat", { ...goodTable, maxSeats: 1 }],
     ["min buy-in below big blind", { ...goodTable, minBuyIn: 1 }],
-    ["max below min", { ...goodTable, maxBuyIn: 50 }],
+    ["a max buy-in (there is none)", { ...goodTable, maxBuyIn: 400 }],
+    ["buy-in above the overflow guard", { ...goodTable, minBuyIn: 2_000_000_000 }],
     ["timer too short", { ...goodTable, actionTimeoutSec: 5 }],
     ["missing name", { ...goodTable, tableName: "" }],
     ["short nickname", { ...goodTable, hostNickname: "A" }],
