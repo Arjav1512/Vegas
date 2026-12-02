@@ -14,6 +14,8 @@ export default defineConfig({
       provider: "v8",
       include: ["packages/engine/src/**/*.ts"],
       reporter: ["text-summary", "text"],
+      // game-rules.md §19.12 / NFR-012: engine branch coverage ≥ 95%.
+      thresholds: { branches: 95, functions: 95, lines: 95, statements: 95 },
     },
   },
 });

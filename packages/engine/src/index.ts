@@ -1,7 +1,16 @@
 /**
- * @vegas/engine public entry point.
+ * @vegas/engine public entry point (docs/game-rules.md §1).
  *
  * Only what is exported here is reachable by other packages (package.json "exports").
- * Test-only helpers live in ../test-support and are deliberately NOT exported.
+ * Test-only helpers live in ../test-support and are deliberately NOT exported (ADR 0003).
  */
-export const ENGINE_VERSION = "0.1.0";
+export { RANKS, SUITS, canonicalDeck, isCard, rankValue, type Card, type Rank, type Suit } from "./cards";
+export { shuffle, uniformInt, type Rng } from "./rng";
+export { ENABLED_VARIANTS, STREET_ORDER, VARIANTS, type BettingStructure, type BoardStreet, type HandUse, type Street, type VariantId, type VariantSpec } from "./variants";
+export { cardsNeeded, dealLayout, deckFits, type DealLayout } from "./deal";
+export { bestHandValue, describeHand, evaluateHand, handCategory, type HandValue } from "./evaluator";
+export { buildPots, splitAmount, type Pot, type PotContribution } from "./pots";
+export { ENGINE_VERSION, apply, isSettled, legalActions, newHand, nextButton, pendingInputs } from "./hand";
+export { viewFor, type HandView, type PotView, type ResultView, type SeatView } from "./view";
+export { raisePresets, type RaisePreset } from "./presets";
+export type * from "./types";
