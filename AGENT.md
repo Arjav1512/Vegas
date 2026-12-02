@@ -12,8 +12,9 @@ Out of scope: real money, public lobbies, bots, native apps, AI coaching or anal
 
 ## Status
 
-- **Phase 0 — Decisions.** Docs only; no application code.
-- **Tech stack: TBD.** The owner is the sole approver. Never pick a language, framework, database, vendor or dependency. Propose options with trade-offs (`docs/technical-decisions.md`). ADR 0001 (language) is `Proposed`.
+- **Phase 0 — Decisions**, with a walking skeleton (thin slice of Phases 1 and 3: NLHE playable on localhost) in progress.
+- **Tech stack (Accepted 2026-12-02):** TypeScript end-to-end (ADR 0001); pnpm workspaces monorepo with `packages/engine`, `packages/protocol`, `apps/server`, `apps/web`; Node.js `>= 22.12` with `node:http` + `ws`; React + Vite; Vitest + fast-check; ESLint purity guards; in-memory storage behind interfaces until a durable store is chosen (ADRs 0002, 0003).
+- The owner is the sole approver of anything else. Never add a dependency, database or vendor without an `Accepted` TD. Dependency policy: exact pins, releases ≥ 7 days old, security overrides only with an advisory (ADR 0002).
 - Old AI-coach plan: git tag `archive/old-plan-v0.1`. Nothing from it applies unless re-adopted in these docs.
 
 ## Non-negotiable Principles
@@ -28,6 +29,17 @@ Out of scope: real money, public lobbies, bots, native apps, AI coaching or anal
 8. **Play money only.** No currency anywhere.
 
 Hard gates: `INV-1`…`INV-13` in `docs/security.md` §1. If a task would weaken one, stop and ask the owner.
+
+## Commands
+
+```bash
+pnpm install        # Node >= 22.12, pnpm 11
+pnpm dev            # server (:8787) + web (:5173), LAN-reachable
+pnpm check          # lint + typecheck + tests (run before every commit)
+pnpm test:coverage  # engine coverage
+```
+
+CI runs lint, typecheck and tests on every push and PR. To run the app and test from a phone, follow README "Run Locally".
 
 ## Where Things Live
 
@@ -59,7 +71,7 @@ Follow `docs/mvp-plan.md`: 0 Decisions → 1 Engine core + NLHE → 2 Event log 
 
 - One task per session/PR. Plan first, write failing tests, then the minimal code.
 - Every rule change ships with tests from `docs/game-rules.md` §19. Use seeded RNGs or fixed decks.
-- Keep the engine and fairness module pure; the test RNG must be unreachable in production.
+- Keep the engine and fairness module pure. The engine holds no RNG implementation: the CSPRNG lives in `apps/server`, the seeded test RNG in `packages/engine/test-support` (never exported, never imported by production code; lint and tests enforce this).
 - No dependency or infrastructure without an `Accepted` TD.
 - Schema change → version bump + upcaster + fixture.
 - Never log or expose hole cards, discards, seeds, deck order, tokens or secrets.

@@ -1,0 +1,13 @@
+{
+  "name": "@vegas/protocol",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "REST and WebSocket message types and validators shared by server and web (no dependencies).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

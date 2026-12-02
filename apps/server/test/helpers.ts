@@ -1,0 +1,224 @@
+import type { AddressInfo } from "node:net";
+import type { Rng } from "@vegas/engine";
+import type { ClientMessage, CreateTableRequest, ServerMessage, TableView } from "@vegas/protocol";
+import WebSocket from "ws";
+import { createApp, type App } from "../src/app";
+import type { Clock, Timers } from "../src/clock";
+import { InMemoryEventLog } from "../src/eventlog";
+import { seededRng } from "../../../packages/engine/test-support/seeded-rng";
+
+/** Deterministic clock + timers: time moves only when a test calls advance(). */
+export class ManualTime implements Clock, Timers {
+  private t = Date.UTC(2026, 11, 2, 20, 0, 0);
+  private nextId = 1;
+  private tasks: { id: number; at: number; fn: () => void }[] = [];
+  now(): number {
+    return this.t;
+  }
+  setTimeout(fn: () => void, ms: number): unknown {
+    const id = this.nextId++;
+    this.tasks.push({ id, at: this.t + ms, fn });
+    return id;
+  }
+  clearTimeout(handle: unknown): void {
+    this.tasks = this.tasks.filter((x) => x.id !== handle);
+  }
+  advance(ms: number): void {
+    const target = this.t + ms;
+    for (;;) {
+      const due = this.tasks.filter((x) => x.at <= target).sort((a, b) => a.at - b.at || a.id - b.id)[0];
+      if (!due) break;
+      this.tasks = this.tasks.filter((x) => x.id !== due.id);
+      this.t = due.at;
+      due.fn();
+    }
+    this.t = target;
+  }
+}
+
+export interface TestServer {
+  app: App;
+  time: ManualTime;
+  log: InMemoryEventLog;
+  base: string;
+  port: number;
+  close(): Promise<void>;
+}
+
+export async function startServer(rng: Rng = seededRng(7)): Promise<TestServer> {
+  const time = new ManualTime();
+  const log = new InMemoryEventLog();
+  const app = createApp({ rng, clock: time, timers: time, log });
+  await new Promise<void>((r) => app.server.listen(0, "127.0.0.1", r));
+  const port = (app.server.address() as AddressInfo).port;
+  return { app, time, log, port, base: `http://127.0.0.1:${port}`, close: () => app.close() };
+}
+
+export const TABLE: CreateTableRequest = {
+  tableName: "Test table",
+  hostNickname: "Host",
+  smallBlind: 1,
+  bigBlind: 2,
+  maxSeats: 6,
+  minBuyIn: 40,
+  maxBuyIn: 400,
+  actionTimeoutSec: 30,
+  ageConfirmed: true,
+};
+
+export async function post(base: string, path: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
+  const res = await fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
+export async function get(base: string, path: string): Promise<{ status: number; body: Record<string, unknown> }> {
+  const res = await fetch(base + path);
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> };
+}
+
+export async function createTable(base: string, overrides: Partial<CreateTableRequest> = {}) {
+  const r = await post(base, "/api/tables", { ...TABLE, ...overrides });
+  if (r.status !== 201) throw new Error(`create failed ${r.status} ${JSON.stringify(r.body)}`);
+  const invitePath = r.body.invitePath as string;
+  return { tableId: r.body.tableId as string, hostToken: r.body.guestToken as string, inviteToken: invitePath.split("/").pop()! };
+}
+
+export async function joinTable(base: string, inviteToken: string, nickname: string) {
+  const r = await post(base, `/api/invites/${inviteToken}/join`, { nickname, ageConfirmed: true });
+  if (r.status !== 200) throw new Error(`join failed ${r.status} ${JSON.stringify(r.body)}`);
+  return r.body.guestToken as string;
+}
+
+let intentCounter = 0;
+type IntentInput = ClientMessage extends infer M ? (M extends { intentId: string } ? Omit<M, "intentId"> : never) : never;
+
+/** A WebSocket client that records every frame and can await snapshots and intent replies. */
+export class TestClient {
+  readonly frames: ServerMessage[] = [];
+  latest: TableView | null = null;
+  latestSeq = 0;
+  private listeners: (() => void)[] = [];
+  closed = false;
+
+  private constructor(readonly ws: WebSocket) {
+    ws.on("message", (d) => {
+      const msg = JSON.parse(d.toString()) as ServerMessage;
+      this.frames.push(msg);
+      if (msg.type === "SNAPSHOT") {
+        this.latest = msg.table;
+        this.latestSeq = msg.seq;
+      }
+      for (const l of [...this.listeners]) l();
+    });
+    ws.on("close", () => {
+      this.closed = true;
+      for (const l of [...this.listeners]) l();
+    });
+  }
+
+  static async open(port: number): Promise<TestClient> {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+    await new Promise<void>((resolve, reject) => {
+      ws.once("open", () => resolve());
+      ws.once("error", reject);
+    });
+    return new TestClient(ws);
+  }
+
+  static async connect(port: number, tableId: string, guestToken: string): Promise<TestClient> {
+    const c = await TestClient.open(port);
+    c.sendRaw({ type: "HELLO", tableId, guestToken });
+    await c.until(() => c.latest !== null, "first snapshot");
+    return c;
+  }
+
+  sendRaw(msg: unknown): void {
+    this.ws.send(typeof msg === "string" ? msg : JSON.stringify(msg));
+  }
+
+  until(pred: () => boolean, label = "condition", timeoutMs = 3000): Promise<void> {
+    if (pred()) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.listeners = this.listeners.filter((l) => l !== check);
+        reject(new Error(`timed out waiting for ${label}`));
+      }, timeoutMs);
+      const check = () => {
+        if (pred()) {
+          clearTimeout(timer);
+          this.listeners = this.listeners.filter((l) => l !== check);
+          resolve();
+        }
+      };
+      this.listeners.push(check);
+    });
+  }
+
+  /** Sends an intent and resolves with its ACK or REJECT, after the snapshot that followed it (if any). */
+  async intent(msg: IntentInput, intentId = `i${++intentCounter}`): Promise<ServerMessage> {
+    const before = this.frames.length;
+    this.sendRaw({ ...msg, intentId });
+    let reply: ServerMessage | undefined;
+    await this.until(() => {
+      reply = this.frames.slice(before).find((f) => (f.type === "ACK" || f.type === "REJECT") && f.intentId === intentId);
+      return reply !== undefined;
+    }, `reply to ${msg.type}`);
+    return reply!;
+  }
+
+  async act(action: "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN", amount?: number): Promise<ServerMessage> {
+    const handNumber = this.latest!.handNumber;
+    return this.intent(amount === undefined ? { type: "ACTION", handNumber, action } : { type: "ACTION", handNumber, action, amount });
+  }
+
+  get seat(): number | null {
+    return this.latest?.you.seat ?? null;
+  }
+
+  myCards(): readonly string[] | null {
+    const t = this.latest;
+    if (!t?.hand || t.you.seat === null) return null;
+    return t.hand.seats.find((s) => s.seat === t.you.seat)?.cards ?? null;
+  }
+
+  close(): Promise<void> {
+    if (this.closed) return Promise.resolve();
+    return new Promise((r) => {
+      this.ws.once("close", () => r());
+      this.ws.close();
+    });
+  }
+}
+
+/** Waits until every client's latest snapshot satisfies pred. */
+export async function allUntil(clients: TestClient[], pred: (t: TableView) => boolean, label = "condition"): Promise<void> {
+  await Promise.all(clients.map((c) => c.until(() => c.latest !== null && pred(c.latest), label)));
+}
+
+/** Waits until every client has received the most recent snapshot any of them has seen. */
+export async function sync(clients: TestClient[]): Promise<void> {
+  await new Promise((r) => setTimeout(r, 5));
+  const target = Math.max(...clients.map((c) => c.latestSeq));
+  await Promise.all(clients.map((c) => c.until(() => c.latestSeq >= target, `seq ${target}`)));
+}
+
+/** The client whose turn it is, once its own snapshot (with legal actions) has arrived. */
+export async function actorReady(clients: TestClient[]): Promise<TestClient> {
+  await sync(clients);
+  const toAct = clients[0]!.latest?.hand?.toAct;
+  const c = clients.find((x) => x.seat !== null && x.seat === toAct);
+  if (!c) throw new Error(`no client for seat ${toAct}`);
+  await c.until(() => c.latest!.legal !== null, "legal actions");
+  return c;
+}
+
+/** Acts with the cheapest non-folding action (check or call) unless told to fold or shove. */
+export async function passive(clients: TestClient[], mode: "fold" | "checkfold" | "shove" = "checkfold"): Promise<void> {
+  const a = await actorReady(clients);
+  const legal = a.latest!.legal!;
+  if (mode === "shove") await a.act(legal.raise ? "ALL_IN" : "CALL");
+  else if (mode === "fold") await a.act("FOLD");
+  else await a.act(legal.canCheck ? "CHECK" : "FOLD");
+  await sync(clients);
+}
+

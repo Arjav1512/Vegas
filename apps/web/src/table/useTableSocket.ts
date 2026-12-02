@@ -1,0 +1,108 @@
+import type { ClientMessage, ServerMessage, TableView } from "@vegas/protocol";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { messageFor } from "../lib/copy";
+import { randomId } from "../lib/session";
+
+export type SocketStatus = "connecting" | "open" | "reconnecting" | "denied";
+type IntentInput = ClientMessage extends infer M ? (M extends { intentId: string } ? Omit<M, "intentId"> : never) : never;
+type Reply = Extract<ServerMessage, { type: "ACK" | "REJECT" }>;
+
+/**
+ * Connects to the table, says HELLO with this tab's guest token, keeps the latest server snapshot, and
+ * reconnects with backoff (1, 2, 4 … 30 s). The server is the only source of table state.
+ */
+export function useTableSocket(tableId: string, guestToken: string) {
+  const [view, setView] = useState<TableView | null>(null);
+  const [status, setStatus] = useState<SocketStatus>("connecting");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const offsetRef = useRef(0);
+  const wsRef = useRef<WebSocket | null>(null);
+  const waiters = useRef(new Map<string, (r: Reply) => void>());
+
+  useEffect(() => {
+    let stopped = false;
+    let attempt = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const sendRaw = (msg: ClientMessage) => {
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
+    };
+    const connect = () => {
+      const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+      wsRef.current = ws;
+      ws.onopen = () => {
+        attempt = 0;
+        ws.send(JSON.stringify({ type: "HELLO", tableId, guestToken } satisfies ClientMessage));
+        sendRaw({ type: "PING", t: Date.now() });
+      };
+      ws.onmessage = (e: MessageEvent<string>) => {
+        const msg = JSON.parse(e.data) as ServerMessage;
+        switch (msg.type) {
+          case "WELCOME":
+            setStatus("open");
+            break;
+          case "SNAPSHOT":
+            setView(msg.table);
+            break;
+          case "PONG": {
+            const now = Date.now();
+            offsetRef.current = msg.serverNow - (msg.t + now) / 2;
+            break;
+          }
+          case "ACK":
+          case "REJECT": {
+            if (msg.type === "REJECT") setNotice(messageFor(msg.code, msg.message));
+            waiters.current.get(msg.intentId)?.(msg);
+            waiters.current.delete(msg.intentId);
+            break;
+          }
+          case "ERROR":
+            if (msg.code === "UNAUTHENTICATED") {
+              stopped = true;
+              setStatus("denied");
+            } else setNotice(messageFor(msg.code, msg.message));
+            break;
+        }
+      };
+      ws.onclose = () => {
+        for (const resolve of waiters.current.values()) resolve({ type: "REJECT", intentId: "", code: "INTERNAL", message: "Connection lost." });
+        waiters.current.clear();
+        setPending(false);
+        if (stopped) return;
+        setStatus("reconnecting");
+        retry = setTimeout(connect, Math.min(30_000, 1000 * 2 ** attempt++));
+      };
+    };
+    connect();
+    const ping = setInterval(() => sendRaw({ type: "PING", t: Date.now() }), 15_000);
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+      clearInterval(ping);
+      wsRef.current?.close();
+    };
+  }, [tableId, guestToken]);
+
+  const send = useCallback((msg: IntentInput): Promise<Reply> => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) {
+      setNotice("Reconnecting… try again in a moment.");
+      return Promise.resolve({ type: "REJECT", intentId: "", code: "INTERNAL", message: "Not connected." });
+    }
+    const intentId = randomId();
+    setPending(true);
+    return new Promise<Reply>((resolve) => {
+      waiters.current.set(intentId, (r) => {
+        setPending(false);
+        resolve(r);
+      });
+      ws.send(JSON.stringify({ ...msg, intentId }));
+    });
+  }, []);
+
+  /** Server time now, corrected by the measured clock offset (UI-003). */
+  const serverNow = useCallback(() => Date.now() + offsetRef.current, []);
+
+  return { view, status, notice, clearNotice: () => setNotice(null), send, pending, serverNow };
+}

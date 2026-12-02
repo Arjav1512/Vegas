@@ -1,0 +1,19 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+
+# Supply-chain policy (ADR 0002): only install releases that have been public for at least 7 days.
+minimumReleaseAge: 10080
+
+# Dependency install scripts are denied unless listed as true here.
+# esbuild (used by tsx) ships its native binary as a platform-specific optional dependency,
+# so its postinstall check is not needed.
+allowBuilds:
+  esbuild: false
+
+# Security overrides. A published fix may bypass the release-age rule; each exception names its advisory.
+overrides:
+  # GHSA-ghv9-86vm-4v8m (critical, Windows-only command injection), reached via eslint. Fixed in 7.1.0.
+  cross-spawn: 7.1.2
+minimumReleaseAgeExclude:
+  - cross-spawn@7.1.2

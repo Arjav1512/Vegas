@@ -21,8 +21,17 @@
 /LICENSE                @Arjav1512
 /.github/               @Arjav1512
 
-# Highest-risk code paths (created from Phase 1; see docs/mvp-plan.md §4)
+# Supply chain: dependency pins, release-age policy, lint guards
+/package.json           @Arjav1512
+/pnpm-workspace.yaml    @Arjav1512
+/pnpm-lock.yaml         @Arjav1512
+/.npmrc                 @Arjav1512
+/eslint.config.js       @Arjav1512
+/tests/                 @Arjav1512
+
+# Highest-risk code paths
 /packages/engine/       @Arjav1512
-/packages/fairness/     @Arjav1512
 /packages/protocol/     @Arjav1512
+/packages/fairness/     @Arjav1512
+/apps/server/           @Arjav1512
 /tests/fixtures/        @Arjav1512

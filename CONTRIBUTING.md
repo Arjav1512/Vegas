@@ -6,11 +6,26 @@ Thanks for helping build it. This guide explains how to contribute without break
 
 ## Project Status
 
-- **Phase 0 — Decisions.** No application code yet; the repository is private.
-- **Tech stack is TBD.** The owner approves every language, framework, database, host and vendor. [ADR 0001](docs/adr/0001-language-for-engine-and-backend.md) proposes language options.
-- **No install, build or test commands yet.** They are added here in the same pull request that introduces the tooling, once `TD-001`, `TD-003` and `TD-004` are `Accepted`.
+- **Phase 0 — Decisions**, with a walking skeleton in progress. The repository is private.
+- **Stack accepted:** TypeScript end-to-end, pnpm monorepo, Node.js + `ws`, React + Vite, Vitest + fast-check, in-memory storage for now ([ADR 0001](docs/adr/0001-language-for-engine-and-backend.md), [0002](docs/adr/0002-monorepo-runtimes-and-interim-storage.md), [0003](docs/adr/0003-test-tooling-and-purity-guards.md)). Anything else needs the owner's approval.
 
-Until Phase 0 is complete, contributions are documentation fixes, decision proposals, answers to open questions, and language-neutral test fixtures.
+## Setup and Commands
+
+Requirements: Node.js `>= 22.12` (see `.nvmrc`) and pnpm 11 (`corepack enable` or `npm i -g pnpm@11.18.0`).
+
+```bash
+pnpm install          # installs exact pinned versions from pnpm-lock.yaml
+pnpm dev              # starts apps/server (:8787) and apps/web (:5173)
+pnpm lint             # ESLint, including the engine purity and test-support guards
+pnpm typecheck        # tsc in every package
+pnpm test             # Vitest (unit, property, integration, lint-guard tests)
+pnpm test:coverage    # engine coverage report
+pnpm check            # lint + typecheck + test; run before every commit
+```
+
+CI (`.github/workflows/ci.yml`) runs `pnpm lint`, `pnpm typecheck` and `pnpm test` on every push and pull request, installing with `--frozen-lockfile`. Actions are pinned to full commit SHAs; update a pin only to a release at least 7 days old.
+
+Adding a dependency: get the owner's approval first, add it with an exact version (`.npmrc` sets `save-exact`), and respect the 7-day release-age rule in `pnpm-workspace.yaml` (ADR 0002).
 
 ## Read These First
 

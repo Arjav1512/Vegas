@@ -96,6 +96,8 @@ Both can sit at the same table. The host decides whether a table allows guests. 
 - **Different device or cleared cookies:** the guest asks to reclaim their seat by nickname; the host (or a co-host) approves. The old token is revoked on approval.
 - Guest tokens expire at the end of the post-session access window (`OQ-3`, default 30 days `[A]`).
 
+> **Temporary deviation (walking skeleton, approved by the owner 2026-12-02; fix in Phase 3, task 3.3):** the skeleton keeps the guest token in the tab's `sessionStorage` instead of an HTTP-only cookie, so several players can be tested from normal windows of one browser and a refresh still restores the seat. Consequences while it lasts: the token is readable by page scripts (XSS would expose it), and closing the tab loses the seat (reclaim via host approval comes in Phase 3). The server still stores only the token's hash.
+
 ### 4.4 Guest signs in mid-session `[C]` RQ-7
 - After the guest confirms, the session's seat, buy-ins, ledger rows and hands **from that session** move to the account. The guest token is revoked.
 - Nothing from earlier sessions is linked, ever.

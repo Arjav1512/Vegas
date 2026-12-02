@@ -22,13 +22,13 @@ Build order `[C]`: NLHE is implemented first (Phase 1); PLO4, PIN and DBO in Pha
 
 - Pure module. No network, storage, clock, logging or global randomness.
 - Deterministic: same `tableConfig + handModifiers + seats + button + RNG + inputs` → identical states and events.
-- Randomness injected through an `Rng` interface. Tests use a seedable RNG; production uses the fairness module's keyed generator (`security.md` §5).
+- Randomness injected through an `Rng` interface. The engine contains no RNG implementation (ADR 0003): tests use a seedable RNG from test-only code; production uses a CSPRNG in `apps/server`, replaced by the fairness module's keyed generator in Phase 2 (`security.md` §5).
 - Input state is never mutated. Every transition returns a new state plus domain events.
 - Integer chips only. Bet amounts are raise-to totals.
 - The same engine is used by the Table service (live play), replay, the verifier and tests.
 
 ```text
-newHand(tableConfig, handModifiers, seats[], buttonSeat, rng) -> HandState
+newHand(tableConfig, handModifiers, seats[], buttonSeat, rng) -> Ok(HandState, DomainEvent[]) | Err(SetupError)
 pendingInputs(state)                    -> PendingInput[]        // who must act and what kind: ACTION | DISCARD | RIT_VOTE
 legalActions(state, seat)               -> LegalActionSet        // only for ACTION inputs
 apply(state, input)                     -> Ok(HandState, DomainEvent[]) | Err(RuleError)
@@ -232,7 +232,11 @@ Order of posting: antes → SB → BB → extra blind posts. In a bomb pot, only
 
 Any input outside `pendingInputs` / `legalActions` → `RuleError`, state unchanged. `[C]`
 
-`RuleError` codes: `NOT_YOUR_TURN`, `ILLEGAL_ACTION`, `BAD_AMOUNT`, `BAD_CARD`, `HAND_COMPLETE`, `UNKNOWN_SEAT`, `NOT_OFFERED`.
+`RuleError` codes: `NOT_YOUR_TURN`, `ILLEGAL_ACTION`, `BAD_AMOUNT`, `BAD_CARD`, `HAND_COMPLETE`, `HAND_IN_PROGRESS` (`CLOSE_HAND` before settlement), `UNKNOWN_SEAT`, `NOT_OFFERED`.
+
+`SetupError` codes (from `newHand`): `VARIANT_NOT_ENABLED`, `BAD_CONFIG`, `BAD_SEATS`, `BAD_BUTTON`, `NOT_ENOUGH_PLAYERS`, `BAD_MODIFIER`, `UNSUPPORTED_MODIFIER`, `DECK_CAPACITY`.
+
+Bet and raise are offered only when at least one other seat could still respond (not folded, not all-in) `[D]`; otherwise the seat may only call or fold.
 
 ### 8.4 Bounds by betting structure
 

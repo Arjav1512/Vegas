@@ -15,6 +15,21 @@
 | Session ledger + settlement, chat | Green, blue and minimal dark themes |
 | Full table UI in classic red, PWA, accessibility | |
 
+## 1a. Walking Skeleton (2026-12-02) `[C]`
+
+To get NLHE playable with friends as early as possible, a **walking skeleton** pulls a thin slice of Phases 1 and 3 forward. It is not a phase exit: every exit criterion in §3 still applies when those phases are done properly.
+
+| Pulled forward | From | Delivered in the skeleton | Still owed by the phase |
+|---|---|---|---|
+| Engine core + NLHE | Phase 1 | Variant framework, NLHE rules, `viewFor`, `game-rules.md` §19.1–19.6 tests, 100k-hand property tests, coverage gate | A discard step in the engine, and 4-card hands played end to end (today the deal layout covers 3 and 4 hole cards and a two-board NLHE hand plays to a split; the engine itself refuses PLO4, PIN and DBO until Phase 5) |
+| Tables, invites, guests | Phase 3 (3.1–3.3) | Create table, 128-bit hashed expiring invites, guest join with nickname and 18+ | Host-approved seat reclaim on a new device; HTTP-only cookie instead of the per-tab `sessionStorage` token (`security.md` §4.3 deviation) |
+| WebSocket play | Phase 3 (3.4) | `intentId` de-dup, `seq`, aliases, per-recipient `viewFor` snapshots | Delta frames (PRD §11.3) instead of full snapshots |
+| Timers | Phase 3 (3.7) | Server-side action timer, check/fold on timeout, sit-out after 2 timeouts | Time bank |
+| Seating | Phase 3 (3.6) | Sit with buy-in, post-to-play big blind, sit out/in, leave, buy in again when busted | Host approval of buy-ins, wait-for-BB option, rebuy limits |
+| Reconnect | Phase 3 (3.11 partly) | Seat kept while disconnected; refresh restores the view | Recovery after a server restart (needs durable stores, TD-005–007) |
+| Minimal UI | Phase 3 (3.12) | Table screen in landscape and portrait with the classic red look | Full Phase 4 design, themes, PWA, accessibility audit |
+| Not in the skeleton | Phase 3 | — | Host controls (pause, blinds, stack adjustments, co-hosts, removal), session ledger and settlement, chat, session end and reveal |
+
 ## 2. Milestones
 
 | Milestone | Phase | Outcome | Users |
@@ -39,9 +54,10 @@ Rule: do not start a phase until the previous phase's exit criteria are all chec
 ### Phase 0 — Decisions (blocking)
 Scope: only what Phase 1 needs.
 - [x] Old plan archived at tag `archive/old-plan-v0.1`; new docs written (this branch)
-- [ ] Owner decides ADR 0001 (TD-001 / TD-002)
-- [ ] ADRs written and accepted for TD-003 (repo structure) and TD-004 (test tooling)
-- [ ] Repo skeleton, formatter, linter, test runner, CI with engine purity check and test-RNG-unreachable check (owner-approved tools only)
+- [x] Owner decides ADR 0001 (TD-001 / TD-002): TypeScript end-to-end
+- [x] ADRs written and accepted for TD-003 (ADR 0002) and TD-004 (ADR 0003)
+- [x] Repo skeleton, linter, test runner, engine purity check and test-RNG-unreachable check
+- [x] CI on every push and PR: `pnpm lint`, `pnpm typecheck`, `pnpm test` (GitHub Actions, actions pinned to commit SHAs, Node from `.nvmrc`, frozen lockfile)
 - [ ] GitHub settings: branch protection on `main` (PR + green CI, no force push), labels (`adr`, `open-question`, `phase-n`, `invariant`, `security`, `fairness`), milestones M0–M9, secret scanning
 - [ ] Recommended: Phase 1 fixtures drafted as language-neutral data from `game-rules.md` §19.1–19.6
 - **Exit:** every TD with `Blocking: Phase 0` or `Phase 1` is `Accepted`.
@@ -174,18 +190,18 @@ Requires TD-016, TD-018 `Accepted`.
 
 ---
 
-## 4. Proposed Repo Layout `[A]` (language-neutral; confirm in TD-003)
+## 4. Repo Layout `[C]` (ADR 0002)
 
 ```text
 /docs                 PRD, rules, security, design, architecture, decisions, plan, adr/
-/packages/engine      pure rules engine (no I/O)
-/packages/fairness    pure fairness module + verifier core (no I/O)
-/packages/protocol    event and WebSocket schemas
-/apps/server          API + Identity, Table Service, projection workers
-/apps/client          PWA (table, verify page, screens)
-/assets               original themes, cards, chips, sounds (with provenance)
-/tests/fixtures       golden hands, fairness vectors, ledger cases
+/packages/engine      pure rules engine (no I/O, no RNG implementation)
+/packages/protocol    REST + WebSocket message types and validators
+/apps/server          API + Identity, Table Service (later: projection workers)
+/apps/web             React + Vite client (table, later: verify page, PWA)
+/tests                repo-level tooling tests (lint guards)
 ```
+
+Planned additions when their phase starts: `/packages/fairness` (Phase 2), `/assets` with provenance (Phase 4), `/tests/fixtures` golden hands and fairness vectors.
 
 ---
 

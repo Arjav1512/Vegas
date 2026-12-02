@@ -1,6 +1,6 @@
 # technical-decisions.md — Vegas
 
-> Decision log. **The stack is TBD.** The owner is the sole approver of every language, framework, database, vendor and dependency.
+> Decision log. **Stack accepted 2026-12-02:** TypeScript end-to-end; pnpm monorepo; Node.js + `ws`; React + Vite; Vitest + fast-check; in-memory storage for now (ADRs 0001–0003). The owner is the sole approver of every language, framework, database, vendor and dependency.
 > Agents: propose options with trade-offs, never choose. When the owner accepts a decision, write an ADR in `docs/adr/`, then update this file, `AGENT.md`, `architecture.md` and `mvp-plan.md` as needed.
 
 ## 1. Status Legend
@@ -54,16 +54,16 @@
 
 | ID | Decision | Status | Blocking | ADR |
 |---|---|---|---|---|
-| TD-001 | Backend language(s) | Proposed | Phase 0 | [0001](adr/0001-language-for-engine-and-backend.md) |
-| TD-002 | Engine language and sharing with the client (verifier, replayer) | Proposed | Phase 1 | [0001](adr/0001-language-for-engine-and-backend.md) |
-| TD-003 | Repo structure (monorepo vs multi) + build tooling | Open | Phase 0 | — |
-| TD-004 | Test framework + property-testing library | Open | Phase 1 | — |
-| TD-005 | Relational Domain Store technology | Open | Phase 3 | — |
-| TD-006 | Live State + Cache technology | Open | Phase 3 | — |
-| TD-007 | Durable Event Log technology | Open | Phase 2 | — |
-| TD-008 | Client framework + PWA tooling | Open | Phase 3 | — |
-| TD-009 | HTTP API framework | Open | Phase 3 | — |
-| TD-010 | WebSocket / realtime server approach | Open | Phase 3 | — |
+| TD-001 | Backend language(s): **TypeScript (Node.js)** | Accepted | Phase 0 | [0001](adr/0001-language-for-engine-and-backend.md) |
+| TD-002 | Engine language and sharing with the client: **TypeScript, shared package** | Accepted | Phase 1 | [0001](adr/0001-language-for-engine-and-backend.md) |
+| TD-003 | Repo structure: **pnpm workspaces monorepo** (`packages/engine`, `packages/protocol`, `apps/server`, `apps/web`) + dependency policy | Accepted | Phase 0 | [0002](adr/0002-monorepo-runtimes-and-interim-storage.md) |
+| TD-004 | Tests: **Vitest + fast-check + @vitest/coverage-v8**; ESLint purity guards | Accepted | Phase 1 | [0003](adr/0003-test-tooling-and-purity-guards.md) |
+| TD-005 | Relational Domain Store technology | Accepted (interim: in-memory) — durable choice Open | Phase 3 | [0002](adr/0002-monorepo-runtimes-and-interim-storage.md) |
+| TD-006 | Live State + Cache technology | Accepted (interim: in-process memory) — durable choice Open | Phase 3 | [0002](adr/0002-monorepo-runtimes-and-interim-storage.md) |
+| TD-007 | Durable Event Log technology | Accepted (interim: in-memory append-only list behind `EventLog`) — durable choice Open | Phase 2 | [0002](adr/0002-monorepo-runtimes-and-interim-storage.md) |
+| TD-008 | Client framework: **React + Vite**; PWA tooling Open | Accepted (framework) | Phase 3 | [0002](adr/0002-monorepo-runtimes-and-interim-storage.md) |
+| TD-009 | HTTP API: **Node built-in `node:http`, no framework** (interim) | Accepted | Phase 3 | [0002](adr/0002-monorepo-runtimes-and-interim-storage.md) |
+| TD-010 | Realtime: **`ws` with our own protocol** | Accepted | Phase 3 | [0002](adr/0002-monorepo-runtimes-and-interim-storage.md) |
 | TD-011 | Hosting + deployment | Open | Phase 3 | — |
 | TD-012 | Sign-in method / auth provider (`OQ-1`) | Open | Phase 7 | — |
 | TD-013 | Crypto primitives for the fairness protocol (hash, KDF, keyed generator) | Open | Phase 2 | — |
@@ -191,4 +191,5 @@ ADR template: [`docs/adr/0000-template.md`](adr/0000-template.md).
 |---|---|---|
 | 2026-10-23 | Initial register (AI-coach plan v0.1) | Owner |
 | 2026-11-16 | TD-001/TD-002 → `Proposed` (ADR 0001) | Owner |
+| 2026-12-02 | Owner accepted ADR 0001 (TypeScript end-to-end), ADR 0002 (pnpm monorepo; Node.js + `ws`; React + Vite; interim in-memory stores; exact pins with a 7-day release-age rule) and ADR 0003 (Vitest, fast-check, purity guards). TD-001–004, TD-008–010 Accepted; TD-005–007 Accepted as interim in-memory | Owner |
 | 2026-12-02 | Rescope to home-game platform: locked decisions rewritten; register renumbered (TD-008 client, TD-012 sign-in, TD-013 fairness crypto, TD-017 assets, TD-018 export, TD-019 projections); analysis, coach and knowledge decisions removed. Old register archived at tag `archive/old-plan-v0.1` | Owner + agent |
