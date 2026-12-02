@@ -1,0 +1,13 @@
+{
+  "name": "@vegas/engine",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure, deterministic, variant-pluggable poker rules engine (docs/game-rules.md).",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}
