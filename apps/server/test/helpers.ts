@@ -75,17 +75,38 @@ export async function get(base: string, path: string): Promise<{ status: number;
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
 
+/** Nickname each test token will use when it requests a seat (the server asks for it then, not at join). */
+const NAMES = new Map<string, string>();
+
 export async function createTable(base: string, overrides: Partial<CreateTableRequest> = {}) {
   const r = await post(base, "/api/tables", { ...TABLE, ...overrides });
   if (r.status !== 201) throw new Error(`create failed ${r.status} ${JSON.stringify(r.body)}`);
   const invitePath = r.body.invitePath as string;
+  NAMES.set(r.body.guestToken as string, overrides.hostNickname ?? TABLE.hostNickname);
   return { tableId: r.body.tableId as string, hostToken: r.body.guestToken as string, inviteToken: invitePath.split("/").pop()! };
 }
 
+/** Follows an invite link (no details needed); `nickname` is remembered for the later seat request. */
 export async function joinTable(base: string, inviteToken: string, nickname: string) {
-  const r = await post(base, `/api/invites/${inviteToken}/join`, { nickname, ageConfirmed: true });
+  const r = await post(base, `/api/invites/${inviteToken}/join`, {});
   if (r.status !== 200) throw new Error(`join failed ${r.status} ${JSON.stringify(r.body)}`);
+  NAMES.set(r.body.guestToken as string, nickname);
   return r.body.guestToken as string;
+}
+
+/**
+ * Requests a seat and, for non-hosts, has the host accept it. Returns the request reply (ACK or REJECT).
+ * With `approve: false` the request is left waiting.
+ */
+export async function sit(c: TestClient, seat: number, stack: number, host?: TestClient, opts: { away?: boolean; approve?: boolean; nickname?: string } = {}): Promise<ServerMessage> {
+  const reply = await c.intent({ type: "REQUEST_SEAT", seat, nickname: opts.nickname ?? c.name, stack, away: opts.away ?? false, ageConfirmed: true });
+  if (reply.type !== "ACK" || !host || host === c || opts.approve === false) return reply;
+  const alias = c.latest!.you.alias;
+  await host.until(() => host.latest!.requests.some((r) => r.alias === alias), "seat request reaches host");
+  const answer = await host.intent({ type: "ANSWER_SEAT_REQUEST", alias, accept: true });
+  if (answer.type !== "ACK") return answer;
+  await c.until(() => c.latest!.you.seat === seat, "seated");
+  return reply;
 }
 
 let intentCounter = 0;
@@ -98,6 +119,8 @@ export class TestClient {
   latestSeq = 0;
   private listeners: (() => void)[] = [];
   closed = false;
+
+  name = "Player";
 
   private constructor(readonly ws: WebSocket) {
     ws.on("message", (d) => {
@@ -126,6 +149,7 @@ export class TestClient {
 
   static async connect(port: number, tableId: string, guestToken: string): Promise<TestClient> {
     const c = await TestClient.open(port);
+    c.name = NAMES.get(guestToken) ?? "Player";
     c.sendRaw({ type: "HELLO", tableId, guestToken });
     await c.until(() => c.latest !== null, "first snapshot");
     return c;

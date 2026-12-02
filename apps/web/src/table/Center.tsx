@@ -13,14 +13,21 @@ export function Center({ view, boardDelays, winningCards, winDelay }: { view: Ta
   const streetBets = hand?.seats.reduce((a, s) => a + s.streetContribution, 0) ?? 0;
   const collected = pots.reduce((a, p) => a + p.amount, 0);
   const total = hand ? collected + streetBets : 0;
+  // While the ready / paused / ended card covers the middle, keep the felt clean underneath it.
+  if (!hand && (!view.started || view.paused || view.ended)) return null;
   return (
     <div className="center">
       <div className="pot-line" aria-live="polite">
         {hand ? (
           <>
             <span className="pot">
-              <span className="pot-label">Pot</span> {formatChips(total)}
+              <span className="pot-label">Pot</span> {formatChips(collected)}
             </span>
+            {streetBets > 0 && (
+              <span className="pot-total">
+                Total <strong>{formatChips(total)}</strong>
+              </span>
+            )}
             {pots.length > 1 &&
               pots.slice(1).map((p, i) => (
                 <span key={i} className="side-pot">
@@ -72,7 +79,7 @@ export function Bets({ view, positions, orientation }: { view: TableView; positi
   const hand = view.hand;
   if (!hand) return null;
   const bp = positions.get(hand.button);
-  const dealer = bp ? dealerPoint(bp, orientation) : null;
+  const dealer = bp ? dealerPoint(bp, orientation, hand.button === view.you.seat) : null;
   return (
     <>
       {hand.seats

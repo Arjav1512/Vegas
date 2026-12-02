@@ -1,0 +1,54 @@
+import type { LegalView } from "@vegas/protocol";
+import { describe, expect, it } from "vitest";
+import { keepPreAction, resolvePreAction, shortcutFor } from "../src/lib/preActions";
+
+const free: LegalView = { canCheck: true, callAmount: 0, raise: { kind: "BET", min: 2, max: 100 }, allInTo: 100, presets: [] };
+const facing: LegalView = { canCheck: false, callAmount: 10, raise: { kind: "RAISE", min: 20, max: 100 }, allInTo: 100, presets: [] };
+
+describe("resolvePreAction", () => {
+  it("Check / Fold checks when free, folds facing a bet", () => {
+    expect(resolvePreAction("checkFold", free)).toBe("CHECK");
+    expect(resolvePreAction("checkFold", facing)).toBe("FOLD");
+  });
+  it("Check only checks; facing a bet it does nothing so you can decide", () => {
+    expect(resolvePreAction("check", free)).toBe("CHECK");
+    expect(resolvePreAction("check", facing)).toBeNull();
+  });
+  it("Call any calls whatever it costs (or checks when free)", () => {
+    expect(resolvePreAction("callAny", facing)).toBe("CALL");
+    expect(resolvePreAction("callAny", free)).toBe("CHECK");
+    expect(resolvePreAction(null, facing)).toBeNull();
+  });
+});
+
+describe("keepPreAction", () => {
+  const s = (key: string, currentBet: number) => ({ key, currentBet });
+  it("resets everything on a new street or hand", () => {
+    for (const p of ["checkFold", "check", "callAny"] as const) expect(keepPreAction(p, s("1:FLOP", 0), s("1:TURN", 0))).toBeNull();
+    expect(keepPreAction("callAny", s("1:RIVER", 0), s("2:PREFLOP", 2))).toBeNull();
+  });
+  it("drops Check when someone bets, keeps Check / Fold and Call any", () => {
+    expect(keepPreAction("check", s("1:FLOP", 0), s("1:FLOP", 10))).toBeNull();
+    expect(keepPreAction("checkFold", s("1:FLOP", 0), s("1:FLOP", 10))).toBe("checkFold");
+    expect(keepPreAction("callAny", s("1:FLOP", 10), s("1:FLOP", 40))).toBe("callAny");
+    expect(keepPreAction("check", s("1:FLOP", 0), s("1:FLOP", 0))).toBe("check");
+  });
+});
+
+describe("shortcutFor", () => {
+  it("maps F, K, C and R only when the action is legal", () => {
+    expect(shortcutFor("f", facing, false)).toBe("FOLD");
+    expect(shortcutFor("F", free, false)).toBe("FOLD");
+    expect(shortcutFor("k", free, false)).toBe("CHECK");
+    expect(shortcutFor("k", facing, false)).toBeNull();
+    expect(shortcutFor("c", facing, false)).toBe("CALL");
+    expect(shortcutFor("c", free, false)).toBeNull();
+    expect(shortcutFor("r", facing, false)).toBe("OPEN_RAISE");
+    expect(shortcutFor("r", { ...facing, raise: null }, false)).toBeNull();
+  });
+  it("with the raise controls open, Enter confirms and Esc cancels; letters do nothing", () => {
+    expect(shortcutFor("Enter", facing, true)).toBe("CONFIRM");
+    expect(shortcutFor("Escape", facing, true)).toBe("CANCEL");
+    expect(shortcutFor("f", facing, true)).toBeNull();
+  });
+});

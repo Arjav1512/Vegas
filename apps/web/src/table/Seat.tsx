@@ -29,7 +29,8 @@ interface Props {
   isHero: boolean;
   fx: SeatFx;
   serverNow: () => number;
-  onSit: (seat: number) => void;
+  /** Null when this viewer cannot pick a seat now (already seated, or a request is waiting). */
+  onSit: ((seat: number) => void) | null;
 }
 
 export function Seat({ slot, pos, view, isHero, fx, serverNow, onSit }: Props) {
@@ -38,12 +39,17 @@ export function Seat({ slot, pos, view, isHero, fx, serverNow, onSit }: Props) {
   if (!p) {
     return (
       <div className="seat seat-empty" style={style}>
-        {view.you.seat === null ? (
+        {onSit ? (
           <button className="sit-btn" onClick={() => onSit(slot.seat)} aria-label={`Sit in seat ${slot.seat}`}>
-            Sit here
+            <span className="sit-plus" aria-hidden="true">
+              +
+            </span>
+            Sit
           </button>
         ) : (
-          <span className="seat-open" aria-label={`Seat ${slot.seat} open`} />
+          <span className="seat-open" aria-label={`Seat ${slot.seat} open`}>
+            {slot.seat}
+          </span>
         )}
       </div>
     );
@@ -94,8 +100,18 @@ export function Seat({ slot, pos, view, isHero, fx, serverNow, onSit }: Props) {
           {isHero && <span className="sr-only"> (you)</span>}
         </div>
         <div className="plate-stack">{formatChips(hs ? hs.stack : p.stack)}</div>
-        {acting && view.turn && <TimerBar deadline={view.turn.deadline} totalSec={view.config.actionTimeoutSec} serverNow={serverNow} isHero={isHero} />}
+        {acting && view.turn && (
+          <TimerBar
+            key={view.turn.timeBank ? "bank" : "normal"}
+            deadline={view.turn.deadline}
+            totalSec={view.turn.timeBank ? (isHero ? Math.max(1, view.you.timeBankSec) : view.config.timeBankSec) : view.config.actionTimeoutSec}
+            serverNow={serverNow}
+            isHero={isHero}
+            bank={view.turn.timeBank}
+          />
+        )}
       </div>
+      {isHero && view.you.handLabel && !handName && <div className="own-hand">{view.you.handLabel}</div>}
       {badge && !acting && <div className={`seat-badge${hs?.allIn ? " badge-allin" : ""}`}>{badge}</div>}
       {handName && <div className={`hand-name${fx.winner ? " hand-name-win" : ""}`}>{handName}</div>}
     </div>

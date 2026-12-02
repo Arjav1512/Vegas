@@ -113,6 +113,14 @@ Some properties change per hand, not per variant. They are passed to `newHand` a
 - No rake. `[C]` (The jackpot drop in §16 is play chips held for players, not rake.)
 - Config changes apply from the next hand only. `[C]`
 
+### 3.1 Table service rules outside the engine (2026-12-03)
+These are enforced by the Table service, not the engine; the engine only ever sees `TIMEOUT` and the dealt-in seats.
+- **Time bank** (`timeBankSec`, RQ-31): when `actionTimeoutSec` runs out, the acting player's remaining bank starts automatically; the seconds used are deducted when they act. When the bank is empty too, the service sends `TIMEOUT`. +5 s after every 10 hands the player is dealt in, never above `timeBankSec`.
+- **Seat requests** (RQ-55): a seat is occupied only after the host approves the request (or auto-approve is on, or the requester is the host). "Sit with away set" seats the player sitting out.
+- **Shuffle seats:** before the first hand only, the host may re-seat the seated players at random among the occupied seats (server CSPRNG). Not allowed once the game has started.
+- **Pause** (RQ-30): takes effect between hands; asked for during a hand (including the post-hand window) it applies when the hand closes. Resume deals the next hand after `betweenHandsSec`.
+- **End session** (RQ-46): the current hand finishes (including the post-hand window), then no more hands are dealt.
+
 ---
 
 ## 4. Cards, Deck, Deal Order

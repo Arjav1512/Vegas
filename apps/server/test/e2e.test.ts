@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { rngForDecks, stackedDeck } from "../../../packages/engine/test-support/decks";
 import { seededRng } from "../../../packages/engine/test-support/seeded-rng";
-import { actorReady, allUntil, createTable, joinTable, startServer, sync, TestClient, type TestServer } from "./helpers";
+import { actorReady, allUntil, createTable, joinTable, sit, startServer, sync, TestClient, type TestServer } from "./helpers";
 
 let srv: TestServer | null = null;
 const open: TestClient[] = [];
@@ -43,9 +43,9 @@ describe("full session end to end", () => {
     open.push(ana, ben, cat);
     let all = [ana, ben, cat];
 
-    await ana.intent({ type: "SIT", seat: 1, buyIn: 200 });
-    await ben.intent({ type: "SIT", seat: 3, buyIn: 60 });
-    await cat.intent({ type: "SIT", seat: 5, buyIn: 120 });
+    await sit(ana, 1, 200, ana);
+    await sit(ben, 3, 60, ana);
+    await sit(cat, 5, 120, ana);
     expect(await ana.intent({ type: "START" })).toMatchObject({ type: "ACK" });
     await allUntil(all, (v) => v.handNumber === 1 && v.turn !== null, "hand 1");
 

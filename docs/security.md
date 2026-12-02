@@ -15,8 +15,8 @@
 | INV-5 | **Versioned events.** Every event carries `schemaVersion`; old events stay replayable. | Replay fixtures per schema version |
 | INV-6 | **Pure, deterministic engine.** No I/O, injected RNG, integer chips. | Property tests; CI purity check |
 | INV-7 | **Table access** requires a valid, unexpired, unrevoked invite token, or an existing seat or membership. | Expired, forged and revoked token tests |
-| INV-8 | **No in-hand assistance.** No HUD, equity, odds, hand-strength labels or opponent stats on the table, or from any endpoint, during a hand. | UI review checklist; API tests for 409 on live data |
-| INV-9 | **No machine-readable hand log during play** (§7). | Contract tests on the WebSocket protocol; no history endpoints for live sessions |
+| INV-8 | **No in-hand assistance.** No HUD, equity, odds or opponent stats on the table, or from any endpoint, during a hand. No hand-strength label for anyone else's hand. **Amended 2026-12-03 (RQ-51):** a player may see the name of *their own* current made hand (for example "Pair of jacks"), computed by the server from only their own cards and the public board, sent only in that player's own frame, and only when the host setting "Show my hand strength" is on (default on). Never draws, outs, odds, equity or rankings against other hands. | UI review checklist; API tests for 409 on live data; test that no frame carries another player's label |
+| INV-9 | **No machine-readable hand log during play** (§7). **Amended 2026-12-03 (RQ-52):** the host may turn on a human-readable live log of public actions (default off). When it is on, every player sees a banner saying so; it shows only what already happened in public view (actions, amounts, board, shown cards), is rendered for reading, is not downloadable during the session, and has no API. | Contract tests on the WebSocket protocol; no history endpoints for live sessions |
 | INV-10 | **No single party controls the deck.** The server commits to its seed before any client seed is revealed, and client seeds are committed before any is revealed (§5). | Protocol tests; verifier fixtures |
 | INV-11 | **Integer chips, conserved.** Stacks, pots, jackpot balance and ledger always reconcile. | Property tests; ledger reconciliation tests |
 | INV-12 | **Play money only.** No payments, no cash-out value, no currency anywhere in the product. | Review checklist |
@@ -227,6 +227,8 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
 | Minimal frames | Frames carry only what the current view needs. No hidden fields "for later". |
 | Rate limits | WebSocket message rate and REST rate limits per connection, user and IP. |
 | Animation cues are not a log | A snapshot may carry `cues`: the public events of the single change that produced it (seat, action, amount, counts). They never contain cards, are empty on joins, reconnects and presence updates, and are not kept: the next snapshot replaces them. Everything in a cue is already visible by comparing two consecutive snapshots, so cues add no information, only timing for animations. |
+| Own hand label | Only the viewer's own made-hand name (amended INV-8), computed server-side from that viewer's cards and the public board, in that viewer's frame only, when the host setting is on. Folded players get none. |
+| Seat requests | Only the host's frames carry pending seat requests (nickname, seat, intended stack). Other viewers see only seated players. A visitor who opened the invite link but has not asked for a seat has no nickname and is not shown to anyone. |
 | Reactions | Emoji reactions are a fixed set of 8, from seated players only, at most one per 2 s per player (server-enforced), broadcast and never written to the event log. They carry a seat number and an emoji, nothing else. |
 | No public API | There is no documented third-party API for live tables. |
 

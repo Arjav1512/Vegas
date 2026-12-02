@@ -56,13 +56,14 @@ export function betPoint(seatPos: Point, isHero: boolean, orientation: Orientati
  * Dealer button: a little way toward the centre and offset to the side, so it never sits under the name plate
  * or on top of the bet (which lies on the straight line to the centre).
  */
-export function dealerPoint(seatPos: Point, orientation: Orientation = "landscape"): Point {
+export function dealerPoint(seatPos: Point, orientation: Orientation = "landscape", isHero = false): Point {
   const aspect = orientation === "portrait" ? 1.55 : 0.5; // table height / width
   const dx = 50 - seatPos.x;
   const dy = (50 - seatPos.y) * aspect;
   const len = Math.hypot(dx, dy) || 1;
-  const along = 0.3;
-  const side = 7; // % of table width
+  // Far enough in to clear an opponent's plate; the hero's large hole cards need a wider sideways step.
+  const along = isHero ? 0.3 : 0.4;
+  const side = isHero ? 17 : 9; // % of table width
   // Work in screen proportions (y scaled by the aspect ratio) so "sideways" is a true right angle.
   const seatY = (seatPos.y - 50) * aspect;
   const x = seatPos.x + dx * along + (-dy / len) * side;

@@ -14,12 +14,17 @@ function view(patch: { handNumber?: number; cues?: Cue[]; bets?: Record<number, 
     protocolVersion: 1,
     tableId: "tbl_x",
     name: "t",
-    config: { variant: "NLHE", smallBlind: 1, bigBlind: 2, maxSeats: 2, minBuyIn: 40, actionTimeoutSec: 30, betweenHandsSec: 5 },
+    config: { variant: "NLHE", smallBlind: 1, bigBlind: 2, maxSeats: 2, minBuyIn: 40, actionTimeoutSec: 30, betweenHandsSec: 5, timeBankSec: 30, timeBankRefillHands: 10, autoApprove: false, showHandStrength: true },
     status: "RUNNING",
     started: true,
     handNumber: patch.handNumber ?? 1,
     nextHandAt: null,
-    you: { alias: "sp_a", nickname: "Ana", isHost: true, seat: 1, pendingChips: 0 },
+    you: { alias: "sp_a", nickname: "Ana", isHost: true, seat: 1, pendingChips: 0, request: null, handLabel: null, timeBankSec: 30 },
+    requests: [],
+    paused: false,
+    pausePending: false,
+    ended: false,
+    canShuffle: false,
     seats: [],
     hand: {
       variant: "NLHE",
@@ -128,13 +133,13 @@ describe("winningCards", () => {
 });
 
 describe("prefs", () => {
-  it("defaults sound to off (OQ-8 interim) and motion to off when the system asks for reduced motion", () => {
-    expect(parsePrefs(null, false).sound).toBe(false);
+  it("defaults sound on at 70% (RQ-58), shortcuts on, and motion off when the system asks for reduced motion", () => {
+    expect(parsePrefs(null, false)).toMatchObject({ sound: true, volume: 0.7, shortcuts: true, largeIndex: false });
     expect(parsePrefs(null, true).animation).toBe("off");
     expect(parsePrefs(null, false).animation).toBe("normal");
   });
   it("ignores corrupted or out-of-range stored values", () => {
     expect(parsePrefs("{bad", false)).toEqual(parsePrefs(null, false));
-    expect(parsePrefs(JSON.stringify({ volume: 7, animation: "warp", sound: false }), false)).toMatchObject({ volume: 0.7, animation: "normal", sound: false });
+    expect(parsePrefs(JSON.stringify({ volume: 7, animation: "warp", sound: false }), false)).toMatchObject({ volume: 0.7, animation: "normal", sound: false, shortcuts: true });
   });
 });

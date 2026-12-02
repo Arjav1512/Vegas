@@ -67,6 +67,9 @@ export function useTableSocket(tableId: string, guestToken: string) {
             setTimeout(() => setReactions((list) => list.filter((x) => x.id !== r.id)), 2600);
             break;
           }
+          case "NOTICE":
+            setNotice(msg.text);
+            break;
           case "ERROR":
             if (msg.code === "UNAUTHENTICATED") {
               stopped = true;

@@ -9,6 +9,10 @@ export interface Prefs {
   readonly fourColour: boolean;
   readonly animation: AnimationSpeed;
   readonly largerCards: boolean;
+  /** Big rank and suit filling the card face, readable across the room. */
+  readonly largeIndex: boolean;
+  /** F / K / C / R / Enter / Esc in the action area. */
+  readonly shortcuts: boolean;
 }
 
 const KEY = "vegas.prefs.v1";
@@ -18,11 +22,11 @@ function systemReducedMotion(): boolean {
 }
 
 /**
- * Defaults: sound OFF until the player turns it on (interim default of open question OQ-8, PRD §17), volume 70%,
- * animations off when the system asks for reduced motion (design.md §10).
+ * Defaults: sound on at 70% (owner decision RQ-58, resolving OQ-8), animations off when the system asks for reduced
+ * motion (design.md §10), keyboard shortcuts on.
  */
 export function defaultPrefs(reducedMotion = systemReducedMotion()): Prefs {
-  return { sound: false, volume: 0.7, fourColour: false, animation: reducedMotion ? "off" : "normal", largerCards: false };
+  return { sound: true, volume: 0.7, fourColour: false, animation: reducedMotion ? "off" : "normal", largerCards: false, largeIndex: false, shortcuts: true };
 }
 
 export function parsePrefs(raw: string | null, reducedMotion = systemReducedMotion()): Prefs {
@@ -36,6 +40,8 @@ export function parsePrefs(raw: string | null, reducedMotion = systemReducedMoti
       fourColour: typeof o.fourColour === "boolean" ? o.fourColour : d.fourColour,
       animation: o.animation === "off" || o.animation === "normal" || o.animation === "fast" ? o.animation : d.animation,
       largerCards: typeof o.largerCards === "boolean" ? o.largerCards : d.largerCards,
+      largeIndex: typeof o.largeIndex === "boolean" ? o.largeIndex : d.largeIndex,
+      shortcuts: typeof o.shortcuts === "boolean" ? o.shortcuts : d.shortcuts,
     };
   } catch {
     return d;

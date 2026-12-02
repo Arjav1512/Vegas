@@ -132,6 +132,20 @@ export function bestFive(handUse: HandUse, hole: readonly Card[], board: readonl
   return best;
 }
 
+/**
+ * Label for a player's OWN current hand (amended INV-8, security.md §1): the made hand only, never draws, odds
+ * or equity. Preflop only a pocket pair is named; from the flop on the best made hand. null when nothing to say.
+ */
+export function madeHandName(handUse: HandUse, hole: readonly Card[], board: readonly Card[]): string | null {
+  if (board.length === 0) {
+    const ranks = hole.map(rankValue);
+    const pair = ranks.find((r, i) => ranks.indexOf(r) !== i);
+    return pair === undefined ? null : `Pair of ${RANK_PLURALS[pair]}`;
+  }
+  const enough = handUse === "ANY_FIVE" ? hole.length + board.length >= 5 : hole.length >= 2 && board.length >= 3;
+  return enough ? describeHand(bestHandValue(handUse, hole, board)) : null;
+}
+
 export function handCategory(value: HandValue): number {
   return Math.floor(value / 2 ** 20);
 }

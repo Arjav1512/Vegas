@@ -7,7 +7,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
   return (
     <div className="dialog-backdrop" onClick={onClose}>
       <div className="dialog settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>
-        <h2 id="settings-title">Your settings</h2>
+        <h2 id="settings-title">Preferences</h2>
         <label className="check">
           <input type="checkbox" checked={p.sound} onChange={(e) => setPrefs({ sound: e.target.checked })} />
           Sound
@@ -39,6 +39,14 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         <label className="check">
           <input type="checkbox" checked={p.largerCards} onChange={(e) => setPrefs({ largerCards: e.target.checked })} />
           Larger cards
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={p.largeIndex} onChange={(e) => setPrefs({ largeIndex: e.target.checked })} />
+          Large card index (big rank and suit)
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={p.shortcuts} onChange={(e) => setPrefs({ shortcuts: e.target.checked })} />
+          Keyboard shortcuts (F fold, K check, C call, R raise, Enter confirm, Esc cancel)
         </label>
         <p className="hint">Saved in this browser. Table rules are set by the host.</p>
         <div className="dialog-actions">

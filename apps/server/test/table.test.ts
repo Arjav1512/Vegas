@@ -1,7 +1,7 @@
 // Table service over WebSocket: auth, server authority, redaction, timers, next hand, reconnect.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TIMEOUTS_BEFORE_SIT_OUT } from "../src/table";
-import { actorReady, allUntil, createTable, joinTable, passive, startServer, sync, TestClient, type TestServer } from "./helpers";
+import { actorReady, allUntil, createTable, joinTable, passive, sit, startServer, sync, TestClient, type TestServer } from "./helpers";
 
 let srv: TestServer;
 let clients: TestClient[] = [];
@@ -22,9 +22,9 @@ async function threeSeated(): Promise<{ host: TestClient; b: TestClient; c: Test
   const b = await TestClient.connect(srv.port, t.tableId, bTok);
   const c = await TestClient.connect(srv.port, t.tableId, cTok);
   clients.push(host, b, c);
-  expect(await host.intent({ type: "SIT", seat: 1, buyIn: 200 })).toMatchObject({ type: "ACK" });
-  expect(await b.intent({ type: "SIT", seat: 3, buyIn: 200 })).toMatchObject({ type: "ACK" });
-  expect(await c.intent({ type: "SIT", seat: 5, buyIn: 200 })).toMatchObject({ type: "ACK" });
+  expect(await sit(host, 1, 200, host)).toMatchObject({ type: "ACK" });
+  expect(await sit(b, 3, 200, host)).toMatchObject({ type: "ACK" });
+  expect(await sit(c, 5, 200, host)).toMatchObject({ type: "ACK" });
   return { host, b, c, tableId: t.tableId, tokens: { host: t.hostToken, b: bTok, c: cTok } };
 }
 
@@ -65,12 +65,14 @@ describe("seating and starting", () => {
     const b = await TestClient.connect(srv.port, t.tableId, await joinTable(srv.base, t.inviteToken, "Ben"));
     clients.push(host, b);
     expect(await host.intent({ type: "START" })).toMatchObject({ type: "REJECT", code: "NOT_ENOUGH_PLAYERS" });
-    expect(await host.intent({ type: "SIT", seat: 2, buyIn: 10 })).toMatchObject({ type: "REJECT", code: "BUY_IN_TOO_SMALL" });
-    expect(await host.intent({ type: "SIT", seat: 7, buyIn: 100 })).toMatchObject({ type: "REJECT", code: "VALIDATION" });
-    expect(await host.intent({ type: "SIT", seat: 2, buyIn: 100 })).toMatchObject({ type: "ACK" });
-    expect(await host.intent({ type: "SIT", seat: 4, buyIn: 100 })).toMatchObject({ type: "REJECT", code: "ALREADY_SEATED" });
-    expect(await b.intent({ type: "SIT", seat: 2, buyIn: 100 })).toMatchObject({ type: "REJECT", code: "SEAT_TAKEN" });
-    expect(await b.intent({ type: "SIT", seat: 4, buyIn: 100 })).toMatchObject({ type: "ACK" });
+    expect(await sit(host, 2, 10, host)).toMatchObject({ type: "REJECT", code: "BUY_IN_TOO_SMALL" });
+    expect(await sit(host, 7, 100, host)).toMatchObject({ type: "REJECT", code: "VALIDATION" });
+    expect(await sit(host, 2, 100, host)).toMatchObject({ type: "ACK" }); // the host's own request is approved at once
+    expect(host.latest!.you.seat).toBe(2);
+    expect(await sit(host, 4, 100, host)).toMatchObject({ type: "REJECT", code: "ALREADY_SEATED" });
+    expect(await sit(b, 2, 100, host)).toMatchObject({ type: "REJECT", code: "SEAT_TAKEN" });
+    expect(await sit(b, 4, 100, host, { nickname: "host" })).toMatchObject({ type: "REJECT", code: "NICKNAME_TAKEN" });
+    expect(await sit(b, 4, 100, host)).toMatchObject({ type: "ACK" });
     await host.until(() => host.latest!.canStart, "canStart");
     expect(b.latest!.canStart).toBe(false);
     expect(await b.intent({ type: "START" })).toMatchObject({ type: "REJECT", code: "NOT_HOST" });
@@ -152,8 +154,14 @@ describe("action timer", () => {
     const slow = await actorReady(all);
     const v = slow.latest!;
     expect(v.turn!.deadline - (srv.time.now())).toBe(30_000);
+    expect(v.you.timeBankSec).toBe(60);
     srv.time.advance(30_000);
+    // The normal timer ran out: the 60 s time bank kicks in before anything is auto-played (SEAT-003/004).
+    await slow.until(() => slow.latest!.turn?.timeBank === true, "time bank activated");
+    expect(slow.latest!.turn!.deadline - srv.time.now()).toBe(60_000);
+    srv.time.advance(60_000);
     await slow.until(() => slow.latest!.hand!.seats.find((s) => s.seat === slow.seat)!.folded, "auto fold");
+    expect(slow.latest!.you.timeBankSec).toBe(0);
     expect(slow.latest!.hand!.seats.find((s) => s.seat === slow.seat)!.lastAction).toBe("FOLD");
 
     // Time out the same player again in later hands until they are sat out.

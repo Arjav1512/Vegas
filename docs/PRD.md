@@ -164,10 +164,10 @@ Hard gates: `security.md` §1 (`INV-1`…`INV-13`). Summary: server authoritativ
 
 | ID | Requirement | Source |
 |---|---|---|
-| SEAT-001 | A participant may take any empty seat with a buy-in of at least the table's minimum (no maximum). | `[C]` RQ-44 |
+| SEAT-001 | A participant asks for any empty seat with a nickname, an intended stack of at least the table's minimum (no maximum), an optional "sit with away set" and an 18+ confirmation. The host's own request is approved at once; others wait for the host (HOST-001). A player has at most one waiting request and can cancel it. | `[C]` RQ-44, RQ-55 |
 | SEAT-002 | New or returning players choose "wait for big blind" or "post big blind now". | `[C]` RQ-14 |
 | SEAT-003 | The action timer is enforced server-side. On expiry the time bank is used automatically if any remains, then `TIMEOUT` (check if legal, else fold). | `[C]` |
-| SEAT-004 | Time bank: 60 s per session, +5 s every 10 hands played, capped at the table's `timeBankSec` max `[A]`. | `[C]` RQ-31 |
+| SEAT-004 | Time bank: 60 s per session, +5 s every 10 hands played, capped at the table's `timeBankSec` max `[A]` (60 s). When the action timer runs out the bank starts automatically and every player sees "Time bank activated"; seconds used are deducted. | `[C]` RQ-31 |
 | SEAT-005 | A player who times out 2 consecutive times is set to sitting out. | `[C]` RQ-32 |
 | SEAT-006 | Sit out takes effect after the current hand; sit in takes effect next hand (subject to SEAT-002). | `[D]` |
 | SEAT-007 | **Reconnect:** a disconnected player keeps their seat; their timer runs; on return the server sends a full snapshot and `seq`. | `[C]` |
@@ -180,9 +180,9 @@ Hard gates: `security.md` §1 (`INV-1`…`INV-13`). Summary: server authoritativ
 
 | ID | Requirement | Source |
 |---|---|---|
-| HOST-001 | Approve or deny buy-ins and rebuys (table setting: approval required, default on). | `[C]` |
+| HOST-001 | Approve or reject seat requests in a popup ("<name> wants to join"), with the stack editable (at least the min buy-in). "Don't ask again" turns on auto-approve, which seats every waiting and later request at once. A rejected player is told. Rebuys are not approved (HOST-002). | `[C]` RQ-55 |
 | HOST-002 | Rebuys: unlimited, any time between hands, each at least the min buy-in; no maximum buy-in. A rebuy requested during a hand is added when the hand ends. (Host approval of buy-ins, HOST-001, still applies once built.) | `[C]` RQ-44 |
-| HOST-003 | Pause and resume, between hands only. | `[C]` RQ-30 |
+| HOST-003 | Pause and resume, between hands only: pausing during a hand shows "Pausing after this hand" and takes effect when it ends; everyone then sees "The host paused the game". Before the first hand the host may also shuffle seats (random re-seating among the occupied seats, server CSPRNG). | `[C]` RQ-30 |
 | HOST-004 | Change blinds and ante, effective next hand. | `[C]` |
 | HOST-005 | Adjust a player's stack with a mandatory reason. Every adjustment is an event shown to all players in the table's audit log. By default it counts as a buy-in correction so the ledger stays zero-sum `[A]`. | `[C]` RQ-28 |
 | HOST-006 | Remove a player: they are cashed out after the current hand and cannot rejoin this session without a new invite. | `[C]` |
@@ -713,9 +713,19 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-45 | Run-it-twice votes (2026-12-02) | Shown live as players agree ("<name> wants to run it twice"); asked of every player in the pot every time (no "always" setting); 10 s, no answer = decline |
 | RQ-46 | Ending a session (2026-12-02) | Minimal host "End session" now: finish the hand, return the session jackpot pro rata, show final stacks, stop dealing (no ledger yet) |
 | RQ-47 | Co-hosts (2026-12-02) | Host-only "Make co-host" now, so co-hosts can change table settings |
-| RQ-48 | Player chat (2026-12-02) | Not now. Settings changes and table events go to a system-only notices feed |
+| RQ-48 | Player chat (2026-12-02) | ~~Not now~~ Superseded by RQ-60 (chat in scope). Settings changes and table events go to a system-only notices feed |
 | RQ-49 | Home-game rules timing (2026-12-02) | Run it twice, rabbit hunt, 7-2, bomb pots, high hand and the session bad beat jackpot pulled forward from Phase 6/9 into the table-experience work |
 | RQ-50 | Reactions (2026-12-02) | Fixed set 😂 😮 🔥 😡 👏 🙏 💀 🃏, 1 per 2 s per player |
+| RQ-51 | Own hand strength (2026-12-03) | Show each player the name of their own made hand only (never others', never draws or odds); host setting, default on. INV-8 amended |
+| RQ-52 | Live log (2026-12-03) | Host setting, default off; banner when on; public actions only; no API; not downloadable during play. INV-9 amended |
+| RQ-53 | Opponent stats (2026-12-03) | None on the table, ever |
+| RQ-54 | Table presets (2026-12-03) | Saved in the host's browser for now (before accounts) |
+| RQ-55 | Invite link (2026-12-03) | Opens the table straight away with public information only; nickname, stack and 18+ are asked in the seat popover; the host approves seat requests (HOST-001) |
+| RQ-56 | Deal to away players (2026-12-03) | Host setting, default off: away players are dealt in, post blinds, and instantly check or fold |
+| RQ-57 | Sound files (2026-12-03) | Kenney CC0 packs first (Casino Audio, Interface Sounds, Music Jingles); ask the owner only if something is missing; every file listed in `docs/asset-licenses.md` |
+| RQ-58 | Sound default (2026-12-03) | On by default at 70% volume (resolves OQ-8) |
+| RQ-59 | Provably fair shuffle (2026-12-03) | Its own branch, right after the table-experience branch |
+| RQ-60 | Player chat (2026-12-03) | Now in scope (replaces RQ-48): rate limited, host can mute, guests per host setting, deleted at session end |
 
 ---
 
@@ -732,7 +742,6 @@ Interim defaults are `[A]` and configurable.
 | OQ-5 | Account deletion: anonymize or delete hands? | Anonymize (pseudonym in others' histories) | Phase 7 |
 | OQ-6 | Jackpot default values: qualifiers per family, drop size, cap, payout split | Hold'em: quad 8s or better; Omaha: quad 8s or better; drop 1 BB; cap 100 BB per session; split 50/25/25 | Phase 9 |
 | OQ-7 | Allowlist management: admin screen or command-line only? | Admin API + minimal admin screen | Phase 7 |
-| OQ-8 | Sounds on by default? | Off until the player turns them on | Phase 4 |
 
 ---
 

@@ -1,7 +1,7 @@
 // game-rules.md §13, §19.5 — ranking, kickers, wheel, hand names; Omaha 2 + 3 rule.
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { bestFive, bestHandValue, canonicalDeck, describeHand, evaluateHand, handCategory, rankValue, type Card } from "../src/index";
+import { bestFive, bestHandValue, canonicalDeck, describeHand, evaluateHand, handCategory, madeHandName, rankValue, type Card } from "../src/index";
 
 const h = (s: string) => s.split(" ") as Card[];
 const ev = (s: string) => evaluateHand(h(s));
@@ -158,5 +158,21 @@ describe("bestFive (cards that make the hand, for the winner highlight)", () => 
       }),
       { numRuns: 1000, seed: 7 },
     );
+  });
+});
+
+describe("madeHandName (own hand label, amended INV-8: made hand only, never draws or odds)", () => {
+  it("preflop names only a pocket pair", () => {
+    expect(madeHandName("ANY_FIVE", h("9c 9d"), [])).toBe("Pair of nines");
+    expect(madeHandName("ANY_FIVE", h("Ac Kd"), [])).toBeNull();
+  });
+  it("from the flop on names the best made hand, not draws", () => {
+    expect(madeHandName("ANY_FIVE", h("8d 6h"), h("3s 6c 6s"))).toBe("Three of a kind, sixes");
+    // four to a flush is still just high card: draws are never named
+    expect(madeHandName("ANY_FIVE", h("Ah 2h"), h("Kh 9h 4c"))).toBe("High card, ace");
+    expect(madeHandName("ANY_FIVE", h("Ah 2h"), h("Kh 9h 4h"))).toBe("Flush, ace high");
+  });
+  it("follows the Omaha two-plus-three rule", () => {
+    expect(madeHandName("EXACTLY_TWO_PLUS_THREE", h("Ac Ad Kc Kd"), h("5c 6d 7h 8s 9c"))).toBe("Pair of aces");
   });
 });

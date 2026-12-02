@@ -20,6 +20,11 @@ export type ErrorCode =
   | "ALREADY_SEATED"
   | "SEAT_TAKEN"
   | "BUY_IN_TOO_SMALL"
+  | "AGE_REQUIRED"
+  | "REQUEST_PENDING"
+  | "NO_REQUEST"
+  | "GAME_STARTED"
+  | "SESSION_ENDED"
   | "NOT_ENOUGH_PLAYERS"
   | "HAND_IN_PROGRESS"
   | "NO_HAND"
@@ -81,10 +86,8 @@ export interface InvitePreview {
   readonly guestsAllowed: boolean;
 }
 
-export interface JoinRequest {
-  readonly nickname: string;
-  readonly ageConfirmed: true;
-}
+/** Following an invite link needs no details: the nickname and age confirmation come with the seat request. */
+export type JoinRequest = Record<string, never>;
 
 export interface JoinResponse {
   readonly tableId: string;
@@ -121,7 +124,13 @@ export type ClientMessage =
   | { readonly type: "HELLO"; readonly tableId: string; readonly guestToken: string }
   | { readonly type: "PING"; readonly t: number }
   | { readonly type: "REACT"; readonly emoji: Reaction }
-  | { readonly type: "SIT"; readonly intentId: string; readonly seat: number; readonly buyIn: number }
+  | { readonly type: "REQUEST_SEAT"; readonly intentId: string; readonly seat: number; readonly nickname: string; readonly stack: number; readonly away: boolean; readonly ageConfirmed: true }
+  | { readonly type: "CANCEL_SEAT_REQUEST"; readonly intentId: string }
+  | { readonly type: "ANSWER_SEAT_REQUEST"; readonly intentId: string; readonly alias: string; readonly accept: boolean; readonly stack?: number; readonly autoApprove?: boolean }
+  | { readonly type: "SHUFFLE_SEATS"; readonly intentId: string }
+  | { readonly type: "PAUSE"; readonly intentId: string }
+  | { readonly type: "RESUME"; readonly intentId: string }
+  | { readonly type: "END_SESSION"; readonly intentId: string }
   | { readonly type: "START"; readonly intentId: string }
   | { readonly type: "ACTION"; readonly intentId: string; readonly handNumber: number; readonly action: ActionKind; readonly amount?: number }
   | { readonly type: "SIT_OUT"; readonly intentId: string }
@@ -194,6 +203,14 @@ export interface SeatSlot {
   };
 }
 
+export interface SeatRequestView {
+  readonly alias: string;
+  readonly nickname: string;
+  readonly seat: number;
+  readonly stack: number;
+  readonly away: boolean;
+}
+
 export interface LegalView {
   readonly canCheck: boolean;
   readonly callAmount: number;
@@ -214,17 +231,40 @@ export interface TableView {
     readonly minBuyIn: number;
     readonly actionTimeoutSec: number;
     readonly betweenHandsSec: number;
+    readonly timeBankSec: number;
+    readonly timeBankRefillHands: number;
+    readonly autoApprove: boolean;
+    readonly showHandStrength: boolean;
   };
   readonly status: "WAITING" | "RUNNING";
   readonly started: boolean;
   readonly handNumber: number;
   /** Server epoch ms when the next hand starts (between-hands countdown), else null. */
   readonly nextHandAt: number | null;
-  /** pendingChips: rebuys requested during a hand, added when it ends. */
-  readonly you: { readonly alias: string; readonly nickname: string; readonly isHost: boolean; readonly seat: number | null; readonly pendingChips: number };
+  /**
+   * pendingChips: rebuys requested during a hand, added when it ends. request: your pending seat request.
+   * handLabel: your own made hand (amended INV-8), only when the host setting is on. timeBankSec: your bank left.
+   */
+  readonly you: {
+    readonly alias: string;
+    readonly nickname: string;
+    readonly isHost: boolean;
+    readonly seat: number | null;
+    readonly pendingChips: number;
+    readonly request: { readonly seat: number; readonly stack: number } | null;
+    readonly handLabel: string | null;
+    readonly timeBankSec: number;
+  };
+  /** Seat requests waiting for approval: only sent to the host. */
+  readonly requests: readonly SeatRequestView[];
+  readonly paused: boolean;
+  /** The host asked to pause during a hand; it takes effect when the hand ends. */
+  readonly pausePending: boolean;
+  readonly ended: boolean;
+  readonly canShuffle: boolean;
   readonly seats: readonly SeatSlot[];
   readonly hand: HandPublicView | null;
-  readonly turn: { readonly seat: number; readonly deadline: number } | null;
+  readonly turn: { readonly seat: number; readonly deadline: number; readonly timeBank: boolean } | null;
   /** Present only for the acting player, only on their turn. */
   readonly legal: LegalView | null;
   readonly canStart: boolean;
@@ -239,7 +279,8 @@ export type ServerMessage =
   | { readonly type: "REJECT"; readonly intentId: string; readonly code: ErrorCode; readonly message: string }
   | { readonly type: "ERROR"; readonly code: ErrorCode; readonly message: string }
   | { readonly type: "PONG"; readonly t: number; readonly serverNow: number }
-  | { readonly type: "REACTION"; readonly id: string; readonly seat: number; readonly emoji: Reaction };
+  | { readonly type: "REACTION"; readonly id: string; readonly seat: number; readonly emoji: Reaction }
+  | { readonly type: "NOTICE"; readonly text: string; readonly tone: "info" | "warn" };
 
 // ---------------------------------------------------------------- validation
 
@@ -290,13 +331,10 @@ export function parseCreateTable(body: unknown): Parsed<CreateTableRequest> {
 }
 
 export function parseJoin(body: unknown): Parsed<JoinRequest> {
-  if (!isObj(body)) return fail("body must be an object");
-  const extra = onlyKeys(body, ["nickname", "ageConfirmed"]);
+  if (body !== null && body !== undefined && !isObj(body)) return fail("body must be an object");
+  const extra = isObj(body) ? onlyKeys(body, []) : null;
   if (extra) return fail(extra);
-  const nick = cleanName(body.nickname, LIMITS.nickname, "Nickname");
-  if (!nick.ok) return nick;
-  if (body.ageConfirmed !== true) return fail("you must confirm you are 18 or older");
-  return { ok: true, value: { nickname: nick.value, ageConfirmed: true } };
+  return { ok: true, value: {} };
 }
 
 const ACTIONS: readonly ActionKind[] = ["FOLD", "CHECK", "CALL", "BET", "RAISE", "ALL_IN"];
@@ -336,11 +374,32 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       if (!(REACTIONS as readonly unknown[]).includes(data.emoji)) return fail("unknown reaction");
       return { ok: true, value: { type: "REACT", emoji: data.emoji as Reaction } };
     }
-    case "SIT": {
-      const e = check(["intentId", "seat", "buyIn"]);
+    case "REQUEST_SEAT": {
+      const e = check(["intentId", "seat", "nickname", "stack", "away", "ageConfirmed"]);
       if (e) return fail(e);
-      if (!intentOk || !isInt(data.seat, 1, LIMITS.seats.max) || !isInt(data.buyIn, 1, LIMITS.buyIn.max)) return fail("SIT needs intentId, seat and buyIn");
-      return { ok: true, value: { type: "SIT", intentId: data.intentId as string, seat: data.seat, buyIn: data.buyIn } };
+      if (!intentOk || !isInt(data.seat, 1, LIMITS.seats.max) || !isInt(data.stack, 1, LIMITS.buyIn.max) || typeof data.away !== "boolean") return fail("REQUEST_SEAT needs intentId, seat, stack and away");
+      if (data.ageConfirmed !== true) return fail("you must confirm you are 18 or older");
+      const nick = cleanName(data.nickname, LIMITS.nickname, "Nickname");
+      if (!nick.ok) return nick;
+      return { ok: true, value: { type: "REQUEST_SEAT", intentId: data.intentId as string, seat: data.seat, nickname: nick.value, stack: data.stack, away: data.away, ageConfirmed: true } };
+    }
+    case "ANSWER_SEAT_REQUEST": {
+      const e = check(["intentId", "alias", "accept", "stack", "autoApprove"]);
+      if (e) return fail(e);
+      if (!intentOk || !str(data.alias, 1, 64) || typeof data.accept !== "boolean") return fail("ANSWER_SEAT_REQUEST needs intentId, alias and accept");
+      if (data.stack !== undefined && !isInt(data.stack, 1, LIMITS.buyIn.max)) return fail("stack must be a positive whole number");
+      if (data.autoApprove !== undefined && typeof data.autoApprove !== "boolean") return fail("autoApprove must be true or false");
+      return {
+        ok: true,
+        value: {
+          type: "ANSWER_SEAT_REQUEST",
+          intentId: data.intentId as string,
+          alias: data.alias,
+          accept: data.accept,
+          ...(data.stack !== undefined ? { stack: data.stack as number } : {}),
+          ...(data.autoApprove !== undefined ? { autoApprove: data.autoApprove as boolean } : {}),
+        },
+      };
     }
     case "REBUY": {
       const e = check(["intentId", "amount"]);
@@ -359,7 +418,12 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
     case "START":
     case "SIT_OUT":
     case "SIT_IN":
-    case "LEAVE_SEAT": {
+    case "LEAVE_SEAT":
+    case "CANCEL_SEAT_REQUEST":
+    case "SHUFFLE_SEATS":
+    case "PAUSE":
+    case "RESUME":
+    case "END_SESSION": {
       const e = check(["intentId"]);
       if (e) return fail(e);
       if (!intentOk) return fail(`${data.type} needs intentId`);

@@ -130,7 +130,7 @@ export function createApp(deps: AppDeps): App {
           if (!body.ok) return sendError(res, body.status, body.code, body.message);
           const parsed = parseJoin(body.body);
           if (!parsed.ok) return sendError(res, 400, "VALIDATION", parsed.message);
-          const r = registry.join(token, parsed.value.nickname);
+          const r = registry.join(token);
           if (!r.ok) return sendError(res, r.status, r.code, r.message);
           const out: JoinResponse = { tableId: r.tableId, guestToken: r.guestToken };
           return sendJson(res, 200, out);
