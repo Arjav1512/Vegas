@@ -41,6 +41,9 @@ Owner-requested work on `feat/table-experience` pulls more forward, after testin
 | Home-game rules | Phase 6 (all) and Phase 9 (high hand, session-only jackpot) | Engine first with test-matrix entries, then table settings and rule UI (RQ-45–RQ-49) |
 | Minimal session end, co-hosts, time bank, notices feed | Phase 3 (3.1, 3.7, 3.8 partly) | RQ-46, RQ-47, RQ-48 |
 | Playwright end-to-end tests | Phase 4 (4.4 partly) | 2- and 3-context browser tests in CI |
+| Table colours, deck themes, visual polish (2026-12-03) | Phase 4 (4.1) and Phase 9 (9.7) | Per-viewer felts Classic Red (default), Green, Blue, Black and Minimal dark; red, blue, green and black card backs with "Match deck to table" (default on); a per-theme token system; "Table & deck" picker with a live preview and a quick button on the table; all free. Playwright screenshots of every felt × deck combination, plus contrast checks |
+
+Order on the branch: (c) seating and action area → (d) recorded sounds → **themes** → (e) menus, players, ledger, log, chat → (f) home-game rules in the engine → (g) game settings and rule UI → (h) remaining preferences → (i) the rest of the Playwright suite, CI, docs. Themes need Playwright, so its setup moves forward from (i) into the themes checkpoint.
 
 Full phase exit criteria still apply later.
 
