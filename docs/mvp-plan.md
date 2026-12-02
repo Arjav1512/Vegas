@@ -39,9 +39,10 @@ Rule: do not start a phase until the previous phase's exit criteria are all chec
 ### Phase 0 — Decisions (blocking)
 Scope: only what Phase 1 needs.
 - [x] Old plan archived at tag `archive/old-plan-v0.1`; new docs written (this branch)
-- [ ] Owner decides ADR 0001 (TD-001 / TD-002)
-- [ ] ADRs written and accepted for TD-003 (repo structure) and TD-004 (test tooling)
-- [ ] Repo skeleton, formatter, linter, test runner, CI with engine purity check and test-RNG-unreachable check (owner-approved tools only)
+- [x] Owner decides ADR 0001 (TD-001 / TD-002): TypeScript end-to-end
+- [x] ADRs written and accepted for TD-003 (ADR 0002) and TD-004 (ADR 0003)
+- [x] Repo skeleton, linter, test runner, engine purity check and test-RNG-unreachable check
+- [ ] CI running `pnpm check` on every PR (GitHub Actions or similar; needs owner approval)
 - [ ] GitHub settings: branch protection on `main` (PR + green CI, no force push), labels (`adr`, `open-question`, `phase-n`, `invariant`, `security`, `fairness`), milestones M0–M9, secret scanning
 - [ ] Recommended: Phase 1 fixtures drafted as language-neutral data from `game-rules.md` §19.1–19.6
 - **Exit:** every TD with `Blocking: Phase 0` or `Phase 1` is `Accepted`.
@@ -174,18 +175,18 @@ Requires TD-016, TD-018 `Accepted`.
 
 ---
 
-## 4. Proposed Repo Layout `[A]` (language-neutral; confirm in TD-003)
+## 4. Repo Layout `[C]` (ADR 0002)
 
 ```text
 /docs                 PRD, rules, security, design, architecture, decisions, plan, adr/
-/packages/engine      pure rules engine (no I/O)
-/packages/fairness    pure fairness module + verifier core (no I/O)
-/packages/protocol    event and WebSocket schemas
-/apps/server          API + Identity, Table Service, projection workers
-/apps/client          PWA (table, verify page, screens)
-/assets               original themes, cards, chips, sounds (with provenance)
-/tests/fixtures       golden hands, fairness vectors, ledger cases
+/packages/engine      pure rules engine (no I/O, no RNG implementation)
+/packages/protocol    REST + WebSocket message types and validators
+/apps/server          API + Identity, Table Service (later: projection workers)
+/apps/web             React + Vite client (table, later: verify page, PWA)
+/tests                repo-level tooling tests (lint guards)
 ```
+
+Planned additions when their phase starts: `/packages/fairness` (Phase 2), `/assets` with provenance (Phase 4), `/tests/fixtures` golden hands and fairness vectors.
 
 ---
 

@@ -1,11 +1,11 @@
 # ADR 0001: Language for the Rules Engine and Backend
 
-- Status: Proposed
-- Date: 2026-11-16 (context revised 2026-12-02 for the home-game rescope)
+- Status: Accepted
+- Date: 2026-11-16 (context revised 2026-12-02; accepted 2026-12-02)
 - Decision ID: TD-001, TD-002 (shapes TD-003, TD-004, TD-008, TD-013)
 - Related: INV-6 (pure engine), INV-10 (no single party controls the deck); L-05, L-06, L-10; NFR-002, NFR-004, NFR-010; FAIR-004, STAT-004
 
-> This is an options memo. Nothing here may be implemented until the owner fills in the Decision section and the status becomes `Accepted`.
+> Accepted by the owner on 2026-12-02: **Option A, TypeScript end-to-end.** Follow-up decisions: ADR 0002 (repo structure, runtimes, frameworks, interim storage) and ADR 0003 (test tooling).
 
 ## Revision note (2026-12-02)
 
@@ -113,7 +113,11 @@ Reasoning:
 
 ## Decision
 
-_Pending. To be filled in by the owner: the chosen option and any modifications._
+**Option A — TypeScript end-to-end** (owner, 2026-12-02).
+
+- The engine, the protocol types, the server and the web client are all TypeScript in one pnpm workspace (ADR 0002).
+- The evaluator and the equity estimator stay behind narrow interfaces so they can be swapped for a faster implementation later without touching callers.
+- The engine contains no RNG implementation: it defines the `Rng` interface and the unbiased `uniformInt` and Fisher–Yates logic only. The production CSPRNG implementation lives in `apps/server`; the seeded test RNG lives in test-only code that is not exported (ADR 0003).
 
 ## Consequences
 

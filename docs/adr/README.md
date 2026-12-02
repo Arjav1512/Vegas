@@ -18,6 +18,8 @@ Each significant technical decision for Vegas is recorded here as one Markdown f
 
 | ADR | Title | Decision IDs | Status |
 |---|---|---|---|
-| [0001](0001-language-for-engine-and-backend.md) | Language for the rules engine and backend | TD-001, TD-002 | Proposed (context revised 2026-12-02) |
+| [0001](0001-language-for-engine-and-backend.md) | Language for the rules engine and backend: TypeScript end-to-end | TD-001, TD-002 | Accepted 2026-12-02 |
+| [0002](0002-monorepo-runtimes-and-interim-storage.md) | Monorepo, runtimes, frameworks, interim in-memory storage, dependency policy | TD-003, TD-008, TD-009, TD-010 (interim TD-005–007) | Accepted 2026-12-02 |
+| [0003](0003-test-tooling-and-purity-guards.md) | Vitest, fast-check, coverage, engine purity and test-only isolation guards | TD-004 | Accepted 2026-12-02 |
 
-Expected next, once ADR 0001 is decided: repo structure and build tooling (`TD-003`), and test framework plus property-testing library (`TD-004`). Both block Phases 0–1. `TD-007`, `TD-013` and `TD-014` block Phase 2.
+Expected next: durable stores (`TD-005`–`TD-007`) before Phase 3 recovery work; fairness crypto (`TD-013`) and restricted-field encryption (`TD-014`) for Phase 2.
