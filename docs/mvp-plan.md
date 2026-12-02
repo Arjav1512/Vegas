@@ -40,10 +40,12 @@ Owner-requested work on `feat/table-experience` pulls more forward, after testin
 | Table feel | Phase 4 (4.2–4.4, 4.9 partly) | Large readable layout, original card back, chip movement, deal/flip/fold/winner animations, Web Audio sounds, emoji reactions, personal settings (`design.md` §4, §10) |
 | Home-game rules | Phase 6 (all) and Phase 9 (high hand, session-only jackpot) | Engine first with test-matrix entries, then table settings and rule UI (RQ-45–RQ-49) |
 | Minimal session end, co-hosts, time bank, notices feed | Phase 3 (3.1, 3.7, 3.8 partly) | RQ-46, RQ-47, RQ-48 |
-| Playwright end-to-end tests | Phase 4 (4.4 partly) | 2- and 3-context browser tests in CI |
+| Playwright end-to-end tests | Phase 4 (4.4 partly) | 2- and 3-context browser tests in CI (TD-020) |
+| Session ledger with settlement | Phase 3 (3.9) | Live ledger from the event log, CSV, settlement after End session |
+| PLO4, Pineapple, Double Board Omaha | Phase 5 (all) | Engine first with test-matrix and property tests, then the UI |
 | Table colours, deck themes, visual polish (2026-12-03) | Phase 4 (4.1) and Phase 9 (9.7) | Per-viewer felts Classic Red (default), Green, Blue, Black and Minimal dark; red, blue, green and black card backs with "Match deck to table" (default on); a per-theme token system; "Table & deck" picker with a live preview and a quick button on the table; all free. Playwright screenshots of every felt × deck combination, plus contrast checks |
 
-Order on the branch: (c) seating and action area → (d) recorded sounds → **themes** → (e) menus, players, ledger, log, chat → (f) home-game rules in the engine → (g) game settings and rule UI → (h) remaining preferences → (i) the rest of the Playwright suite, CI, docs. Themes need Playwright, so its setup moves forward from (i) into the themes checkpoint.
+Order on the branch (revised by the owner 2026-12-03): (c) seating and action area → **1** decision controls redesign and layout fixes → **2** ledger → **3** game rules and the settings window (the former (f) and (g)) → **4** variants PLO4, Pineapple, Double Board Omaha (Phase 5 pulled forward). Recorded sounds (d) wait for the owner's approval of the sound picks; themes follow them. Playwright is set up in step 1 (TD-020) and every step adds end-to-end tests.
 
 Full phase exit criteria still apply later.
 

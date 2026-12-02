@@ -38,7 +38,9 @@ The table is a full-screen mode. Lobby, Leave and Settings live in the **Menu**,
 
 - **Landscape layout** when viewport width ≥ height × 1.1 (desktops, tablets in landscape, phones held sideways). `[C]` RQ-40, ratio `[A]`
 - **Portrait layout** otherwise: vertical oval table, hero at the bottom, opponents along the sides and top, action bar full width below the table. `[C]`
-- The table scales to fit the viewport with a fixed aspect ratio (landscape oval 2:1, portrait oval 1:1.6) `[A]`. UI chrome (menu button, chat, action bar) sits outside the oval.
+- The table scales to fit the viewport with a fixed aspect ratio (landscape oval 2:1, portrait oval 1:1.55) `[A]`. UI chrome (menu button, chat, action bar) sits outside the oval.
+- **Fit to window** (2026-12-03): the table is laid out at a generous size (never below 600 px wide in landscape, 340 px in portrait, so card and plate minimums keep their proportions), then the oval and every seat, card, plate, badge, bet and the dealer button are measured and the whole table is scaled down as one piece until it fits the space between the top bar and the status line. It is never scaled up. Nothing on the table can leave the window at any size (Playwright checks 360×640 to 1920×1080).
+- **No jumping:** a fixed one-line status row sits under the table for messages ("Next hand in 4", "Pick an empty seat"); on narrow screens a band for the action panel is kept at the bottom whenever you are seated, so the table does not move when your turn comes or ends. In landscape the top bar floats over the room's empty corners so the table gets the full height.
 - Minimum supported viewport: 360 × 640 portrait `[A]`.
 
 ### 3.1 Landscape wireframe
@@ -153,12 +155,14 @@ Dark room with a low-contrast tonal pattern (original geometric or damask-like m
 - Shown cards at showdown flip in place over the opponent's avatar.
 
 ### 4.5 Bets and chips
-A chip stack in front of each player toward the pot with a large amount pill beside it. The hero's bet sits further in so it never touches their (bigger) cards; in portrait, side seats' bets sit further in so they clear the name plates. The number is always the source of truth (chip stacks are decorative, 1–5 chips by size).
+A chip stack in front of each player toward the pot with a large amount pill beside it. The hero's bet sits further in so it never touches their (bigger) cards; in portrait, side seats' bets sit further in so they clear the name plates. Bets are drawn above name plates, so one is never hidden. The number is always the source of truth.
+
+**Chip graphics** (2026-12-03, original SVG): a short side-on stack of up to 5 chips, each with a coloured face, light edge inserts, an inner ring and a soft highlight. The chips shown are the bet broken into denominations, largest at the bottom: white 1, red 5, green 25, black 100, purple 500, gold 1000.
 
 **Chip movement:** bets slide from the player to their bet spot; at the end of each street every bet sweeps into the pot; an uncalled bet slides back to its owner with "+50 back"; winnings slide from the pot to each winner with "+145" rising above the seat.
 
 ### 4.6 Pot
-- "Pot 145" above the board: the chips already collected. While bets are out this street, "Total 175" beside it (pot plus all current bets).
+- "Pot 175" above the board is the **total**: everything collected plus every bet out on this street. While bets are out and something has already been collected, a small secondary detail beside it reads "in the middle 145".
 - Side pots shown separately beside it: "Side pot 1 · 210", each with its own small chip stack.
 - During split or run-it-twice awards, each portion animates to its winner(s) with a label ("Board 1", "Run 2").
 
@@ -178,31 +182,34 @@ A white "D" disc on the felt, part way toward the pot and offset sideways, so it
 - In the last 10 seconds the timer bar turns to the warning colour and the time-bank control appears.
 - The screen reader announces "Your turn. To call 20. Pot 145." (no strength or odds).
 
-### 4.10 Action area `[C]` (revised 2026-12-03)
+### 4.10 Action panel `[C]` (redesigned 2026-12-03)
 
-Bottom-right on desktop, full width at the bottom on phones. **YOUR TURN** label with the seconds left (and "Time bank activated" when the bank is running), then three large buttons: Raise (Bet), Check/Call, Fold, each showing its shortcut letter. Raise opens the raise panel (−/amount/+, slider, presets, Cancel and "Raise to N"). When it is not your turn the same area offers **pre-actions**: Check / Fold, Check, Call any (Check is hidden when facing a bet). All reset on a new street or hand; Check is dropped as soon as someone bets. Shortcuts can be turned off in Preferences. The table below still applies except where this paragraph changes it.
-
-Former action bar spec:
+One panel, part of the table rather than a form. Docked bottom-right on wide landscape screens (≥ 1200 px wide); full width at the bottom everywhere else. Styled from the theme tokens: rich dark panel, a border in the rail colour, soft shadow, rounded corners. It is never wider than the window and never covers your own seat when idle.
 
 ```text
-[ Fold ]   [ Check / Call 20 ]   [ Raise ▸ 60 ]
-                                  [−] [ 60 ] [+]   Min · ½ Pot · ¾ Pot · Pot · All-in
+                                   ╭──────────────╮
+                                   │ YOUR TURN 24s│            ← tag (a tab on the panel edge on narrow screens)
+╭──────────────────────────────────┴──────────────┴─╮
+│▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔                  │ ← turn timer, thin bar along the top edge
+│ ( Min ) ( ½ Pot ) ( ¾ Pot ) ( Pot ) ( All-in )     │ ← raise panel, opens above the buttons
+│ [−] ━━━━━━━●━━━━━━━━━ [+]  [ 60 ]  [×]             │
+│ [  Fold   F ] [  Call 20   C ] [ Raise to 60   R ] │
+╰────────────────────────────────────────────────────╯
 ```
 
 | Rule | Detail |
 |---|---|
-| Buttons | Exactly three: Fold, Check/Call, Bet/Raise. Built only from the server's legal actions. |
-| Prominence | Check/Call is the primary (filled) button; Raise is secondary (filled, theme accent); Fold is tertiary (outline). Fold is never the most prominent. |
-| Raise controls | Amount field, −/+ buttons (step = big blind `[A]`), and presets. Amounts are raise-to totals. |
-| Presets | Min, ½ Pot, ¾ Pot, Pot, All-in. Every preset is clamped to `[minRaiseTo, maxRaiseTo]`; duplicates collapse; a preset equal to the stack is labelled All-in. |
+| Buttons | Exactly three slots: **Fold** (deep red), **Check** / **Call 20** (green, the default), **Bet 4** / **Raise to 60** / **All-in 200** (gold, the strongest). Each shows its shortcut as a small badge. Built only from the server's legal actions; if raising is impossible the third slot stays empty. |
+| Raise | The first tap (or R) opens the raise panel above the buttons; the Raise button then shows the chosen amount and a second tap (or Enter) confirms. × or Esc closes the panel. |
+| Raise panel | Preset pills Min, ½ Pot, ¾ Pot, Pot, All-in (clamped to the legal range, duplicates collapse), a slider, −/+ (step = big blind `[A]`) and an amount field. Amounts are raise-to totals. On short landscape screens the presets and slider share one row. |
 | Pot-limit | "Pot" equals the pot-limit maximum. All-in appears only when the stack is at or below the maximum. |
-| All-in | Only ever a preset inside the raise controls, never a separate button next to Raise. |
-| Free check | Folding when a check is free asks "Fold instead of checking?" |
-| Confirm | On phones, tapping Raise opens the raise controls; a second tap confirms. On desktop, Enter confirms. |
+| Timer | A thin bar along the panel's top edge drains with the turn timer: green, the warning colour in the last 10 s, blue while the time bank runs. The "Your turn" tag shows the seconds and "Time bank". |
+| Free check | Folding when a check is free asks first: the Fold button reads "Fold, not check?" until tapped again. |
+| Pre-actions | When it is not your turn: toggle pills in the same three slots and size, so nothing moves when your turn comes. Facing a bet: "Check / Fold", "Call 20", "Call any"; otherwise "Check / Fold", "Check", "Call any". Labels stay on one line. Unselected pills are muted; a selected pill fills with the theme accent and shows a check icon. All reset on a new street or hand; "Check" and "Call 20" are dropped the moment anyone bets more. They contain no information beyond what is on the table. |
+| States | Hover brightens, press sinks the button, focus shows a 3 px ring, disabled dims. Touch targets ≥ 44 px (buttons 64 px tall, 50 px on short landscape screens). Text contrast meets WCAG AA. |
 | Pending | All buttons disable from tap until `ACK` or `REJECT`. |
-| Advance actions `[A]` | When it is not your turn: "Check/Fold", "Check", "Call 20". They contain no information beyond what is on the table. |
-| Placement | Menu, Lobby, Leave and Settings are never in or beside the action bar. |
-| Shortcuts | F fold, K check, C call, R raise (opens the panel), Enter confirm, Esc cancel. On by default; Preferences toggle. |
+| Placement | Menu, Lobby, Leave and Settings are never in or beside the panel. |
+| Shortcuts | F fold, K check, C call, R raise (opens the panel), Enter confirm, Esc close. On by default; Preferences toggle. |
 
 ### 4.11 Chat `[C]`
 - Desktop: a collapsible panel on the right; collapsed state shows an unread count.
@@ -500,5 +507,5 @@ Plain, friendly, short. Error codes map to messages; raw codes never appear.
 | ID | Question | Interim |
 |---|---|---|
 | D-1 `[A]` | Exact seat slot coordinates and the portrait oval ratio | Values in §3.3, to be tuned with real devices |
-| D-2 `[A]` | Advance actions (Check/Fold, Call) | Included |
+| D-2 `[A]` | Advance actions (Check/Fold, Call) | Included as pre-action pills (§4.10) |
 | D-3 `[A]` | Landscape threshold ratio | width ≥ height × 1.1 |

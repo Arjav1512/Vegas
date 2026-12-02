@@ -55,11 +55,11 @@ const TEST_SUPPORT_IMPORT_BAN = {
   ],
 };
 
-const TEST_FILES = ["**/*.test.ts", "**/*.test.tsx", "**/test/**", "**/test-support/**", "tests/**"];
+const TEST_FILES = ["**/*.test.ts", "**/*.test.tsx", "**/test/**", "**/test-support/**", "tests/**", "**/e2e/**"];
 
 export default tseslint.config(
   {
-    ignores: ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/.vite/**"],
+    ignores: ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/.vite/**", "**/e2e-results/**", "**/e2e-report/**"],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -80,7 +80,7 @@ export default tseslint.config(
 
   // Node-side code: server, protocol, repo tooling and tests.
   {
-    files: ["apps/server/**/*.ts", "packages/protocol/**/*.ts", "tests/**/*.ts", "*.js", "*.ts"],
+    files: ["apps/server/**/*.ts", "packages/protocol/**/*.ts", "tests/**/*.ts", "*.js", "*.ts", "apps/web/e2e/**/*.ts", "apps/web/playwright.config.ts"],
     languageOptions: { globals: { ...globals.node } },
   },
 

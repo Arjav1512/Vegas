@@ -1,3 +1,4 @@
+import { chipBreakdown } from "../lib/chips";
 import type { Reaction } from "@vegas/protocol";
 import { useLayoutEffect, useRef } from "react";
 import type { Flight, FloatLabel } from "../lib/cuePlan";
@@ -64,15 +65,32 @@ function FloatingText({ label }: { label: FloatLabel }) {
   );
 }
 
-/** A small stack of chips; taller for bigger amounts (decorative: the number is always shown elsewhere). */
+/** A short stack of chips by denomination (decorative: the number is always shown beside it). Original SVG. */
 export function ChipStack({ amount }: { amount: number }) {
-  const n = amount >= 1000 ? 5 : amount >= 200 ? 4 : amount >= 50 ? 3 : amount >= 10 ? 2 : 1;
+  const chips = chipBreakdown(amount);
+  const rx = 18;
+  const ry = 6.5;
+  const t = 4.5;
+  const h = 2 * ry + t * chips.length + 2;
   return (
-    <span className="chipstack">
-      {Array.from({ length: n }, (_, i) => (
-        <i key={i} className={`chip chip-${i % 3}`} style={{ bottom: `${i * 22}%` }} />
-      ))}
-    </span>
+    <svg className="chipstack" viewBox={`0 0 40 ${h}`} aria-hidden="true">
+      {chips.map((d, i) => {
+        const cy = h - 1 - ry - t - i * t;
+        return (
+          <g key={i}>
+            <path d={`M${20 - rx} ${cy} v${t} a${rx} ${ry} 0 0 0 ${2 * rx} 0 v${-t} z`} fill={d.face} />
+            <path d={`M${20 - rx} ${cy} v${t} a${rx} ${ry} 0 0 0 ${2 * rx} 0 v${-t} z`} fill="rgba(0,0,0,0.28)" />
+            {[-12, -4, 4, 12].map((x) => (
+              <rect key={x} x={20 + x - 1.6} y={cy + ry * 0.15} width={3.2} height={t + ry * 0.7} fill={d.edge} opacity={0.9} />
+            ))}
+            <ellipse cx={20} cy={cy} rx={rx} ry={ry} fill={d.face} />
+            <ellipse cx={20} cy={cy} rx={rx - 2.2} ry={ry - 0.9} fill="none" stroke={d.edge} strokeWidth={2.2} strokeDasharray="4.2 5.2" />
+            <ellipse cx={20} cy={cy} rx={rx * 0.52} ry={ry * 0.52} fill="none" stroke={d.edge} strokeOpacity={0.55} strokeWidth={0.9} />
+            <ellipse cx={20} cy={cy - ry * 0.25} rx={rx * 0.8} ry={ry * 0.4} fill="rgba(255,255,255,0.12)" />
+          </g>
+        );
+      })}
+    </svg>
   );
 }
 

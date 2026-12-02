@@ -35,6 +35,15 @@
   --chip-b: #b3262e;
   --chip-c: #1f5fbf;
   --focus: #f2c14e;
+  --panel-bg: #1a1210;
+  --panel-bg-muted: rgba(22, 15, 13, 0.88);
+  --panel-border: rgba(140, 98, 68, 0.6);
+  --act-fold: #7c1620;
+  --act-call: #156b3b;
+  --act-raise: #e0a53a;
+  --accent-strong: #e0a53a;
+  --accent-timebank: #6aa7ff;
+  --dock-h: 100px;
   --radius: 12px;
   --speed: 1;
   --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
@@ -291,7 +300,8 @@ input[type="range"] {
   position: relative;
   height: 100%;
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  /* top bar · table · one fixed status line (so messages never resize the table) */
+  grid-template-rows: auto minmax(0, 1fr) 44px;
   overflow: hidden;
 }
 
@@ -376,13 +386,25 @@ input[type="range"] {
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
 }
 
+/* The table is scaled in script to fit this area exactly (TableArea, useFitScale): seats and plates never leave it. */
 .table-area {
   position: relative;
-  display: grid;
-  place-items: center;
   min-height: 0;
-  /* room below the oval for the hero's plate, so it never covers the action bar */
-  padding: 6px 3% 104px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.table-fit-box {
+  position: absolute;
+  inset: 8px;
+  container-type: size;
+}
+
+.table-fit {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform-origin: center center;
 }
 
 /* ---------------------------------------------------------------- the table */
@@ -392,14 +414,17 @@ input[type="range"] {
   container-type: inline-size;
 }
 
+/* A generous nominal size; useFitScale shrinks it to fit (never enlarges). */
+/* Never laid out smaller than a minimum design size (so card and plate minimums keep their proportions);
+   below that the whole table is scaled down as one piece. */
 .table.landscape {
   aspect-ratio: 2 / 1;
-  width: min(94vw, calc((100dvh - 330px) * 2));
+  width: max(600px, min(88cqw, 140cqh));
 }
 
 .table.portrait {
   aspect-ratio: 1 / 1.55;
-  width: min(86vw, calc((100dvh - 360px) / 1.55));
+  width: max(340px, min(80cqw, 55cqh));
 }
 
 .rail {
@@ -473,7 +498,11 @@ input[type="range"] {
 
 .portrait .center {
   width: 90%;
-  top: 46%;
+  top: 52%; /* below the side seats' plates */
+}
+
+.portrait .card-board {
+  --cw: clamp(38px, 11cqw, 90px);
 }
 
 .pot-line {
@@ -972,7 +1001,7 @@ input[type="range"] {
   display: flex;
   align-items: center;
   gap: clamp(4px, 0.6cqw, 8px);
-  z-index: 6;
+  z-index: 11; /* above plates, so a bet is never hidden */
 }
 
 .bet-amount {
@@ -987,33 +1016,11 @@ input[type="range"] {
 }
 
 .chipstack {
-  position: relative;
   display: inline-block;
   width: clamp(26px, 3.8cqw, 46px);
-  height: clamp(26px, 3.8cqw, 46px);
-}
-
-.chip {
-  position: absolute;
-  left: 0;
-  width: 100%;
-  height: 34%;
-  border-radius: 50%;
-  border: 2px dashed rgba(255, 255, 255, 0.85);
-  box-shadow: 0 2px 2px rgba(0, 0, 0, 0.45);
-}
-
-.chip-0 {
-  background: var(--chip-b);
-}
-
-.chip-1 {
-  background: var(--chip-c);
-}
-
-.chip-2 {
-  background: var(--chip-a);
-  border-color: rgba(0, 0, 0, 0.45);
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.45));
 }
 
 .dealer {
@@ -1128,37 +1135,32 @@ input[type="range"] {
 
 /* ---------------------------------------------------------------- bottom area */
 
-.action-bar,
+/* One fixed-height status line under the table: messages never resize the table or cover a seat. */
 .status-bar {
   position: relative;
   z-index: 20;
-  padding: 12px 14px calc(16px + env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.6) 30%);
-  display: grid;
-  gap: 10px;
-  justify-items: center;
-  font-size: 1.05rem;
-}
-
-.action-buttons {
   display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.action-buttons .btn {
-  min-width: 150px;
-  min-height: 56px;
-  font-size: 1.2rem;
-}
-
-.raise-controls {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: center;
   align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 12px;
+  font-size: 0.98rem;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.status-bar p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-bar .btn {
+  min-height: 36px;
+  padding: 4px 14px;
+}
+
+.status-bar .request-pending {
+  padding: 2px 6px 2px 12px;
 }
 
 .amount {
@@ -1278,13 +1280,6 @@ input[type="range"] {
 }
 
 @media (max-width: 560px) {
-  .action-buttons .btn {
-    min-width: 0;
-    flex: 1 1 30%;
-  }
-  .action-buttons {
-    width: 100%;
-  }
   .row {
     grid-template-columns: 1fr 1fr;
   }
@@ -1529,6 +1524,21 @@ input[type="range"] {
   border-radius: 999px;
 }
 
+.table-screen.landscape {
+  grid-template-rows: minmax(0, 1fr) 44px;
+}
+
+.table-screen.landscape .topbar {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.table-screen.landscape .topbar > * {
+  pointer-events: auto;
+}
+
 @media (min-width: 900px) {
   .left-rail {
     position: fixed;
@@ -1658,172 +1668,436 @@ input[type="range"] {
   background: #74242b;
 }
 
-/* ---------------------------------------------------------------- action area */
+/* ---------------------------------------------------------------- action panel (design.md §4.10) */
 
-.action-area {
+.action-dock {
   position: fixed;
+  z-index: 50;
   right: 16px;
   bottom: calc(16px + env(safe-area-inset-bottom));
-  z-index: 50;
-  width: min(440px, calc(100vw - 32px));
+  width: min(500px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  pointer-events: none; /* only the panel and tag take clicks */
+}
+
+.action-panel,
+.turn-tag {
+  pointer-events: auto;
+}
+
+.action-panel {
+  position: relative;
+  overflow: hidden;
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* never wider than the dock, whatever is inside */
   gap: 10px;
   padding: 12px;
-  background: rgba(16, 11, 13, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 18px;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.6);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 40%),
+    var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  box-shadow:
+    0 18px 40px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
-.action-area.pre {
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
-  background: rgba(16, 11, 13, 0.75);
+.action-panel.pre {
+  background: var(--panel-bg-muted);
 }
 
-.your-turn {
-  display: flex;
+.turn-tag {
+  align-self: flex-end;
+  display: inline-flex;
   align-items: center;
   gap: 10px;
-  font-weight: 900;
-  letter-spacing: 0.12em;
-  color: var(--accent-turn);
-  font-size: 1.05rem;
-}
-
-.timebank-on {
-  letter-spacing: 0;
-  font-weight: 750;
-  font-size: 0.85rem;
-  color: #1b1416;
-  background: #6aa7ff;
-  padding: 3px 9px;
+  padding: 6px 14px;
   border-radius: 999px;
+  background: var(--panel-bg);
+  border: 1px solid var(--accent-turn);
+  color: var(--accent-turn);
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-size: 0.85rem;
+  box-shadow: 0 0 18px rgba(63, 210, 126, 0.25);
 }
 
 .turn-secs {
-  margin-left: auto;
-  font-variant-numeric: tabular-nums;
   letter-spacing: 0;
   color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
 }
 
 .turn-secs.low {
   color: var(--accent-timer-warn);
 }
 
-.act-buttons {
+.timebank-on {
+  letter-spacing: 0.02em;
+  font-size: 0.75rem;
+  color: #0e1a2c;
+  background: var(--accent-timebank);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+/* Turn timer: a thin bar along the top edge of the panel. */
+.panel-timer {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.panel-timer-fill {
+  height: 100%;
+  background: var(--accent-turn);
+  transform-origin: left center;
+  transition: transform 150ms linear;
+}
+
+.panel-timer.warn .panel-timer-fill {
+  background: var(--accent-timer-warn);
+}
+
+.panel-timer.bank .panel-timer-fill {
+  background: var(--accent-timebank);
+}
+
+.act-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
-.btn-act {
+.act-btn {
   position: relative;
   min-height: 64px;
-  font-size: 1.15rem;
+  padding: 8px 10px;
+  border-radius: 14px;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  font: inherit;
+  font-size: 1.08rem;
   font-weight: 800;
-  padding: 10px 12px 18px;
+  line-height: 1.15;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition:
+    transform 90ms ease,
+    filter 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+  box-shadow:
+    0 4px 0 rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
-.btn-raise {
-  background: var(--action-secondary-bg);
-  color: var(--action-secondary-fg);
+.act-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.act-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.act-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+.act-btn:focus-visible,
+.preset-pill:focus-visible,
+.step-btn:focus-visible,
+.close-btn:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.act-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.act-fold {
+  background: linear-gradient(180deg, #a52833, var(--act-fold));
+  color: #fff4f2;
+}
+
+.act-fold.confirm {
+  background: linear-gradient(180deg, #c4313d, #8f1c26);
+}
+
+.act-call {
+  background: linear-gradient(180deg, #23894e, var(--act-call));
+  color: #f2fff6;
+}
+
+.act-raise {
+  background: linear-gradient(180deg, #f6c75e, var(--act-raise));
+  color: #1d1408;
+  font-weight: 900;
+}
+
+.act-raise.armed {
+  box-shadow:
+    0 4px 0 rgba(0, 0, 0, 0.35),
+    0 0 0 2px #fff0c9,
+    0 0 22px rgba(246, 199, 94, 0.55);
+}
+
+.act-slot {
+  min-height: 64px;
 }
 
 .kbd {
   position: absolute;
-  left: 50%;
-  bottom: 4px;
-  transform: translateX(-50%);
+  top: 5px;
+  right: 6px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 5px;
   font-family: var(--font-num);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 700;
-  opacity: 0.6;
-  padding: 0 5px;
+  line-height: 16px;
+  text-align: center;
+  color: inherit;
+  background: rgba(0, 0, 0, 0.18);
   border: 1px solid currentColor;
-  border-radius: 4px;
-  line-height: 1.3;
+  opacity: 0.75;
 }
 
-.btn-pre {
-  min-height: 52px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+/* Pre-action pills: same slots and size as the action buttons. */
+.act-btn.pill {
+  gap: 6px;
+  padding: 8px 6px;
+  font-size: 1rem;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--text-secondary);
+  box-shadow: none;
+  font-weight: 750;
+}
+
+.act-btn.pill:hover {
+  background: rgba(255, 255, 255, 0.09);
   color: var(--text-primary);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  justify-content: center;
-  font-weight: 700;
 }
 
-.btn-pre.on {
-  border-color: var(--accent-turn);
-  background: rgba(63, 210, 126, 0.16);
+.act-btn.pill.on {
+  background: linear-gradient(180deg, #f6c75e, var(--accent-strong));
+  border-color: transparent;
+  color: #1d1408;
+  box-shadow: 0 0 18px rgba(246, 199, 94, 0.35);
 }
 
-.tick {
+.pill-tick {
+  flex: none;
+  width: 18px;
+  height: 18px;
   display: inline-grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  font-size: 0.85rem;
-  color: var(--accent-turn);
+  border-radius: 50%;
+  border: 1.5px solid currentColor;
+  opacity: 0.7;
 }
 
+.act-btn.pill.on .pill-tick {
+  opacity: 1;
+  background: #1d1408;
+  color: #f6c75e;
+  border-color: #1d1408;
+}
+
+/* Raise panel: opens above the buttons, inside the panel. */
 .raise-panel {
   display: grid;
   gap: 10px;
+  padding-top: 4px;
+  animation: raise-open calc(180ms * var(--speed)) ease-out both;
+}
+
+@keyframes raise-open {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.presets {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.preset-pill {
+  flex: 1 1 0;
+  min-height: 44px;
+  min-width: 56px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 199, 94, 0.45);
+  background: rgba(246, 199, 94, 0.08);
+  color: #f7e2b0;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.preset-pill:hover {
+  background: rgba(246, 199, 94, 0.18);
+}
+
+.preset-pill.active {
+  background: var(--act-raise);
+  color: #1d1408;
+  border-color: transparent;
 }
 
 .raise-row {
   display: flex;
+  align-items: center;
   gap: 8px;
-  justify-content: center;
-}
-
-.btn-step {
-  min-width: 52px;
-  font-size: 1.4rem;
+  min-width: 0;
 }
 
 .raise-slider {
-  width: 100%;
+  flex: 1;
+  min-width: 60px;
+  accent-color: var(--act-raise);
+  height: 44px;
 }
 
-.raise-confirm {
-  display: grid;
-  grid-template-columns: 1fr 2fr;
-  gap: 8px;
+.step-btn,
+.close-btn {
+  position: relative;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  font-size: 1.3rem;
+  font-weight: 700;
+  cursor: pointer;
 }
 
-/* Keep the hero's cards clear of the action area on desktop. */
-.has-actions .table-area {
-  padding-bottom: 120px;
+.step-btn:hover:not(:disabled),
+.close-btn:hover {
+  background: rgba(255, 255, 255, 0.12);
 }
 
-@media (max-width: 700px) {
-  .action-area {
+.step-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.close-btn .kbd {
+  display: none;
+}
+
+.raise-row .amount {
+  flex: none;
+  width: 96px;
+  height: 44px;
+  font-size: 1.1rem;
+}
+
+/* Wide screens dock the panel bottom-right with no reserved space; everywhere else it spans the bottom and the
+   table area keeps room for it whenever you are seated, so the table never jumps when your turn comes. */
+@media (max-width: 1199px), (max-aspect-ratio: 11/10) {
+  .action-dock {
     left: 0;
     right: 0;
     bottom: 0;
     width: auto;
-    border-radius: 18px 18px 0 0;
-    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    padding: 0 8px calc(8px + env(safe-area-inset-bottom));
   }
-  .action-open .table-area {
-    padding-bottom: 120px;
+  .action-panel {
+    border-radius: 16px;
+    padding: 10px;
   }
-  .has-actions .table-area {
-    padding-bottom: 170px;
+  .act-btn {
+    font-size: 1rem;
   }
+  .table-screen.seated {
+    padding-bottom: calc(var(--dock-h) + env(safe-area-inset-bottom));
+  }
+  /* "Your turn" sits as a small tab on the panel's top edge instead of floating over the table. */
+  .action-dock {
+    gap: 0;
+  }
+  .action-panel.turn {
+    padding-top: 18px;
+  }
+  .raise-row .amount {
+    width: 72px;
+  }
+  .preset-pill {
+    min-width: 0;
+    padding: 6px 4px;
+  }
+  .turn-tag {
+    align-self: center;
+    margin-bottom: -13px;
+    z-index: 1;
+    padding: 3px 12px;
+    font-size: 0.75rem;
+  }
+}
+
+/* Short landscape screens (phones on their side): a lower panel, presets and slider side by side. */
+@media (max-height: 500px) and (min-aspect-ratio: 11/10) {
+  :root {
+    --dock-h: 80px;
+  }
+  .act-btn {
+    min-height: 50px;
+  }
+  .act-slot {
+    min-height: 50px;
+  }
+  .raise-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+  }
+  .preset-pill {
+    min-height: 40px;
+  }
+  .step-btn,
+  .close-btn {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+@media (max-width: 420px) {
+  .act-btn {
+    font-size: 0.95rem;
+    padding: 8px 6px;
+  }
+  .kbd {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
   .rail-btn {
     min-width: 54px;
     font-size: 0.75rem;
-  }
-  .action-open .reaction-tray {
-    bottom: 112px;
   }
 }

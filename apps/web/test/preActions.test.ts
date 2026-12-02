@@ -1,6 +1,6 @@
 import type { LegalView } from "@vegas/protocol";
 import { describe, expect, it } from "vitest";
-import { keepPreAction, resolvePreAction, shortcutFor } from "../src/lib/preActions";
+import { keepPreAction, preActionOptions, resolvePreAction, shortcutFor } from "../src/lib/preActions";
 
 const free: LegalView = { canCheck: true, callAmount: 0, raise: { kind: "BET", min: 2, max: 100 }, allInTo: 100, presets: [] };
 const facing: LegalView = { canCheck: false, callAmount: 10, raise: { kind: "RAISE", min: 20, max: 100 }, allInTo: 100, presets: [] };
@@ -27,6 +27,15 @@ describe("keepPreAction", () => {
     for (const p of ["checkFold", "check", "callAny"] as const) expect(keepPreAction(p, s("1:FLOP", 0), s("1:TURN", 0))).toBeNull();
     expect(keepPreAction("callAny", s("1:RIVER", 0), s("2:PREFLOP", 2))).toBeNull();
   });
+  it("Call 20 calls when your turn comes with the bet unchanged, and is dropped on a raise", () => {
+    expect(resolvePreAction("call", facing)).toBe("CALL");
+    expect(keepPreAction("call", s("1:FLOP", 10), s("1:FLOP", 10))).toBe("call");
+    expect(keepPreAction("call", s("1:FLOP", 10), s("1:FLOP", 30))).toBeNull();
+  });
+  it("offers three pills in the action-button slots, labels on one line", () => {
+    expect(preActionOptions(0).map((o) => o.label)).toEqual(["Check / Fold", "Check", "Call any"]);
+    expect(preActionOptions(20).map((o) => o.label)).toEqual(["Check / Fold", "Call 20", "Call any"]);
+  });
   it("drops Check when someone bets, keeps Check / Fold and Call any", () => {
     expect(keepPreAction("check", s("1:FLOP", 0), s("1:FLOP", 10))).toBeNull();
     expect(keepPreAction("checkFold", s("1:FLOP", 0), s("1:FLOP", 10))).toBe("checkFold");
@@ -50,5 +59,19 @@ describe("shortcutFor", () => {
     expect(shortcutFor("Enter", facing, true)).toBe("CONFIRM");
     expect(shortcutFor("Escape", facing, true)).toBe("CANCEL");
     expect(shortcutFor("f", facing, true)).toBeNull();
+  });
+});
+
+describe("chipBreakdown", async () => {
+  const { chipBreakdown } = await import("../src/lib/chips");
+  const values = (n: number, max?: number) => chipBreakdown(n, max).map((d) => d.value);
+  it("breaks an amount into denominations, largest at the bottom", () => {
+    expect(values(60)).toEqual([25, 25, 5, 5]);
+    expect(values(3)).toEqual([1, 1, 1]);
+    expect(values(1600)).toEqual([1000, 500, 100]);
+  });
+  it("never draws more than the cap, and always at least one chip", () => {
+    expect(values(99)).toHaveLength(5);
+    expect(values(0)).toEqual([1]);
   });
 });

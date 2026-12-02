@@ -1,5 +1,5 @@
 import type { TableView } from "@vegas/protocol";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { planCues, winningCards, type Plan } from "../lib/cuePlan";
 import { speedFactor, usePrefs } from "../lib/prefs";
 import { play } from "../lib/sound";
@@ -62,7 +62,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
 
   const act = (action: "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN", amount?: number) =>
     void send(amount === undefined ? { type: "ACTION", handNumber: view.handNumber, action } : { type: "ACTION", handNumber: view.handNumber, action, amount });
-  const cls = ["table-screen", orientation, prefs.fourColour && "four-colour", prefs.largerCards && "larger-cards", prefs.largeIndex && "large-index", `motion-${prefs.animation}`, view.legal && "has-actions", heroLive(view) && "action-open"];
+  const cls = ["table-screen", orientation, prefs.fourColour && "four-colour", prefs.largerCards && "larger-cards", prefs.largeIndex && "large-index", `motion-${prefs.animation}`, view.you.seat !== null && "seated", view.legal && "has-actions", heroLive(view) && "action-open"];
   return (
     <div className={cls.filter(Boolean).join(" ")}>
       <header className="topbar">
@@ -138,6 +138,51 @@ function usePlan(view: TableView | null, positions: ReadonlyMap<number, { x: num
   return state;
 }
 
+/**
+ * Scales the table so the oval and every seat, card, plate, bet and badge fit inside the box at any window size.
+ * Measures the natural (unscaled) extent of those elements around the table centre on every render and resize;
+ * only ever shrinks (scale ≤ 1). Transforms do not affect layout, so measuring is stable.
+ */
+function useFitScale(box: RefObject<HTMLDivElement | null>, table: RefObject<HTMLDivElement | null>) {
+  const [fit, setFit] = useState({ s: 1, x: 0, y: 0 });
+  const current = useRef(fit);
+  const measure = useCallback(() => {
+    const b = box.current;
+    const t = table.current;
+    if (!b || !t || b.clientWidth === 0 || b.clientHeight === 0) return;
+    const s = current.current.s;
+    const tr = t.getBoundingClientRect();
+    const cx = tr.left + tr.width / 2;
+    const cy = tr.top + tr.height / 2;
+    let left = -tr.width / 2 / s;
+    let right = tr.width / 2 / s;
+    let top = -tr.height / 2 / s;
+    let bottom = tr.height / 2 / s;
+    for (const el of t.querySelectorAll(".seat, .bet, .dealer")) {
+      const r = el.getBoundingClientRect();
+      left = Math.min(left, (r.left - cx) / s);
+      right = Math.max(right, (r.right - cx) / s);
+      top = Math.min(top, (r.top - cy) / s);
+      bottom = Math.max(bottom, (r.bottom - cy) / s);
+    }
+    const ns = Math.min(1, b.clientWidth / (right - left), b.clientHeight / (bottom - top));
+    const next = { s: ns, x: (-(left + right) / 2) * ns, y: (-(top + bottom) / 2) * ns };
+    const c = current.current;
+    if (Math.abs(next.s - c.s) > 0.002 || Math.abs(next.x - c.x) > 0.5 || Math.abs(next.y - c.y) > 0.5) {
+      current.current = next;
+      setFit(next);
+    }
+  }, [box, table]);
+  useLayoutEffect(measure);
+  useEffect(() => {
+    const ro = new ResizeObserver(() => measure());
+    if (box.current) ro.observe(box.current);
+    if (table.current) ro.observe(table.current);
+    return () => ro.disconnect();
+  }, [measure]);
+  return fit;
+}
+
 function TableArea({
   view,
   orientation,
@@ -163,9 +208,14 @@ function TableArea({
   const canPick = view.you.seat === null && view.you.request === null && !view.ended;
   const win = useMemo(() => winningCards(view), [view]);
   const winDelay = plan?.winnerAt ?? 0;
+  const boxRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const fit = useFitScale(boxRef, tableRef);
   return (
     <div className="table-area">
-      <div className={`table ${orientation}${hero ? " hero-turn" : ""}`}>
+      <div className="table-fit-box" ref={boxRef}>
+      <div className="table-fit" style={{ transform: `translate(-50%, -50%) translate(${fit.x}px, ${fit.y}px) scale(${fit.s})` }}>
+      <div ref={tableRef} className={`table ${orientation}${hero ? " hero-turn" : ""}`}>
         <div className="rail" />
         <div className="felt">
           <div className="betting-line" />
@@ -196,6 +246,8 @@ function TableArea({
         ))}
         {plan && <FlightLayer planKey={planKey} flights={plan.flights} labels={plan.labels} />}
         <ReactionLayer reactions={reactions} positions={positions} />
+      </div>
+      </div>
       </div>
       {children}
     </div>

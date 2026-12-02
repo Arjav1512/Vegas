@@ -20,12 +20,12 @@ export function Center({ view, boardDelays, winningCards, winDelay }: { view: Ta
       <div className="pot-line" aria-live="polite">
         {hand ? (
           <>
-            <span className="pot">
-              <span className="pot-label">Pot</span> {formatChips(collected)}
+            <span className="pot" aria-label={`Pot ${total}`}>
+              <span className="pot-label">Pot</span> {formatChips(total)}
             </span>
-            {streetBets > 0 && (
-              <span className="pot-total">
-                Total <strong>{formatChips(total)}</strong>
+            {streetBets > 0 && collected > 0 && (
+              <span className="pot-total" title="Already in the middle, before this street's bets">
+                in the middle <strong>{formatChips(collected)}</strong>
               </span>
             )}
             {pots.length > 1 &&
