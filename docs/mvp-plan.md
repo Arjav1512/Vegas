@@ -1,194 +1,224 @@
 # mvp-plan.md — Vegas
 
-> Execution plan for building Vegas with Claude Code. Follows the build order in `AGENT.md` and phases in `PRD.md` §21.
-> Read with: `AGENT.md`, `PRD.md`, `game-rules.md`, `security.md`, `technical-decisions.md`.
+> Execution plan. Read with `AGENT.md`, `PRD.md`, `game-rules.md`, `security.md`, `design.md`, `architecture.md`, `technical-decisions.md`.
+> Goal of the order `[C]`: get NLHE playable with friends as early as possible, then add variants, home-game rules, accounts and records.
 
-## 1. MVP Definition `[A]` (owner to confirm)
+## 1. MVP Definition `[C]`
 
-**MVP = Phases 0–7.** A friend group can create a private room, play NLHE, replay hands, and receive grounded post-hand analysis + coach reports (LLM or template mode) with tracked leaks.
+**MVP = Phases 0–6.** A friend group can open a link, play NLHE, PLO4, Pineapple and DBO with home-game rules on a polished table, settle up with the session ledger, and verify every hand. All MVP play is guest-style; accounts, history and clubs follow.
 
-| In MVP | Post-MVP |
+| In MVP (Phases 0–6) | After MVP (Phases 7–9) |
 |---|---|
-| Rules engine, event log, rooms, invites, WS play, reconnect | Theory/terminology/history library (Phase 8) |
-| Accounts, profiles, hand history, replay, basic stats | Solver integration (Phase 9) |
-| Post-hand analysis (pot odds, equity, SPR, position) | Variants beyond NLHE (`OQ-3`) |
-| Player memory, leaks, strengths, trends | Public lobbies (`OQ-2`), native apps (`OQ-12`) |
-| Coach reports + next-step training (template fallback) | Real money — out of scope (`OQ-1`) |
+| Engine + four variants + home-game rules | Accounts, allowlist sign-up, lifetime ledger, guest → account |
+| Event log, provably fair, verify page | Hand history, replayer, share links, export, personal stats |
+| Tables, invites, guests, reconnect, host controls, buy-in approval | Clubs, leaderboards, jackpot, high hand, presets |
+| Session ledger + settlement, chat | Green, blue and minimal dark themes |
+| Full table UI in classic red, PWA, accessibility | |
 
 ## 2. Milestones
 
-| Milestone | Phases | Outcome | Users |
+| Milestone | Phase | Outcome | Users |
 |---|---|---|---|
-| M0 Decisions | 0 | Language + repo + test tooling approved, repo skeleton, CI (stores deferred) | Owner |
-| M1 Engine | 1 | Pure NLHE engine, full test matrix green | — |
-| M2 Event Log | 2 | Append-only log, replay identity | — |
-| M3 Playable | 3 | Rooms, invites, WS play, reconnect, minimal table UI | Internal alpha |
-| M4 Accounts | 4 | Auth, profiles, history, replay, basic stats | Friends beta |
-| M5 Analysis | 5 | Post-hand features + classification | Friends beta |
-| M6 Memory | 6 | Trends, leaks, strengths, dashboard data | Friends beta |
-| M7 Coach | 7 | Grounded coach reports + training = **MVP** | Friends beta |
+| M0 Decisions | 0 | Language, repo and test tooling accepted; skeleton and CI | Owner |
+| M1 Engine | 1 | Variant framework + NLHE, test matrix green | — |
+| M2 Log + Fairness | 2 | Event log, replay identity, fairness module, verifier core | — |
+| M3 Playable | 3 | Live NLHE with friends on a minimal UI | Internal alpha |
+| M4 Friends beta | 4 | Full classic-red table, PWA, verify page (NLHE only) | Friends beta |
+| M5 Variants | 5 | PLO4, Pineapple, DBO live | Friends beta |
+| M6 Home rules | 6 | RIT, bomb pots, 7-2, rabbit hunt, show cards = **MVP** | Friends beta |
+| M7 Accounts | 7 | Allowlist sign-up, lifetime ledger, guest → account | Friends |
+| M8 Records | 8 | History, replayer, share, export, stats | Friends |
+| M9 Clubs | 9 | Clubs, leaderboards, jackpot, high hand, presets, themes | Friends |
 
 Rule: do not start a phase until the previous phase's exit criteria are all checked.
 
 ---
 
-## 3. Phase Breakdown
+## 3. Phases
 
 ### Phase 0 — Decisions (blocking)
-Scope: only what Phase 1 needs. The rules engine is pure (no I/O), so store, auth and hosting decisions wait for the phase that first needs them (`Blocking` column in `technical-decisions.md` §4).
-- [x] Repo cleanup: LICENSE, `.gitignore`, `CLAUDE.md` imports, `SECURITY.md`, PR/issue templates, CODEOWNERS, `docs/adr/`, rendered diagram
-- [ ] Owner answers `OQ-1`, `OQ-3`, `OQ-4`, `OQ-6`, `OQ-13`, `OQ-21` (language and repo tooling)
-- [x] Options memo for language: ADR 0001 (`Proposed`)
-- [ ] Owner decides ADR 0001 (TD-001/TD-002); ADRs written for TD-003 (repo structure) and TD-004 (test tooling)
-- [ ] TD-020 (game rules: `OQ-4`, `OQ-6`, `OQ-13`) and TD-022 (play money: `OQ-1`) recorded
-- [ ] Repo skeleton, formatter, linter, test runner, CI with engine-purity check (owner-approved tools only)
-- [ ] GitHub settings: branch protection on `main` (PR + green CI, no force push), labels (`adr`, `open-question`, `phase-n`, `invariant`, `security`), milestones M0–M7, secret scanning
-- [ ] Recommended: Phase 1 fixtures drafted as language-neutral data from `game-rules.md` §14
-- **Exit:** every TD marked `Blocking: Phase 0` or `Phase 1` is `Accepted`.
-- **Deferred out of Phase 0:** `OQ-22` stores (TD-005…TD-009, decided before Phases 2–5), `OQ-9` sign-in (TD-012, before Phase 4), hosting (TD-013, before Phase 3).
+Scope: only what Phase 1 needs.
+- [x] Old plan archived at tag `archive/old-plan-v0.1`; new docs written (this branch)
+- [ ] Owner decides ADR 0001 (TD-001 / TD-002)
+- [ ] ADRs written and accepted for TD-003 (repo structure) and TD-004 (test tooling)
+- [ ] Repo skeleton, formatter, linter, test runner, CI with engine purity check and test-RNG-unreachable check (owner-approved tools only)
+- [ ] GitHub settings: branch protection on `main` (PR + green CI, no force push), labels (`adr`, `open-question`, `phase-n`, `invariant`, `security`, `fairness`), milestones M0–M9, secret scanning
+- [ ] Recommended: Phase 1 fixtures drafted as language-neutral data from `game-rules.md` §19.1–19.6
+- **Exit:** every TD with `Blocking: Phase 0` or `Phase 1` is `Accepted`.
 
-### Phase 1 — Rules engine
+### Phase 1 — Engine core + NLHE
 | Task | Output | Acceptance |
 |---|---|---|
-| 1.1 Card + deck + injected RNG | Card type, encoding, Fisher–Yates | Seeded shuffle reproducible |
-| 1.2 Hand evaluator | 7-card evaluator | All 9 categories, kickers, wheel |
-| 1.3 Hand state + blinds/antes | `newHand` | Blind tests incl. heads-up, short stacks |
-| 1.4 Betting + legal actions | `legalActions`, `apply` | Min/max, incomplete raise, reopen rules |
-| 1.5 Streets + runout | Street transitions | Action order tests |
-| 1.6 Pots + settlement | Side pots, uncalled, splits, odd chip | `game-rules.md` §10 examples |
-| 1.7 Redaction | `viewFor` | No leakage snapshot tests |
-| 1.8 Property tests | Conservation, determinism | 100k hands clean |
-- **Exit:** `game-rules.md` §14 all green; zero I/O imports in engine module.
+| 1.1 Cards, deck, `Rng` interface, test RNG, unbiased `uniformInt`, Fisher–Yates | Deck module | §19.1 deck tests |
+| 1.2 Variant framework: `VariantSpec`, `HandModifiers`, deal order for N hole cards and B boards, deck capacity | Framework | §19.1 framework tests, with PLO4/PIN/DBO specs defined as data (not yet enabled) |
+| 1.3 Evaluator `ANY_FIVE` + hand names; interface ready for `EXACTLY_TWO_PLUS_THREE` | Evaluator | §19.5 (Hold'em items) |
+| 1.4 `newHand`, forced bets, extra BB posts, button, heads-up | Hand setup | §19.2 |
+| 1.5 No-limit betting, `legalActions`, `apply`, `pendingInputs`, timeout | Betting | §19.3 |
+| 1.6 Streets, runout, showdown order, muck | Flow | §19.4 |
+| 1.7 Pots: side pots, uncalled, portions (runs × boards) generic, odd chips, conservation | Settlement | §19.4 + portion unit tests with synthetic runs/boards |
+| 1.8 `viewFor` | Redaction | §19.6 |
+| 1.9 Properties: conservation, determinism, replay (100k NLHE hands) | Property suite | §19.12 for NLHE |
+- **Exit:** `game-rules.md` §19.1–19.6 and §19.12 (NLHE) green; ≥ 95% branch coverage; zero I/O imports in the engine; the framework provably handles 4 hole cards, a discard step and 2 boards in unit tests even though only NLHE is enabled.
 
-### Phase 2 — Hand event schema + log
+### Phase 2 — Event log, replay, fairness
+Requires TD-007, TD-013, TD-014 `Accepted`.
 | Task | Acceptance |
 |---|---|
-| 2.1 Event envelope + 11 types at `schemaVersion=1` | Schema/contract tests |
-| 2.2 Append-only writer, `(handId, seq)` unique, gapless | Duplicate + gap rejected; no UPDATE/DELETE path |
-| 2.3 Replay function | Replay = stored final state on all fixtures |
-| 2.4 Upcaster framework | Dummy v0→v1 fixture replays identically |
-| 2.5 Restricted fields | Hole cards/seed encrypted or restricted (`security.md`) |
-- **Exit:** EVT-001…010 pass.
+| 2.1 Event envelope; table-session and hand event types at `schemaVersion = 1` | Schema / contract tests |
+| 2.2 Append-only writer; `(streamId, seq)` unique and gapless | Duplicate and gap rejected; no UPDATE/DELETE path |
+| 2.3 Replay function (events → engine → final state) | Replay equals stored state on all fixtures |
+| 2.4 Upcaster framework | Dummy v0 → v1 fixture replays identically |
+| 2.5 Restricted fields (`SEAT_PRIVATE`, `SYSTEM_RESTRICTED`) encrypted per TD-014 | Restricted fields unreadable without the service identity |
+| 2.6 Fairness module: commitments, key derivation, keyed generator, reveal bundle | Published test vectors pass |
+| 2.7 Verifier core (pure): bundle + locally stored commitments + seen cards → per-hand result | Verified / mismatch / server-only / seed-missing fixtures |
+| 2.8 Projection framework + session ledger + settlement projection | Ledger zero-sum property; settlement minimality exhaustive for n ≤ 8 |
+- **Exit:** replay identity on all fixtures; fairness vectors and verifier fixtures green; ledger rebuild == incremental.
 
-### Phase 3 — Rooms, invites, WebSocket play
+### Phase 3 — Live NLHE (internal alpha)
+Requires TD-005, TD-006, TD-008, TD-009, TD-010, TD-011, TD-015, TD-019 `Accepted`; `OQ-2`, `OQ-3`, `OQ-4` answered or defaults confirmed.
 | Task | Acceptance |
 |---|---|
-| 3.1 Room lifecycle `OPEN/ACTIVE/PAUSED/CLOSED` | State-machine tests |
-| 3.2 Seating, ready, start, auto-next-hand (5 s) | Integration tests |
-| 3.3 Invites: create/preview/accept/revoke, TTL | Expired/forged/revoked rejected |
-| 3.4 WS protocol (PRD §11.3), `intentId` de-dup, `seq` | Contract tests; duplicate intent applied once |
-| 3.5 Server-side timers, TIMEOUT, sit-out after 2 | Timer tests |
-| 3.6 Reconnect `RESUME {lastSeq}` + snapshot | Forced-disconnect tests |
-| 3.7 Live state snapshots + crash recovery | Kill server mid-hand → resumes ≤ 10 s |
-| 3.8 Minimal table UI | Renders only server `legalActions` |
-- **Exit:** 6 users × 100 hands with forced disconnects, zero invariant violations, NFR-001 met in staging.
+| 3.1 Tables and sessions: lifecycle, settings next hand, session end (host, 30 min idle) | State-machine tests |
+| 3.2 Invites: create, preview, join, revoke, TTL | Expired, forged, revoked rejected |
+| 3.3 Guest identity: nickname, 18+, guest token, reconnect, host-approved reclaim | Guest token tests; reclaim revokes old token |
+| 3.4 WebSocket protocol (`PRD.md` §11.3): `intentId` de-dup, `seq`, aliases, per-recipient `viewFor` | Contract tests; redaction snapshots per recipient |
+| 3.5 Fairness protocol live: commit, commit close, reveal, pipelining, missing seeds | Protocol tests; ≤ 300 ms at hand start (NFR-003) |
+| 3.6 Seating: buy-in, approval, rebuy rules, wait-for-BB / post, sit out/in, leave = cash out | Integration tests |
+| 3.7 Timers: action timer, time bank, timeout, auto sit-out after 2 | Timer tests with a fake clock |
+| 3.8 Host controls: approvals, pause, blinds, adjust stack (audited), remove, co-hosts, transfer, mute | Authorization matrix tests |
+| 3.9 Session ledger + settlement live; session summary and reveal at end | Ledger matches fixtures; reveal only after end, participants only |
+| 3.10 Chat (live state only, deleted at end) | Chat tests; no hand data in chat |
+| 3.11 Recovery: snapshots + log replay on restart | Kill server mid-hand → resumes ≤ 10 s |
+| 3.12 Minimal table UI, both layouts (`design.md` §14) | Renders only server legal actions |
+| 3.13 Anti-HUD checks: no history endpoints for live sessions, alias-only frames | Contract tests |
+- **Exit:** 6 users × 100 hands with forced disconnects and a server restart, zero invariant violations; NFR-001 met in staging; log-scrub test green.
 
-### Phase 4 — Accounts, profiles, history, replay
+### Phase 4 — Full table UI (friends beta, NLHE)
+Requires TD-017 `Accepted`; `OQ-8` answered or default confirmed.
 | Task | Acceptance |
 |---|---|
-| 4.1 Auth per `OQ-9`, revocable sessions | Sign-out invalidates server-side |
-| 4.2 Rate limits per user + IP | `RATE_LIMITED` tests |
-| 4.3 Profile CRUD | Validation tests |
-| 4.4 Hand list (paginated, filters) | Cursor pagination tests |
-| 4.5 Replay viewer from event log, viewer perspective | No unrevealed opponent cards |
-| 4.6 Basic stats: VPIP, PFR, BB/100 | Fixture-computed values match |
-| 4.7 Authz matrix | Member/owner/participant tests green |
-- **Exit:** AUTH + PROF pass; load test NFR-007.
+| 4.1 Theme token system and classic red theme (`design.md` §8) | Swapping token sets changes no layout (snapshot test) |
+| 4.2 Table anatomy: felt, rail, wordmark, background, seats, cards, chips, pot, board, dealer button, hero glow, timer bar | Design review against `design.md` §4 |
+| 4.3 Action bar with clamped presets, raise controls, confirmations, advance actions | Unit tests for clamping; usability check on phones |
+| 4.4 All NLHE table states (`design.md` §6) in both layouts | Visual regression snapshots |
+| 4.5 Chat panel (desktop) and sheet with unread dot (mobile) | UI tests |
+| 4.6 PWA: manifest, icons, splash, app-shell caching | Installable on iOS and Android browsers and desktop |
+| 4.7 Accessibility: four-colour deck, text alternatives, keyboard, screen-reader announcements, reduced motion | Audit passes WCAG 2.1 AA (`design.md` §11) |
+| 4.8 Verify page and fairness explainer, disclosure banners | Verifier runs in the browser on real sessions; mismatch fixture shows clearly |
+| 4.9 Sounds (original set) and motion | Reduced motion removes animation |
+- **Exit:** friends beta runs ≥ 3 real sessions; 100% of hands verify; accessibility audit green; NFR-011 met.
 
-### Phase 5 — Post-hand analysis
+### Phase 5 — PLO4, Pineapple, DBO
 | Task | Acceptance |
 |---|---|
-| 5.1 Job queue + reconciler + DLQ (max 5 retries) | Enqueue failure never blocks hand |
-| 5.2 Decision-time information set builder | Masking test (INV-8) |
-| 5.3 Features: pot odds, SPR, MDF, position, effective stack | ≥ 20 hand-computed fixtures |
-| 5.4 Equity estimator (Monte Carlo + exact river) with CI | AA vs KK ≈ 0.82 ±1%; seeded |
-| 5.5 Baseline v1 per `OQ-5` + classification + confidence | `UNCLEAR` for unsupported spots |
-| 5.6 `/hands/{id}/analysis` (409 if live) | Endpoint tests |
-- **Exit:** PRD §12.4 green; chaos test proves INV-6; p95 ≤ 60 s.
+| 5.1 Pot-limit betting structure | `game-rules.md` §19.7 |
+| 5.2 Omaha evaluator (`EXACTLY_TWO_PLUS_THREE`) | §19.5 Omaha items |
+| 5.3 PLO4 enabled end-to-end (engine → protocol → UI 4-card fans) | Integration tests |
+| 5.4 Pineapple discard step (engine, protocol `DISCARD`, timeout, UI) | §19.8 |
+| 5.5 DBO: two boards end-to-end, split per board, UI stacked boards | §19.9 |
+| 5.6 Variant selection in table settings; variant shown in table info | UI tests |
+| 5.7 Property suites per variant | §19.12 per variant |
+- **Exit:** §19.5, §19.7–19.9 and §19.12 green for every variant; each variant played ≥ 200 hands in beta with zero invariant violations.
 
-### Phase 6 — Player memory + trends
+### Phase 6 — Home-game rules (= MVP)
 | Task | Acceptance |
 |---|---|
-| 6.1 Metrics (PRD §14.2) + windows | Fixture values match |
-| 6.2 Sample thresholds (PRD §14.3) | Below-threshold hidden/badged |
-| 6.3 Leak/strength detection + progress trends | Rule tests |
-| 6.4 Rebuild from scratch | Rebuild == incremental |
-| 6.5 Dashboard data endpoints | `/me/stats`, `/me/trends` |
-- **Exit:** MEM-010…016 pass.
+| 6.1 Run it twice (decision state, second run, portions, UI vote and rows) | §19.10 RIT items |
+| 6.2 Bomb pots (manual and every N hands, double board in any variant, UI banner) | §19.10 bomb items |
+| 6.3 7-2 bounty (qualification, post-hand show, payments, UI) | §19.10 7-2 items |
+| 6.4 Rabbit hunt (post-hand, capacity check, UI) | §19.10 rabbit items |
+| 6.5 Show cards (any subset, post-hand window) | §19.10 show items |
+| 6.6 Post-hand window and `HAND_CLOSED` | Projections read `HAND_CLOSED` only |
+| 6.7 Host settings for home-game rules; rules shown in table info | UI tests |
+| 6.8 Property suites with modifiers | §19.12 modifier combinations |
+- **Exit:** §19.10 and §19.12 green; beta sessions use each rule; ledger stays zero-sum with bounties. **MVP done.**
 
-### Phase 7 — AI coach
+### Phase 7 — Accounts, lifetime ledger, guest → account
+Requires TD-012 `Accepted`; `OQ-1`, `OQ-5`, `OQ-7` answered.
 | Task | Acceptance |
 |---|---|
-| 7.1 Coach input set (PRD §13.2) only | No raw events, no opponent private data |
-| 7.2 Template-mode renderer | Valid report with LLM disabled |
-| 7.3 LLM adapter per `OQ-15` (optional) | Behind interface; cached per version key |
-| 7.4 Grounding validator (numbers + hidden cards) | Rejects ungrounded output |
-| 7.5 Retry once → template fallback | E22 test |
-| 7.6 Next-step training from top 3 leaks | Drill schema tests |
-| 7.7 `REPORT_READY` only after `COMPLETED` | 409 on live hand |
-- **Exit:** PRD §13.6 green; 0 ungrounded numbers across 200 fixtures. **MVP done.**
+| 7.1 Sign-in per TD-012; revocable sessions | Sign-out invalidates server-side |
+| 7.2 `SignupPolicy` with allowlist; admin management | Non-allowlisted rejected; switching to `OPEN` is config only (test) |
+| 7.3 Profile and preferences (avatar, theme, deck) | Validation tests |
+| 7.4 Guest → account mid-session (`GUEST_LINKED_ACCOUNT`) | Session records move; earlier sessions never linked |
+| 7.5 Lifetime ledger projection and screen | Fixture values match; rebuild == incremental |
+| 7.6 Tables that require sign-in | `GUESTS_NOT_ALLOWED` tests |
+| 7.7 Account deletion per `OQ-5` | Deletion tests |
+- **Exit:** authorization matrix green for account roles; allowlist enforced; lifetime ledger correct across ≥ 10 fixture sessions.
+
+### Phase 8 — History, replayer, share, export, stats
+Requires TD-016, TD-018 `Accepted`.
+| Task | Acceptance |
+|---|---|
+| 8.1 Hand history index and list (accounts) | Cursor pagination; `409 SESSION_LIVE` for live sessions |
+| 8.2 Replayer (shared table rendering, perspective redaction) | No unrevealed opponent cards in any frame |
+| 8.3 Share links (create, anonymize, revoke, public page) | Shown cards only; revoked links 404 |
+| 8.4 Export: PokerStars text (NLHE, PLO4), Vegas JSON (all), best-effort text (PIN, DBO) | Golden-file tests; PokerStars files parse in common trackers `[A]` |
+| 8.5 Stats projection: VPIP, PFR, 3-bet %, BB/100, session graph | Fixture values match |
+| 8.6 All-in EV (TD-016) | Seeded, deterministic; known spots match reference values |
+| 8.7 Stats page (self only) | Authorization tests: never visible to others |
+- **Exit:** HIST and STAT requirements pass; stats only include ended sessions.
+
+### Phase 9 — Clubs, leaderboards, jackpot, high hand, presets, themes
+`OQ-6` answered.
+| Task | Acceptance |
+|---|---|
+| 9.1 Clubs: create, roles, invites, defaults, logo in felt | Authorization tests |
+| 9.2 Club session history | Projection tests |
+| 9.3 Seasons and leaderboards (guests excluded) | Fixture values match |
+| 9.4 Jackpot: drop, qualification, payout, carryover, ad-hoc pro-rata return | §19.11; ledger reconciles with jackpot line |
+| 9.5 High hand of the night | §19.11 |
+| 9.6 Table presets | CRUD tests |
+| 9.7 Green, blue and minimal dark themes | Visual regression across §7 matrix; contrast checks |
+- **Exit:** CLUB and JACK requirements pass; all four themes pass the accessibility checklist.
 
 ---
 
 ## 4. Proposed Repo Layout `[A]` (language-neutral; confirm in TD-003)
 
 ```text
-/docs
-  PRD.md  game-rules.md  mvp-plan.md  security.md  technical-decisions.md
-  /adr            # one file per accepted decision
-/engine           # pure rules engine (no I/O)
-/events           # event schemas, upcasters, replay
-/room             # room service, WS, timers, reconnect
-/api              # HTTPS API + identity
-/analysis         # analysis jobs, features, equity, baseline
-/memory           # stats, trends, leaks
-/coach            # coach, validator, templates
-/client           # UI
-/tests/fixtures   # golden hands per schema version
+/docs                 PRD, rules, security, design, architecture, decisions, plan, adr/
+/packages/engine      pure rules engine (no I/O)
+/packages/fairness    pure fairness module + verifier core (no I/O)
+/packages/protocol    event and WebSocket schemas
+/apps/server          API + Identity, Table Service, projection workers
+/apps/client          PWA (table, verify page, screens)
+/assets               original themes, cards, chips, sounds (with provenance)
+/tests/fixtures       golden hands, fairness vectors, ledger cases
 ```
 
 ---
 
 ## 5. Working With Claude Code
 
-### 5.1 CLAUDE.md imports
-```text
-@AGENT.md
-@docs/PRD.md
-@docs/game-rules.md
-@docs/mvp-plan.md
-@docs/security.md
-@docs/technical-decisions.md
-```
-
-### 5.2 Task prompt template
+### 5.1 Task prompt template
 ```text
 Phase: <n>  Task: <id> <name>
-Requirements: <REQ IDs, e.g. ENG-012, ENG-013>
-Read: game-rules.md §<x>, PRD §<y>
+Requirements: <IDs, e.g. ENG-002, FAIR-001>
+Read: game-rules.md §<x>, security.md §<y>, PRD §<z>
 Do:
 1. Plan first. List files to touch and tests to add.
 2. Write failing tests first.
 3. Implement minimal code to pass.
-4. Run full test suite.
+4. Run the full test suite.
 Constraints: no new dependencies; no invariant changes; open questions stay configurable.
 Done when: acceptance in mvp-plan.md task <id> passes.
 ```
 
-### 5.3 Agent rules (summary)
-1. One task per session/PR. Small commits, message explains *why*.
-2. Never pick stack, dependency or vendor without an `Accepted` TD.
-3. Never resolve an `OQ-*`; implement behind config/interface and list it in the PR.
+### 5.2 Agent rules (summary)
+1. One task per session/PR. Small commits; messages explain *why*.
+2. Never pick a stack, dependency or vendor without an `Accepted` TD.
+3. Never resolve an `OQ-*`; implement behind config and list it in the PR.
 4. Stop and ask if a task would weaken any invariant (`security.md` §1).
 5. Schema change → version bump + upcaster + fixture.
 6. Update docs when a decision changes them.
 
-### 5.4 Definition of Done (every PR)
-- [ ] Tests for new/changed behaviour; suite green
+### 5.3 Definition of Done (every PR)
+- [ ] Tests for new or changed behaviour; suite green
 - [ ] No invariant weakened
-- [ ] No unapproved dependency/infra
+- [ ] No unapproved dependency or infrastructure
 - [ ] Schema changes versioned with upcaster + fixture
-- [ ] Docs updated if architecture/decision changed
+- [ ] Docs updated if architecture or a decision changed
 - [ ] No secrets, tokens or real user data
 - [ ] `security.md` §11 checklist passed
 
@@ -198,9 +228,12 @@ Done when: acceptance in mvp-plan.md task <id> passes.
 
 | Risk | Mitigation |
 |---|---|
-| Engine rule bugs (side pots, reopen) | Test matrix + property tests before Phase 3 |
-| Hidden-info leak | `viewFor` single path + snapshot + log-scrub tests |
-| Analysis blocks play | One-way queue, chaos tests |
-| Coach hallucinated numbers | Grounding validator + template fallback |
-| Weak baseline → bad advice | Confidence labels, `UNCLEAR`, advisory language |
-| Scope creep | Post-MVP list above; OQs owner-gated |
+| Engine rule bugs (side pots, pot-limit, portions) | Test matrix + property tests per variant before going live |
+| Variant framework too NLHE-shaped | Phase 1 exit requires unit tests for 4 hole cards, discards and 2 boards |
+| Hidden-information leak | `viewFor` single path, per-recipient snapshots, log-scrub tests |
+| Fairness protocol latency | Pipelined commits; reveal inside the countdown; NFR-003 measured in Phase 3 |
+| Verifier mismatch from version drift | One shared implementation (ADR 0001); `engineVersion` and `fairnessVersion` pinned per hand |
+| HUD scraping | Anti-HUD measures (`security.md` §7); accept that prevention is partial |
+| Guest-hosted tables abused during MVP | `OQ-2` platform switch; rate limits |
+| Realistic visuals too heavy for low-end phones | NFR-011 budget; TD-008 options; reduced-detail fallback |
+| Scope creep | Non-goals in `PRD.md` §4.2; open questions owner-gated |
