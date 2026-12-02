@@ -1,0 +1,107 @@
+/**
+ * In-memory registry of tables, invites and guest sessions (ADR 0002 interim storage).
+ * Stores only SHA-256 hashes of invite and guest tokens (security.md §6, §4.3).
+ */
+import type { CreateTableRequest, ErrorCode, InvitePreview } from "@vegas/protocol";
+import { Table, type TableDeps } from "./table";
+import { hashToken, newId, newToken } from "./tokens";
+
+export const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
+export const BETWEEN_HANDS_SEC = 5;
+
+interface InviteRecord {
+  readonly tableId: string;
+  readonly expiresAt: number;
+  revoked: boolean;
+}
+
+interface GuestRecord {
+  readonly tableId: string;
+  readonly alias: string;
+}
+
+type Failure = { readonly ok: false; readonly status: number; readonly code: ErrorCode; readonly message: string };
+
+export class Registry {
+  private readonly tables = new Map<string, Table>();
+  private readonly invites = new Map<string, InviteRecord>();
+  private readonly guests = new Map<string, GuestRecord>();
+
+  constructor(private readonly deps: TableDeps) {}
+
+  createTable(req: CreateTableRequest): { table: Table; guestToken: string; inviteToken: string } {
+    const id = newId("tbl", 12);
+    const table = new Table(
+      id,
+      req.tableName,
+      {
+        smallBlind: req.smallBlind,
+        bigBlind: req.bigBlind,
+        maxSeats: req.maxSeats,
+        minBuyIn: req.minBuyIn,
+        maxBuyIn: req.maxBuyIn,
+        actionTimeoutSec: req.actionTimeoutSec,
+        betweenHandsSec: BETWEEN_HANDS_SEC,
+      },
+      this.deps,
+    );
+    this.tables.set(id, table);
+    const alias = table.addParticipant(req.hostNickname, true);
+    const guestToken = newToken();
+    this.guests.set(hashToken(guestToken), { tableId: id, alias });
+    const inviteToken = newToken();
+    this.invites.set(hashToken(inviteToken), { tableId: id, expiresAt: this.deps.clock.now() + INVITE_TTL_MS, revoked: false });
+    this.deps.logger(`[vegas] table ${id} created (${req.maxSeats} seats, ${req.smallBlind}/${req.bigBlind})`);
+    return { table, guestToken, inviteToken };
+  }
+
+  private inviteTable(inviteToken: string): { ok: true; table: Table } | Failure {
+    const rec = this.invites.get(hashToken(inviteToken));
+    const table = rec && this.tables.get(rec.tableId);
+    if (!rec || !table || rec.revoked) return { ok: false, status: 404, code: "INVITE_INVALID", message: "This invite link is not valid." };
+    if (this.deps.clock.now() >= rec.expiresAt) return { ok: false, status: 410, code: "INVITE_EXPIRED", message: "This invite link has expired. Ask the host for a new one." };
+    return { ok: true, table };
+  }
+
+  preview(inviteToken: string): { ok: true; preview: InvitePreview } | Failure {
+    const r = this.inviteTable(inviteToken);
+    if (!r.ok) return r;
+    const t = r.table;
+    return {
+      ok: true,
+      preview: {
+        tableName: t.name,
+        hostNickname: t.hostNickname,
+        variant: "NLHE",
+        smallBlind: t.config.smallBlind,
+        bigBlind: t.config.bigBlind,
+        maxSeats: t.config.maxSeats,
+        freeSeats: t.freeSeats,
+        minBuyIn: t.config.minBuyIn,
+        maxBuyIn: t.config.maxBuyIn,
+        guestsAllowed: true,
+      },
+    };
+  }
+
+  join(inviteToken: string, nickname: string): { ok: true; tableId: string; guestToken: string } | Failure {
+    const r = this.inviteTable(inviteToken);
+    if (!r.ok) return r;
+    if (r.table.nicknameTaken(nickname)) return { ok: false, status: 409, code: "NICKNAME_TAKEN", message: "Someone at this table already uses that nickname." };
+    const alias = r.table.addParticipant(nickname, false);
+    const guestToken = newToken();
+    this.guests.set(hashToken(guestToken), { tableId: r.table.id, alias });
+    return { ok: true, tableId: r.table.id, guestToken };
+  }
+
+  resolveGuest(tableId: string, guestToken: string): { table: Table; alias: string } | null {
+    const rec = this.guests.get(hashToken(guestToken));
+    if (!rec || rec.tableId !== tableId) return null;
+    const table = this.tables.get(rec.tableId);
+    return table ? { table, alias: rec.alias } : null;
+  }
+
+  dispose(): void {
+    for (const t of this.tables.values()) t.dispose();
+  }
+}

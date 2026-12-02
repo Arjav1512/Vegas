@@ -1,22 +1,20 @@
-import { createServer } from "node:http";
-import { ENGINE_VERSION } from "@vegas/engine";
-import { PROTOCOL_VERSION } from "@vegas/protocol";
+/** Production entry point. Always uses the platform CSPRNG; there is no way to inject a test RNG here (security.md §5.9). */
+import { createApp } from "./app";
 import { lanAddresses } from "./net";
+import { cryptoRng } from "./rng";
 
 const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? "0.0.0.0";
+const WEB_PORT = Number(process.env.WEB_PORT ?? 5173);
 
-const server = createServer((req, res) => {
-  if (req.method === "GET" && req.url === "/api/health") {
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ ok: true, engineVersion: ENGINE_VERSION, protocolVersion: PROTOCOL_VERSION }));
-    return;
-  }
-  res.writeHead(404, { "content-type": "application/json" });
-  res.end(JSON.stringify({ error: { code: "NOT_FOUND", message: "Not found.", details: {} } }));
+const app = createApp({ rng: cryptoRng(), logger: (line) => console.log(line) });
+
+app.server.listen(PORT, HOST, () => {
+  console.log(`[vegas] game server on http://localhost:${PORT} (API + WebSocket)`);
+  console.log(`[vegas] open the app at   http://localhost:${WEB_PORT}`);
+  for (const ip of lanAddresses()) console.log(`[vegas] from a phone on your Wi-Fi: http://${ip}:${WEB_PORT}`);
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`[vegas] server listening on http://localhost:${PORT}`);
-  for (const ip of lanAddresses()) console.log(`[vegas] on your network:  http://${ip}:${PORT}`);
-});
+const shutdown = () => void app.close().then(() => process.exit(0));
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
