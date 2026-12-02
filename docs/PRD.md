@@ -164,7 +164,7 @@ Hard gates: `security.md` §1 (`INV-1`…`INV-13`). Summary: server authoritativ
 
 | ID | Requirement | Source |
 |---|---|---|
-| SEAT-001 | A participant asks for any empty seat with a nickname, an intended stack of at least the table's minimum (no maximum), an optional "sit with away set" and an 18+ confirmation. The host's own request is approved at once; others wait for the host (HOST-001). A player has at most one waiting request and can cancel it. | `[C]` RQ-44, RQ-55 |
+| SEAT-001 | A participant asks for any empty seat with a nickname, an intended stack of at least the table's minimum (no maximum), and an optional "sit with away set" (no age confirmation, RQ-61). The host's own request is approved at once; others wait for the host (HOST-001). A player has at most one waiting request and can cancel it. | `[C]` RQ-44, RQ-55 |
 | SEAT-002 | New or returning players choose "wait for big blind" or "post big blind now". | `[C]` RQ-14 |
 | SEAT-003 | The action timer is enforced server-side. On expiry the time bank is used automatically if any remains, then `TIMEOUT` (check if legal, else fold). | `[C]` |
 | SEAT-004 | Time bank: 60 s per session, +5 s every 10 hands played, capped at the table's `timeBankSec` max `[A]` (60 s). When the action timer runs out the bank starts automatically and every player sees "Time bank activated"; seconds used are deducted. | `[C]` RQ-31 |
@@ -202,7 +202,7 @@ Full rules: `security.md` §4.
 | ID-002 | Accounts are created only through `SignupPolicy`: `ALLOWLIST` now, `OPEN` later by configuration. | `[C]` |
 | ID-003 | Sign-in method(s): `OQ-1`. | `OQ-1` |
 | ID-004 | Guest → account mid-session moves that session's records to the account after confirmation. | `[C]` RQ-7 |
-| ID-005 | Age confirmation (18+, self-declared) at sign-up and guest join. | `[C]` RQ-11 |
+| ID-005 | ~~Age confirmation (18+, self-declared) at sign-up and guest join.~~ Removed: no age confirmation anywhere (create table, seat request, sign-up). | `[C]` RQ-61 (supersedes RQ-11) |
 | ID-006 | Profile: display name, avatar (upload or initials), four-colour deck and theme preferences. | `[A]` |
 | ID-007 | Account deletion: `OQ-5` (default: anonymize, hands keep a pseudonym). | `OQ-5` |
 
@@ -351,8 +351,7 @@ sequenceDiagram
     Host-->>Guest: share link (outside the app)
     Guest->>C: open /join/{token}
     C->>API: GET /invites/{token} (preview)
-    Guest->>C: nickname + 18+ confirm
-    C->>API: POST /invites/{token}/join {guest: nickname}
+    C->>API: POST /invites/{token}/join {} (nickname comes with the seat request, RQ-55)
     API-->>C: guest cookie + tableId
     C->>T: WS JOIN_TABLE
     T-->>C: TABLE_SNAPSHOT (viewFor NONE)
@@ -676,7 +675,7 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-8 | Guest reconnect | Browser token; other device → host-approved reclaim |
 | RQ-9 | Ledger after session | Host and logged-in players keep it; guests shown by nickname; guests cannot retrieve it later (see `OQ-3` for the access window) |
 | RQ-10 | Guests in stored hands | Per-session pseudonym, never linked across sessions |
-| RQ-11 | Age gate | Self-declared 18+ at sign-up and guest join |
+| RQ-11 | Age gate | ~~Self-declared 18+ at sign-up and guest join~~ Superseded by RQ-61 |
 | RQ-12 | Ledger units | Chips only; no currency anywhere |
 | RQ-13 | MVP | Phases 0–6 (owner's phase order) |
 | RQ-14 | Straddle, missed blinds, spectators | No straddle; wait for BB or post; no spectators |
@@ -720,11 +719,12 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-52 | Live log (2026-12-03) | Host setting, default off; banner when on; public actions only; no API; not downloadable during play. INV-9 amended |
 | RQ-53 | Opponent stats (2026-12-03) | None on the table, ever |
 | RQ-54 | Table presets (2026-12-03) | Saved in the host's browser for now (before accounts) |
-| RQ-55 | Invite link (2026-12-03) | Opens the table straight away with public information only; nickname, stack and 18+ are asked in the seat popover; the host approves seat requests (HOST-001) |
+| RQ-55 | Invite link (2026-12-03) | Opens the table straight away with public information only; nickname and stack are asked in the seat popover; the host approves seat requests (HOST-001) |
 | RQ-56 | Deal to away players (2026-12-03) | Host setting, default off: away players are dealt in, post blinds, and instantly check or fold |
 | RQ-57 | Sound files (2026-12-03) | Kenney CC0 packs first (Casino Audio, Interface Sounds, Music Jingles); ask the owner only if something is missing; every file listed in `docs/asset-licenses.md` |
 | RQ-58 | Sound default (2026-12-03) | On by default at 70% volume (resolves OQ-8) |
 | RQ-59 | Provably fair shuffle (2026-12-03) | Its own branch, right after the table-experience branch |
+| RQ-61 | Age gate removed (2026-12-03) | No "I am 18 or older" checkbox anywhere: not on create table, the seat popover, guest join or sign-up; the protocol has no age field. It added friction and is not needed for a play-money game among friends (supersedes RQ-11) |
 | RQ-60 | Player chat (2026-12-03) | Now in scope (replaces RQ-48): rate limited, host can mute, guests per host setting, deleted at session end |
 
 ---

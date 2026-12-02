@@ -62,7 +62,6 @@ export const TABLE: CreateTableRequest = {
   maxSeats: 6,
   minBuyIn: 40,
   actionTimeoutSec: 30,
-  ageConfirmed: true,
 };
 
 export async function post(base: string, path: string, body: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
@@ -99,7 +98,7 @@ export async function joinTable(base: string, inviteToken: string, nickname: str
  * With `approve: false` the request is left waiting.
  */
 export async function sit(c: TestClient, seat: number, stack: number, host?: TestClient, opts: { away?: boolean; approve?: boolean; nickname?: string } = {}): Promise<ServerMessage> {
-  const reply = await c.intent({ type: "REQUEST_SEAT", seat, nickname: opts.nickname ?? c.name, stack, away: opts.away ?? false, ageConfirmed: true });
+  const reply = await c.intent({ type: "REQUEST_SEAT", seat, nickname: opts.nickname ?? c.name, stack, away: opts.away ?? false });
   if (reply.type !== "ACK" || !host || host === c || opts.approve === false) return reply;
   const alias = c.latest!.you.alias;
   await host.until(() => host.latest!.requests.some((r) => r.alias === alias), "seat request reaches host");

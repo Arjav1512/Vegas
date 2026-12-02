@@ -7,22 +7,21 @@ import type { useTableSocket } from "./useTableSocket";
 type Send = ReturnType<typeof useTableSocket>["send"];
 const LAST_NICK = "vegas.nickname";
 
-/** "Sit" popover: nickname, intended stack, sit with away set, 18+, Request seat (design.md §5.2). */
+/** "Sit" popover: nickname, intended stack, sit with away set, Request seat (design.md §5.2). */
 export function SeatPopover({ view, seat, onClose, send }: { view: TableView; seat: number; onClose: () => void; send: Send }) {
   const [nickname, setNickname] = useState(view.you.nickname || localStorage.getItem(LAST_NICK) || "");
   const [stack, setStack] = useState(String(Math.max(view.config.minBuyIn, view.config.bigBlind * 100)));
   const [away, setAway] = useState(false);
-  const [adult, setAdult] = useState(false);
   const [busy, setBusy] = useState(false);
   const nickTrim = nickname.trim();
   const nickError = nickTrim.length > 0 && ([...nickTrim].length < 2 || [...nickTrim].length > 20) ? "2–20 characters." : null;
   const stackError = buyInError(stack, view.config.minBuyIn);
-  const valid = [...nickTrim].length >= 2 && !nickError && !stackError && adult;
+  const valid = [...nickTrim].length >= 2 && !nickError && !stackError;
   const submit = async () => {
     if (!valid) return;
     setBusy(true);
     localStorage.setItem(LAST_NICK, nickTrim);
-    const r = await send({ type: "REQUEST_SEAT", seat, nickname: nickTrim, stack: parseWhole(stack)!, away, ageConfirmed: true });
+    const r = await send({ type: "REQUEST_SEAT", seat, nickname: nickTrim, stack: parseWhole(stack)!, away });
     setBusy(false);
     if (r.type === "ACK") onClose();
   };
@@ -43,9 +42,6 @@ export function SeatPopover({ view, seat, onClose, send }: { view: TableView; se
         <label className="check">
           <input type="checkbox" checked={away} onChange={(e) => setAway(e.target.checked)} />
           Sit with away set
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} />I am 18 or older
         </label>
         <p className="hint">{view.you.isHost || view.config.autoApprove ? "You'll be seated straight away." : "The host approves seat requests."} Play chips only.</p>
         <div className="dialog-actions">

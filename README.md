@@ -48,7 +48,7 @@ Open **http://localhost:5173**.
 
 ### 3. Play
 
-1. Enter a table name and your nickname, tick "I am 18 or older", and press **Create table**.
+1. Enter a table name and your nickname, and press **Create table**.
 2. Copy the invite link shown under the table (or **Menu → Copy invite link**).
 3. Open the link in another browser tab, window or private window for each extra player. **Each tab is a separate player**: the seat is remembered per tab, and refreshing a tab keeps your seat.
 4. Everyone clicks **Sit here** on an empty seat and chooses a buy-in.

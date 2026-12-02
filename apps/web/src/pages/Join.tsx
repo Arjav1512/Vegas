@@ -25,7 +25,7 @@ function joinOnce(token: string): Promise<string> {
 
 /**
  * The invite link opens the table straight away (Q5): the visitor sees the table's public state and picks a seat;
- * the nickname, stack and 18+ confirmation are asked in the seat popover.
+ * the nickname and stack are asked in the seat popover.
  */
 export function Join({ token }: { token: string }) {
   const [error, setError] = useState<string | null>(null);

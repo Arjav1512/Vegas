@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanName, parseClientMessage, parseCreateTable, parseJoin, PROTOCOL_VERSION } from "../src/index";
 
-const goodTable = { tableName: "Friday game", hostNickname: "Ana", smallBlind: 1, bigBlind: 2, maxSeats: 6, minBuyIn: 80, actionTimeoutSec: 30, ageConfirmed: true };
+const goodTable = { tableName: "Friday game", hostNickname: "Ana", smallBlind: 1, bigBlind: 2, maxSeats: 6, minBuyIn: 80, actionTimeoutSec: 30 };
 
 describe("protocol version", () => {
   it("is a positive integer", () => expect(Number.isInteger(PROTOCOL_VERSION) && PROTOCOL_VERSION > 0).toBe(true));
@@ -26,7 +26,7 @@ describe("parseCreateTable", () => {
   });
   const bad: Array<[string, Record<string, unknown>]> = [
     ["unknown field", { ...goodTable, admin: true }],
-    ["no age confirmation", { ...goodTable, ageConfirmed: false }],
+    ["an age field (the age gate was removed, RQ-61)", { ...goodTable, ageConfirmed: true }],
     ["fractional blind", { ...goodTable, smallBlind: 0.5 }],
     ["big blind below small blind", { ...goodTable, smallBlind: 5, bigBlind: 2 }],
     ["too many seats", { ...goodTable, maxSeats: 10 }],
@@ -62,7 +62,7 @@ describe("parseClientMessage", () => {
     for (const f of [
       { type: "HELLO", tableId: "tbl_1", guestToken: token },
       { type: "PING", t: 123 },
-      { type: "REQUEST_SEAT", intentId: "i1", seat: 3, nickname: "Ben", stack: 200, away: false, ageConfirmed: true },
+      { type: "REQUEST_SEAT", intentId: "i1", seat: 3, nickname: "Ben", stack: 200, away: false },
       { type: "ANSWER_SEAT_REQUEST", intentId: "i9", alias: "sp_x", accept: true, stack: 150, autoApprove: true },
       { type: "ANSWER_SEAT_REQUEST", intentId: "i10", alias: "sp_x", accept: false },
       { type: "CANCEL_SEAT_REQUEST", intentId: "i11" },
@@ -89,9 +89,9 @@ describe("parseClientMessage", () => {
     ["fractional amount", { type: "ACTION", intentId: "i", handNumber: 1, action: "BET", amount: 2.5 }],
     ["negative amount", { type: "ACTION", intentId: "i", handNumber: 1, action: "BET", amount: -2 }],
     ["unknown action", { type: "ACTION", intentId: "i", handNumber: 1, action: "PEEK" }],
-    ["seat out of range", { type: "REQUEST_SEAT", intentId: "i", seat: 10, nickname: "Ben", stack: 100, away: false, ageConfirmed: true }],
-    ["seat request without age confirmation", { type: "REQUEST_SEAT", intentId: "i", seat: 1, nickname: "Ben", stack: 100, away: false }],
-    ["seat request with a bad nickname", { type: "REQUEST_SEAT", intentId: "i", seat: 1, nickname: "B", stack: 100, away: false, ageConfirmed: true }],
+    ["seat out of range", { type: "REQUEST_SEAT", intentId: "i", seat: 10, nickname: "Ben", stack: 100, away: false }],
+    ["seat request with an age field (removed, RQ-61)", { type: "REQUEST_SEAT", intentId: "i", seat: 1, nickname: "Ben", stack: 100, away: false, ageConfirmed: true }],
+    ["seat request with a bad nickname", { type: "REQUEST_SEAT", intentId: "i", seat: 1, nickname: "B", stack: 100, away: false }],
     ["the old SIT message", { type: "SIT", intentId: "i", seat: 1, buyIn: 100 }],
     ["short token", { type: "HELLO", tableId: "t", guestToken: "abc" }],
     ["non-numeric ping", { type: "PING", t: "now" }],

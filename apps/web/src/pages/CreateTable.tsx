@@ -40,7 +40,6 @@ function Field({ id, label, value, error, onChange, onBlur, numeric = false, hin
 export function CreateTable() {
   const [form, setForm] = useState<TableForm>(INITIAL);
   const [touched, setTouched] = useState<Partial<Record<TableField, boolean>>>({});
-  const [age, setAge] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const { value, errors } = validateTableForm(form);
@@ -55,11 +54,11 @@ export function CreateTable() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!value || !age) return;
+    if (!value) return;
     setError(null);
     setBusy(true);
     try {
-      const r = await api.createTable({ ...value, ageConfirmed: true });
+      const r = await api.createTable(value);
       saveSeatToken(r.tableId, r.guestToken);
       saveInvitePath(r.tableId, r.invitePath);
       navigate(`/t/${r.tableId}`);
@@ -95,21 +94,18 @@ export function CreateTable() {
           <Field label="Minimum buy-in" numeric hint="No maximum. Rebuy any time between hands." {...bind("minBuyIn")} />
           <Field label="Turn timer (seconds)" numeric hint="10–120" {...bind("actionTimeoutSec")} />
         </div>
-        <label className="check">
-          <input type="checkbox" checked={age} onChange={(e) => setAge(e.target.checked)} />I am 18 or older
-        </label>
         <p className="hint">No-Limit Hold'em · play chips only, settled outside the app.</p>
         {error && (
           <p className="error" role="alert">
             {error}
           </p>
         )}
-        <button className="btn btn-primary btn-big" disabled={busy || !value || !age} aria-describedby={!value ? "form-status" : undefined}>
+        <button className="btn btn-primary btn-big" disabled={busy || !value} aria-describedby={!value ? "form-status" : undefined}>
           Create table
         </button>
-        {(!value || !age) && (
+        {!value && (
           <p id="form-status" className="field-hint">
-            {!value ? "Fix the highlighted fields to continue." : "Confirm you are 18 or older to continue."}
+            Fix the highlighted fields to continue.
           </p>
         )}
       </form>

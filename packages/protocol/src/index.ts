@@ -20,7 +20,6 @@ export type ErrorCode =
   | "ALREADY_SEATED"
   | "SEAT_TAKEN"
   | "BUY_IN_TOO_SMALL"
-  | "AGE_REQUIRED"
   | "REQUEST_PENDING"
   | "NO_REQUEST"
   | "GAME_STARTED"
@@ -64,7 +63,6 @@ export interface CreateTableRequest {
   /** Smallest buy-in or rebuy. There is no maximum and no limit on rebuys (RQ-44). */
   readonly minBuyIn: number;
   readonly actionTimeoutSec: number;
-  readonly ageConfirmed: true;
 }
 
 export interface CreateTableResponse {
@@ -124,7 +122,7 @@ export type ClientMessage =
   | { readonly type: "HELLO"; readonly tableId: string; readonly guestToken: string }
   | { readonly type: "PING"; readonly t: number }
   | { readonly type: "REACT"; readonly emoji: Reaction }
-  | { readonly type: "REQUEST_SEAT"; readonly intentId: string; readonly seat: number; readonly nickname: string; readonly stack: number; readonly away: boolean; readonly ageConfirmed: true }
+  | { readonly type: "REQUEST_SEAT"; readonly intentId: string; readonly seat: number; readonly nickname: string; readonly stack: number; readonly away: boolean }
   | { readonly type: "CANCEL_SEAT_REQUEST"; readonly intentId: string }
   | { readonly type: "ANSWER_SEAT_REQUEST"; readonly intentId: string; readonly alias: string; readonly accept: boolean; readonly stack?: number; readonly autoApprove?: boolean }
   | { readonly type: "SHUFFLE_SEATS"; readonly intentId: string }
@@ -314,7 +312,7 @@ export function cleanName(v: unknown, limits: { min: number; max: number }, labe
 
 export function parseCreateTable(body: unknown): Parsed<CreateTableRequest> {
   if (!isObj(body)) return fail("body must be an object");
-  const extra = onlyKeys(body, ["tableName", "hostNickname", "smallBlind", "bigBlind", "maxSeats", "minBuyIn", "actionTimeoutSec", "ageConfirmed"]);
+  const extra = onlyKeys(body, ["tableName", "hostNickname", "smallBlind", "bigBlind", "maxSeats", "minBuyIn", "actionTimeoutSec"]);
   if (extra) return fail(extra);
   const name = cleanName(body.tableName, LIMITS.tableName, "Table name");
   if (!name.ok) return name;
@@ -326,8 +324,7 @@ export function parseCreateTable(body: unknown): Parsed<CreateTableRequest> {
   if (!isInt(maxSeats, LIMITS.seats.min, LIMITS.seats.max)) return fail("maxSeats must be 2–9");
   if (!isInt(minBuyIn, bigBlind, LIMITS.buyIn.max)) return fail("minBuyIn must be at least the big blind");
   if (!isInt(actionTimeoutSec, LIMITS.actionTimeoutSec.min, LIMITS.actionTimeoutSec.max)) return fail("actionTimeoutSec must be 10–120");
-  if (body.ageConfirmed !== true) return fail("you must confirm you are 18 or older");
-  return { ok: true, value: { tableName: name.value, hostNickname: nick.value, smallBlind, bigBlind, maxSeats, minBuyIn, actionTimeoutSec, ageConfirmed: true } };
+  return { ok: true, value: { tableName: name.value, hostNickname: nick.value, smallBlind, bigBlind, maxSeats, minBuyIn, actionTimeoutSec } };
 }
 
 export function parseJoin(body: unknown): Parsed<JoinRequest> {
@@ -375,13 +372,12 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       return { ok: true, value: { type: "REACT", emoji: data.emoji as Reaction } };
     }
     case "REQUEST_SEAT": {
-      const e = check(["intentId", "seat", "nickname", "stack", "away", "ageConfirmed"]);
+      const e = check(["intentId", "seat", "nickname", "stack", "away"]);
       if (e) return fail(e);
       if (!intentOk || !isInt(data.seat, 1, LIMITS.seats.max) || !isInt(data.stack, 1, LIMITS.buyIn.max) || typeof data.away !== "boolean") return fail("REQUEST_SEAT needs intentId, seat, stack and away");
-      if (data.ageConfirmed !== true) return fail("you must confirm you are 18 or older");
       const nick = cleanName(data.nickname, LIMITS.nickname, "Nickname");
       if (!nick.ok) return nick;
-      return { ok: true, value: { type: "REQUEST_SEAT", intentId: data.intentId as string, seat: data.seat, nickname: nick.value, stack: data.stack, away: data.away, ageConfirmed: true } };
+      return { ok: true, value: { type: "REQUEST_SEAT", intentId: data.intentId as string, seat: data.seat, nickname: nick.value, stack: data.stack, away: data.away } };
     }
     case "ANSWER_SEAT_REQUEST": {
       const e = check(["intentId", "alias", "accept", "stack", "autoApprove"]);

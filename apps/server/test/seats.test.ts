@@ -31,7 +31,7 @@ describe("seat requests (host approval)", () => {
     await host.until(() => host.latest!.requests.length === 1, "host sees request");
     expect(host.latest!.requests[0]).toMatchObject({ nickname: "Ben", seat: 3, stack: 150, away: false });
     expect(ben.latest!.requests).toEqual([]); // only the host gets requests
-    expect(await ben.intent({ type: "REQUEST_SEAT", seat: 4, nickname: "Ben", stack: 150, away: false, ageConfirmed: true })).toMatchObject({ type: "REJECT", code: "REQUEST_PENDING" });
+    expect(await ben.intent({ type: "REQUEST_SEAT", seat: 4, nickname: "Ben", stack: 150, away: false })).toMatchObject({ type: "REJECT", code: "REQUEST_PENDING" });
     expect(await ben.intent({ type: "CANCEL_SEAT_REQUEST" })).toMatchObject({ type: "ACK" });
     await host.until(() => host.latest!.requests.length === 0, "request gone");
   });

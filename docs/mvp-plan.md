@@ -22,7 +22,7 @@ To get NLHE playable with friends as early as possible, a **walking skeleton** p
 | Pulled forward | From | Delivered in the skeleton | Still owed by the phase |
 |---|---|---|---|
 | Engine core + NLHE | Phase 1 | Variant framework, NLHE rules, `viewFor`, `game-rules.md` §19.1–19.6 tests, 100k-hand property tests, coverage gate | A discard step in the engine, and 4-card hands played end to end (today the deal layout covers 3 and 4 hole cards and a two-board NLHE hand plays to a split; the engine itself refuses PLO4, PIN and DBO until Phase 5) |
-| Tables, invites, guests | Phase 3 (3.1–3.3) | Create table, 128-bit hashed expiring invites, guest join with nickname and 18+ | Host-approved seat reclaim on a new device; HTTP-only cookie instead of the per-tab `sessionStorage` token (`security.md` §4.3 deviation) |
+| Tables, invites, guests | Phase 3 (3.1–3.3) | Create table, 128-bit hashed expiring invites, guest join with nickname (no age gate, RQ-61) | Host-approved seat reclaim on a new device; HTTP-only cookie instead of the per-tab `sessionStorage` token (`security.md` §4.3 deviation) |
 | WebSocket play | Phase 3 (3.4) | `intentId` de-dup, `seq`, aliases, per-recipient `viewFor` snapshots | Delta frames (PRD §11.3) instead of full snapshots |
 | Timers | Phase 3 (3.7) | Server-side action timer, check/fold on timeout, sit-out after 2 timeouts | Time bank |
 | Seating | Phase 3 (3.6) | Sit with buy-in, post-to-play big blind, sit out/in, leave, buy in again when busted | Host approval of buy-ins, wait-for-BB option (rebuy limits dropped: RQ-44) |
@@ -110,7 +110,7 @@ Requires TD-005, TD-006, TD-008, TD-009, TD-010, TD-011, TD-015, TD-019 `Accepte
 |---|---|
 | 3.1 Tables and sessions: lifecycle, settings next hand, session end (host, 30 min idle) | State-machine tests |
 | 3.2 Invites: create, preview, join, revoke, TTL | Expired, forged, revoked rejected |
-| 3.3 Guest identity: nickname, 18+, guest token, reconnect, host-approved reclaim | Guest token tests; reclaim revokes old token |
+| 3.3 Guest identity: nickname, guest token, reconnect, host-approved reclaim | Guest token tests; reclaim revokes old token |
 | 3.4 WebSocket protocol (`PRD.md` §11.3): `intentId` de-dup, `seq`, aliases, per-recipient `viewFor` | Contract tests; redaction snapshots per recipient |
 | 3.5 Fairness protocol live: commit, commit close, reveal, pipelining, missing seeds | Protocol tests; ≤ 300 ms at hand start (NFR-003) |
 | 3.6 Seating: buy-in, approval, rebuy rules, wait-for-BB / post, sit out/in, leave = cash out | Integration tests |

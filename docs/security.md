@@ -266,7 +266,7 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
 
 - Play money only, permanently. No payments, purchases, prizes, cash-out value or chip sales.
 - No currency symbols or currency fields anywhere, including the ledger and settlement view (`RQ-12`). Settlement shows chips and says players settle outside the app.
-- Users confirm they are 18 or older at sign-up and guest join (self-declared) `[C]` RQ-11.
+- No age confirmation is asked anywhere (owner decision RQ-61, 2026-12-03, superseding the self-declared 18+ gate of RQ-11): Vegas is play money only, among friends who invite each other.
 - Any change that touches money requires legal review first and is outside the product scope.
 
 ---

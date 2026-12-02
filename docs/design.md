@@ -239,7 +239,7 @@ Menu (☰), current items: Preferences, Add chips, Share link, Lobby. Planned: I
 - Result: the table opens with the invite link and a Copy button.
 
 ### 5.2 Join and identity
-- **The invite link opens the table straight away** (RQ-55) with public information only. The visitor taps an empty seat to open the **seat popover**: nickname (remembered in this browser), intended stack (at least the min buy-in), "Sit with away set", "I am 18 or older", Request seat.
+- **The invite link opens the table straight away** (RQ-55) with public information only. The visitor taps an empty seat to open the **seat popover**: nickname (remembered in this browser), intended stack (at least the min buy-in), "Sit with away set", Request seat. No age checkbox anywhere in the app (RQ-61).
 - While waiting: "Seat N requested. Waiting for the host to approve." with Cancel request. If rejected: "The host declined your seat request."
 - **Host popup:** avatar, "<name> wants to join in seat N", editable stack, "Don't ask again (approve everyone automatically)", Reject / Accept. One request at a time, with "N more waiting".
 - **Ready card** in the middle of the felt before the first hand: host sees "Your table is ready" with Start game, Shuffle seats and Copy link (or "Waiting for players" with Copy link until two are seated); others see "Waiting for others" with Copy link. Paused: "The host paused the game" (host gets Resume). Ended: "The session has ended" with final stacks.
