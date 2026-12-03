@@ -5,7 +5,7 @@ import { betPoint, dealerPoint, type Orientation, type Point } from "../lib/layo
 import { Card, EmptySlot } from "./Card";
 import { ChipStack } from "./Effects";
 import { potTotal } from "../game/pot";
-import { boardRows, resultLines } from "../game/hand";
+import { boardRows, boardWinner, resultLines } from "../game/hand";
 import { VARIANT_NAMES } from "../game/settings";
 
 /** Pot (always visible, large), side pots and board(s) in the middle of the felt (design.md §4.6–4.7). */
@@ -19,7 +19,7 @@ export function Center({ view, boardDelays, winningCards, winDelay }: { view: Ta
   // While the ready / paused / ended card covers the middle, keep the felt clean underneath it.
   if (!hand && (!view.started || view.paused || view.ended)) return null;
   return (
-    <div className="center">
+    <div className={`center${rows.length > 1 ? " multi" : ""}`}>
       <div className="pot-line" aria-live="polite">
         {hand ? (
           <>
@@ -48,6 +48,8 @@ export function Center({ view, boardDelays, winningCards, winDelay }: { view: Ta
       <div className={`boards boards-${rows.length}`}>
         {rows.map((row) => {
           const rabbitStart = row.cards.length;
+          const [run, board] = row.key.split("-").map(Number) as [number, number];
+          const winner = rows.length > 1 ? boardWinner(view, run, board) : null;
           return (
             <div key={row.key} className="board" aria-label={row.cards.length ? `${row.label ? `${row.label}: ` : "Board: "}${cardsLabel(row.cards)}` : `${row.label || "Board"}: no cards yet`}>
               {row.label && <span className="board-label">{row.label}</span>}
@@ -63,6 +65,11 @@ export function Center({ view, boardDelays, winningCards, winDelay }: { view: Ta
                   );
                 return <EmptySlot key={`e${i}`} />;
               })}
+              {winner && (
+                <span className="board-winner" style={{ animationDelay: `${winDelay}ms` }}>
+                  {winner}
+                </span>
+              )}
             </div>
           );
         })}

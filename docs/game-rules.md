@@ -74,6 +74,8 @@ A variant is data plus two pure functions, not a code branch scattered through t
 
 PIN betting is no-limit `[A]` (the brief does not say; no-limit is the common home-game form).
 
+All four are enabled from engine 0.3.0 (2026-12-04, Phase 5 pulled forward). The variant is chosen at table creation and can be changed in the Game settings; the change applies from the next hand. Short Deck, Stud and mixed games remain for later.
+
 ### 2.3 `HandModifiers` (per hand)
 
 Some properties change per hand, not per variant. They are passed to `newHand` and recorded in `HAND_STARTED`.
@@ -299,6 +301,8 @@ A round ends when either:
 - When all discards are in, the flop is dealt (or the hand moves to the run-it-twice decision and runout if betting is closed).
 - Discarded cards are `SEAT_PRIVATE` to their owner, are never shown to anyone during the session, and are dead.
 - If PREFLOP ends with one non-folded seat, there is no discard step.
+- In a Pineapple bomb pot (no preflop betting) the discard step comes first, then the flop.
+- Events (2026-12-04): `DISCARD_STARTED {seats}` (public), then per seat `DISCARD_MADE {seat, card, byTimeout}` (SEAT_PRIVATE) and `DISCARD_DONE {seat, byTimeout}` (public, no card). The Table service gives every seat one shared deadline (the decision time); away players discard at once.
 
 ---
 
@@ -524,7 +528,9 @@ Every transition emits events consumed by the event log (`PRD.md` §10). Visibil
 | `FORCED_BET_POSTED` | PUBLIC | seat, kind (`ANTE`, `SB`, `BB`, `EXTRA_BB`, `BOMB`), amount, allIn |
 | `HOLE_CARDS_DEALT` | SEAT_PRIVATE | seat, cards |
 | `ACTION_TAKEN` | PUBLIC | seat, action, raiseTo, allIn, context: `street, potBefore, amountToCall, stackBefore, boards, activeSeats` |
-| `DISCARD_MADE` | SEAT_PRIVATE (card) + PUBLIC notice (seat only) | seat, card, byTimeout |
+| `DISCARD_MADE` | SEAT_PRIVATE (card) + PUBLIC notice `DISCARD_DONE` (seat only) | seat, card, byTimeout |
+| `HANDS_REVEALED` | PUBLIC | live hands shown at an all-in when `revealAllIn` is on |
+| `RIT_OFFERED` / `DISCARD_STARTED` | PUBLIC | seats asked to vote or discard |
 | `RIT_VOTED` | PUBLIC after all votes | seat, vote |
 | `RIT_DECIDED` | PUBLIC | runs |
 | `STREET_DEALT` | PUBLIC | run, board, street, cards |
@@ -583,21 +589,21 @@ Every item is a named test. Fixtures are language-neutral data under `tests/fixt
 - [ ] Snapshot tests per viewer for every state in §17
 
 ### 19.7 Pot-limit (Phase 5)
-- [ ] All examples in §8.5; max bet = pot; max raise with prior callers; stack caps the maximum
-- [ ] Pot-limit with antes, with a short all-in BB, and in a bomb pot
-- [ ] `ALL_IN` larger than the pot-limit maximum is rejected (`BAD_AMOUNT`)
+- [x] All examples in §8.5; max bet = pot; max raise with prior callers; stack caps the maximum
+- [x] Pot-limit with antes, with a short all-in BB, and in a bomb pot
+- [x] `ALL_IN` larger than the pot-limit maximum is rejected (`BAD_AMOUNT`)
 
 ### 19.8 Pineapple (Phase 5)
-- [ ] Discard step entered only with ≥ 2 non-folded seats; all-in seats must discard
-- [ ] Simultaneous discards in any order give identical results
-- [ ] `BAD_CARD`, double discard; timeout discards the third card dealt
-- [ ] Discards never appear in any other seat's view or in any public event
+- [x] Discard step entered only with ≥ 2 non-folded seats; all-in seats must discard
+- [x] Simultaneous discards in any order give identical results
+- [x] `BAD_CARD`, double discard; timeout discards the third card dealt
+- [x] Discards never appear in any other seat's view or in any public event
 
 ### 19.9 Double board (Phase 5)
-- [ ] Two-board deal order; one betting round per street
-- [ ] Pot split per board; scoop; split on one board only; odd chip to board 1
-- [ ] Side pots × boards; folded contributor across boards
-- [ ] 9-handed DBO completes without running out of cards
+- [x] Two-board deal order; one betting round per street
+- [x] Pot split per board; scoop; split on one board only; odd chip to board 1
+- [x] Side pots × boards; folded contributor across boards
+- [x] 9-handed DBO completes without running out of cards
 
 ### 19.10 Home-game rules (Phase 6)
 - [x] RIT offered only when all conditions hold (§10.2); any `no` or timeout → one run

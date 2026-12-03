@@ -215,7 +215,7 @@ All rules: `game-rules.md`. Summary requirements:
 |---|---|---|
 | ENG-001 | Pure, deterministic engine with the contract in `game-rules.md` §1. | `[C]` |
 | ENG-002 | Variant framework (`game-rules.md` §2) designed for all four variants, multiple boards and discards from Phase 1. | `[C]` |
-| ENG-003 | NLHE (Phase 1); PLO4, Pineapple, DBO (Phase 5). | `[C]` |
+| ENG-003 | NLHE (Phase 1); PLO4, Pineapple, DBO (Phase 5, pulled forward and built 2026-12-04: chosen at table creation, changeable in Game settings for the next hand; four hole cards laid out readably, the Pineapple discard prompt with a timer, two labelled boards with each board's winner; the own-hand label follows each variant's hand-use rule, one label per board). | `[C]` |
 | ENG-004 | Integer chips, raise-to amounts, chip conservation. | `[C]` |
 | ENG-005 | `viewFor` is the only producer of client-visible hand state. | `[C]` |
 | ENG-006 | `game-rules.md` §19 test matrix is the acceptance gate for each phase's engine work. | `[C]` |

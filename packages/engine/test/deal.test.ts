@@ -1,11 +1,11 @@
 // game-rules.md §2, §4.3, §4.4, §19.1 — variant framework, deal order, deck capacity, boards override.
 import { describe, expect, it } from "vitest";
-import { VARIANTS, cardsNeeded, dealLayout, deckFits, newHand, viewFor, type Card } from "../src/index";
+import { ENABLED_VARIANTS, VARIANTS, cardsNeeded, dealLayout, deckFits, newHand, viewFor, type Card } from "../src/index";
 import { rngForDeck, stackedRng } from "../test-support/decks";
 import { canonicalDeck } from "../src/cards";
 import { act, CFG, stacks, start } from "./helpers";
 
-describe("variant specs (data only; NLHE enabled in this version)", () => {
+describe("variant specs", () => {
   it("describes all four v1 variants per game-rules.md §2.2", () => {
     expect(VARIANTS.NLHE).toMatchObject({ holeCards: 2, boards: 1, betting: "NO_LIMIT", handUse: "ANY_FIVE", discard: null });
     expect(VARIANTS.PLO4).toMatchObject({ holeCards: 4, boards: 1, betting: "POT_LIMIT", handUse: "EXACTLY_TWO_PLUS_THREE" });
@@ -13,8 +13,9 @@ describe("variant specs (data only; NLHE enabled in this version)", () => {
     expect(VARIANTS.DBO).toMatchObject({ holeCards: 4, boards: 2, betting: "POT_LIMIT", handUse: "EXACTLY_TWO_PLUS_THREE" });
   });
 
-  it("refuses variants that are not enabled yet", () => {
-    const r = newHand({ ...CFG, variant: "PLO4" }, {}, [{ seat: 1, stack: 100 }, { seat: 2, stack: 100 }], 1, rngForDeck(canonicalDeck()));
+  it("all four v1 variants are enabled; anything else is refused", () => {
+    expect(ENABLED_VARIANTS).toEqual(["NLHE", "PLO4", "PIN", "DBO"]);
+    const r = newHand({ ...CFG, variant: "STUD" as "NLHE" }, {}, [{ seat: 1, stack: 100 }, { seat: 2, stack: 100 }], 1, rngForDeck(canonicalDeck()));
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error.code).toBe("VARIANT_NOT_ENABLED");
   });

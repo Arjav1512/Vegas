@@ -22,6 +22,10 @@ export interface SeatView {
   readonly mucked: boolean;
   /** Cards this seat chose to show after the hand (public). */
   readonly shownCards: Card[];
+  /** Pineapple: this seat has discarded (public: discarded or still choosing, never which card). */
+  readonly hasDiscarded: boolean;
+  /** Pineapple: the discarded card, for its owner only. */
+  readonly discarded: Card | null;
 }
 
 export interface PotView {
@@ -97,6 +101,8 @@ export function viewFor(state: HandState, viewer: number | null): HandView {
       shown: x.shown,
       mucked: x.mucked,
       shownCards: [...x.shownCards],
+      hasDiscarded: x.discarded !== null,
+      discarded: x.seat === viewer ? x.discarded : null,
     })),
     result: state.result
       ? {

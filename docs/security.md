@@ -51,7 +51,7 @@
 ### 3.1 Rules
 - `viewFor(state, viewer)` is the ONLY producer of client-visible hand state. `[C]`
 - A viewer receives: own hole cards and own discard; boards; public actions; stacks; pots; cards revealed at showdown or shown by choice; rabbit-hunt cards.
-- A viewer NEVER receives during the session: other players' hole cards or discards, mucked or folded cards, burn cards, undealt deck order, server or client seeds (other than their own client seed), RIT votes before all are in.
+- A viewer NEVER receives during the session: other players' hole cards or discards, mucked or folded cards, burn cards, undealt deck order, server or client seeds (other than their own client seed). (Run-it-twice votes are public as they arrive since RQ-45, 2026-12-02; they are choices, not hidden cards.)
 - `legalActions` are sent only to the acting seat.
 - Folded and mucked hands are never shown by any API, replay, history, share link or export. After the session-end reveal they become computable from the seeds by participants who run the verifier; that is the accepted disclosure in §5.7, and no Vegas screen ever renders them.
 

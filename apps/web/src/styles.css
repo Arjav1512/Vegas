@@ -2602,10 +2602,39 @@ input[type="range"] {
   justify-items: center;
 }
 
+/* Two or more boards (double board, run it twice): smaller cards so the result line stays clear of the seats. */
+.boards-2 {
+  gap: 0;
+}
+
+.boards-2 .board {
+  transform: scale(0.74);
+  margin: -1.5cqw 0;
+}
+
+.boards-3,
+.boards-4 {
+  gap: 0;
+}
+
 .boards-3 .board,
 .boards-4 .board {
-  transform: scale(0.82);
-  margin: -6px 0;
+  transform: scale(0.56);
+  margin: -2.9cqw 0;
+}
+
+.center.multi {
+  top: 40%;
+}
+
+.center.multi .result {
+  font-size: clamp(12px, 1.45cqw, 18px);
+  position: relative;
+  z-index: 12;
+}
+
+.center.multi:has(.result) {
+  z-index: 12;
 }
 
 .board-label {
@@ -2721,4 +2750,79 @@ input[type="range"] {
   font-size: 0.8rem;
   color: var(--text-secondary, #e9d8c8);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- variants: 3 and 4 hole cards, discard, two boards */
+
+.hole-opp.hole-3 .card + .card,
+.hole-opp.hole-4 .card + .card {
+  margin-left: -38%;
+}
+
+.hole-opp.hole-3 .card,
+.hole-opp.hole-4 .card {
+  transform: none !important;
+}
+
+.hole-hero.hole-3,
+.hole-hero.hole-4 {
+  gap: 0;
+}
+
+.hole-hero.hole-3 .card + .card,
+.hole-hero.hole-4 .card + .card {
+  margin-left: -18%;
+}
+
+.hole-hero.hole-4 .card-hero {
+  --cw: clamp(56px, 7.6cqw, 100px);
+}
+
+.board-winner {
+  align-self: center;
+  margin-left: 8px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 0.85rem;
+  font-weight: 800;
+  white-space: nowrap;
+  animation: fade-in 300ms ease-out both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.show-cards-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.discard-wait {
+  position: fixed;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
+  z-index: 40;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.7);
+  font-weight: 700;
+}
+
+.variant-pick {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.variant-pick .seg-big {
+  justify-content: flex-start;
 }

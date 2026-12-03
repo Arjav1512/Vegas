@@ -21,7 +21,7 @@ import { SettingsWindow } from "./SettingsWindow";
 import { ChatPanel } from "./ChatPanel";
 import { LiveLogBanner, LiveLogPanel } from "./LiveLog";
 import { unreadCount } from "../game/feed";
-import { PostHandActions, RitPrompt } from "./HomeRules";
+import { DiscardPrompt, PostHandActions, RitPrompt } from "./HomeRules";
 import { useTableSocket } from "./useTableSocket";
 
 function useOrientation() {
@@ -102,6 +102,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
       <BottomArea view={view} pending={pending} send={send} onAddChips={() => setChipsOpen(true)} />
       <ActionArea view={view} pending={pending} onAct={act} serverNow={serverNow} />
       {view.rit && <RitPrompt view={view} send={send} serverNow={serverNow} />}
+      {view.discard && view.you.seat !== null && <DiscardPrompt key={view.handNumber} view={view} send={send} serverNow={serverNow} />}
       {sitSeat !== null && <SeatPopover view={view} seat={sitSeat} onClose={() => setSitSeat(null)} send={send} />}
       {view.you.canManage && <HostRequestModal view={view} send={send} />}
       {(panel === "players" || panel === "game" || panel === "prefs") && <SettingsWindow view={view} send={send} tab={panel} onTab={setPanel} onClose={() => setPanel(null)} />}

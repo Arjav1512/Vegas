@@ -1,3 +1,5 @@
+import { VARIANT_KINDS, type VariantKind } from "@vegas/protocol";
+import { VARIANT_NAMES } from "../game/settings";
 import { useState, type FormEvent } from "react";
 import { ApiError, api } from "../lib/api";
 import { navigate } from "../lib/router";
@@ -42,6 +44,7 @@ export function CreateTable() {
   const [touched, setTouched] = useState<Partial<Record<TableField, boolean>>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [variant, setVariant] = useState<VariantKind>("NLHE");
   const { value, errors } = validateTableForm(form);
   const shown = (f: TableField) => (touched[f] || form[f] !== INITIAL[f] ? errors[f] : undefined);
   const bind = (f: TableField) => ({
@@ -58,7 +61,7 @@ export function CreateTable() {
     setError(null);
     setBusy(true);
     try {
-      const r = await api.createTable(value);
+      const r = await api.createTable({ ...value, variant });
       saveSeatToken(r.tableId, r.guestToken);
       saveInvitePath(r.tableId, r.invitePath);
       navigate(`/t/${r.tableId}`);
@@ -76,6 +79,16 @@ export function CreateTable() {
         <p className="lede">Private poker for your home game. Create a table, share the link, play.</p>
         <Field label="Table name" {...bind("tableName")} />
         <Field label="Your nickname" {...bind("hostNickname")} autoFocus />
+        <fieldset className="field variant-pick">
+          <legend>Game</legend>
+          <div className="seg-big" role="radiogroup" aria-label="Game">
+            {VARIANT_KINDS.map((v) => (
+              <button key={v} type="button" role="radio" aria-checked={variant === v} className={variant === v ? "active" : ""} onClick={() => setVariant(v)}>
+                {VARIANT_NAMES[v]}
+              </button>
+            ))}
+          </div>
+        </fieldset>
         <div className="row">
           <Field label="Small blind" numeric {...bind("smallBlind")} />
           <Field label="Big blind" numeric {...bind("bigBlind")} />
@@ -94,7 +107,9 @@ export function CreateTable() {
           <Field label="Minimum buy-in" numeric hint="No maximum. Rebuy any time between hands." {...bind("minBuyIn")} />
           <Field label="Turn timer (seconds)" numeric hint="10–120" {...bind("actionTimeoutSec")} />
         </div>
-        <p className="hint">No-Limit Hold'em · play chips only, settled outside the app.</p>
+        <p className="hint">
+          {VARIANT_NAMES[variant]} · change the game any time in Game settings · play chips only, settled outside the app.
+        </p>
         {error && (
           <p className="error" role="alert">
             {error}

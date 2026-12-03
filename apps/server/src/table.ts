@@ -211,6 +211,7 @@ export class Table {
   private level = 0;
   private bombPotNext = false;
   private ritDeadline: number | null = null;
+  private discardDeadline: number | null = null;
   /** Session bad beat jackpot: chips held for players and whose drops they were (LEDG-006). */
   private jackpotBalance = 0;
   private readonly jackpotFrom = new Map<string, number>();
@@ -371,6 +372,8 @@ export class Table {
         return this.handInput(p, msg.handNumber, (seat) => ({ type: "RABBIT_HUNT", seat }));
       case "TRIGGER_BOMB_POT":
         return this.triggerBombPot(p, msg.on);
+      case "DISCARD":
+        return this.handInput(p, msg.handNumber, (seat) => ({ type: "DISCARD", seat, card: msg.card as Card }));
     }
   }
 
@@ -954,6 +957,7 @@ export class Table {
     this.record(this.handStream(), events);
     this.appendLog(state, events);
     this.hand = state;
+    if (state.status !== "DISCARD") this.discardDeadline = null;
     const cues = cuesFrom(events);
     this.pendingCues.push(...cues);
     this.clearTurnTimer();
@@ -985,6 +989,19 @@ export class Table {
         }
       }
       this.armRitTimer();
+    } else if (state.status === "DISCARD") {
+      // Away or leaving players discard at once (the third card dealt); everyone else has the decision time.
+      for (const pend of pendingInputs(state)) {
+        if (this.isAway(this.participantAt(pend.seat))) {
+          const t = apply(state, { type: "TIMEOUT", seat: pend.seat });
+          if (t.ok) {
+            this.commit(t.state, t.events);
+            return;
+          }
+        }
+      }
+      if (this.discardDeadline === null || events.some((e) => e.type === "DISCARD_STARTED")) this.armDiscardTimer();
+      else this.rearmDiscardTimer();
     } else if (state.status === "POST_HAND") {
       if (events.some((e) => e.type === "HAND_SETTLED")) this.afterSettle(state);
       // Always show the result; a pending pause or end applies when the hand closes.
@@ -1001,6 +1018,28 @@ export class Table {
     this.logBuffer.push(...lines);
     if (this.logBuffer.length > LOG_KEEP) this.logBuffer.splice(0, this.logBuffer.length - LOG_KEEP);
     if (this.settings.liveLog) this.sendAll({ type: "LOG", lines, replace: false });
+  }
+
+  /** One shared deadline for the simultaneous discards; whoever has not discarded by then discards the third card dealt. */
+  private armDiscardTimer(): void {
+    this.discardDeadline = this.deps.clock.now() + this.settings.actionTimeoutSec * 1000;
+    this.rearmDiscardTimer();
+  }
+
+  private rearmDiscardTimer(): void {
+    const handNumber = this.handNumber;
+    const ms = Math.max(0, this.discardDeadline! - this.deps.clock.now());
+    this.turnTimer = this.deps.timers.setTimeout(() => {
+      this.turnTimer = null;
+      for (;;) {
+        if (!this.hand || this.handNumber !== handNumber || this.hand.status !== "DISCARD") return;
+        const pend = pendingInputs(this.hand)[0];
+        if (!pend) return;
+        const r = apply(this.hand, { type: "TIMEOUT", seat: pend.seat });
+        if (!r.ok) return;
+        this.commit(r.state, r.events);
+      }
+    }, ms);
   }
 
   private armRitTimer(): void {
@@ -1262,6 +1301,7 @@ export class Table {
       pendingSettings: this.pendingSettings,
       blinds: this.blindsView(),
       rit: hand && hand.status === "RIT_DECISION" && this.ritDeadline !== null ? { votes: hand.ritVotes!.map((v) => ({ ...v })), deadline: this.ritDeadline } : null,
+      discard: hand && hand.status === "DISCARD" && this.discardDeadline !== null ? { waiting: pendingInputs(hand).map((x) => x.seat), deadline: this.discardDeadline } : null,
       bombPotNext: this.bombPotNext,
       jackpot: this.settings.jackpot || this.jackpotBalance > 0 ? { balance: this.jackpotBalance } : null,
       highHand: this.settings.highHand && this.highHand ? { nickname: this.highHand.nickname, handName: this.highHand.handName, cards: this.highHand.cards, handNumber: this.highHand.handNumber } : null,
@@ -1282,6 +1322,7 @@ export class Table {
         canManage: manages(p),
         muted: p.muted,
         canChat: this.chatBlock(p).ok,
+        discardPending: Boolean(viewerSeat !== null && hand?.status === "DISCARD" && pendingInputs(hand).some((x) => x.seat === viewerSeat)),
         ritPending: Boolean(viewerSeat !== null && hand?.status === "RIT_DECISION" && hand.ritVotes!.some((v) => v.seat === viewerSeat && v.vote === null)),
         canShow: Boolean(viewerSeat !== null && hand?.status === "POST_HAND" && hand.modifiers.showCards && canStillShow(hand, viewerSeat)),
         canRabbit: Boolean(viewerSeat !== null && hand?.status === "POST_HAND" && hand.modifiers.rabbitHunt && !hand.rabbit && rabbitAvailable(hand)),

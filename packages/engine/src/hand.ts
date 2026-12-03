@@ -28,7 +28,7 @@ import type {
 } from "./types";
 import { ENABLED_VARIANTS, STREET_ORDER, VARIANTS, type Street } from "./variants";
 
-export const ENGINE_VERSION = "0.2.0";
+export const ENGINE_VERSION = "0.3.0";
 
 const isPosInt = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0;
 const isNonNegInt = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0;
@@ -217,9 +217,13 @@ export function newHand(config: TableConfig, modifiers: HandModifiers, seatsIn: 
   }
 
   if (bomb) {
-    // Preflop betting is skipped: the flop comes at once and the first live seat left of the button acts.
-    dealStreet(s, events, "FLOP");
-    progress(s, events, buttonSeat);
+    // Preflop betting is skipped: the flop comes at once (after the discard, if the variant has one) and the first
+    // live seat left of the button acts.
+    if (variant.discard) startDiscard(s, events);
+    else {
+      dealStreet(s, events, "FLOP");
+      progress(s, events, buttonSeat);
+    }
   } else {
     progress(s, events, bbSeat);
   }
@@ -294,6 +298,11 @@ export function apply(state: HandState, input: HandInput): Transition {
       return applyAction(state, input);
     case "TIMEOUT":
       if (state.status === "RIT_DECISION") return applyVote(state, input.seat, false, true);
+      if (state.status === "DISCARD") {
+        // §9: a timed-out seat discards the card it received in the last deal round.
+        const st = seatOf(state, input.seat);
+        return applyDiscard(state, input.seat, st ? st.holeCards[st.holeCards.length - 1]! : ("" as Card), true);
+      }
       return applyAction(state, input);
     case "RIT_VOTE":
       return applyVote(state, input.seat, input.vote, false);
@@ -309,7 +318,7 @@ export function apply(state: HandState, input: HandInput): Transition {
       return { ok: true, state: s, events: [pub("HAND_CLOSED", { stacks: s.seats.map((x) => ({ seat: x.seat, stack: x.stack })) })] };
     }
     case "DISCARD":
-      return ruleError("NOT_OFFERED", `${input.type} is not offered in engine ${ENGINE_VERSION}`);
+      return applyDiscard(state, input.seat, input.card, false);
     default:
       return ruleError("ILLEGAL_ACTION", "unknown input");
   }
@@ -426,24 +435,72 @@ function progress(s: HandState, events: DomainEvent[], after: number): void {
       showdown(s, events);
       return;
     }
+    // Pineapple (§9): after preflop betting, every live seat discards before the flop.
+    if (s.street === "PREFLOP" && VARIANTS[s.config.variant].discard && live.some((x) => x.discarded === null)) {
+      startDiscard(s, events);
+      return;
+    }
     const canAct = live.filter((x) => !x.allIn).length;
     if (canAct >= 2) {
       dealStreet(s, events, nextStreet(s.street));
       from = s.button;
       continue;
     }
-    // No more betting is possible: the rest of the board is dealt (after a run-it-twice decision if offered).
-    s.allInRunout = true;
-    if (s.modifiers.revealAllIn) revealAllLive(s, events);
-    if (ritOffered(s)) {
-      s.status = "RIT_DECISION";
-      s.ritVotes = live.map((x) => ({ seat: x.seat, vote: null }));
-      events.push(pub("RIT_OFFERED", { seats: live.map((x) => x.seat) }));
-      return;
-    }
-    runout(s, events, 1);
+    noMoreBetting(s, events);
     return;
   }
+}
+
+/** No more betting is possible: the rest of the board is dealt (after a run-it-twice decision if offered). */
+function noMoreBetting(s: HandState, events: DomainEvent[]): void {
+  const live = s.seats.filter((x) => !x.folded);
+  s.allInRunout = true;
+  if (s.modifiers.revealAllIn) revealAllLive(s, events);
+  if (ritOffered(s)) {
+    s.status = "RIT_DECISION";
+    s.ritVotes = live.map((x) => ({ seat: x.seat, vote: null }));
+    events.push(pub("RIT_OFFERED", { seats: live.map((x) => x.seat) }));
+    return;
+  }
+  runout(s, events, 1);
+}
+
+function startDiscard(s: HandState, events: DomainEvent[]): void {
+  s.status = "DISCARD";
+  s.toAct = null;
+  events.push(pub("DISCARD_STARTED", { seats: s.seats.filter((x) => !x.folded).map((x) => x.seat) }));
+}
+
+/**
+ * Discard step (§9): simultaneous, any order; all-in seats discard too. The card is private to its owner and dead.
+ * When the last discard is in, the flop is dealt and betting goes on (or the board runs out if betting is closed).
+ */
+function applyDiscard(state: HandState, seat: number, card: Card, byTimeout: boolean): Transition {
+  if (state.status !== "DISCARD") return ruleError(isSettled(state) ? "HAND_COMPLETE" : "NOT_OFFERED", "no discard is expected now");
+  const st = seatOf(state, seat);
+  if (!st) return ruleError("UNKNOWN_SEAT", `seat ${seat} is not in this hand`);
+  if (st.folded) return ruleError("NOT_OFFERED", "a folded seat does not discard");
+  if (st.discarded !== null) return ruleError("ILLEGAL_ACTION", "this seat already discarded");
+  if (!st.holeCards.includes(card)) return ruleError("BAD_CARD", "discard one of your own cards");
+  const s = cloneState(state);
+  const me = seatOf(s, seat)!;
+  me.holeCards = me.holeCards.filter((c) => c !== card);
+  me.discarded = card;
+  const events: DomainEvent[] = [
+    { type: "DISCARD_MADE", visibility: "SEAT_PRIVATE", seat, payload: { seat, card, byTimeout } },
+    pub("DISCARD_DONE", { seat, byTimeout }),
+  ];
+  const live = s.seats.filter((x) => !x.folded);
+  if (live.every((x) => x.discarded !== null)) {
+    s.status = "BETTING";
+    if (live.filter((x) => !x.allIn).length >= 2) {
+      dealStreet(s, events, "FLOP");
+      progress(s, events, s.button);
+    } else {
+      noMoreBetting(s, events);
+    }
+  }
+  return { ok: true, state: s, events };
 }
 
 function nextStreet(street: Street): Street {

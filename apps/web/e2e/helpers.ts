@@ -14,11 +14,12 @@ export async function newPlayer(browser: Browser, name: string, viewport = { wid
 }
 
 /** The host creates a table and takes seat 1. Returns the invite URL. */
-export async function createTable(host: Player, opts: { seat?: number; tableName?: string } = {}): Promise<string> {
+export async function createTable(host: Player, opts: { seat?: number; tableName?: string; game?: string } = {}): Promise<string> {
   const { page } = host;
   await page.goto("/");
   await page.getByLabel("Table name").fill(opts.tableName ?? "E2E game");
   await page.getByLabel("Your nickname").fill(host.name);
+  if (opts.game) await page.getByRole("radiogroup", { name: "Game" }).getByRole("radio", { name: opts.game }).click();
   await page.getByRole("button", { name: "Create table" }).click();
   await expect(page).toHaveURL(/\/t\/tbl_/);
   await requestSeat(host, opts.seat ?? 1);
@@ -82,4 +83,20 @@ export async function insideWindow(page: Page, locator: Locator): Promise<boolea
   const box = await locator.boundingBox();
   const vp = page.viewportSize()!;
   return Boolean(box && box.x >= -1 && box.y >= -1 && box.x + box.width <= vp.width + 1 && box.y + box.height <= vp.height + 1);
+}
+
+/** Checks or calls with whoever is to act until no action panel shows up (the hand reached showdown or ended). */
+export async function checkDown(players: readonly Player[], maxActions = 12): Promise<void> {
+  for (let i = 0; i < maxActions; i++) {
+    let p: Player;
+    try {
+      p = await actor(players, 3000);
+    } catch {
+      return;
+    }
+    const panel = actionPanel(p);
+    await panel.getByRole("button", { name: /^(Check|Call)/ }).click();
+    // The same player may act again on the next street (heads-up), so the panel can reappear at once.
+    await panel.waitFor({ state: "hidden", timeout: 1500 }).catch(() => undefined);
+  }
 }

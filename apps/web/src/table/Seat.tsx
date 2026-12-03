@@ -60,7 +60,9 @@ export function Seat({ slot, pos, view, isHero, fx, serverNow, onSit }: Props) {
   const hs: HandSeatView | undefined = hand?.seats.find((s) => s.seat === slot.seat);
   const acting = view.turn?.seat === slot.seat;
   const dim = p.status === "SITTING_OUT" || !p.connected || (Boolean(hs?.folded) && !fx.justFolded);
-  const handName = hand?.result?.reveals.find((r) => r.seat === slot.seat)?.handNames[0];
+  // One name per board (and per run): "Flush, ace high / Pair of kings" on a double board.
+  const names = hand?.result?.reveals.find((r) => r.seat === slot.seat)?.handNames;
+  const handName = names && names.length > 0 ? names.join(" / ") : undefined;
   const enter = hs?.shown && !isHero ? "flip" : "deal";
   const cardKey = `${view.handNumber}-${hs?.shown ? "shown" : "hidden"}`;
 

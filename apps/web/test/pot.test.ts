@@ -4,7 +4,7 @@ import { potTotal } from "../src/game/pot";
 import { HAND_EXTRA } from "./fixtures";
 
 type Hand = NonNullable<TableView["hand"]>;
-const seat = (seatNo: number, streetContribution: number) => ({ seat: seatNo, stack: 100, streetContribution, folded: false, allIn: false, lastAction: null, cardCount: 2, cards: null, shown: false, mucked: false, shownCards: [] });
+const seat = (seatNo: number, streetContribution: number) => ({ seat: seatNo, stack: 100, streetContribution, folded: false, allIn: false, lastAction: null, cardCount: 2, cards: null, shown: false, mucked: false, shownCards: [], hasDiscarded: false, discarded: null });
 const base: Hand = { variant: "NLHE", street: "PREFLOP", status: "BETTING", button: 1, sbSeat: 1, bbSeat: 2, boards: [[]], currentBet: 2, potTotal: 3, pots: [], toAct: 1, seats: [seat(1, 1), seat(2, 2)], result: null, ...HAND_EXTRA };
 
 describe("pot total", () => {

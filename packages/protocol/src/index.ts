@@ -154,7 +154,8 @@ export type ClientMessage =
   | { readonly type: "RIT_VOTE"; readonly intentId: string; readonly handNumber: number; readonly vote: boolean }
   | { readonly type: "SHOW_CARDS"; readonly intentId: string; readonly handNumber: number; readonly cards: readonly string[] }
   | { readonly type: "RABBIT_HUNT"; readonly intentId: string; readonly handNumber: number }
-  | { readonly type: "TRIGGER_BOMB_POT"; readonly intentId: string; readonly on: boolean };
+  | { readonly type: "TRIGGER_BOMB_POT"; readonly intentId: string; readonly on: boolean }
+  | { readonly type: "DISCARD"; readonly intentId: string; readonly handNumber: number; readonly card: string };
 
 export type VariantKind = "NLHE" | "PLO4" | "PIN" | "DBO";
 export const VARIANT_KINDS: readonly VariantKind[] = ["NLHE", "PLO4", "PIN", "DBO"];
@@ -303,6 +304,10 @@ export interface HandSeatView {
   readonly mucked: boolean;
   /** Cards shown after the hand (public). */
   readonly shownCards: readonly string[];
+  /** Pineapple: this seat has discarded (never which card). */
+  readonly hasDiscarded: boolean;
+  /** Pineapple: your own discarded card (null for everyone else). */
+  readonly discarded: string | null;
 }
 
 export interface HandResultView {
@@ -394,6 +399,8 @@ export interface TableView {
   readonly blinds: { readonly level: number; readonly smallBlind: number; readonly bigBlind: number; readonly ante: number; readonly nextLevelAt: number | null };
   /** Run-it-twice votes while they are being asked (public, RQ-45). */
   readonly rit: { readonly votes: readonly { readonly seat: number; readonly vote: boolean | null }[]; readonly deadline: number } | null;
+  /** Pineapple discard step: seats still choosing and when time runs out (then the third card dealt is discarded). */
+  readonly discard: { readonly waiting: readonly number[]; readonly deadline: number } | null;
   /** A bomb pot is set for the next hand. */
   readonly bombPotNext: boolean;
   /** Session bad beat jackpot balance (chips held for players), when the jackpot is on or holds chips. */
@@ -424,6 +431,8 @@ export interface TableView {
     readonly muted: boolean;
     /** May send chat messages right now (chat on, not muted, allowed by the guest setting, has a nickname). */
     readonly canChat: boolean;
+    /** You must discard one card now (Pineapple). */
+    readonly discardPending: boolean;
     /** Your run-it-twice vote is being asked for. */
     readonly ritPending: boolean;
     /** You may show cards from the hand that just ended. */
@@ -700,6 +709,12 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       if (e) return fail(e);
       if (!intentOk || !isInt(data.handNumber, 1, Number.MAX_SAFE_INTEGER)) return fail("RABBIT_HUNT needs intentId and handNumber");
       return { ok: true, value: { type: "RABBIT_HUNT", intentId: data.intentId as string, handNumber: data.handNumber } };
+    }
+    case "DISCARD": {
+      const e = check(["intentId", "handNumber", "card"]);
+      if (e) return fail(e);
+      if (!intentOk || !isInt(data.handNumber, 1, Number.MAX_SAFE_INTEGER) || typeof data.card !== "string" || !CARD.test(data.card)) return fail("DISCARD needs intentId, handNumber and a card");
+      return { ok: true, value: { type: "DISCARD", intentId: data.intentId as string, handNumber: data.handNumber, card: data.card } };
     }
     case "TRIGGER_BOMB_POT": {
       const e = check(["intentId", "on"]);

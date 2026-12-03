@@ -112,6 +112,19 @@ test("after the hand: show cards and rabbit hunt; bomb pot called by the host", 
   await g.getByRole("button", { name: "Bomb pot next hand" }).click();
   await expect(ben.page.locator(".title-pills")).toContainText("Bomb pot next hand");
   await ana.page.keyboard.press("Escape");
-  await expect(ana.page.locator(".bomb-badge")).toBeVisible({ timeout: 20_000 });
+  // If another hand already started, fold through it: the bomb pot is the next hand dealt.
+  await expect
+    .poll(
+      async () => {
+        if (await ana.page.locator(".bomb-badge").isVisible()) return true;
+        for (const p of [ana, ben]) {
+          const fold = actionPanel(p).getByRole("button", { name: /^Fold/ });
+          if (await fold.isVisible()) await fold.click().catch(() => undefined);
+        }
+        return false;
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
   expect(await boardCount(ana)).toBe(3); // the flop comes at once
 });
