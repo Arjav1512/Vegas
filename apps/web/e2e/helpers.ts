@@ -56,9 +56,9 @@ export async function startGame(host: Player): Promise<void> {
   await host.page.getByRole("button", { name: /Start game/ }).click();
 }
 
-/** The action panel of whoever is to act, among the given players. */
-export async function actor(players: readonly Player[]): Promise<Player> {
-  for (let i = 0; i < 100; i++) {
+/** The player whose action panel is showing, among the given players (waits through the gap between hands). */
+export async function actor(players: readonly Player[], timeoutMs = 25_000): Promise<Player> {
+  for (let i = 0; i < timeoutMs / 100; i++) {
     for (const p of players) if (await p.page.getByRole("group", { name: "Your action" }).isVisible()) return p;
     await players[0]!.page.waitForTimeout(100);
   }

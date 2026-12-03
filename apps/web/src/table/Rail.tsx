@@ -5,11 +5,12 @@ import { setPrefs, usePrefs } from "../lib/prefs";
 import { navigate } from "../lib/router";
 import { invitePath } from "../lib/session";
 import type { useTableSocket } from "./useTableSocket";
+import type { Panel } from "./TableScreen";
 
 type Send = ReturnType<typeof useTableSocket>["send"];
 
 /** Left rail: Menu, Leave seat, Away (design.md §4.12). Menu items never sit beside the action buttons. */
-export function LeftRail({ view, send, onPreferences, onAddChips }: { view: TableView; send: Send; onPreferences: () => void; onAddChips: () => void }) {
+export function LeftRail({ view, send, onOpen, onAddChips }: { view: TableView; send: Send; onOpen: (p: Panel) => void; onAddChips: () => void }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const me = view.seats.find((s) => s.seat === view.you.seat)?.player;
@@ -26,7 +27,10 @@ export function LeftRail({ view, send, onPreferences, onAddChips }: { view: Tabl
         </button>
         {open && (
           <div className="menu" role="menu" onClick={() => setOpen(false)}>
-            <button role="menuitem" onClick={onPreferences}>
+            <button role="menuitem" onClick={() => onOpen("ledger")}>
+              Ledger
+            </button>
+            <button role="menuitem" onClick={() => onOpen("prefs")}>
               Preferences
             </button>
             {me && (

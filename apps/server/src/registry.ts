@@ -104,6 +104,11 @@ export class Registry {
     return table ? { table, alias: rec.alias } : null;
   }
 
+  /** The table with this id (tests and diagnostics). */
+  table(id: string): Table | undefined {
+    return this.tables.get(id);
+  }
+
   dispose(): void {
     for (const t of this.tables.values()) t.dispose();
   }

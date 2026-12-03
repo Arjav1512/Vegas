@@ -31,6 +31,8 @@ export type ErrorCode =
   | "NOT_YOUR_TURN"
   | "ILLEGAL_ACTION"
   | "BAD_AMOUNT"
+  | "NO_CHANGE"
+  | "REBUYS_OFF"
   | "INTERNAL";
 
 export interface ErrorBody {
@@ -49,6 +51,8 @@ export const LIMITS = {
   actionTimeoutSec: { min: 10, max: 120 },
   intentId: { min: 1, max: 64 },
   token: { min: 16, max: 128 },
+  /** Mandatory reason for a host stack adjustment (HOST-005). */
+  reason: { min: 3, max: 80 },
   frameBytes: 4096,
 } as const;
 
@@ -84,7 +88,7 @@ export interface InvitePreview {
   readonly guestsAllowed: boolean;
 }
 
-/** Following an invite link needs no details: the nickname and age confirmation come with the seat request. */
+/** Following an invite link needs no details: the nickname comes with the seat request (RQ-55). */
 export type JoinRequest = Record<string, never>;
 
 export interface JoinResponse {
@@ -134,7 +138,8 @@ export type ClientMessage =
   | { readonly type: "SIT_OUT"; readonly intentId: string }
   | { readonly type: "SIT_IN"; readonly intentId: string }
   | { readonly type: "LEAVE_SEAT"; readonly intentId: string }
-  | { readonly type: "REBUY"; readonly intentId: string; readonly amount: number };
+  | { readonly type: "REBUY"; readonly intentId: string; readonly amount: number }
+  | { readonly type: "ADJUST_STACK"; readonly intentId: string; readonly alias: string; readonly stack: number; readonly reason: string };
 
 export type IntentMessage = Extract<ClientMessage, { intentId: string }>;
 
@@ -278,7 +283,61 @@ export type ServerMessage =
   | { readonly type: "ERROR"; readonly code: ErrorCode; readonly message: string }
   | { readonly type: "PONG"; readonly t: number; readonly serverNow: number }
   | { readonly type: "REACTION"; readonly id: string; readonly seat: number; readonly emoji: Reaction }
-  | { readonly type: "NOTICE"; readonly text: string; readonly tone: "info" | "warn" };
+  | { readonly type: "NOTICE"; readonly text: string; readonly tone: "info" | "warn" }
+  | { readonly type: "LEDGER"; readonly ledger: LedgerView };
+
+// ---------------------------------------------------------------- ledger (PRD §8.9)
+
+/** One player who sat during the session (leavers included). net = cashOut + stack − (buyIn + rebuys + adjustments). */
+export interface LedgerRow {
+  readonly alias: string;
+  readonly nickname: string;
+  /** Current seat, or null after leaving. */
+  readonly seat: number | null;
+  readonly buyIn: number;
+  readonly rebuys: { readonly count: number; readonly amount: number };
+  /** Host stack adjustments, counted as buy-in corrections so the ledger stays zero-sum (HOST-005). */
+  readonly adjustments: number;
+  readonly cashOut: number;
+  /** Stack as of the end of the last hand (chips in a running hand are not counted until it ends). */
+  readonly stack: number;
+  readonly net: number;
+}
+
+export type LedgerEventKind = "BUY_IN" | "REBUY" | "ADJUSTMENT" | "CASH_OUT" | "JACKPOT_PAID" | "JACKPOT_RETURNED";
+
+export interface LedgerEvent {
+  readonly at: string;
+  /** Hands dealt before this event (0 before the first hand). */
+  readonly handNumber: number;
+  readonly kind: LedgerEventKind;
+  readonly alias: string;
+  readonly nickname: string;
+  /** Chips moved. Always positive, except an adjustment that took chips away, which is negative. */
+  readonly amount: number;
+  readonly by: string | null;
+  readonly reason: string | null;
+}
+
+export interface SettlementTransfer {
+  readonly from: string;
+  readonly fromNickname: string;
+  readonly to: string;
+  readonly toNickname: string;
+  readonly amount: number;
+}
+
+export interface LedgerView {
+  readonly rows: readonly LedgerRow[];
+  readonly totals: { readonly buyIn: number; readonly rebuys: number; readonly adjustments: number; readonly cashOut: number; readonly stack: number; readonly net: number };
+  /** Session bad beat jackpot: chips held for players, shown as its own line (LEDG-006). null when never used. */
+  readonly jackpot: { readonly balance: number; readonly dropped: number; readonly paid: number; readonly returned: number } | null;
+  readonly timeline: readonly LedgerEvent[];
+  /** True once the session has ended: every seated player has been cashed out. */
+  readonly final: boolean;
+  /** Fewest transfers that square everyone up (LEDG-003); only once the session has ended. */
+  readonly settlement: readonly SettlementTransfer[] | null;
+}
 
 // ---------------------------------------------------------------- validation
 
@@ -402,6 +461,14 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       if (e) return fail(e);
       if (!intentOk || !isInt(data.amount, 1, LIMITS.buyIn.max)) return fail("REBUY needs intentId and amount");
       return { ok: true, value: { type: "REBUY", intentId: data.intentId as string, amount: data.amount } };
+    }
+    case "ADJUST_STACK": {
+      const e = check(["intentId", "alias", "stack", "reason"]);
+      if (e) return fail(e);
+      if (!intentOk || !str(data.alias, 1, 64) || !isInt(data.stack, 0, LIMITS.buyIn.max)) return fail("ADJUST_STACK needs intentId, alias and a whole-number stack");
+      const reason = cleanName(data.reason, LIMITS.reason, "Reason");
+      if (!reason.ok) return reason;
+      return { ok: true, value: { type: "ADJUST_STACK", intentId: data.intentId as string, alias: data.alias, stack: data.stack, reason: reason.value } };
     }
     case "ACTION": {
       const e = check(["intentId", "handNumber", "action", "amount"]);

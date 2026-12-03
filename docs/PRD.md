@@ -184,7 +184,7 @@ Hard gates: `security.md` §1 (`INV-1`…`INV-13`). Summary: server authoritativ
 | HOST-002 | Rebuys: unlimited, any time between hands, each at least the min buy-in; no maximum buy-in. A rebuy requested during a hand is added when the hand ends. (Host approval of buy-ins, HOST-001, still applies once built.) | `[C]` RQ-44 |
 | HOST-003 | Pause and resume, between hands only: pausing during a hand shows "Pausing after this hand" and takes effect when it ends; everyone then sees "The host paused the game". Before the first hand the host may also shuffle seats (random re-seating among the occupied seats, server CSPRNG). | `[C]` RQ-30 |
 | HOST-004 | Change blinds and ante, effective next hand. | `[C]` |
-| HOST-005 | Adjust a player's stack with a mandatory reason. Every adjustment is an event shown to all players in the table's audit log. By default it counts as a buy-in correction so the ledger stays zero-sum `[A]`. | `[C]` RQ-28 |
+| HOST-005 | Adjust a player's stack with a mandatory reason (3–80 characters). Every adjustment is an event (`STACK_ADJUSTED`: who, by whom, from, to, reason) shown to all players as a notice and in the ledger timeline. It counts as a buy-in correction so the ledger stays zero-sum `[A]`. The host sets the new stack; for a player in the running hand the same change in chips is applied when the hand closes (E32). | `[C]` RQ-28 |
 | HOST-006 | Remove a player: they are cashed out after the current hand and cannot rejoin this session without a new invite. | `[C]` |
 | HOST-007 | Appoint co-hosts. Co-hosts have every host power except removing the host, appointing co-hosts, transferring host or ending the session (and ending a club). | `[C]` RQ-27 |
 | HOST-008 | Transfer host to another participant. If the host disconnects, co-hosts keep acting; with no co-host, the table runs on with host-only actions unavailable until the host returns `[A]`. | `[A]` |
@@ -254,6 +254,7 @@ Protocol: `security.md` §5.
 | LEDG-005 | Accounts get a lifetime ledger across sessions: per-session nets and lifetime totals, plus per-club totals. | `[C]` |
 | LEDG-006 | A club jackpot appears in the session ledger as a separate "Club jackpot" line (drops in, payouts out). An ad-hoc table's session jackpot is returned pro rata to contributors at session end. | `[C]` RQ-23 |
 | LEDG-007 | The ledger is a projection of table and hand events; it can be rebuilt from the log. | `[C]` INV-4 |
+| LEDG-008 | Live ledger (2026-12-04): opened from the Menu by every participant, seated or not, and updated live (a `LEDGER` frame after every money event). Per player: total buy-in, rebuys (count and chips), host adjustments, cash-out, stack and net, plus a total row that sums to zero (the session jackpot is its own line, counted as chips held). Stacks are as of the end of the last hand: chips in a running hand count when it closes. A money timeline lists buy-ins, rebuys, adjustments (with who made them and why), jackpot payouts and cash-outs. CSV download (spreadsheet-safe: text that could run as a formula is prefixed with an apostrophe). After End session: the final ledger and the settlement (LEDG-003). | `[C]` |
 
 ### 8.10 Clubs (`CLUB`) — Phase 9
 
@@ -453,7 +454,7 @@ Chat is not logged (CHAT-004). Presence is live state only.
 | Projection | Built from | Used by |
 |---|---|---|
 | Live table snapshot | Both streams | Table service recovery |
-| Session ledger + settlement | Table-session stream + `HAND_CLOSED` | Ledger screen, summary |
+| Session ledger + settlement | Table-session stream + `HAND_CLOSED` (the session stream's `HAND_ENDED {handNumber}` marks where each hand closed, so a rebuild folds both streams in the original order) | Ledger screen, summary |
 | Lifetime ledger | Session ledgers of accounts | Account ledger |
 | Hand history index | Hand streams | History list, replayer |
 | Personal stats | Hand streams (ended sessions) | Stats page |

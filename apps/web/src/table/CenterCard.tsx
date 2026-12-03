@@ -8,7 +8,7 @@ import type { useTableSocket } from "./useTableSocket";
 type Send = ReturnType<typeof useTableSocket>["send"];
 
 /** The big card in the middle of the felt while the game is not running: ready, waiting, paused, ended. */
-export function CenterCard({ view, send }: { view: TableView; send: Send }) {
+export function CenterCard({ view, send, onLedger }: { view: TableView; send: Send; onLedger: () => void }) {
   const [copied, setCopied] = useState(false);
   const invite = invitePath(view.tableId);
   const copy = invite ? (
@@ -30,7 +30,10 @@ export function CenterCard({ view, send }: { view: TableView; send: Send }) {
             </li>
           ))}
         </ul>
-        <p className="hint">Settle up outside the app.</p>
+        <button className="btn btn-primary" onClick={onLedger}>
+          Ledger &amp; settle up
+        </button>
+        <p className="hint">Play chips only. Settle up outside the app.</p>
       </div>
     );
   }

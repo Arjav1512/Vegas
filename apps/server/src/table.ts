@@ -25,6 +25,7 @@ import { PROTOCOL_VERSION, REACTION_COOLDOWN_MS } from "@vegas/protocol";
 import { cuesFrom, postHandExtraMs } from "./cues";
 import type { Clock, Timers } from "./clock";
 import type { EventLog, NewEvent } from "./eventlog";
+import { emptyLedger, foldLedger, ledgerView, type LedgerState } from "./ledger";
 import { newId } from "./tokens";
 
 export interface TableConfig {
@@ -79,6 +80,8 @@ interface Participant {
   consecutiveTimeouts: number;
   /** Rebuys requested during a hand, added when it closes (RQ-44). */
   pendingChips: number;
+  /** Host stack adjustments asked for during a hand this player is in: applied when it closes (E32). */
+  pendingAdjust: { delta: number; reason: string; byNickname: string } | null;
   /** Seconds left in this player's time bank. */
   timeBank: number;
   handsSinceRefill: number;
@@ -88,6 +91,8 @@ interface Participant {
 }
 
 const MAX_REMEMBERED_INTENTS = 200;
+/** Events that change the ledger: a LEDGER frame follows the next broadcast. */
+const LEDGER_EVENTS = new Set(["SEAT_TAKEN", "SEATS_SHUFFLED", "REBUY", "STACK_ADJUSTED", "HAND_CLOSED", "JACKPOT_DROP", "JACKPOT_PAID", "JACKPOT_RETURNED", "SEAT_LEFT", "SESSION_ENDED"]);
 export const TIMEOUTS_BEFORE_SIT_OUT = 2;
 export const TIME_BANK_TOPUP_SEC = 5;
 
@@ -130,6 +135,9 @@ export class Table {
   private pendingCues: Cue[] = [];
   private reactionSeq = 0;
   private readonly sessionStream: string;
+  /** Session ledger, folded from every recorded event (a projection of the log, LEDG-007). */
+  private readonly ledger: LedgerState = emptyLedger();
+  private ledgerDirty = true;
 
   constructor(
     readonly id: string,
@@ -161,6 +169,7 @@ export class Table {
       needsBigBlind: false,
       consecutiveTimeouts: 0,
       pendingChips: 0,
+      pendingAdjust: null,
       timeBank: this.config.timeBankSec,
       handsSinceRefill: 0,
       lastReactionAt: Number.NEGATIVE_INFINITY,
@@ -190,6 +199,7 @@ export class Table {
     if (!p) return;
     p.sockets.add(conn);
     conn.send({ type: "WELCOME", you: { alias, nickname: p.nickname, isHost: p.isHost } });
+    conn.send({ type: "LEDGER", ledger: ledgerView(this.ledger) });
     this.broadcast();
   }
 
@@ -247,6 +257,8 @@ export class Table {
         return this.leaveSeat(p);
       case "REBUY":
         return this.rebuy(p, msg.amount);
+      case "ADJUST_STACK":
+        return this.adjustStack(p, msg.alias, msg.stack, msg.reason);
     }
   }
 
@@ -462,6 +474,7 @@ export class Table {
    * Between hands the chips are added at once; during a hand they are queued and added when it closes.
    */
   private rebuy(p: Participant, amount: number): Outcome {
+    if (this.ended) return no("SESSION_ENDED", "This session has ended.");
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
     if (amount < this.config.minBuyIn) return no("BUY_IN_TOO_SMALL", `Add at least ${this.config.minBuyIn}.`);
     if (this.inLiveHand(p)) {
@@ -472,6 +485,46 @@ export class Table {
     this.addChips(p, amount);
     this.maybeResume();
     return ok;
+  }
+
+  /**
+   * Host stack adjustment with a mandatory reason (HOST-005, RQ-28): sets a seated player's stack. It counts as a
+   * buy-in correction so the ledger stays zero-sum, and everyone is told. For a player in the running hand it is
+   * applied when the hand closes (E32), as the same change in chips.
+   */
+  private adjustStack(by: Participant, alias: string, stack: number, reason: string): Outcome {
+    if (!by.isHost) return no("NOT_HOST", "Only the host can change stacks.");
+    if (this.ended) return no("SESSION_ENDED", "This session has ended.");
+    const target = this.participants.get(alias);
+    if (!target || target.seat === null) return no("NOT_SEATED", "That player is not seated.");
+    const live = this.inLiveHand(target) ? this.hand!.seats.find((s) => s.seat === target.seat)!.stack : target.stack;
+    const delta = stack - live;
+    if (delta === 0) return no("NO_CHANGE", "That is already their stack.");
+    const byNickname = by.nickname || "Host";
+    if (this.inLiveHand(target)) {
+      const prev = target.pendingAdjust?.delta ?? 0;
+      target.pendingAdjust = { delta: prev + delta, reason, byNickname };
+      this.notifyAll(`${byNickname} will set ${target.nickname}'s stack to ${stack} after this hand (${reason}).`);
+      return ok;
+    }
+    this.applyAdjust(target, delta, reason, byNickname);
+    return ok;
+  }
+
+  private applyAdjust(target: Participant, delta: number, reason: string, byNickname: string): void {
+    const from = target.stack;
+    const to = Math.max(0, from + delta);
+    if (to === from) return;
+    target.stack = to;
+    this.record(this.sessionStream, [
+      { type: "STACK_ADJUSTED", visibility: "PUBLIC", payload: { alias: target.alias, nickname: target.nickname, byNickname, from, to, delta: to - from, reason } },
+    ]);
+    if (from === 0 && to > 0) {
+      Object.assign(target, { consecutiveTimeouts: 0 });
+      target.needsBigBlind = this.started && this.handNumber > 0;
+    }
+    this.notifyAll(`${byNickname} set ${target.nickname}'s stack from ${from} to ${to} (${reason}).`);
+    this.maybeResume();
   }
 
   private addChips(p: Participant, amount: number): void {
@@ -487,7 +540,7 @@ export class Table {
   private vacate(p: Participant): void {
     if (p.seat !== null) this.seats[p.seat - 1] = null;
     this.record(this.sessionStream, [{ type: "SEAT_LEFT", visibility: "PUBLIC", payload: { alias: p.alias, stack: p.stack } }]);
-    Object.assign(p, { seat: null, stack: 0, pendingChips: 0, leaveAfterHand: false, sitOutAfterHand: false, sittingOut: false, needsBigBlind: false });
+    Object.assign(p, { seat: null, stack: 0, pendingChips: 0, pendingAdjust: null, leaveAfterHand: false, sitOutAfterHand: false, sittingOut: false, needsBigBlind: false });
   }
 
   // ------------------------------------------------------------ hand lifecycle
@@ -618,6 +671,8 @@ export class Table {
       const r = apply(this.hand, { type: "CLOSE_HAND" });
       if (r.ok) {
         this.record(this.handStream(), r.events);
+        // Marks where the hand closed in the session stream, so the ledger can be rebuilt in order (LEDG-007).
+        this.record(this.sessionStream, [{ type: "HAND_ENDED", visibility: "PUBLIC", payload: { handNumber: this.handNumber } }]);
         this.hand = r.state;
         for (const s of r.state.seats) {
           const p = this.participantAt(s.seat);
@@ -634,6 +689,11 @@ export class Table {
       }
     }
     for (const p of this.participants.values()) {
+      if (p.pendingAdjust && p.seat !== null) {
+        const a = p.pendingAdjust;
+        p.pendingAdjust = null;
+        this.applyAdjust(p, a.delta, a.reason, a.byNickname);
+      }
       if (p.pendingChips > 0 && p.seat !== null && !p.leaveAfterHand) {
         this.addChips(p, p.pendingChips);
         p.pendingChips = 0;
@@ -672,7 +732,20 @@ export class Table {
 
   private record(streamId: string, events: readonly NewEvent[]): void {
     if (events.length === 0) return;
-    this.deps.log.append(streamId, this.deps.log.lastSeq(streamId), events, new Date(this.deps.clock.now()).toISOString());
+    const stored = this.deps.log.append(streamId, this.deps.log.lastSeq(streamId), events, new Date(this.deps.clock.now()).toISOString());
+    for (const ev of stored) {
+      foldLedger(this.ledger, ev);
+      if (LEDGER_EVENTS.has(ev.type)) this.ledgerDirty = true;
+    }
+  }
+
+  /** The current ledger (also sent to everyone as a LEDGER frame whenever it changes). */
+  ledgerSnapshot() {
+    return ledgerView(this.ledger);
+  }
+
+  private notifyAll(text: string): void {
+    for (const q of this.participants.values()) this.notify(q, text, "info");
   }
 
   private notify(p: Participant, text: string, tone: "info" | "warn"): void {
@@ -764,6 +837,11 @@ export class Table {
       for (const s of p.sockets) s.send({ type: "SNAPSHOT", seq: this.seq, serverNow, table });
     }
     this.pendingCues = [];
+    if (this.ledgerDirty) {
+      this.ledgerDirty = false;
+      const msg: ServerMessage = { type: "LEDGER", ledger: ledgerView(this.ledger) };
+      for (const p of this.participants.values()) for (const s of p.sockets) s.send(msg);
+    }
   }
 
   /** Emoji reaction: seated players only, fixed set, one per REACTION_COOLDOWN_MS. Not logged (like chat). */

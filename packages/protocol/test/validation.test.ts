@@ -77,6 +77,7 @@ describe("parseClientMessage", () => {
       { type: "SIT_IN", intentId: "i6" },
       { type: "LEAVE_SEAT", intentId: "i7" },
       { type: "REBUY", intentId: "i8", amount: 100 },
+      { type: "ADJUST_STACK", intentId: "i16", alias: "sp_x", stack: 0, reason: "Cash out early" },
       { type: "REACT", emoji: "🔥" },
     ]) {
       expect(ok(f)).toEqual({ ok: true, value: f });
@@ -92,6 +93,8 @@ describe("parseClientMessage", () => {
     ["seat out of range", { type: "REQUEST_SEAT", intentId: "i", seat: 10, nickname: "Ben", stack: 100, away: false }],
     ["seat request with an age field (removed, RQ-61)", { type: "REQUEST_SEAT", intentId: "i", seat: 1, nickname: "Ben", stack: 100, away: false, ageConfirmed: true }],
     ["seat request with a bad nickname", { type: "REQUEST_SEAT", intentId: "i", seat: 1, nickname: "B", stack: 100, away: false }],
+    ["stack adjustment without a reason", { type: "ADJUST_STACK", intentId: "i", alias: "sp_x", stack: 10, reason: "" }],
+    ["stack adjustment with a negative stack", { type: "ADJUST_STACK", intentId: "i", alias: "sp_x", stack: -1, reason: "Oops!" }],
     ["the old SIT message", { type: "SIT", intentId: "i", seat: 1, buyIn: 100 }],
     ["short token", { type: "HELLO", tableId: "t", guestToken: "abc" }],
     ["non-numeric ping", { type: "PING", t: "now" }],

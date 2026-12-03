@@ -17,6 +17,7 @@ import { FlightLayer, ReactionLayer } from "./Effects";
 import { ReactionTray } from "./ReactionTray";
 import { Seat } from "./Seat";
 import { SettingsPanel } from "./SettingsPanel";
+import { LedgerPanel } from "./LedgerPanel";
 import { useTableSocket } from "./useTableSocket";
 
 function useOrientation() {
@@ -30,10 +31,10 @@ function useOrientation() {
 }
 
 export function TableScreen({ tableId, guestToken }: { tableId: string; guestToken: string }) {
-  const { view, status, notice, clearNotice, send, pending, serverNow, reactions, react } = useTableSocket(tableId, guestToken);
+  const { view, status, notice, clearNotice, send, pending, serverNow, reactions, react, ledger } = useTableSocket(tableId, guestToken);
   const orientation = useOrientation();
   const prefs = usePrefs();
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [panel, setPanel] = useState<Panel | null>(null);
   const positions = useMemo(() => (view ? seatPositions(view.config.maxSeats, view.you.seat, orientation) : new Map<number, Point>()), [view?.config.maxSeats, view?.you.seat, orientation]);
   const { plan, planKey } = usePlan(view, positions, speedFactor(prefs.animation), orientation);
   const [sitSeat, setSitSeat] = useState<number | null>(null);
@@ -66,7 +67,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
   return (
     <div className={cls.filter(Boolean).join(" ")}>
       <header className="topbar">
-        <LeftRail view={view} send={send} onPreferences={() => setSettingsOpen(true)} onAddChips={() => setChipsOpen(true)} />
+        <LeftRail view={view} send={send} onOpen={setPanel} onAddChips={() => setChipsOpen(true)} />
         <TopRight view={view} send={send} />
       </header>
       {status === "reconnecting" && (
@@ -77,13 +78,14 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
       <TableArea view={view} orientation={orientation} positions={positions} plan={plan} planKey={planKey} serverNow={serverNow} onSit={setSitSeat} reactions={reactions}>
         <ReactionTray onReact={react} disabled={view.you.seat === null} />
       </TableArea>
-      <CenterOverlay view={view} send={send} />
+      <CenterOverlay view={view} send={send} onLedger={() => setPanel("ledger")} />
       <Announcer view={view} />
       <BottomArea view={view} pending={pending} send={send} onAddChips={() => setChipsOpen(true)} />
       <ActionArea view={view} pending={pending} onAct={act} serverNow={serverNow} />
       {sitSeat !== null && <SeatPopover view={view} seat={sitSeat} onClose={() => setSitSeat(null)} send={send} />}
       {view.you.isHost && <HostRequestModal view={view} send={send} />}
-      {settingsOpen && <SettingsPanel onClose={() => setSettingsOpen(false)} />}
+      {panel === "prefs" && <SettingsPanel onClose={() => setPanel(null)} />}
+      {panel === "ledger" && <LedgerPanel ledger={ledger} tableName={view.name} onClose={() => setPanel(null)} />}
       {chipsOpen && <BuyInDialog view={view} onClose={() => setChipsOpen(false)} send={send} />}
       {notice && (
         <div className="toast" role="alert" onClick={clearNotice}>
@@ -102,17 +104,19 @@ function heroLive(view: TableView): boolean {
 }
 
 /** Ready / waiting / paused / ended card over the middle of the felt. */
-function CenterOverlay({ view, send }: { view: TableView; send: Send }) {
+function CenterOverlay({ view, send, onLedger }: { view: TableView; send: Send; onLedger: () => void }) {
   const showing = view.ended || (view.paused && view.status !== "RUNNING") || !view.started;
   if (!showing) return null;
   return (
     <div className="center-overlay">
-      <CenterCard view={view} send={send} />
+      <CenterCard view={view} send={send} onLedger={onLedger} />
     </div>
   );
 }
 
 type Send = ReturnType<typeof useTableSocket>["send"];
+/** Panels opened from the Menu. */
+export type Panel = "prefs" | "ledger";
 
 /** Computes the animation plan for each new snapshot, plays its sounds, and the "your turn" chime. */
 function usePlan(view: TableView | null, positions: ReadonlyMap<number, { x: number; y: number }>, speed: number, orientation: "landscape" | "portrait"): { plan: Plan | null; planKey: number } {

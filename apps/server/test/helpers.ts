@@ -1,6 +1,6 @@
 import type { AddressInfo } from "node:net";
 import type { Rng } from "@vegas/engine";
-import type { ClientMessage, CreateTableRequest, ServerMessage, TableView } from "@vegas/protocol";
+import type { ClientMessage, CreateTableRequest, LedgerView, ServerMessage, TableView } from "@vegas/protocol";
 import WebSocket from "ws";
 import { createApp, type App } from "../src/app";
 import type { Clock, Timers } from "../src/clock";
@@ -191,6 +191,15 @@ export class TestClient {
   async act(action: "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN", amount?: number): Promise<ServerMessage> {
     const handNumber = this.latest!.handNumber;
     return this.intent(amount === undefined ? { type: "ACTION", handNumber, action } : { type: "ACTION", handNumber, action, amount });
+  }
+
+  /** The most recent LEDGER frame. */
+  get ledger(): LedgerView | null {
+    for (let i = this.frames.length - 1; i >= 0; i--) {
+      const f = this.frames[i]!;
+      if (f.type === "LEDGER") return f.ledger;
+    }
+    return null;
   }
 
   get seat(): number | null {

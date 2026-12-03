@@ -1,4 +1,4 @@
-import type { ClientMessage, Reaction, ServerMessage, TableView } from "@vegas/protocol";
+import type { ClientMessage, LedgerView, Reaction, ServerMessage, TableView } from "@vegas/protocol";
 import type { LiveReaction } from "./Effects";
 import { play } from "../lib/sound";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,6 +19,7 @@ export function useTableSocket(tableId: string, guestToken: string) {
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [reactions, setReactions] = useState<LiveReaction[]>([]);
+  const [ledger, setLedger] = useState<LedgerView | null>(null);
   const offsetRef = useRef(0);
   const wsRef = useRef<WebSocket | null>(null);
   const waiters = useRef(new Map<string, (r: Reply) => void>());
@@ -69,6 +70,9 @@ export function useTableSocket(tableId: string, guestToken: string) {
           }
           case "NOTICE":
             setNotice(msg.text);
+            break;
+          case "LEDGER":
+            setLedger(msg.ledger);
             break;
           case "ERROR":
             if (msg.code === "UNAUTHENTICATED") {
@@ -122,5 +126,5 @@ export function useTableSocket(tableId: string, guestToken: string) {
   /** Server time now, corrected by the measured clock offset (UI-003). */
   const serverNow = useCallback(() => Date.now() + offsetRef.current, []);
 
-  return { view, status, notice, clearNotice: () => setNotice(null), send, pending, serverNow, reactions, react };
+  return { view, status, notice, clearNotice: () => setNotice(null), send, pending, serverNow, reactions, react, ledger };
 }

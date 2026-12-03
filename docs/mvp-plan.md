@@ -49,6 +49,18 @@ Order on the branch (revised by the owner 2026-12-03): (c) seating and action ar
 
 Full phase exit criteria still apply later.
 
+## 1c. Game Features (2026-12-04) `[C]`
+
+Owner-requested work on `feat/game-features` (branched from `feat/table-experience`). A full visual redesign (the "Counter" design system) comes later, so features are built with clean, usable UI in the current style, and game and UI logic stay out of the components (server messages, state and pure helpers in their own modules, thin components). Table colours, deck themes and visual polish move to the redesign; recorded sounds wait for the owner's approval of the picks.
+
+| Step | Content | Status |
+|---|---|---|
+| 1 | Ledger: live for everyone from the Menu, zero-sum total row, money timeline, CSV; final ledger and settlement after End session; derived from the event log (rebuild == incremental) | Done |
+| 2 | Menu and table management: Players tab (stacks, status, edit stack with audit, make co-host, remove), live log (host setting, banner), player chat (rate limited, mute, guest toggle), reliable reactions | |
+| 3 | Game rules in the engine and the settings window (Players / Game / Preferences, "Update on next hand", presets in the host's browser) | |
+| 4 | PLO4, Pineapple, Double Board Omaha in the engine and the UI | |
+| 5 | Age checkbox: already removed everywhere (RQ-61); nothing left to remove | Done |
+
 ## 2. Milestones
 
 | Milestone | Phase | Outcome | Users |

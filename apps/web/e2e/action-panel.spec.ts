@@ -139,13 +139,15 @@ test("the table, every seat and the action panel fit the window at every size", 
         .toBe(0);
       const panel = p.page.locator(".action-panel");
       expect(await insideWindow(p.page, panel), `action panel at ${size.width}x${size.height}`).toBe(true);
-      // The panel never covers your own seat.
-      const hero = await p.page.locator(".seat-hero .plate").boundingBox();
-      const box = await panel.boundingBox();
-      if (hero && box) {
-        const overlap = hero.x < box.x + box.width && box.x < hero.x + hero.width && hero.y < box.y + box.height && box.y < hero.y + hero.height;
-        expect(overlap, `panel covers your plate at ${size.width}x${size.height}`).toBe(false);
-      }
+      // The panel never covers your own seat (polled: the fit settles a frame after the resize).
+      await expect
+        .poll(async () => {
+          const hero = await p.page.locator(".seat-hero .plate").boundingBox();
+          const box = await panel.boundingBox();
+          if (!hero || !box) return false;
+          return hero.x < box.x + box.width && box.x < hero.x + hero.width && hero.y < box.y + box.height && box.y < hero.y + hero.height;
+        }, { message: `panel covers your plate at ${size.width}x${size.height}` })
+        .toBe(false);
     }
   }
   await ana.context.close();

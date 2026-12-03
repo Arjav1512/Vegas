@@ -4,6 +4,7 @@ import { cardsLabel } from "../lib/cards";
 import { betPoint, dealerPoint, type Orientation, type Point } from "../lib/layout";
 import { Card, EmptySlot } from "./Card";
 import { ChipStack } from "./Effects";
+import { potTotal } from "../game/pot";
 
 /** Pot (always visible, large), side pots and board(s) in the middle of the felt (design.md §4.6–4.7). */
 export function Center({ view, boardDelays, winningCards, winDelay }: { view: TableView; boardDelays: Readonly<Record<string, number>>; winningCards: ReadonlySet<string>; winDelay: number }) {
@@ -12,7 +13,7 @@ export function Center({ view, boardDelays, winningCards, winDelay }: { view: Ta
   const pots = hand?.pots ?? [];
   const streetBets = hand?.seats.reduce((a, s) => a + s.streetContribution, 0) ?? 0;
   const collected = pots.reduce((a, p) => a + p.amount, 0);
-  const total = hand ? collected + streetBets : 0;
+  const total = potTotal(hand);
   // While the ready / paused / ended card covers the middle, keep the felt clean underneath it.
   if (!hand && (!view.started || view.paused || view.ended)) return null;
   return (
@@ -23,7 +24,7 @@ export function Center({ view, boardDelays, winningCards, winDelay }: { view: Ta
             <span className="pot" aria-label={`Pot ${total}`}>
               <span className="pot-label">Pot</span> {formatChips(total)}
             </span>
-            {streetBets > 0 && collected > 0 && (
+            {!hand.result && streetBets > 0 && collected > 0 && (
               <span className="pot-total" title="Already in the middle, before this street's bets">
                 in the middle <strong>{formatChips(collected)}</strong>
               </span>
