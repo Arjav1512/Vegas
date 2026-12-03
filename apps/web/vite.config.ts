@@ -11,6 +11,8 @@ export default defineConfig({
     host: true,
     port: 5173,
     strictPort: true,
+    // Playwright writes reports and traces here; watching them would reload every open tab during a test run.
+    watch: { ignored: ["**/e2e-results/**", "**/e2e-report/**"] },
     proxy: {
       "/api": { target: API_TARGET, changeOrigin: false },
       "/ws": { target: API_TARGET, ws: true, changeOrigin: false },
