@@ -1,14 +1,15 @@
 /**
- * Hand state machine for the board-game family (game-rules.md §5–§12, §15.6, §17).
+ * Hand state machine for the board-game family (game-rules.md §5–§12, §15, §16, §17).
  * Pure: every function returns new state; inputs are never mutated. All randomness comes from the injected Rng.
  */
-import { canonicalDeck, type Card } from "./cards";
+import { canonicalDeck, rankValue, type Card } from "./cards";
 import { deckFits } from "./deal";
-import { bestHandValue, describeHand } from "./evaluator";
-import { buildPots, splitAmount } from "./pots";
+import { bestFive, bestHandValue, describeHand } from "./evaluator";
+import { buildPots, splitAmount, type Pot } from "./pots";
 import { shuffle, type Rng } from "./rng";
 import type {
   ActionType,
+  AppliedModifiers,
   AwardedPot,
   DomainEvent,
   HandInput,
@@ -27,7 +28,7 @@ import type {
 } from "./types";
 import { ENABLED_VARIANTS, STREET_ORDER, VARIANTS, type Street } from "./variants";
 
-export const ENGINE_VERSION = "0.1.0";
+export const ENGINE_VERSION = "0.3.0";
 
 const isPosInt = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0;
 const isNonNegInt = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0;
@@ -47,9 +48,12 @@ function pub(type: string, payload: Record<string, unknown>): DomainEvent {
 function cloneState(s: HandState): HandState {
   return {
     ...s,
-    seats: s.seats.map((x) => ({ ...x, holeCards: [...x.holeCards] })),
+    seats: s.seats.map((x) => ({ ...x, holeCards: [...x.holeCards], shownCards: [...x.shownCards] })),
     burns: [...s.burns],
     boards: s.boards.map((b) => [...b]),
+    secondRun: s.secondRun ? s.secondRun.map((b) => [...b]) : null,
+    ritVotes: s.ritVotes ? s.ritVotes.map((v) => ({ ...v })) : null,
+    rabbit: s.rabbit ? s.rabbit.map((b) => [...b]) : null,
     uncalled: s.uncalled.map((u) => ({ ...u })),
   };
 }
@@ -73,15 +77,31 @@ export function nextButton(eligibleSeats: readonly number[], previousButton: num
   return sorted.find((x) => x > previousButton) ?? sorted[0]!;
 }
 
+function applyModifiers(m: HandModifiers): AppliedModifiers | string {
+  if (m.bombPot !== undefined && !isPosInt(m.bombPot?.amount)) return "bombPot.amount must be a positive integer";
+  if (m.bounty72 !== undefined && !isPosInt(m.bounty72?.amount)) return "bounty72.amount must be a positive integer";
+  if (m.jackpotDrop !== undefined && !isPosInt(m.jackpotDrop?.amount)) return "jackpotDrop.amount must be a positive integer";
+  for (const k of ["ritAllowed", "revealAllIn", "rabbitHunt", "showCards"] as const) if (m[k] !== undefined && typeof m[k] !== "boolean") return `${k} must be a boolean`;
+  return {
+    bombPot: m.bombPot?.amount ?? 0,
+    ritAllowed: m.ritAllowed ?? false,
+    bounty72: m.bounty72?.amount ?? 0,
+    jackpotDrop: m.jackpotDrop?.amount ?? 0,
+    revealAllIn: m.revealAllIn ?? false,
+    rabbitHunt: m.rabbitHunt ?? false,
+    showCards: m.showCards ?? true,
+  };
+}
+
 export function newHand(config: TableConfig, modifiers: HandModifiers, seatsIn: readonly SeatInput[], buttonSeat: number, rng: Rng): Started {
   if (!ENABLED_VARIANTS.includes(config.variant)) return setupError("VARIANT_NOT_ENABLED", `${config.variant} is not enabled in engine ${ENGINE_VERSION}`);
   const variant = VARIANTS[config.variant];
   if (!isPosInt(config.smallBlind) || !isPosInt(config.bigBlind) || config.bigBlind < config.smallBlind || !isNonNegInt(config.ante)) {
     return setupError("BAD_CONFIG", "blinds must be positive integers with bigBlind >= smallBlind; ante a non-negative integer");
   }
-  for (const key of ["bombPot", "ritAllowed", "bounty72", "jackpotDrop"] as const) {
-    if (modifiers[key] !== undefined && modifiers[key] !== false) return setupError("UNSUPPORTED_MODIFIER", `${key} arrives in a later phase`);
-  }
+  const mods = applyModifiers(modifiers);
+  if (typeof mods === "string") return setupError("BAD_MODIFIER", mods);
+  if (mods.bounty72 > 0 && !variant.bountyEligible) return setupError("BAD_MODIFIER", `the 7-2 game does not apply to ${config.variant}`);
   const boardsCount = modifiers.boards ?? variant.boards;
   if (!isPosInt(boardsCount)) return setupError("BAD_MODIFIER", "boards must be a positive integer");
 
@@ -99,8 +119,10 @@ export function newHand(config: TableConfig, modifiers: HandModifiers, seatsIn: 
   const dealOrder = [...sorted.slice(bi + 1), ...sorted.slice(0, bi + 1)].map((x) => x.seat);
   const sbSeat = headsUp ? buttonSeat : dealOrder[0]!;
   const bbSeat = headsUp ? dealOrder[0]! : dealOrder[1]!;
+  const bomb = mods.bombPot > 0;
 
   const extra = modifiers.extraBlindPosts ?? [];
+  if (bomb && extra.length > 0) return setupError("BAD_MODIFIER", "a bomb pot has no blinds, so no extra blind posts");
   for (const seat of extra) {
     if (!seatNums.includes(seat) || seat === sbSeat || seat === bbSeat) return setupError("BAD_MODIFIER", `extra blind post for seat ${seat} is not allowed`);
   }
@@ -129,15 +151,22 @@ export function newHand(config: TableConfig, modifiers: HandModifiers, seatsIn: 
       lastAction: null,
       shown: false,
       mucked: false,
+      shownCards: [],
+      discarded: null,
     })),
     deck,
     deckIndex: 0,
     burns: [],
+    modifiers: mods,
     boards: Array.from({ length: boardsCount }, () => []),
+    secondRun: null,
+    ritVotes: null,
+    rabbit: null,
+    bounty: null,
     street: "PREFLOP",
     status: "BETTING",
     toAct: null,
-    currentBet: config.bigBlind,
+    currentBet: bomb ? 0 : config.bigBlind,
     lastFullRaiseSize: config.bigBlind,
     streetAggressor: null,
     showdownAggressor: null,
@@ -151,7 +180,7 @@ export function newHand(config: TableConfig, modifiers: HandModifiers, seatsIn: 
       engineVersion: ENGINE_VERSION,
       variant: config.variant,
       config: { ...config },
-      modifiers: { boards: boardsCount, extraBlindPosts: [...extra] },
+      modifiers: { boards: boardsCount, extraBlindPosts: [...extra], ...mods },
       button: buttonSeat,
       sbSeat,
       bbSeat,
@@ -173,16 +202,31 @@ export function newHand(config: TableConfig, modifiers: HandModifiers, seatsIn: 
     st.allIn = st.stack === 0;
     events.push(pub("FORCED_BET_POSTED", { seat, kind, amount: paid, allIn: st.allIn }));
   };
-  if (config.ante > 0) for (const seat of dealOrder) post(seat, config.ante, "ANTE", false);
-  post(sbSeat, config.smallBlind, "SB", true);
-  post(bbSeat, config.bigBlind, "BB", true);
-  for (const seat of extra) post(seat, config.bigBlind, "EXTRA_BB", true);
+  if (bomb) {
+    // Bomb pot (§15.2): everyone posts the same dead amount; short stacks are all-in. No blinds, no ante.
+    for (const seat of dealOrder) post(seat, mods.bombPot, "BOMB", false);
+  } else {
+    if (config.ante > 0) for (const seat of dealOrder) post(seat, config.ante, "ANTE", false);
+    post(sbSeat, config.smallBlind, "SB", true);
+    post(bbSeat, config.bigBlind, "BB", true);
+    for (const seat of extra) post(seat, config.bigBlind, "EXTRA_BB", true);
+  }
 
   for (const seat of dealOrder) {
     events.push({ type: "HOLE_CARDS_DEALT", visibility: "SEAT_PRIVATE", seat, payload: { seat, cards: [...seatOf(s, seat)!.holeCards] } });
   }
 
-  progress(s, events, bbSeat);
+  if (bomb) {
+    // Preflop betting is skipped: the flop comes at once (after the discard, if the variant has one) and the first
+    // live seat left of the button acts.
+    if (variant.discard) startDiscard(s, events);
+    else {
+      dealStreet(s, events, "FLOP");
+      progress(s, events, buttonSeat);
+    }
+  } else {
+    progress(s, events, bbSeat);
+  }
   return { ok: true, state: s, events };
 }
 
@@ -234,12 +278,16 @@ export function legalActions(state: HandState, seat: number): LegalActions | nul
   };
 }
 
-export function pendingInputs(state: HandState): { seat: number; kind: "ACTION" }[] {
-  return state.status === "BETTING" && state.toAct !== null ? [{ seat: state.toAct, kind: "ACTION" }] : [];
+/** Inputs the hand is waiting for: one seat's action, run-it-twice votes, or discards. */
+export function pendingInputs(state: HandState): { seat: number; kind: "ACTION" | "RIT_VOTE" | "DISCARD" }[] {
+  if (state.status === "BETTING" && state.toAct !== null) return [{ seat: state.toAct, kind: "ACTION" }];
+  if (state.status === "RIT_DECISION") return (state.ritVotes ?? []).filter((v) => v.vote === null).map((v) => ({ seat: v.seat, kind: "RIT_VOTE" as const }));
+  if (state.status === "DISCARD") return state.seats.filter((x) => !x.folded && x.discarded === null).map((x) => ({ seat: x.seat, kind: "DISCARD" as const }));
+  return [];
 }
 
 export function isSettled(state: HandState): boolean {
-  return state.status !== "BETTING";
+  return state.status === "POST_HAND" || state.status === "CLOSED";
 }
 
 const ACTIONS: readonly ActionType[] = ["FOLD", "CHECK", "CALL", "BET", "RAISE", "ALL_IN"];
@@ -247,27 +295,37 @@ const ACTIONS: readonly ActionType[] = ["FOLD", "CHECK", "CALL", "BET", "RAISE",
 export function apply(state: HandState, input: HandInput): Transition {
   switch (input?.type) {
     case "ACTION":
-    case "TIMEOUT":
       return applyAction(state, input);
+    case "TIMEOUT":
+      if (state.status === "RIT_DECISION") return applyVote(state, input.seat, false, true);
+      if (state.status === "DISCARD") {
+        // §9: a timed-out seat discards the card it received in the last deal round.
+        const st = seatOf(state, input.seat);
+        return applyDiscard(state, input.seat, st ? st.holeCards[st.holeCards.length - 1]! : ("" as Card), true);
+      }
+      return applyAction(state, input);
+    case "RIT_VOTE":
+      return applyVote(state, input.seat, input.vote, false);
+    case "SHOW_CARDS":
+      return applyShow(state, input.seat, input.cards);
+    case "RABBIT_HUNT":
+      return applyRabbit(state, input.seat);
     case "CLOSE_HAND": {
-      if (state.status === "BETTING") return ruleError("HAND_IN_PROGRESS", "the hand is still being played");
       if (state.status === "CLOSED") return ruleError("HAND_COMPLETE", "the hand is already closed");
+      if (state.status !== "POST_HAND") return ruleError("HAND_IN_PROGRESS", "the hand is still being played");
       const s = cloneState(state);
       s.status = "CLOSED";
       return { ok: true, state: s, events: [pub("HAND_CLOSED", { stacks: s.seats.map((x) => ({ seat: x.seat, stack: x.stack })) })] };
     }
     case "DISCARD":
-    case "RIT_VOTE":
-    case "SHOW_CARDS":
-    case "RABBIT_HUNT":
-      return ruleError("NOT_OFFERED", `${input.type} is not offered in engine ${ENGINE_VERSION}`);
+      return applyDiscard(state, input.seat, input.card, false);
     default:
       return ruleError("ILLEGAL_ACTION", "unknown input");
   }
 }
 
 function applyAction(state: HandState, input: Extract<HandInput, { type: "ACTION" | "TIMEOUT" }>): Transition {
-  if (state.status !== "BETTING") return ruleError("HAND_COMPLETE", "the hand is over");
+  if (state.status !== "BETTING") return ruleError(isSettled(state) ? "HAND_COMPLETE" : "NOT_OFFERED", "no betting action is expected now");
   const before = seatOf(state, input.seat);
   if (!before) return ruleError("UNKNOWN_SEAT", `seat ${input.seat} is not in this hand`);
   if (state.toAct !== input.seat) return ruleError("NOT_YOUR_TURN", `it is seat ${state.toAct}'s turn`);
@@ -346,7 +404,7 @@ function applyAction(state: HandState, input: Extract<HandInput, { type: "ACTION
   return { ok: true, state: s, events };
 }
 
-/** Moves the hand forward until a seat must act or the hand settles. Mutates the (already cloned) state. */
+/** Moves the hand forward until a seat must act, a decision is needed, or the hand settles. Mutates `s`. */
 function progress(s: HandState, events: DomainEvent[], after: number): void {
   let from = after;
   for (;;) {
@@ -377,36 +435,147 @@ function progress(s: HandState, events: DomainEvent[], after: number): void {
       showdown(s, events);
       return;
     }
+    // Pineapple (§9): after preflop betting, every live seat discards before the flop.
+    if (s.street === "PREFLOP" && VARIANTS[s.config.variant].discard && live.some((x) => x.discarded === null)) {
+      startDiscard(s, events);
+      return;
+    }
     const canAct = live.filter((x) => !x.allIn).length;
     if (canAct >= 2) {
       dealStreet(s, events, nextStreet(s.street));
       from = s.button;
       continue;
     }
-    s.allInRunout = true;
-    for (let st: Street = s.street; st !== "RIVER"; ) {
-      st = nextStreet(st);
-      dealStreet(s, events, st);
-    }
-    showdown(s, events);
+    noMoreBetting(s, events);
     return;
   }
+}
+
+/** No more betting is possible: the rest of the board is dealt (after a run-it-twice decision if offered). */
+function noMoreBetting(s: HandState, events: DomainEvent[]): void {
+  const live = s.seats.filter((x) => !x.folded);
+  s.allInRunout = true;
+  if (s.modifiers.revealAllIn) revealAllLive(s, events);
+  if (ritOffered(s)) {
+    s.status = "RIT_DECISION";
+    s.ritVotes = live.map((x) => ({ seat: x.seat, vote: null }));
+    events.push(pub("RIT_OFFERED", { seats: live.map((x) => x.seat) }));
+    return;
+  }
+  runout(s, events, 1);
+}
+
+function startDiscard(s: HandState, events: DomainEvent[]): void {
+  s.status = "DISCARD";
+  s.toAct = null;
+  events.push(pub("DISCARD_STARTED", { seats: s.seats.filter((x) => !x.folded).map((x) => x.seat) }));
+}
+
+/**
+ * Discard step (§9): simultaneous, any order; all-in seats discard too. The card is private to its owner and dead.
+ * When the last discard is in, the flop is dealt and betting goes on (or the board runs out if betting is closed).
+ */
+function applyDiscard(state: HandState, seat: number, card: Card, byTimeout: boolean): Transition {
+  if (state.status !== "DISCARD") return ruleError(isSettled(state) ? "HAND_COMPLETE" : "NOT_OFFERED", "no discard is expected now");
+  const st = seatOf(state, seat);
+  if (!st) return ruleError("UNKNOWN_SEAT", `seat ${seat} is not in this hand`);
+  if (st.folded) return ruleError("NOT_OFFERED", "a folded seat does not discard");
+  if (st.discarded !== null) return ruleError("ILLEGAL_ACTION", "this seat already discarded");
+  if (!st.holeCards.includes(card)) return ruleError("BAD_CARD", "discard one of your own cards");
+  const s = cloneState(state);
+  const me = seatOf(s, seat)!;
+  me.holeCards = me.holeCards.filter((c) => c !== card);
+  me.discarded = card;
+  const events: DomainEvent[] = [
+    { type: "DISCARD_MADE", visibility: "SEAT_PRIVATE", seat, payload: { seat, card, byTimeout } },
+    pub("DISCARD_DONE", { seat, byTimeout }),
+  ];
+  const live = s.seats.filter((x) => !x.folded);
+  if (live.every((x) => x.discarded !== null)) {
+    s.status = "BETTING";
+    if (live.filter((x) => !x.allIn).length >= 2) {
+      dealStreet(s, events, "FLOP");
+      progress(s, events, s.button);
+    } else {
+      noMoreBetting(s, events);
+    }
+  }
+  return { ok: true, state: s, events };
 }
 
 function nextStreet(street: Street): Street {
   return STREET_ORDER[STREET_ORDER.indexOf(street) + 1]!;
 }
 
-function dealStreet(s: HandState, events: DomainEvent[], street: Street): void {
+/** Cards one complete runout of the remaining streets needs (burns included) across every board. */
+function remainingRunCards(s: HandState): number {
+  const spec = VARIANTS[s.config.variant].boardStreets;
+  const from = STREET_ORDER.indexOf(s.street);
+  return spec.filter((b) => STREET_ORDER.indexOf(b.street) > from).reduce((a, b) => a + (b.cards + b.burn) * s.boardsCount, 0);
+}
+
+/** §10.2: allowed, betting closed with an all-in, streets to come, and enough cards for a second runout. */
+function ritOffered(s: HandState): boolean {
+  if (!s.modifiers.ritAllowed || s.street === "RIVER") return false;
+  const need = remainingRunCards(s);
+  return need > 0 && s.deckIndex + 2 * need <= s.deck.length;
+}
+
+function revealAllLive(s: HandState, events: DomainEvent[]): void {
+  const reveals = s.seats.filter((x) => !x.folded && !x.shown).map((x) => {
+    x.shown = true;
+    return { seat: x.seat, cards: [...x.holeCards] };
+  });
+  if (reveals.length) events.push(pub("HANDS_REVEALED", { reveals }));
+}
+
+function dealStreet(s: HandState, events: DomainEvent[], street: Street, run = 1, target: Card[][] = s.boards): void {
   const spec = VARIANTS[s.config.variant].boardStreets.find((b) => b.street === street)!;
   for (let b = 0; b < s.boardsCount; b++) {
     for (let k = 0; k < spec.burn; k++) s.burns.push(s.deck[s.deckIndex++]!);
     const cards: Card[] = [];
     for (let k = 0; k < spec.cards; k++) cards.push(s.deck[s.deckIndex++]!);
-    s.boards[b]!.push(...cards);
-    events.push(pub("STREET_DEALT", { run: 1, board: b + 1, street, cards }));
+    target[b]!.push(...cards);
+    events.push(pub("STREET_DEALT", { run, board: b + 1, street, cards }));
   }
-  s.street = street;
+  if (run === 1) s.street = street;
+}
+
+/** Deals the remaining streets once, or twice after an agreed run it twice (§15.1), then goes to showdown. */
+function runout(s: HandState, events: DomainEvent[], runs: 1 | 2): void {
+  const shared = s.boards.map((b) => [...b]);
+  const closedOn = s.street;
+  for (let st: Street = closedOn; st !== "RIVER"; ) {
+    st = nextStreet(st);
+    dealStreet(s, events, st, 1);
+  }
+  if (runs === 2) {
+    s.secondRun = shared;
+    for (let st: Street = closedOn; st !== "RIVER"; ) {
+      st = nextStreet(st);
+      dealStreet(s, events, st, 2, s.secondRun);
+    }
+  }
+  showdown(s, events);
+}
+
+function applyVote(state: HandState, seat: number, vote: boolean, timeout: boolean): Transition {
+  if (state.status !== "RIT_DECISION") return ruleError(isSettled(state) ? "HAND_COMPLETE" : "NOT_OFFERED", "run it twice is not being decided now");
+  if (!seatOf(state, seat)) return ruleError("UNKNOWN_SEAT", `seat ${seat} is not in this hand`);
+  const v = state.ritVotes!.find((x) => x.seat === seat);
+  if (!v) return ruleError("NOT_OFFERED", "this seat is not in the pot");
+  if (v.vote !== null) return ruleError("ALREADY_DONE", "this seat already voted");
+  if (typeof vote !== "boolean") return ruleError("ILLEGAL_ACTION", "the vote must be yes or no");
+  const s = cloneState(state);
+  s.ritVotes!.find((x) => x.seat === seat)!.vote = vote;
+  const events: DomainEvent[] = [pub("RIT_VOTED", { seat, vote, timeout })];
+  // Unanimous yes runs twice; the first no (or timeout) decides on one run at once (RQ-18, RQ-45).
+  const decided = !vote ? 1 : s.ritVotes!.every((x) => x.vote === true) ? 2 : null;
+  if (decided === null) return { ok: true, state: s, events };
+  s.status = "BETTING";
+  events.push(pub("RIT_DECIDED", { runs: decided }));
+  runout(s, events, decided);
+  return { ok: true, state: s, events };
 }
 
 function returnUncalled(s: HandState, events: DomainEvent[]): void {
@@ -423,7 +592,7 @@ function returnUncalled(s: HandState, events: DomainEvent[]): void {
   events.push(pub("UNCALLED_RETURNED", { seat: top.seat, amount: diff }));
 }
 
-function potsFromContributions(s: HandState) {
+function potsFromContributions(s: HandState): Pot[] {
   return buildPots(s.seats.map((x) => ({ seat: x.seat, contribution: x.totalContribution, folded: x.folded, allIn: x.allIn })));
 }
 
@@ -431,6 +600,33 @@ function potsFromContributions(s: HandState) {
 function oddChipOrder(s: HandState, seats: readonly number[]): number[] {
   const order = clockwiseAfter(s, s.button).map((x) => x.seat);
   return [...seats].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+}
+
+/**
+ * Jackpot drop (§16.1): when the hand saw a flop (and is not a bomb pot), min(drop, main pot) leaves the main pot
+ * before awarding. The chips are attributed to the main pot's contributors in proportion (floored; the remainder
+ * one chip at a time in odd-chip order), so a session jackpot can be returned pro rata later (LEDG-006).
+ */
+function takeJackpotDrop(s: HandState, events: DomainEvent[], pots: Pot[]): NonNullable<HandState["result"]>["jackpotDrop"] {
+  if (s.modifiers.jackpotDrop <= 0 || s.modifiers.bombPot > 0 || s.boards[0]!.length < 3 || pots.length === 0) return null;
+  const main = pots[0]!;
+  const amount = Math.min(s.modifiers.jackpotDrop, main.amount);
+  if (amount <= 0) return null;
+  const allInLevels = s.seats.filter((x) => !x.folded && x.allIn && x.totalContribution > 0).map((x) => x.totalContribution);
+  const level = Math.min(Math.max(...s.seats.map((x) => x.totalContribution)), ...allInLevels);
+  const parts = s.seats.map((x) => ({ seat: x.seat, c: Math.min(x.totalContribution, level) })).filter((x) => x.c > 0);
+  const total = parts.reduce((a, x) => a + x.c, 0);
+  const shares = parts.map((x) => ({ seat: x.seat, amount: Math.floor((amount * x.c) / total) }));
+  let rest = amount - shares.reduce((a, x) => a + x.amount, 0);
+  for (const seat of oddChipOrder(s, shares.map((x) => x.seat))) {
+    if (rest === 0) break;
+    shares.find((x) => x.seat === seat)!.amount += 1;
+    rest -= 1;
+  }
+  pots[0] = { amount: main.amount - amount, eligible: main.eligible };
+  const drop = { amount, shares: shares.filter((x) => x.amount > 0) };
+  events.push(pub("JACKPOT_DROP", drop));
+  return drop;
 }
 
 function award(s: HandState, events: DomainEvent[], potIndex: number, amount: number, run: number, board: number, winners: number[], handName: string | null): PortionAward {
@@ -447,22 +643,34 @@ function settle(s: HandState, events: DomainEvent[], result: Omit<NonNullable<Ha
   s.status = "POST_HAND";
   s.result = { ...result, uncalled: s.uncalled.map((u) => ({ ...u })) };
   events.push(pub("HAND_SETTLED", { stacks: s.seats.map((x) => ({ seat: x.seat, stack: x.stack })) }));
+  payBounty(s, events);
 }
 
 function finishByFold(s: HandState, events: DomainEvent[], winner: SeatState): void {
   returnUncalled(s, events);
   const pots = potsFromContributions(s);
+  const drop = takeJackpotDrop(s, events, pots);
   const awarded: AwardedPot[] = [];
   for (let i = pots.length - 1; i >= 0; i--) {
     const pot = pots[i]!;
-    awarded.unshift({ index: i, amount: pot.amount, eligible: pot.eligible, portions: [award(s, events, i, pot.amount, 1, 1, [winner.seat], null)] });
+    const portions = pot.amount > 0 ? [award(s, events, i, pot.amount, 1, 1, [winner.seat], null)] : [];
+    awarded.unshift({ index: i, amount: pot.amount, eligible: pot.eligible, portions });
   }
-  settle(s, events, { endedBy: "FOLD", pots: awarded, reveals: [], mucks: [] });
+  settle(s, events, { endedBy: "FOLD", pots: awarded, reveals: [], mucks: [], runs: 1, jackpotDrop: drop });
+}
+
+/** The board a portion is played on: run 1 is `boards`, run 2 is `secondRun`. */
+function portionBoard(s: HandState, run: number, board: number): Card[] {
+  return (run === 0 ? s.boards : s.secondRun!)[board]!;
 }
 
 function showdown(s: HandState, events: DomainEvent[]): void {
   const live = s.seats.filter((x) => !x.folded);
-  const values = new Map<number, number[]>(live.map((x) => [x.seat, s.boards.map((b) => bestHandValue(s.handUse, x.holeCards, b))]));
+  const runs = s.secondRun ? 2 : 1;
+  const B = s.boardsCount;
+  const portionsCount = runs * B;
+  const valuesOf = (st: SeatState) => Array.from({ length: portionsCount }, (_, p) => bestHandValue(s.handUse, st.holeCards, portionBoard(s, Math.floor(p / B), p % B)));
+  const values = new Map<number, number[]>(live.map((x) => [x.seat, valuesOf(x)]));
   const pots = potsFromContributions(s);
 
   const firstSeat = s.showdownAggressor !== null && live.some((x) => x.seat === s.showdownAggressor) ? s.showdownAggressor : clockwiseAfter(s, s.button).find((x) => !x.folded)!.seat;
@@ -474,15 +682,16 @@ function showdown(s: HandState, events: DomainEvent[]): void {
   const mucks: number[] = [];
   for (const st of order) {
     const v = values.get(st.seat)!;
-    const canWin = pots.some((p, pi) => p.eligible.includes(st.seat) && v.some((val, b) => val >= (bestShown.get(`${pi}:${b}`) ?? -1)));
-    if (s.allInRunout || reveals.length === 0 || canWin) {
+    const canWin = pots.some((p, pi) => p.eligible.includes(st.seat) && v.some((val, q) => val >= (bestShown.get(`${pi}:${q}`) ?? -1)));
+    if (s.allInRunout || st.shown || reveals.length === 0 || canWin) {
       st.shown = true;
       const names = v.map(describeHand);
-      reveals.push({ seat: st.seat, cards: [...st.holeCards], values: [...v], handNames: names });
+      const bestCards = v.map((_, p) => bestFive(s.handUse, st.holeCards, portionBoard(s, Math.floor(p / B), p % B)));
+      reveals.push({ seat: st.seat, cards: [...st.holeCards], values: [...v], handNames: names, bestCards });
       events.push(pub("SHOWDOWN_REVEAL", { seat: st.seat, cards: [...st.holeCards], values: [...v], handNames: names }));
       pots.forEach((p, pi) => {
         if (!p.eligible.includes(st.seat)) return;
-        v.forEach((val, b) => bestShown.set(`${pi}:${b}`, Math.max(bestShown.get(`${pi}:${b}`) ?? -1, val)));
+        v.forEach((val, q) => bestShown.set(`${pi}:${q}`, Math.max(bestShown.get(`${pi}:${q}`) ?? -1, val)));
       });
     } else {
       st.mucked = true;
@@ -491,21 +700,111 @@ function showdown(s: HandState, events: DomainEvent[]): void {
     }
   }
 
+  const drop = takeJackpotDrop(s, events, pots);
   const awarded: AwardedPot[] = [];
   for (let i = pots.length - 1; i >= 0; i--) {
     const pot = pots[i]!;
     const contenders = pot.eligible.filter((seat) => seatOf(s, seat)!.shown);
     const pool = contenders.length > 0 ? contenders : pot.eligible;
     const portions: PortionAward[] = [];
-    const runShares = splitAmount(pot.amount, 1);
-    runShares.forEach((runAmount, r) => {
-      splitAmount(runAmount, s.boardsCount).forEach((amount, b) => {
-        const best = Math.max(...pool.map((seat) => values.get(seat)![b]!));
-        const winners = pool.filter((seat) => values.get(seat)![b] === best);
-        portions.push(award(s, events, i, amount, r + 1, b + 1, winners, describeHand(best)));
+    if (pot.amount > 0) {
+      splitAmount(pot.amount, runs).forEach((runAmount, r) => {
+        splitAmount(runAmount, B).forEach((amount, b) => {
+          const q = r * B + b;
+          const best = Math.max(...pool.map((seat) => values.get(seat)![q]!));
+          const winners = pool.filter((seat) => values.get(seat)![q] === best);
+          portions.push(award(s, events, i, amount, r + 1, b + 1, winners, describeHand(best)));
+        });
       });
-    });
+    }
     awarded.unshift({ index: i, amount: pot.amount, eligible: pot.eligible, portions });
   }
-  settle(s, events, { endedBy: "SHOWDOWN", pots: awarded, reveals, mucks });
+  settle(s, events, { endedBy: "SHOWDOWN", pots: awarded, reveals, mucks, runs, jackpotDrop: drop });
+}
+
+// ------------------------------------------------------------------ post-hand: show cards, rabbit hunt, 7-2 bounty
+
+function applyShow(state: HandState, seat: number, cards: readonly Card[]): Transition {
+  if (state.status !== "POST_HAND") return ruleError(state.status === "CLOSED" ? "HAND_COMPLETE" : "HAND_IN_PROGRESS", "cards can be shown once the hand is over");
+  if (!state.modifiers.showCards) return ruleError("NOT_OFFERED", "showing cards is turned off at this table");
+  const st = seatOf(state, seat);
+  if (!st) return ruleError("UNKNOWN_SEAT", `seat ${seat} was not dealt in`);
+  if (!Array.isArray(cards) || cards.length === 0 || new Set(cards).size !== cards.length) return ruleError("BAD_CARD", "choose one or more of your cards");
+  if (cards.some((c) => !st.holeCards.includes(c))) return ruleError("BAD_CARD", "you can only show your own cards (never a discard)");
+  const fresh = cards.filter((c) => !st.shown && !st.shownCards.includes(c));
+  if (fresh.length === 0) return ruleError("ALREADY_DONE", "those cards are already showing");
+  const s = cloneState(state);
+  const me = seatOf(s, seat)!;
+  me.shownCards = st.holeCards.filter((c) => me.shownCards.includes(c) || fresh.includes(c));
+  const events: DomainEvent[] = [pub("CARDS_SHOWN", { seat, cards: fresh })];
+  payBounty(s, events);
+  return { ok: true, state: s, events };
+}
+
+/**
+ * Rabbit hunt (§15.4): after a hand ended by folds before the board was complete, any dealt-in seat may see the
+ * cards that would have come, from the real deck order with burns skipped (never shown). Informational only.
+ */
+function applyRabbit(state: HandState, seat: number): Transition {
+  if (state.status !== "POST_HAND") return ruleError(state.status === "CLOSED" ? "HAND_COMPLETE" : "HAND_IN_PROGRESS", "rabbit hunting is for after the hand");
+  if (!state.modifiers.rabbitHunt) return ruleError("NOT_OFFERED", "rabbit hunting is turned off at this table");
+  if (!seatOf(state, seat)) return ruleError("UNKNOWN_SEAT", `seat ${seat} was not dealt in`);
+  if (state.rabbit) return ruleError("ALREADY_DONE", "the rabbit was already hunted this hand");
+  const missing = rabbitCards(state);
+  if (!missing) return ruleError("NOT_OFFERED", "there are no board cards left to hunt");
+  const s = cloneState(state);
+  s.rabbit = missing;
+  return { ok: true, state: s, events: [pub("RABBIT_DEALT", { requestedBy: seat, boards: missing.map((b) => [...b]) })] };
+}
+
+/** The cards the remaining streets would have dealt, per board; null when none remain or the deck is too short. */
+export function rabbitCards(state: HandState): Card[][] | null {
+  if (state.result?.endedBy !== "FOLD") return null;
+  const spec = VARIANTS[state.config.variant].boardStreets;
+  const dealt = state.boards[0]!.length;
+  let seen = 0;
+  const remaining = spec.filter((b) => {
+    seen += b.cards;
+    return seen > dealt;
+  });
+  if (remaining.length === 0) return null;
+  let i = state.deckIndex;
+  const out: Card[][] = Array.from({ length: state.boardsCount }, () => []);
+  for (const st of remaining) {
+    for (let b = 0; b < state.boardsCount; b++) {
+      i += st.burn;
+      for (let k = 0; k < st.cards; k++) {
+        if (i >= state.deck.length) return null;
+        out[b]!.push(state.deck[i++]!);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * 7-2 game (§15.3): a seat holding exactly a 7 and a 2 that won every portion of the main pot alone and has shown
+ * both cards (at showdown, or afterwards with Show cards) collects the bounty from every other dealt-in seat,
+ * capped at each payer's stack. Paid once per hand.
+ */
+function payBounty(s: HandState, events: DomainEvent[]): void {
+  const amount = s.modifiers.bounty72;
+  if (amount <= 0 || s.bounty || !s.result) return;
+  const main = s.result.pots[0];
+  if (!main || main.portions.length === 0) return;
+  for (const st of s.seats) {
+    if (st.folded || st.holeCards.length !== 2) continue;
+    const ranks = st.holeCards.map(rankValue).sort((a, b) => a - b);
+    if (ranks[0] !== 2 || ranks[1] !== 7) continue;
+    if (!main.portions.every((p) => p.winners.length === 1 && p.winners[0] === st.seat)) continue;
+    const showing = st.shown || st.holeCards.every((c) => st.shownCards.includes(c));
+    if (!showing) continue;
+    const payments = s.seats.filter((x) => x.seat !== st.seat).map((x) => ({ seat: x.seat, amount: Math.min(amount, x.stack) })).filter((x) => x.amount > 0);
+    for (const p of payments) seatOf(s, p.seat)!.stack -= p.amount;
+    const total = payments.reduce((a, p) => a + p.amount, 0);
+    st.stack += total;
+    s.bounty = { winner: st.seat, payments };
+    events.push(pub("BOUNTY_PAID", { winner: st.seat, payments, total }));
+    return;
+  }
 }

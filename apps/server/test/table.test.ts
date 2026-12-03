@@ -1,7 +1,7 @@
 // Table service over WebSocket: auth, server authority, redaction, timers, next hand, reconnect.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TIMEOUTS_BEFORE_SIT_OUT } from "../src/table";
-import { actorReady, allUntil, createTable, joinTable, passive, startServer, sync, TestClient, type TestServer } from "./helpers";
+import { actorReady, allUntil, createTable, joinTable, passive, sit, startServer, sync, TestClient, type TestServer } from "./helpers";
 
 let srv: TestServer;
 let clients: TestClient[] = [];
@@ -22,9 +22,9 @@ async function threeSeated(): Promise<{ host: TestClient; b: TestClient; c: Test
   const b = await TestClient.connect(srv.port, t.tableId, bTok);
   const c = await TestClient.connect(srv.port, t.tableId, cTok);
   clients.push(host, b, c);
-  expect(await host.intent({ type: "SIT", seat: 1, buyIn: 200 })).toMatchObject({ type: "ACK" });
-  expect(await b.intent({ type: "SIT", seat: 3, buyIn: 200 })).toMatchObject({ type: "ACK" });
-  expect(await c.intent({ type: "SIT", seat: 5, buyIn: 200 })).toMatchObject({ type: "ACK" });
+  expect(await sit(host, 1, 200, host)).toMatchObject({ type: "ACK" });
+  expect(await sit(b, 3, 200, host)).toMatchObject({ type: "ACK" });
+  expect(await sit(c, 5, 200, host)).toMatchObject({ type: "ACK" });
   return { host, b, c, tableId: t.tableId, tokens: { host: t.hostToken, b: bTok, c: cTok } };
 }
 
@@ -65,12 +65,14 @@ describe("seating and starting", () => {
     const b = await TestClient.connect(srv.port, t.tableId, await joinTable(srv.base, t.inviteToken, "Ben"));
     clients.push(host, b);
     expect(await host.intent({ type: "START" })).toMatchObject({ type: "REJECT", code: "NOT_ENOUGH_PLAYERS" });
-    expect(await host.intent({ type: "SIT", seat: 2, buyIn: 10 })).toMatchObject({ type: "REJECT", code: "BUY_IN_OUT_OF_RANGE" });
-    expect(await host.intent({ type: "SIT", seat: 7, buyIn: 100 })).toMatchObject({ type: "REJECT", code: "VALIDATION" });
-    expect(await host.intent({ type: "SIT", seat: 2, buyIn: 100 })).toMatchObject({ type: "ACK" });
-    expect(await host.intent({ type: "SIT", seat: 4, buyIn: 100 })).toMatchObject({ type: "REJECT", code: "ALREADY_SEATED" });
-    expect(await b.intent({ type: "SIT", seat: 2, buyIn: 100 })).toMatchObject({ type: "REJECT", code: "SEAT_TAKEN" });
-    expect(await b.intent({ type: "SIT", seat: 4, buyIn: 100 })).toMatchObject({ type: "ACK" });
+    expect(await sit(host, 2, 10, host)).toMatchObject({ type: "REJECT", code: "BUY_IN_TOO_SMALL" });
+    expect(await sit(host, 7, 100, host)).toMatchObject({ type: "REJECT", code: "VALIDATION" });
+    expect(await sit(host, 2, 100, host)).toMatchObject({ type: "ACK" }); // the host's own request is approved at once
+    expect(host.latest!.you.seat).toBe(2);
+    expect(await sit(host, 4, 100, host)).toMatchObject({ type: "REJECT", code: "ALREADY_SEATED" });
+    expect(await sit(b, 2, 100, host)).toMatchObject({ type: "REJECT", code: "SEAT_TAKEN" });
+    expect(await sit(b, 4, 100, host, { nickname: "host" })).toMatchObject({ type: "REJECT", code: "NICKNAME_TAKEN" });
+    expect(await sit(b, 4, 100, host)).toMatchObject({ type: "ACK" });
     await host.until(() => host.latest!.canStart, "canStart");
     expect(b.latest!.canStart).toBe(false);
     expect(await b.intent({ type: "START" })).toMatchObject({ type: "REJECT", code: "NOT_HOST" });
@@ -152,8 +154,14 @@ describe("action timer", () => {
     const slow = await actorReady(all);
     const v = slow.latest!;
     expect(v.turn!.deadline - (srv.time.now())).toBe(30_000);
+    expect(v.you.timeBankSec).toBe(60);
     srv.time.advance(30_000);
+    // The normal timer ran out: the 60 s time bank kicks in before anything is auto-played (SEAT-003/004).
+    await slow.until(() => slow.latest!.turn?.timeBank === true, "time bank activated");
+    expect(slow.latest!.turn!.deadline - srv.time.now()).toBe(60_000);
+    srv.time.advance(60_000);
     await slow.until(() => slow.latest!.hand!.seats.find((s) => s.seat === slow.seat)!.folded, "auto fold");
+    expect(slow.latest!.you.timeBankSec).toBe(0);
     expect(slow.latest!.hand!.seats.find((s) => s.seat === slow.seat)!.lastAction).toBe("FOLD");
 
     // Time out the same player again in later hands until they are sat out.
@@ -225,20 +233,74 @@ describe("leaving and buying in again", () => {
     expect(leaver.latest!.you.seat).toBeNull();
   });
 
-  it("a busted player can buy in again and posts a big blind to come back in", async () => {
+  it("rebuys during a hand are queued, can repeat, and are added when the hand ends (RQ-44)", async () => {
     const { host, b, c } = await threeSeated();
     await host.intent({ type: "START" });
     const all = [host, b, c];
     await allUntil(all, (v) => v.handNumber === 1 && v.turn !== null, "hand 1");
-    expect(await host.intent({ type: "REBUY", amount: 100 })).toMatchObject({ type: "REJECT", code: "NOT_BUSTED" });
-    // Everyone all-in until someone busts.
-    for (let guard = 0; guard < 20 && host.latest!.hand?.status === "BETTING"; guard++) await passive(all, "shove");
+    expect(await host.intent({ type: "REBUY", amount: 39 })).toMatchObject({ type: "REJECT", code: "BUY_IN_TOO_SMALL" });
+    expect(await host.intent({ type: "REBUY", amount: 100 })).toMatchObject({ type: "ACK" });
+    expect(await host.intent({ type: "REBUY", amount: 50 })).toMatchObject({ type: "ACK" });
+    await host.until(() => host.latest!.you.pendingChips === 150, "pending 150");
+    for (let guard = 0; guard < 20 && host.latest!.hand?.status === "BETTING"; guard++) await passive(all, "fold");
+    await allUntil(all, (v) => v.hand?.status === "POST_HAND", "hand over");
+    const before = host.latest!.hand!.seats.find((s) => s.seat === 1)!.stack;
     srv.time.advance(5000);
+    await allUntil(all, (v) => v.handNumber === 2, "hand 2");
+    const v = host.latest!;
+    const committed = v.hand!.seats.find((s) => s.seat === 1)!.streetContribution;
+    expect(v.you.pendingChips).toBe(0);
+    expect(v.seats[0]!.player!.stack + committed).toBe(before + 150);
+  });
+
+  it("a busted player can buy in again for any amount at or above the minimum, with no cap", async () => {
+    const { host, b, c } = await threeSeated();
+    await host.intent({ type: "START" });
+    const all = [host, b, c];
+    await allUntil(all, (v) => v.handNumber === 1 && v.turn !== null, "hand 1");
+    for (let guard = 0; guard < 20 && host.latest!.hand?.status === "BETTING"; guard++) await passive(all, "shove");
+    srv.time.advance(15_000); // break plus runout animation time
     await host.until(() => host.latest!.seats.some((s) => s.player?.status === "BUSTED"), "someone busted");
     const bustedSeat = host.latest!.seats.find((s) => s.player?.status === "BUSTED")!.seat;
     const busted = all.find((x) => x.seat === bustedSeat)!;
-    expect(await busted.intent({ type: "REBUY", amount: 5 })).toMatchObject({ type: "REJECT", code: "BUY_IN_OUT_OF_RANGE" });
-    expect(await busted.intent({ type: "REBUY", amount: 150 })).toMatchObject({ type: "ACK" });
-    await busted.until(() => busted.latest!.seats.find((s) => s.seat === bustedSeat)!.player!.stack === 150 || busted.latest!.seats.find((s) => s.seat === bustedSeat)!.player!.inHand, "rebought");
+    expect(await busted.intent({ type: "REBUY", amount: 5 })).toMatchObject({ type: "REJECT", code: "BUY_IN_TOO_SMALL" });
+    expect(await busted.intent({ type: "REBUY", amount: 25_000 })).toMatchObject({ type: "ACK" });
+    await busted.until(() => {
+      const seat = busted.latest!.seats.find((s) => s.seat === bustedSeat)!.player!;
+      return seat.stack === 25_000 || seat.inHand;
+    }, "rebought");
   });
 });
+
+describe("cues and reactions", () => {
+  it("attaches cues to the snapshot that follows an action, and not to later presence updates", async () => {
+    const { host, b, c } = await threeSeated();
+    await host.intent({ type: "START" });
+    const all = [host, b, c];
+    await allUntil(all, (v) => v.handNumber === 1 && v.turn !== null, "hand 1");
+    const first = host.frames.find((f) => f.type === "SNAPSHOT" && f.table.handNumber === 1);
+    expect(first && first.type === "SNAPSHOT" && first.table.cues.map((x) => x.kind)).toEqual(["HAND_STARTED", "BLIND", "BLIND"]);
+    const a = await actorReady(all);
+    await a.act("FOLD");
+    await sync(all);
+    expect(host.latest!.cues).toEqual([expect.objectContaining({ kind: "ACTION", seat: a.seat, action: "FOLD" })]);
+    await b.close();
+    await host.until(() => host.latest!.seats[2]!.player!.connected === false, "presence");
+    expect(host.latest!.cues).toEqual([]);
+  });
+
+  it("broadcasts reactions to everyone, from seated players only, at most one per 2 s", async () => {
+    const { host, b, c } = await threeSeated();
+    host.sendRaw({ type: "REACT", emoji: "🔥" });
+    await Promise.all([host, b, c].map((x) => x.until(() => x.frames.some((f) => f.type === "REACTION"), "reaction")));
+    expect(c.frames.find((f) => f.type === "REACTION")).toMatchObject({ type: "REACTION", seat: 1, emoji: "🔥" });
+    host.sendRaw({ type: "REACT", emoji: "😂" });
+    await host.until(() => host.frames.some((f) => f.type === "ERROR" && f.code === "RATE_LIMITED"), "rate limited");
+    srv.time.advance(2000);
+    host.sendRaw({ type: "REACT", emoji: "👏" });
+    await b.until(() => b.frames.filter((f) => f.type === "REACTION").length === 2, "second reaction");
+    host.sendRaw({ type: "REACT", emoji: "🍆" });
+    await host.until(() => host.frames.some((f) => f.type === "ERROR" && f.code === "VALIDATION"), "invalid emoji");
+  });
+});
+

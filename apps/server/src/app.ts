@@ -30,6 +30,8 @@ export interface AppDeps {
   readonly timers?: Timers;
   readonly log?: EventLog;
   readonly logger?: (line: string) => void;
+  /** Per-IP limits per minute for creating tables and following invites. Defaults follow security.md §6. */
+  readonly limits?: { readonly createPerMinute?: number; readonly joinPerMinute?: number };
 }
 
 export interface App {
@@ -94,8 +96,8 @@ export function createApp(deps: AppDeps): App {
   const timers = deps.timers ?? realTimers;
   const logger = deps.logger ?? (() => {});
   const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger });
-  const createLimiter = new RateLimiter(20, 60_000, clock);
-  const joinLimiter = new RateLimiter(10, 60_000, clock); // security.md §6: invite acceptance 10/min/IP
+  const createLimiter = new RateLimiter(deps.limits?.createPerMinute ?? 20, 60_000, clock);
+  const joinLimiter = new RateLimiter(deps.limits?.joinPerMinute ?? 10, 60_000, clock); // security.md §6: invite acceptance 10/min/IP
   const previewLimiter = new RateLimiter(60, 60_000, clock);
 
   const server = createServer(async (req, res) => {
@@ -130,7 +132,7 @@ export function createApp(deps: AppDeps): App {
           if (!body.ok) return sendError(res, body.status, body.code, body.message);
           const parsed = parseJoin(body.body);
           if (!parsed.ok) return sendError(res, 400, "VALIDATION", parsed.message);
-          const r = registry.join(token, parsed.value.nickname);
+          const r = registry.join(token);
           if (!r.ok) return sendError(res, r.status, r.code, r.message);
           const out: JoinResponse = { tableId: r.tableId, guestToken: r.guestToken };
           return sendJson(res, 200, out);
@@ -173,7 +175,7 @@ export function createApp(deps: AppDeps): App {
     const send = (msg: ServerMessage) => {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
     };
-    const conn: Connection = { send };
+    const conn: Connection = { send, close: () => ws.close(4004, "removed") };
     let session: { table: Table; alias: string } | null = null;
     const limiter = new RateLimiter(WS_MESSAGES_PER_SECOND, 1000, clock);
     let strikes = 0;
@@ -214,6 +216,11 @@ export function createApp(deps: AppDeps): App {
       }
       if (!session) {
         send({ type: "ERROR", code: "UNAUTHENTICATED", message: "Say HELLO first." });
+        return;
+      }
+      if (msg.type === "REACT") {
+        const r = session.table.react(session.alias, msg.emoji);
+        if (!r.ok) send({ type: "ERROR", code: r.code, message: r.message });
         return;
       }
       send(session.table.handle(session.alias, msg));

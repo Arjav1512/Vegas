@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanName, parseClientMessage, parseCreateTable, parseJoin, PROTOCOL_VERSION } from "../src/index";
 
-const goodTable = { tableName: "Friday game", hostNickname: "Ana", smallBlind: 1, bigBlind: 2, maxSeats: 6, minBuyIn: 80, maxBuyIn: 400, actionTimeoutSec: 30, ageConfirmed: true };
+const goodTable = { tableName: "Friday game", hostNickname: "Ana", smallBlind: 1, bigBlind: 2, maxSeats: 6, minBuyIn: 80, actionTimeoutSec: 30 };
 
 describe("protocol version", () => {
   it("is a positive integer", () => expect(Number.isInteger(PROTOCOL_VERSION) && PROTOCOL_VERSION > 0).toBe(true));
@@ -26,13 +26,14 @@ describe("parseCreateTable", () => {
   });
   const bad: Array<[string, Record<string, unknown>]> = [
     ["unknown field", { ...goodTable, admin: true }],
-    ["no age confirmation", { ...goodTable, ageConfirmed: false }],
+    ["an age field (the age gate was removed, RQ-61)", { ...goodTable, ageConfirmed: true }],
     ["fractional blind", { ...goodTable, smallBlind: 0.5 }],
     ["big blind below small blind", { ...goodTable, smallBlind: 5, bigBlind: 2 }],
     ["too many seats", { ...goodTable, maxSeats: 10 }],
     ["one seat", { ...goodTable, maxSeats: 1 }],
     ["min buy-in below big blind", { ...goodTable, minBuyIn: 1 }],
-    ["max below min", { ...goodTable, maxBuyIn: 50 }],
+    ["a max buy-in (there is none)", { ...goodTable, maxBuyIn: 400 }],
+    ["buy-in above the overflow guard", { ...goodTable, minBuyIn: 2_000_000_000 }],
     ["timer too short", { ...goodTable, actionTimeoutSec: 5 }],
     ["missing name", { ...goodTable, tableName: "" }],
     ["short nickname", { ...goodTable, hostNickname: "A" }],
@@ -43,13 +44,13 @@ describe("parseCreateTable", () => {
   });
 });
 
-describe("parseJoin", () => {
-  it("accepts a nickname with age confirmation", () => {
-    expect(parseJoin({ nickname: " Ben ", ageConfirmed: true })).toEqual({ ok: true, value: { nickname: "Ben", ageConfirmed: true } });
+describe("parseJoin (following a link needs no details)", () => {
+  it("accepts an empty body", () => {
+    expect(parseJoin({})).toEqual({ ok: true, value: {} });
+    expect(parseJoin(null)).toEqual({ ok: true, value: {} });
   });
-  it("rejects extras, missing confirmation and non-objects", () => {
-    expect(parseJoin({ nickname: "Ben", ageConfirmed: true, isHost: true }).ok).toBe(false);
-    expect(parseJoin({ nickname: "Ben" }).ok).toBe(false);
+  it("rejects any field and non-objects", () => {
+    expect(parseJoin({ isHost: true }).ok).toBe(false);
     expect(parseJoin("Ben").ok).toBe(false);
   });
 });
@@ -61,7 +62,14 @@ describe("parseClientMessage", () => {
     for (const f of [
       { type: "HELLO", tableId: "tbl_1", guestToken: token },
       { type: "PING", t: 123 },
-      { type: "SIT", intentId: "i1", seat: 3, buyIn: 200 },
+      { type: "REQUEST_SEAT", intentId: "i1", seat: 3, nickname: "Ben", stack: 200, away: false },
+      { type: "ANSWER_SEAT_REQUEST", intentId: "i9", alias: "sp_x", accept: true, stack: 150, autoApprove: true },
+      { type: "ANSWER_SEAT_REQUEST", intentId: "i10", alias: "sp_x", accept: false },
+      { type: "CANCEL_SEAT_REQUEST", intentId: "i11" },
+      { type: "SHUFFLE_SEATS", intentId: "i12" },
+      { type: "PAUSE", intentId: "i13" },
+      { type: "RESUME", intentId: "i14" },
+      { type: "END_SESSION", intentId: "i15" },
       { type: "START", intentId: "i2" },
       { type: "ACTION", intentId: "i3", handNumber: 1, action: "RAISE", amount: 6 },
       { type: "ACTION", intentId: "i4", handNumber: 1, action: "FOLD" },
@@ -69,6 +77,13 @@ describe("parseClientMessage", () => {
       { type: "SIT_IN", intentId: "i6" },
       { type: "LEAVE_SEAT", intentId: "i7" },
       { type: "REBUY", intentId: "i8", amount: 100 },
+      { type: "ADJUST_STACK", intentId: "i16", alias: "sp_x", stack: 0, reason: "Cash out early" },
+      { type: "SET_COHOST", intentId: "i17", alias: "sp_x", on: true },
+      { type: "MUTE", intentId: "i18", alias: "sp_x", on: false },
+      { type: "REMOVE_PLAYER", intentId: "i19", alias: "sp_x" },
+      { type: "CHAT", intentId: "i20", text: "nice hand" },
+      { type: "UPDATE_SETTINGS", intentId: "i21", settings: { liveLog: true, guestChat: false } },
+      { type: "REACT", emoji: "🔥" },
     ]) {
       expect(ok(f)).toEqual({ ok: true, value: f });
     }
@@ -80,12 +95,28 @@ describe("parseClientMessage", () => {
     ["fractional amount", { type: "ACTION", intentId: "i", handNumber: 1, action: "BET", amount: 2.5 }],
     ["negative amount", { type: "ACTION", intentId: "i", handNumber: 1, action: "BET", amount: -2 }],
     ["unknown action", { type: "ACTION", intentId: "i", handNumber: 1, action: "PEEK" }],
-    ["seat out of range", { type: "SIT", intentId: "i", seat: 10, buyIn: 100 }],
+    ["seat out of range", { type: "REQUEST_SEAT", intentId: "i", seat: 10, nickname: "Ben", stack: 100, away: false }],
+    ["seat request with an age field (removed, RQ-61)", { type: "REQUEST_SEAT", intentId: "i", seat: 1, nickname: "Ben", stack: 100, away: false, ageConfirmed: true }],
+    ["seat request with a bad nickname", { type: "REQUEST_SEAT", intentId: "i", seat: 1, nickname: "B", stack: 100, away: false }],
+    ["stack adjustment without a reason", { type: "ADJUST_STACK", intentId: "i", alias: "sp_x", stack: 10, reason: "" }],
+    ["stack adjustment with a negative stack", { type: "ADJUST_STACK", intentId: "i", alias: "sp_x", stack: -1, reason: "Oops!" }],
+    ["empty chat", { type: "CHAT", intentId: "i", text: "   " }],
+    ["chat over 280 characters", { type: "CHAT", intentId: "i", text: "x".repeat(281) }],
+    ["chat with a control character", { type: "CHAT", intentId: "i", text: "hi\u0007" }],
+    ["settings with an unknown key", { type: "UPDATE_SETTINGS", intentId: "i", settings: { godMode: true } }],
+    ["settings with a wrong type", { type: "UPDATE_SETTINGS", intentId: "i", settings: { liveLog: "yes" } }],
+    ["settings that change nothing", { type: "UPDATE_SETTINGS", intentId: "i", settings: {} }],
+    ["the old SIT message", { type: "SIT", intentId: "i", seat: 1, buyIn: 100 }],
     ["short token", { type: "HELLO", tableId: "t", guestToken: "abc" }],
     ["non-numeric ping", { type: "PING", t: "now" }],
     ["array", ["START"]],
+    ["reaction outside the fixed set", { type: "REACT", emoji: "🍆" }],
+    ["reaction with text", { type: "REACT", emoji: "hello" }],
   ];
   for (const [label, frame] of bad) it(`rejects ${label}`, () => expect(ok(frame).ok).toBe(false));
+  it("chat line breaks become spaces", () => {
+    expect(ok({ type: "CHAT", intentId: "i", text: " a\nb " })).toEqual({ ok: true, value: { type: "CHAT", intentId: "i", text: "a b" } });
+  });
   it("rejects invalid JSON and oversized frames", () => {
     expect(parseClientMessage("{not json").ok).toBe(false);
     expect(parseClientMessage(JSON.stringify({ type: "PING", t: 1, pad: "x".repeat(5000) })).ok).toBe(false);

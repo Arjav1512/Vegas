@@ -7,7 +7,12 @@ const PORT = Number(process.env.PORT ?? 8787);
 const HOST = process.env.HOST ?? "0.0.0.0";
 const WEB_PORT = Number(process.env.WEB_PORT ?? 5173);
 
-const app = createApp({ rng: cryptoRng(), logger: (line) => console.log(line) });
+// The end-to-end test server (Playwright, many browser contexts on one address) may raise the per-IP limits.
+// Only an explicit environment variable does this; the defaults stay at security.md §6.
+const e2eLimit = Number(process.env.VEGAS_E2E_RATE_LIMIT ?? 0);
+const limits = e2eLimit > 0 ? { createPerMinute: e2eLimit, joinPerMinute: e2eLimit } : {};
+
+const app = createApp({ rng: cryptoRng(), logger: (line) => console.log(line), limits });
 
 app.server.listen(PORT, HOST, () => {
   console.log(`[vegas] game server on http://localhost:${PORT} (API + WebSocket)`);

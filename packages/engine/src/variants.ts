@@ -35,7 +35,7 @@ export const VARIANTS: Readonly<Record<VariantId, VariantSpec>> = {
   DBO: { id: "DBO", holeCards: 4, discard: null, boards: 2, boardStreets: HOLDEM_STREETS, betting: "POT_LIMIT", handUse: "EXACTLY_TWO_PLUS_THREE", evaluator: "HIGH_STANDARD", bountyEligible: false },
 };
 
-/** Variants playable in this engine version. PLO4, PIN and DBO arrive in Phase 5 (docs/mvp-plan.md). */
-export const ENABLED_VARIANTS: readonly VariantId[] = ["NLHE"];
+/** Variants playable in this engine version (Phase 5 pulled forward, 2026-12-04). */
+export const ENABLED_VARIANTS: readonly VariantId[] = ["NLHE", "PLO4", "PIN", "DBO"];
 
 export const STREET_ORDER: readonly Street[] = ["PREFLOP", "FLOP", "TURN", "RIVER"];

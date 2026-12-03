@@ -54,3 +54,5 @@ playwright-report/
 supabase/.temp/
 supabase/.branches/
 .gstack/
+apps/web/e2e-results/
+apps/web/e2e-report/

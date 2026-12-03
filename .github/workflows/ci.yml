@@ -1,4 +1,5 @@
-# CI: lint, typecheck and test on every push and pull request (owner-approved, 2026-12-02).
+# CI: lint, typecheck and test on every push and pull request (owner-approved, 2026-12-02), plus the
+# Playwright end-to-end tests (TD-020) against the runner's preinstalled Google Chrome.
 # Every action is pinned to a full commit SHA (the version tag is only a comment), so a moved or
 # compromised tag cannot change what runs. Action releases follow the same ≥ 7-day rule as npm
 # packages (ADR 0002).
@@ -46,3 +47,43 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+  e2e:
+    name: end-to-end (Playwright, Chrome)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm (version from package.json "packageManager")
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node.js (version from .nvmrc)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Check Google Chrome is present (no browser download)
+        run: google-chrome --version
+
+      - name: End-to-end tests
+        run: pnpm e2e
+        env:
+          CI: "true"
+
+      - name: Keep the report and failure traces
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-report
+          path: |
+            apps/web/e2e-report
+            apps/web/e2e-results
+          retention-days: 7

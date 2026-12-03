@@ -73,6 +73,7 @@
 | TD-017 | Fonts, asset pipeline and licensing | Open | Phase 4 | — |
 | TD-018 | Hand-history export formats (PokerStars text, Vegas JSON schema) | Open | Phase 8 | — |
 | TD-019 | Projection worker / job runner | Open | Phase 3 | — |
+| TD-020 | Browser end-to-end tests: **@playwright/test 1.65.1**, using the installed Google Chrome (`channel: "chrome"`), no browser download | Accepted | Table experience | — |
 
 Product rule decisions that were open in v0.1 are now resolved (`PRD.md` §16). Remaining product questions: `PRD.md` §17.
 
@@ -192,4 +193,5 @@ ADR template: [`docs/adr/0000-template.md`](adr/0000-template.md).
 | 2026-10-23 | Initial register (AI-coach plan v0.1) | Owner |
 | 2026-11-16 | TD-001/TD-002 → `Proposed` (ADR 0001) | Owner |
 | 2026-12-02 | Owner accepted ADR 0001 (TypeScript end-to-end), ADR 0002 (pnpm monorepo; Node.js + `ws`; React + Vite; interim in-memory stores; exact pins with a 7-day release-age rule) and ADR 0003 (Vitest, fast-check, purity guards). TD-001–004, TD-008–010 Accepted; TD-005–007 Accepted as interim in-memory | Owner |
+| 2026-12-03 | TD-020 Accepted: owner approved `@playwright/test` 1.65.1 (released 2026-11-13, meets the 7-day rule) for 2- and 3-browser end-to-end tests. Tests run against the Google Chrome already installed locally and on GitHub's Ubuntu runners, so no browser binary is downloaded | Owner |
 | 2026-12-02 | Rescope to home-game platform: locked decisions rewritten; register renumbered (TD-008 client, TD-012 sign-in, TD-013 fairness crypto, TD-017 assets, TD-018 export, TD-019 projections); analysis, coach and knowledge decisions removed. Old register archived at tag `archive/old-plan-v0.1` | Owner + agent |

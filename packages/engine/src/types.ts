@@ -9,14 +9,35 @@ export interface TableConfig {
   readonly ante: number;
 }
 
-/** Per-hand modifiers (game-rules.md §2.3). Only `boards` and `extraBlindPosts` are supported in this version. */
+/** Per-hand modifiers (game-rules.md §2.3, §15, §16). Recorded in HAND_STARTED. */
 export interface HandModifiers {
   readonly boards?: number;
   readonly extraBlindPosts?: readonly number[];
+  /** Every dealt-in seat posts `amount` (dead), no blinds, preflop betting is skipped (§15.2). */
   readonly bombPot?: { readonly amount: number };
+  /** Run it twice may be offered on an all-in with streets to come (§10.2, §15.1). */
   readonly ritAllowed?: boolean;
+  /** 7-2 game: every other dealt-in seat pays `amount` to a qualifying 7-2 winner (§15.3). */
   readonly bounty72?: { readonly amount: number };
+  /** Taken from the main pot when the hand saw a flop (§16.1). */
   readonly jackpotDrop?: { readonly amount: number };
+  /** Reveal every live hand as soon as no more betting is possible (all-in), before the runout. */
+  readonly revealAllIn?: boolean;
+  /** Rabbit hunting may be requested after a hand ends early (§15.4). */
+  readonly rabbitHunt?: boolean;
+  /** Players may show cards after the hand (§15.5). Default true. */
+  readonly showCards?: boolean;
+}
+
+/** Modifiers as applied to a hand (defaults filled in). */
+export interface AppliedModifiers {
+  readonly bombPot: number;
+  readonly ritAllowed: boolean;
+  readonly bounty72: number;
+  readonly jackpotDrop: number;
+  readonly revealAllIn: boolean;
+  readonly rabbitHunt: boolean;
+  readonly showCards: boolean;
 }
 
 export interface SeatInput {
@@ -43,7 +64,8 @@ export type RuleErrorCode =
   | "HAND_COMPLETE"
   | "HAND_IN_PROGRESS"
   | "UNKNOWN_SEAT"
-  | "NOT_OFFERED";
+  | "NOT_OFFERED"
+  | "ALREADY_DONE";
 
 export type SetupErrorCode =
   | "VARIANT_NOT_ENABLED"
@@ -70,7 +92,8 @@ export interface DomainEvent {
   readonly payload: Readonly<Record<string, unknown>>;
 }
 
-export type HandStatus = "BETTING" | "POST_HAND" | "CLOSED";
+/** BETTING: a seat must act. RIT_DECISION: waiting for run-it-twice votes. DISCARD: waiting for discards. */
+export type HandStatus = "BETTING" | "RIT_DECISION" | "DISCARD" | "POST_HAND" | "CLOSED";
 export type ActionLabel = "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN";
 
 export interface SeatState {
@@ -90,6 +113,10 @@ export interface SeatState {
   lastAction: ActionLabel | null;
   shown: boolean;
   mucked: boolean;
+  /** Cards shown after the hand (§15.5): public. */
+  shownCards: Card[];
+  /** Discarded card (Pineapple, §9): private to the seat, dead. */
+  discarded: Card | null;
 }
 
 export interface PortionAward {
@@ -111,9 +138,11 @@ export interface AwardedPot {
 export interface Reveal {
   readonly seat: number;
   readonly cards: Card[];
-  /** One value and name per board. */
+  /** One value and name per portion, indexed run × boards + board (one run: one per board). */
   readonly values: number[];
   readonly handNames: string[];
+  /** Per portion: the five cards of the best hand (public: shown hole cards and board cards only). */
+  readonly bestCards: Card[][];
 }
 
 export interface HandResult {
@@ -122,6 +151,10 @@ export interface HandResult {
   readonly reveals: Reveal[];
   readonly mucks: number[];
   readonly uncalled: { readonly seat: number; readonly amount: number }[];
+  /** Runs dealt (2 after an agreed run it twice). */
+  readonly runs: number;
+  /** Chips taken from the main pot for the jackpot, and whose main-pot chips they were. */
+  readonly jackpotDrop: { readonly amount: number; readonly shares: { readonly seat: number; readonly amount: number }[] } | null;
 }
 
 export interface HandState {
@@ -139,8 +172,17 @@ export interface HandState {
   readonly deck: readonly Card[];
   deckIndex: number;
   burns: Card[];
-  /** boards[b] = cards dealt so far on board b (single run in this version). */
+  readonly modifiers: AppliedModifiers;
+  /** boards[b] = cards dealt so far on board b (run 1). */
   boards: Card[][];
+  /** Run 2 of an agreed run it twice: the shared cards plus the second runout, per board. */
+  secondRun: Card[][] | null;
+  /** Run-it-twice votes while status is RIT_DECISION (public as they arrive, RQ-45). */
+  ritVotes: { seat: number; vote: boolean | null }[] | null;
+  /** Rabbit hunt: per board, the cards that would have come (§15.4). */
+  rabbit: Card[][] | null;
+  /** 7-2 bounty paid this hand. */
+  bounty: { winner: number; payments: { seat: number; amount: number }[] } | null;
   street: Street;
   status: HandStatus;
   toAct: number | null;

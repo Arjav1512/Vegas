@@ -164,10 +164,10 @@ Hard gates: `security.md` §1 (`INV-1`…`INV-13`). Summary: server authoritativ
 
 | ID | Requirement | Source |
 |---|---|---|
-| SEAT-001 | A participant may take any empty seat and requests a buy-in within the table's range. | `[C]` |
+| SEAT-001 | A participant asks for any empty seat with a nickname, an intended stack of at least the table's minimum (no maximum), and an optional "sit with away set" (no age confirmation, RQ-61). The host's own request is approved at once; others wait for the host (HOST-001). A player has at most one waiting request and can cancel it. | `[C]` RQ-44, RQ-55 |
 | SEAT-002 | New or returning players choose "wait for big blind" or "post big blind now". | `[C]` RQ-14 |
 | SEAT-003 | The action timer is enforced server-side. On expiry the time bank is used automatically if any remains, then `TIMEOUT` (check if legal, else fold). | `[C]` |
-| SEAT-004 | Time bank: 60 s per session, +5 s every 10 hands played, capped at the table's `timeBankSec` max `[A]`. | `[C]` RQ-31 |
+| SEAT-004 | Time bank: 60 s per session, +5 s every 10 hands played, capped at the table's `timeBankSec` max `[A]` (60 s). When the action timer runs out the bank starts automatically and every player sees "Time bank activated"; seconds used are deducted. | `[C]` RQ-31 |
 | SEAT-005 | A player who times out 2 consecutive times is set to sitting out. | `[C]` RQ-32 |
 | SEAT-006 | Sit out takes effect after the current hand; sit in takes effect next hand (subject to SEAT-002). | `[D]` |
 | SEAT-007 | **Reconnect:** a disconnected player keeps their seat; their timer runs; on return the server sends a full snapshot and `seq`. | `[C]` |
@@ -180,17 +180,18 @@ Hard gates: `security.md` §1 (`INV-1`…`INV-13`). Summary: server authoritativ
 
 | ID | Requirement | Source |
 |---|---|---|
-| HOST-001 | Approve or deny buy-ins and rebuys (table setting: approval required, default on). | `[C]` |
-| HOST-002 | Rebuy rules: only between hands, when the stack is below the max buy-in; per-session rebuy limit (count, or off). | `[C]` RQ-29 |
-| HOST-003 | Pause and resume, between hands only. | `[C]` RQ-30 |
+| HOST-001 | Approve or reject seat requests in a popup ("<name> wants to join"), with the stack editable (at least the min buy-in). "Don't ask again" turns on auto-approve, which seats every waiting and later request at once. A rejected player is told. Rebuys are not approved (HOST-002). | `[C]` RQ-55 |
+| HOST-002 | Rebuys: unlimited, any time between hands, each at least the min buy-in; no maximum buy-in. A rebuy requested during a hand is added when the hand ends. (Host approval of buy-ins, HOST-001, still applies once built.) | `[C]` RQ-44 |
+| HOST-003 | Pause and resume, between hands only: pausing during a hand shows "Pausing after this hand" and takes effect when it ends; everyone then sees "The host paused the game". Before the first hand the host may also shuffle seats (random re-seating among the occupied seats, server CSPRNG). | `[C]` RQ-30 |
 | HOST-004 | Change blinds and ante, effective next hand. | `[C]` |
-| HOST-005 | Adjust a player's stack with a mandatory reason. Every adjustment is an event shown to all players in the table's audit log. By default it counts as a buy-in correction so the ledger stays zero-sum `[A]`. | `[C]` RQ-28 |
-| HOST-006 | Remove a player: they are cashed out after the current hand and cannot rejoin this session without a new invite. | `[C]` |
+| HOST-005 | Adjust a player's stack with a mandatory reason (3–80 characters). Every adjustment is an event (`STACK_ADJUSTED`: who, by whom, from, to, reason) shown to all players as a notice and in the ledger timeline. It counts as a buy-in correction so the ledger stays zero-sum `[A]`. The host sets the new stack; for a player in the running hand the same change in chips is applied when the hand closes (E32). | `[C]` RQ-28 |
+| HOST-006 | Remove a player: they are cashed out after the current hand (folded at once if it is their turn), their tab is disconnected and can no longer connect. The host cannot be removed; nobody removes themselves (that is Leave seat). Until invite management exists (INV-001 revoke and new links), a removed player could follow the same invite link again as a new participant, still subject to seat approval `[A]`. | `[C]` |
 | HOST-007 | Appoint co-hosts. Co-hosts have every host power except removing the host, appointing co-hosts, transferring host or ending the session (and ending a club). | `[C]` RQ-27 |
 | HOST-008 | Transfer host to another participant. If the host disconnects, co-hosts keep acting; with no co-host, the table runs on with host-only actions unavailable until the host returns `[A]`. | `[A]` |
 | HOST-009 | Saved table presets (accounts only, Phase 9). | `[C]` |
 | HOST-010 | Trigger a bomb pot for the next hand (Phase 6). | `[C]` |
-| HOST-011 | Mute a player in chat. | `[C]` RQ-33 |
+| HOST-011 | Mute a player in chat (host and co-hosts; the host cannot be muted). | `[C]` RQ-33 |
+| HOST-012 | Players tab (2026-12-04, host and co-hosts): every participant with seat, stack, status (playing, away, out of chips, asked for a seat, watching) and connection; Edit stack (HOST-005), Make/Remove co-host (host only), Mute/Unmute, Remove (with confirmation). | `[C]` |
 
 ### 8.5 Identity (`ID`)
 
@@ -202,7 +203,7 @@ Full rules: `security.md` §4.
 | ID-002 | Accounts are created only through `SignupPolicy`: `ALLOWLIST` now, `OPEN` later by configuration. | `[C]` |
 | ID-003 | Sign-in method(s): `OQ-1`. | `OQ-1` |
 | ID-004 | Guest → account mid-session moves that session's records to the account after confirmation. | `[C]` RQ-7 |
-| ID-005 | Age confirmation (18+, self-declared) at sign-up and guest join. | `[C]` RQ-11 |
+| ID-005 | ~~Age confirmation (18+, self-declared) at sign-up and guest join.~~ Removed: no age confirmation anywhere (create table, seat request, sign-up). | `[C]` RQ-61 (supersedes RQ-11) |
 | ID-006 | Profile: display name, avatar (upload or initials), four-colour deck and theme preferences. | `[A]` |
 | ID-007 | Account deletion: `OQ-5` (default: anonymize, hands keep a pseudonym). | `OQ-5` |
 
@@ -214,7 +215,7 @@ All rules: `game-rules.md`. Summary requirements:
 |---|---|---|
 | ENG-001 | Pure, deterministic engine with the contract in `game-rules.md` §1. | `[C]` |
 | ENG-002 | Variant framework (`game-rules.md` §2) designed for all four variants, multiple boards and discards from Phase 1. | `[C]` |
-| ENG-003 | NLHE (Phase 1); PLO4, Pineapple, DBO (Phase 5). | `[C]` |
+| ENG-003 | NLHE (Phase 1); PLO4, Pineapple, DBO (Phase 5, pulled forward and built 2026-12-04: chosen at table creation, changeable in Game settings for the next hand; four hole cards laid out readably, the Pineapple discard prompt with a timer, two labelled boards with each board's winner; the own-hand label follows each variant's hand-use rule, one label per board). | `[C]` |
 | ENG-004 | Integer chips, raise-to amounts, chip conservation. | `[C]` |
 | ENG-005 | `viewFor` is the only producer of client-visible hand state. | `[C]` |
 | ENG-006 | `game-rules.md` §19 test matrix is the acceptance gate for each phase's engine work. | `[C]` |
@@ -230,6 +231,7 @@ Rules: `game-rules.md` §15. Phase 6. All host-toggled, off by default.
 | HOME-003 | 7-2 bounty (NLHE, Pineapple). | `[C]` RQ-20 |
 | HOME-004 | Rabbit hunting. | `[C]` RQ-21 |
 | HOME-005 | Show any subset of hole cards after a hand. | `[C]` RQ-22 |
+| HOME-006 | Built 2026-12-04 (engine first): run it twice, rabbit hunting, show cards, 7-2 bounty, bomb pots (with double board), session bad beat jackpot, high hand, reveal hands at an all-in, rising blind levels, deal to away players, allow rebuys, plus decision time and time bank length and refill. All in the settings window (Players / Game / Preferences) with large segmented toggles; game settings use "Update on next hand"; presets are saved in the host's browser (RQ-54). Every setting is tested to change the game. | `[C]` |
 
 ### 8.8 Provably Fair (`FAIR`)
 
@@ -254,6 +256,7 @@ Protocol: `security.md` §5.
 | LEDG-005 | Accounts get a lifetime ledger across sessions: per-session nets and lifetime totals, plus per-club totals. | `[C]` |
 | LEDG-006 | A club jackpot appears in the session ledger as a separate "Club jackpot" line (drops in, payouts out). An ad-hoc table's session jackpot is returned pro rata to contributors at session end. | `[C]` RQ-23 |
 | LEDG-007 | The ledger is a projection of table and hand events; it can be rebuilt from the log. | `[C]` INV-4 |
+| LEDG-008 | Live ledger (2026-12-04): opened from the Menu by every participant, seated or not, and updated live (a `LEDGER` frame after every money event). Per player: total buy-in, rebuys (count and chips), host adjustments, cash-out, stack and net, plus a total row that sums to zero (the session jackpot is its own line, counted as chips held). Stacks are as of the end of the last hand: chips in a running hand count when it closes. A money timeline lists buy-ins, rebuys, adjustments (with who made them and why), jackpot payouts and cash-outs. CSV download (spreadsheet-safe: text that could run as a formula is prefixed with an apostrophe). After End session: the final ledger and the settlement (LEDG-003). | `[C]` |
 
 ### 8.10 Clubs (`CLUB`) — Phase 9
 
@@ -306,8 +309,8 @@ Definitions `[D]`: VPIP = hands where the player voluntarily put chips in preflo
 |---|---|---|
 | CHAT-001 | Table chat for all participants, guests included. | `[C]` RQ-33 |
 | CHAT-002 | Host and co-hosts can mute a player. | `[C]` |
-| CHAT-003 | Rate-limited, max 280 chars, plain text, no links rendered as clickable `[A]`. | `[A]` |
-| CHAT-004 | Chat lives in live state only and is deleted at session end; it is never in the event log. | `[C]` |
+| CHAT-003 | Rate-limited (a burst of 5, then one message every 2 s per player `[A]`), max 280 chars, plain text (line breaks become spaces), no links rendered as clickable. Chat needs a nickname (chosen with the seat request). Host settings: chat on/off, and "guests can chat" (off: only the host and co-hosts write). | `[A]` |
+| CHAT-004 | Chat lives in live state only (the last 100 lines) and its player messages are deleted at session end; it is never in the event log. System notices about the table (settings, stack adjustments, co-hosts, mutes, removals) share the feed and stay after the end (RQ-48). | `[C]` |
 | CHAT-005 | The server never posts hand information into chat (anti-HUD). | `[C]` INV-9 |
 
 ### 8.15 Interface & PWA (`UI`)
@@ -325,6 +328,11 @@ Full design: `design.md`.
 | UI-007 | Accessibility: four-colour deck, text alternatives, suits never by colour alone, 44 px targets, WCAG AA, reduced motion. | `[C]` |
 | UI-008 | Installable PWA (manifest, icons, app shell cached). Play requires a connection. | `[C]` |
 | UI-009 | Desktop keyboard shortcuts: F fold, C check/call, R raise, Enter confirm. | `[A]` |
+| UI-010 | Large, readable table: names, stacks, pot, bets, buttons and cards sized to the table and readable on laptop and phone (`design.md` §4.0). | `[C]` |
+| UI-011 | Motion: dealing, board and showdown flips, chip movement (bets, sweep into pot, uncalled return, winnings with "+N"), fold, turn indicator, winner moment; scalable and switchable off; respects reduced motion (`design.md` §10.1). | `[C]` |
+| UI-012 | Original synthesised sounds for every table moment in `design.md` §10.2, with mute and volume. | `[C]` |
+| UI-013 | Emoji reactions from a fixed set, floating above the sender's seat for everyone, rate-limited server-side, not logged. | `[C]` |
+| UI-014 | Personal settings (sound, volume, animations, four-colour deck, larger cards), saved per browser. | `[C]` |
 
 ---
 
@@ -346,8 +354,7 @@ sequenceDiagram
     Host-->>Guest: share link (outside the app)
     Guest->>C: open /join/{token}
     C->>API: GET /invites/{token} (preview)
-    Guest->>C: nickname + 18+ confirm
-    C->>API: POST /invites/{token}/join {guest: nickname}
+    C->>API: POST /invites/{token}/join {} (nickname comes with the seat request, RQ-55)
     API-->>C: guest cookie + tableId
     C->>T: WS JOIN_TABLE
     T-->>C: TABLE_SNAPSHOT (viewFor NONE)
@@ -449,7 +456,7 @@ Chat is not logged (CHAT-004). Presence is live state only.
 | Projection | Built from | Used by |
 |---|---|---|
 | Live table snapshot | Both streams | Table service recovery |
-| Session ledger + settlement | Table-session stream + `HAND_CLOSED` | Ledger screen, summary |
+| Session ledger + settlement | Table-session stream + `HAND_CLOSED` (the session stream's `HAND_ENDED {handNumber}` marks where each hand closed, so a rebuild folds both streams in the original order) | Ledger screen, summary |
 | Lifetime ledger | Session ledgers of accounts | Account ledger |
 | Hand history index | Hand streams | History list, replayer |
 | Personal stats | Hand streams (ended sessions) | Stats page |
@@ -610,7 +617,7 @@ Frames identify players by alias only (`security.md` §7).
 | E15 | Host ends session mid-hand | Hand finishes, then session ends | TBL-006 |
 | E16 | Host disconnects | Co-hosts act; otherwise host-only actions wait | HOST-008 |
 | E17 | Rebuy requested mid-hand | Queued for between hands | HOST-002 |
-| E18 | Player busts with rebuy limit reached | Seat stays, sitting out, until they leave or the host adjusts | HOST-002 |
+| E18 | Player busts | Seat stays as "Out of chips" until they buy in again (any amount ≥ min) or leave | HOST-002 |
 | E19 | Only two players and one busts | Table returns to `OPEN`; no hand starts | TBL-004 |
 | E20 | 3-handed → heads-up | Heads-up blinds and order next hand | `game-rules.md` §5.3 |
 | E21 | Client commits seed but never reveals | Seat excluded from key; "seed missing" | `security.md` §5.4 |
@@ -671,7 +678,7 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-8 | Guest reconnect | Browser token; other device → host-approved reclaim |
 | RQ-9 | Ledger after session | Host and logged-in players keep it; guests shown by nickname; guests cannot retrieve it later (see `OQ-3` for the access window) |
 | RQ-10 | Guests in stored hands | Per-session pseudonym, never linked across sessions |
-| RQ-11 | Age gate | Self-declared 18+ at sign-up and guest join |
+| RQ-11 | Age gate | ~~Self-declared 18+ at sign-up and guest join~~ Superseded by RQ-61 |
 | RQ-12 | Ledger units | Chips only; no currency anywhere |
 | RQ-13 | MVP | Phases 0–6 (owner's phase order) |
 | RQ-14 | Straddle, missed blinds, spectators | No straddle; wait for BB or post; no spectators |
@@ -689,7 +696,7 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-26 | Odd chip, button | Odd chip clockwise from the button; simple moving button |
 | RQ-27 | Co-host powers | Everything except removing the host or ending the club (also: appointing co-hosts, transferring host, ending the session `[A]`) |
 | RQ-28 | Stack adjustments | Visible to all players in the audit log |
-| RQ-29 | Rebuys | Between hands, below max buy-in, host approval, per-session limit |
+| RQ-29 | Rebuys | *Superseded by RQ-44* |
 | RQ-30 | Pause | Between hands only |
 | RQ-31 | Time bank | 60 s per session, +5 s every 10 hands |
 | RQ-32 | Auto sit-out | After 2 consecutive timeouts |
@@ -704,6 +711,24 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-41 | Host theme control | Club logo yes; theme is each viewer's choice |
 | RQ-42 | CODEOWNERS | `@Arjav1512` |
 | RQ-43 | Numbering | Requirements and questions restart for the new plan |
+| RQ-44 | Buy-ins and rebuys (2026-12-02) | No maximum buy-in. Rebuys unlimited, any time between hands, each at least the min buy-in |
+| RQ-45 | Run-it-twice votes (2026-12-02) | Shown live as players agree ("<name> wants to run it twice"); asked of every player in the pot every time (no "always" setting); 10 s, no answer = decline. The first "no" decides at once (2026-12-04) |
+| RQ-46 | Ending a session (2026-12-02) | Minimal host "End session" now: finish the hand, return the session jackpot pro rata, show final stacks, stop dealing (no ledger yet) |
+| RQ-47 | Co-hosts (2026-12-02) | Host-only "Make co-host" now, so co-hosts can change table settings |
+| RQ-48 | Player chat (2026-12-02) | ~~Not now~~ Superseded by RQ-60 (chat in scope). Settings changes and table events go to a system-only notices feed |
+| RQ-49 | Home-game rules timing (2026-12-02) | Run it twice, rabbit hunt, 7-2, bomb pots, high hand and the session bad beat jackpot pulled forward from Phase 6/9 into the table-experience work |
+| RQ-50 | Reactions (2026-12-02) | Fixed set 😂 😮 🔥 😡 👏 🙏 💀 🃏, 1 per 2 s per player |
+| RQ-51 | Own hand strength (2026-12-03) | Show each player the name of their own made hand only (never others', never draws or odds); host setting, default on. INV-8 amended |
+| RQ-52 | Live log (2026-12-03) | Host setting, default off; banner when on; public actions only; no API; not downloadable during play. INV-9 amended. Built 2026-12-04: the server writes sentences from PUBLIC hand events only (the last 400 lines) and sends them over the table's WebSocket only while the setting is on; turning it off clears every client's copy |
+| RQ-53 | Opponent stats (2026-12-03) | None on the table, ever |
+| RQ-54 | Table presets (2026-12-03) | Saved in the host's browser for now (before accounts) |
+| RQ-55 | Invite link (2026-12-03) | Opens the table straight away with public information only; nickname and stack are asked in the seat popover; the host approves seat requests (HOST-001) |
+| RQ-56 | Deal to away players (2026-12-03) | Host setting, default off: away players are dealt in, post blinds, and instantly check or fold |
+| RQ-57 | Sound files (2026-12-03) | Kenney CC0 packs first (Casino Audio, Interface Sounds, Music Jingles); ask the owner only if something is missing; every file listed in `docs/asset-licenses.md` |
+| RQ-58 | Sound default (2026-12-03) | On by default at 70% volume (resolves OQ-8) |
+| RQ-59 | Provably fair shuffle (2026-12-03) | Its own branch, right after the table-experience branch |
+| RQ-61 | Age gate removed (2026-12-03) | No "I am 18 or older" checkbox anywhere: not on create table, the seat popover, guest join or sign-up; the protocol has no age field. It added friction and is not needed for a play-money game among friends (supersedes RQ-11) |
+| RQ-60 | Player chat (2026-12-03) | Now in scope (replaces RQ-48): rate limited, host can mute, guests per host setting, deleted at session end |
 
 ---
 
@@ -720,7 +745,6 @@ Interim defaults are `[A]` and configurable.
 | OQ-5 | Account deletion: anonymize or delete hands? | Anonymize (pseudonym in others' histories) | Phase 7 |
 | OQ-6 | Jackpot default values: qualifiers per family, drop size, cap, payout split | Hold'em: quad 8s or better; Omaha: quad 8s or better; drop 1 BB; cap 100 BB per session; split 50/25/25 | Phase 9 |
 | OQ-7 | Allowlist management: admin screen or command-line only? | Admin API + minimal admin screen | Phase 7 |
-| OQ-8 | Sounds on by default? | Off until the player turns them on | Phase 4 |
 
 ---
 

@@ -22,6 +22,18 @@ export function invitePath(tableId: string): string | null {
   return sessionStorage.getItem(inviteKey(tableId));
 }
 
+const joinedKey = (inviteToken: string) => `vegas.joined.${inviteToken}`;
+
+/** Which table this tab already joined through an invite token, so reopening the link returns to the same seat. */
+export function joinedTable(inviteToken: string): string | null {
+  const tableId = sessionStorage.getItem(joinedKey(inviteToken));
+  return tableId && seatToken(tableId) ? tableId : null;
+}
+
+export function saveJoined(inviteToken: string, tableId: string): void {
+  sessionStorage.setItem(joinedKey(inviteToken), tableId);
+}
+
 /** Random id for intents; getRandomValues works on plain-http LAN origins where randomUUID does not. */
 export function randomId(): string {
   const bytes = new Uint8Array(12);

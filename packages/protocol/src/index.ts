@@ -19,15 +19,23 @@ export type ErrorCode =
   | "NOT_SEATED"
   | "ALREADY_SEATED"
   | "SEAT_TAKEN"
-  | "BUY_IN_OUT_OF_RANGE"
+  | "BUY_IN_TOO_SMALL"
+  | "REQUEST_PENDING"
+  | "NO_REQUEST"
+  | "GAME_STARTED"
+  | "SESSION_ENDED"
   | "NOT_ENOUGH_PLAYERS"
   | "HAND_IN_PROGRESS"
   | "NO_HAND"
   | "STALE_HAND"
-  | "NOT_BUSTED"
   | "NOT_YOUR_TURN"
   | "ILLEGAL_ACTION"
   | "BAD_AMOUNT"
+  | "NO_CHANGE"
+  | "REMOVED"
+  | "CHAT_OFF"
+  | "MUTED"
+  | "REBUYS_OFF"
   | "INTERNAL";
 
 export interface ErrorBody {
@@ -41,10 +49,14 @@ export const LIMITS = {
   tableName: { min: 1, max: 40 },
   blind: { min: 1, max: 1_000_000 },
   seats: { min: 2, max: 9 },
+  /** No product maximum (RQ-44); this is only an integer-overflow guard. */
   buyIn: { max: 1_000_000_000 },
   actionTimeoutSec: { min: 10, max: 120 },
   intentId: { min: 1, max: 64 },
   token: { min: 16, max: 128 },
+  chat: { min: 1, max: 280 },
+  /** Mandatory reason for a host stack adjustment (HOST-005). */
+  reason: { min: 3, max: 80 },
   frameBytes: 4096,
 } as const;
 
@@ -56,10 +68,11 @@ export interface CreateTableRequest {
   readonly smallBlind: number;
   readonly bigBlind: number;
   readonly maxSeats: number;
+  /** Smallest buy-in or rebuy. There is no maximum and no limit on rebuys (RQ-44). */
   readonly minBuyIn: number;
-  readonly maxBuyIn: number;
   readonly actionTimeoutSec: number;
-  readonly ageConfirmed: true;
+  /** The game (default NLHE); changeable later in the Game settings. */
+  readonly variant?: VariantKind;
 }
 
 export interface CreateTableResponse {
@@ -72,20 +85,17 @@ export interface CreateTableResponse {
 export interface InvitePreview {
   readonly tableName: string;
   readonly hostNickname: string;
-  readonly variant: "NLHE";
+  readonly variant: VariantKind;
   readonly smallBlind: number;
   readonly bigBlind: number;
   readonly maxSeats: number;
   readonly freeSeats: number;
   readonly minBuyIn: number;
-  readonly maxBuyIn: number;
   readonly guestsAllowed: boolean;
 }
 
-export interface JoinRequest {
-  readonly nickname: string;
-  readonly ageConfirmed: true;
-}
+/** Following an invite link needs no details: the nickname comes with the seat request (RQ-55). */
+export type JoinRequest = Record<string, never>;
 
 export interface JoinResponse {
   readonly tableId: string;
@@ -96,16 +106,188 @@ export interface JoinResponse {
 
 export type ActionKind = "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN";
 
+/** The fixed reaction set (design.md §4.13). Anything else is rejected. */
+export const REACTIONS = ["😂", "😮", "🔥", "😡", "👏", "🙏", "💀", "🃏"] as const;
+export type Reaction = (typeof REACTIONS)[number];
+/** Minimum gap between two reactions from the same player. */
+export const REACTION_COOLDOWN_MS = 2000;
+
+/**
+ * Animation cues: the public events produced by the change that caused one snapshot, in order.
+ * They describe only that change (never history) and contain nothing the snapshot does not already
+ * make public (seat numbers, amounts, counts), so they are not a hand log (security.md §7, INV-9).
+ */
+export type Cue =
+  | { readonly kind: "HAND_STARTED"; readonly button: number; readonly seats: readonly number[] }
+  | { readonly kind: "BLIND"; readonly seat: number; readonly amount: number; readonly dead: boolean }
+  | { readonly kind: "ACTION"; readonly seat: number; readonly action: "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE"; readonly amount: number | null; readonly allIn: boolean; readonly timeout: boolean }
+  | { readonly kind: "UNCALLED"; readonly seat: number; readonly amount: number }
+  | { readonly kind: "COLLECT" }
+  | { readonly kind: "STREET"; readonly street: "FLOP" | "TURN" | "RIVER"; readonly run: number; readonly board: number; readonly count: number }
+  | { readonly kind: "REVEAL"; readonly seat: number }
+  | { readonly kind: "MUCK"; readonly seat: number }
+  | { readonly kind: "AWARD"; readonly pot: number; readonly run: number; readonly board: number; readonly shares: readonly { readonly seat: number; readonly amount: number }[] };
+
 export type ClientMessage =
   | { readonly type: "HELLO"; readonly tableId: string; readonly guestToken: string }
   | { readonly type: "PING"; readonly t: number }
-  | { readonly type: "SIT"; readonly intentId: string; readonly seat: number; readonly buyIn: number }
+  | { readonly type: "REACT"; readonly emoji: Reaction }
+  | { readonly type: "REQUEST_SEAT"; readonly intentId: string; readonly seat: number; readonly nickname: string; readonly stack: number; readonly away: boolean }
+  | { readonly type: "CANCEL_SEAT_REQUEST"; readonly intentId: string }
+  | { readonly type: "ANSWER_SEAT_REQUEST"; readonly intentId: string; readonly alias: string; readonly accept: boolean; readonly stack?: number; readonly autoApprove?: boolean }
+  | { readonly type: "SHUFFLE_SEATS"; readonly intentId: string }
+  | { readonly type: "PAUSE"; readonly intentId: string }
+  | { readonly type: "RESUME"; readonly intentId: string }
+  | { readonly type: "END_SESSION"; readonly intentId: string }
   | { readonly type: "START"; readonly intentId: string }
   | { readonly type: "ACTION"; readonly intentId: string; readonly handNumber: number; readonly action: ActionKind; readonly amount?: number }
   | { readonly type: "SIT_OUT"; readonly intentId: string }
   | { readonly type: "SIT_IN"; readonly intentId: string }
   | { readonly type: "LEAVE_SEAT"; readonly intentId: string }
-  | { readonly type: "REBUY"; readonly intentId: string; readonly amount: number };
+  | { readonly type: "REBUY"; readonly intentId: string; readonly amount: number }
+  | { readonly type: "ADJUST_STACK"; readonly intentId: string; readonly alias: string; readonly stack: number; readonly reason: string }
+  | { readonly type: "SET_COHOST"; readonly intentId: string; readonly alias: string; readonly on: boolean }
+  | { readonly type: "REMOVE_PLAYER"; readonly intentId: string; readonly alias: string }
+  | { readonly type: "MUTE"; readonly intentId: string; readonly alias: string; readonly on: boolean }
+  | { readonly type: "CHAT"; readonly intentId: string; readonly text: string }
+  | { readonly type: "UPDATE_SETTINGS"; readonly intentId: string; readonly settings: SettingsPatch }
+  | { readonly type: "RIT_VOTE"; readonly intentId: string; readonly handNumber: number; readonly vote: boolean }
+  | { readonly type: "SHOW_CARDS"; readonly intentId: string; readonly handNumber: number; readonly cards: readonly string[] }
+  | { readonly type: "RABBIT_HUNT"; readonly intentId: string; readonly handNumber: number }
+  | { readonly type: "TRIGGER_BOMB_POT"; readonly intentId: string; readonly on: boolean }
+  | { readonly type: "DISCARD"; readonly intentId: string; readonly handNumber: number; readonly card: string };
+
+export type VariantKind = "NLHE" | "PLO4" | "PIN" | "DBO";
+export const VARIANT_KINDS: readonly VariantKind[] = ["NLHE", "PLO4", "PIN", "DBO"];
+export type BadBeatQualifierKind = "ACES_FULL" | "QUAD_EIGHTS" | "STRAIGHT_FLUSH";
+
+/**
+ * Table settings the host and co-hosts change from the settings window (game-rules.md §3, §15, §16).
+ * Table management settings (approvals, chat, live log, own hand strength, rebuys) apply at once; game settings
+ * apply from the next hand ("Update on next hand").
+ */
+export interface TableSettings {
+  readonly autoApprove: boolean;
+  readonly showHandStrength: boolean;
+  readonly chatEnabled: boolean;
+  /** Players other than the host and co-hosts may chat (RQ-60). */
+  readonly guestChat: boolean;
+  /** Human-readable log of public actions (amended INV-9, RQ-52). */
+  readonly liveLog: boolean;
+  /** Players may add chips between hands (RQ-44). */
+  readonly allowRebuys: boolean;
+  readonly variant: VariantKind;
+  readonly smallBlind: number;
+  readonly bigBlind: number;
+  readonly ante: number;
+  readonly minBuyIn: number;
+  /** Decision time per action. */
+  readonly actionTimeoutSec: number;
+  /** Time bank length and cap; +5 s every `timeBankRefillHands` hands (SEAT-004). */
+  readonly timeBankSec: number;
+  readonly timeBankRefillHands: number;
+  /** Away players are dealt in, post blinds and check or fold at once (RQ-56). */
+  readonly dealToAway: boolean;
+  readonly runItTwice: boolean;
+  readonly rabbitHunt: boolean;
+  readonly showCards: boolean;
+  /** Reveal every live hand as soon as no more betting is possible. */
+  readonly revealAllIn: boolean;
+  /** 7-2 bounty in chips; 0 = off (NLHE and Pineapple only). */
+  readonly bounty72: number;
+  /** A bomb pot every N hands; 0 = only when triggered. */
+  readonly bombPotEvery: number;
+  /** Bomb pot amount in big blinds. */
+  readonly bombPotBB: number;
+  readonly bombPotDoubleBoard: boolean;
+  /** Session bad beat jackpot (RQ-49): drops, qualifier, cap. */
+  readonly jackpot: boolean;
+  readonly jackpotDropBB: number;
+  readonly jackpotCapBB: number;
+  readonly badBeatQualifier: BadBeatQualifierKind;
+  readonly jackpotMinDealtIn: number;
+  /** High hand of the session (recognition only, RQ-25). */
+  readonly highHand: boolean;
+  /** Rising blind levels every `blindLevelMinutes` of play. */
+  readonly blindLevels: boolean;
+  readonly blindLevelMinutes: number;
+}
+
+export type SettingsPatch = Partial<TableSettings>;
+
+type Rule = { readonly kind: "bool" } | { readonly kind: "int"; readonly min: number; readonly max: number } | { readonly kind: "enum"; readonly values: readonly string[] };
+const bool = { kind: "bool" } as const;
+const int = (min: number, max: number) => ({ kind: "int", min, max }) as const;
+
+/** Type and range of every setting. Cross-field rules (big blind ≥ small blind, …) are checked by the server. */
+export const SETTING_RULES: Readonly<Record<keyof TableSettings, Rule>> = {
+  autoApprove: bool,
+  showHandStrength: bool,
+  chatEnabled: bool,
+  guestChat: bool,
+  liveLog: bool,
+  allowRebuys: bool,
+  variant: { kind: "enum", values: VARIANT_KINDS },
+  smallBlind: int(1, 1_000_000),
+  bigBlind: int(1, 1_000_000),
+  ante: int(0, 1_000_000),
+  minBuyIn: int(1, 1_000_000_000),
+  actionTimeoutSec: int(10, 120),
+  timeBankSec: int(0, 300),
+  timeBankRefillHands: int(1, 100),
+  dealToAway: bool,
+  runItTwice: bool,
+  rabbitHunt: bool,
+  showCards: bool,
+  revealAllIn: bool,
+  bounty72: int(0, 1_000_000),
+  bombPotEvery: int(0, 100),
+  bombPotBB: int(1, 100),
+  bombPotDoubleBoard: bool,
+  jackpot: bool,
+  jackpotDropBB: int(1, 10),
+  jackpotCapBB: int(10, 1000),
+  badBeatQualifier: { kind: "enum", values: ["ACES_FULL", "QUAD_EIGHTS", "STRAIGHT_FLUSH"] },
+  jackpotMinDealtIn: int(2, 9),
+  highHand: bool,
+  blindLevels: bool,
+  blindLevelMinutes: int(5, 120),
+};
+
+export const SETTINGS_KEYS = Object.keys(SETTING_RULES) as readonly (keyof TableSettings)[];
+
+/** Settings that apply at once; every other setting applies from the next hand. */
+export const IMMEDIATE_SETTINGS: readonly (keyof TableSettings)[] = ["autoApprove", "showHandStrength", "chatEnabled", "guestChat", "liveLog", "allowRebuys"];
+
+/** One chat line, or a system notice about the table (settings, stacks, co-hosts, removals). Never hand information. */
+export interface ChatMessage {
+  readonly id: string;
+  readonly at: number;
+  readonly alias: string | null;
+  readonly nickname: string;
+  readonly text: string;
+  readonly system: boolean;
+}
+
+/** One line of the live log, in words. */
+export interface LogLine {
+  readonly id: number;
+  readonly handNumber: number;
+  readonly text: string;
+}
+
+/** A participant, for the host's Players tab. */
+export interface ParticipantView {
+  readonly alias: string;
+  readonly nickname: string;
+  readonly seat: number | null;
+  readonly stack: number;
+  readonly status: "PLAYING" | "AWAY" | "BUSTED" | "REQUESTED" | "WATCHING";
+  readonly connected: boolean;
+  readonly isHost: boolean;
+  readonly isCohost: boolean;
+  readonly muted: boolean;
+}
 
 export type IntentMessage = Extract<ClientMessage, { intentId: string }>;
 
@@ -120,6 +302,12 @@ export interface HandSeatView {
   readonly cards: readonly string[] | null;
   readonly shown: boolean;
   readonly mucked: boolean;
+  /** Cards shown after the hand (public). */
+  readonly shownCards: readonly string[];
+  /** Pineapple: this seat has discarded (never which card). */
+  readonly hasDiscarded: boolean;
+  /** Pineapple: your own discarded card (null for everyone else). */
+  readonly discarded: string | null;
 }
 
 export interface HandResultView {
@@ -136,15 +324,17 @@ export interface HandResultView {
       readonly handName: string | null;
     }[];
   }[];
-  readonly reveals: readonly { readonly seat: number; readonly cards: readonly string[]; readonly handNames: readonly string[] }[];
+  readonly reveals: readonly { readonly seat: number; readonly cards: readonly string[]; readonly handNames: readonly string[]; readonly bestCards: readonly (readonly string[])[] }[];
   readonly mucks: readonly number[];
+  readonly runs: number;
+  readonly jackpotDrop: number;
 }
 
 /** The redacted hand as produced by the engine's viewFor (the only source of hand state for clients). */
 export interface HandPublicView {
   readonly variant: string;
   readonly street: "PREFLOP" | "FLOP" | "TURN" | "RIVER";
-  readonly status: "BETTING" | "POST_HAND" | "CLOSED";
+  readonly status: "BETTING" | "RIT_DECISION" | "DISCARD" | "POST_HAND" | "CLOSED";
   readonly button: number;
   readonly sbSeat: number;
   readonly bbSeat: number;
@@ -155,6 +345,12 @@ export interface HandPublicView {
   readonly toAct: number | null;
   readonly seats: readonly HandSeatView[];
   readonly result: HandResultView | null;
+  /** Run 2 after an agreed run it twice: shared cards plus the second runout, per board. */
+  readonly secondRun: readonly (readonly string[])[] | null;
+  /** Rabbit hunt cards per board, once someone asked. */
+  readonly rabbit: readonly (readonly string[])[] | null;
+  readonly bombPot: boolean;
+  readonly bounty: { readonly winner: number; readonly total: number } | null;
 }
 
 export type PlayerStatus = "ACTIVE" | "SITTING_OUT" | "BUSTED";
@@ -168,8 +364,17 @@ export interface SeatSlot {
     readonly status: PlayerStatus;
     readonly connected: boolean;
     readonly isHost: boolean;
+    readonly isCohost: boolean;
     readonly inHand: boolean;
   };
+}
+
+export interface SeatRequestView {
+  readonly alias: string;
+  readonly nickname: string;
+  readonly seat: number;
+  readonly stack: number;
+  readonly away: boolean;
 }
 
 export interface LegalView {
@@ -184,28 +389,74 @@ export interface TableView {
   readonly protocolVersion: number;
   readonly tableId: string;
   readonly name: string;
-  readonly config: {
-    readonly variant: "NLHE";
-    readonly smallBlind: number;
-    readonly bigBlind: number;
-    readonly maxSeats: number;
-    readonly minBuyIn: number;
-    readonly maxBuyIn: number;
-    readonly actionTimeoutSec: number;
-    readonly betweenHandsSec: number;
-  };
+  /** The table's settings as they apply now. */
+  readonly config: { readonly maxSeats: number; readonly betweenHandsSec: number } & TableSettings;
+  /** Games this server can deal. */
+  readonly availableVariants: readonly VariantKind[];
+  /** Game settings saved with "Update on next hand", waiting for the current hand to end. */
+  readonly pendingSettings: SettingsPatch | null;
+  /** Blinds for the current (or next) hand; with rising levels, the level and when the next one starts. */
+  readonly blinds: { readonly level: number; readonly smallBlind: number; readonly bigBlind: number; readonly ante: number; readonly nextLevelAt: number | null };
+  /** Run-it-twice votes while they are being asked (public, RQ-45). */
+  readonly rit: { readonly votes: readonly { readonly seat: number; readonly vote: boolean | null }[]; readonly deadline: number } | null;
+  /** Pineapple discard step: seats still choosing and when time runs out (then the third card dealt is discarded). */
+  readonly discard: { readonly waiting: readonly number[]; readonly deadline: number } | null;
+  /** A bomb pot is set for the next hand. */
+  readonly bombPotNext: boolean;
+  /** Session bad beat jackpot balance (chips held for players), when the jackpot is on or holds chips. */
+  readonly jackpot: { readonly balance: number } | null;
+  /** High hand of the session so far, when the setting is on. */
+  readonly highHand: { readonly nickname: string; readonly handName: string; readonly cards: readonly string[]; readonly handNumber: number } | null;
   readonly status: "WAITING" | "RUNNING";
   readonly started: boolean;
   readonly handNumber: number;
   /** Server epoch ms when the next hand starts (between-hands countdown), else null. */
   readonly nextHandAt: number | null;
-  readonly you: { readonly alias: string; readonly nickname: string; readonly isHost: boolean; readonly seat: number | null };
+  /**
+   * pendingChips: rebuys requested during a hand, added when it ends. request: your pending seat request.
+   * handLabel: your own made hand (amended INV-8), only when the host setting is on. timeBankSec: your bank left.
+   */
+  readonly you: {
+    readonly alias: string;
+    readonly nickname: string;
+    readonly isHost: boolean;
+    readonly seat: number | null;
+    readonly pendingChips: number;
+    readonly request: { readonly seat: number; readonly stack: number } | null;
+    readonly handLabel: string | null;
+    readonly timeBankSec: number;
+    readonly isCohost: boolean;
+    /** Host or co-host: may approve seats, manage players and change settings. */
+    readonly canManage: boolean;
+    readonly muted: boolean;
+    /** May send chat messages right now (chat on, not muted, allowed by the guest setting, has a nickname). */
+    readonly canChat: boolean;
+    /** You must discard one card now (Pineapple). */
+    readonly discardPending: boolean;
+    /** Your run-it-twice vote is being asked for. */
+    readonly ritPending: boolean;
+    /** You may show cards from the hand that just ended. */
+    readonly canShow: boolean;
+    /** You may ask for the rabbit hunt on the hand that just ended. */
+    readonly canRabbit: boolean;
+  };
+  /** Every participant, for the Players tab: only sent to the host and co-hosts. */
+  readonly players: readonly ParticipantView[];
+  /** Seat requests waiting for approval: only sent to the host and co-hosts. */
+  readonly requests: readonly SeatRequestView[];
+  readonly paused: boolean;
+  /** The host asked to pause during a hand; it takes effect when the hand ends. */
+  readonly pausePending: boolean;
+  readonly ended: boolean;
+  readonly canShuffle: boolean;
   readonly seats: readonly SeatSlot[];
   readonly hand: HandPublicView | null;
-  readonly turn: { readonly seat: number; readonly deadline: number } | null;
+  readonly turn: { readonly seat: number; readonly deadline: number; readonly timeBank: boolean } | null;
   /** Present only for the acting player, only on their turn. */
   readonly legal: LegalView | null;
   readonly canStart: boolean;
+  /** What changed to produce this snapshot (empty for joins, reconnects and presence updates). */
+  readonly cues: readonly Cue[];
 }
 
 export type ServerMessage =
@@ -214,7 +465,67 @@ export type ServerMessage =
   | { readonly type: "ACK"; readonly intentId: string }
   | { readonly type: "REJECT"; readonly intentId: string; readonly code: ErrorCode; readonly message: string }
   | { readonly type: "ERROR"; readonly code: ErrorCode; readonly message: string }
-  | { readonly type: "PONG"; readonly t: number; readonly serverNow: number };
+  | { readonly type: "PONG"; readonly t: number; readonly serverNow: number }
+  | { readonly type: "REACTION"; readonly id: string; readonly seat: number; readonly emoji: Reaction }
+  | { readonly type: "NOTICE"; readonly text: string; readonly tone: "info" | "warn" }
+  | { readonly type: "LEDGER"; readonly ledger: LedgerView }
+  /** Chat and system notices: the full recent list (replace) or new lines to append. */
+  | { readonly type: "CHAT"; readonly messages: readonly ChatMessage[]; readonly replace: boolean }
+  /** Live log lines (only while the host has it on): the full list (replace) or new lines to append. */
+  | { readonly type: "LOG"; readonly lines: readonly LogLine[]; readonly replace: boolean };
+
+// ---------------------------------------------------------------- ledger (PRD §8.9)
+
+/** One player who sat during the session (leavers included). net = cashOut + stack − (buyIn + rebuys + adjustments). */
+export interface LedgerRow {
+  readonly alias: string;
+  readonly nickname: string;
+  /** Current seat, or null after leaving. */
+  readonly seat: number | null;
+  readonly buyIn: number;
+  readonly rebuys: { readonly count: number; readonly amount: number };
+  /** Host stack adjustments, counted as buy-in corrections so the ledger stays zero-sum (HOST-005). */
+  readonly adjustments: number;
+  readonly cashOut: number;
+  /** Stack as of the end of the last hand (chips in a running hand are not counted until it ends). */
+  readonly stack: number;
+  readonly net: number;
+}
+
+export type LedgerEventKind = "BUY_IN" | "REBUY" | "ADJUSTMENT" | "CASH_OUT" | "JACKPOT_PAID" | "JACKPOT_RETURNED";
+
+export interface LedgerEvent {
+  readonly at: string;
+  /** Hands dealt before this event (0 before the first hand). */
+  readonly handNumber: number;
+  readonly kind: LedgerEventKind;
+  readonly alias: string;
+  readonly nickname: string;
+  /** Chips moved. Always positive, except an adjustment that took chips away, which is negative. */
+  readonly amount: number;
+  readonly by: string | null;
+  readonly reason: string | null;
+}
+
+export interface SettlementTransfer {
+  readonly from: string;
+  readonly fromNickname: string;
+  readonly to: string;
+  readonly toNickname: string;
+  readonly amount: number;
+}
+
+export interface LedgerView {
+  readonly rows: readonly LedgerRow[];
+  readonly totals: { readonly buyIn: number; readonly rebuys: number; readonly adjustments: number; readonly cashOut: number; readonly stack: number; readonly net: number };
+  /** Session bad beat jackpot: chips held for players, shown as its own line (LEDG-006). null when never used. */
+  readonly jackpot: { readonly balance: number; readonly dropped: number; readonly paid: number; readonly returned: number } | null;
+  readonly timeline: readonly LedgerEvent[];
+  /** True once the session has ended: every seated player has been cashed out. */
+  readonly final: boolean;
+  /** Fewest transfers that square everyone up (LEDG-003); only once the session has ended. */
+  readonly settlement: readonly SettlementTransfer[] | null;
+}
 
 // ---------------------------------------------------------------- validation
 
@@ -227,6 +538,7 @@ const isInt = (v: unknown, min: number, max: number): v is number => typeof v ==
 // Control characters (C0, DEL, C1) are not allowed in names.
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+const CARD = /^[2-9TJQKA][cdhs]$/;
 
 function fail<T>(message: string): Parsed<T> {
   return { ok: false, message };
@@ -246,33 +558,59 @@ export function cleanName(v: unknown, limits: { min: number; max: number }, labe
   return { ok: true, value: s };
 }
 
+/** Chat text: plain text, trimmed, 1–280 characters, no control characters (line breaks become spaces). */
+export function cleanChat(v: unknown): Parsed<string> {
+  if (typeof v !== "string") return fail("Message must be text");
+  const s = v.replace(/[\r\n\t]+/g, " ").trim();
+  if (CONTROL.test(s)) return fail("Message contains invalid characters");
+  const len = [...s].length;
+  if (len < LIMITS.chat.min || len > LIMITS.chat.max) return fail(`Message must be ${LIMITS.chat.min}–${LIMITS.chat.max} characters`);
+  return { ok: true, value: s };
+}
+
+/** A partial settings object: known keys only, each with the right type and range. */
+export function parseSettingsPatch(v: unknown): Parsed<SettingsPatch> {
+  if (!isObj(v)) return fail("settings must be an object");
+  const extra = onlyKeys(v, SETTINGS_KEYS);
+  if (extra) return fail(extra);
+  const out: Record<string, unknown> = {};
+  for (const k of SETTINGS_KEYS) {
+    const x = v[k];
+    if (x === undefined) continue;
+    const rule = SETTING_RULES[k];
+    if (rule.kind === "bool" && typeof x !== "boolean") return fail(`${k} must be true or false`);
+    if (rule.kind === "int" && !isInt(x, rule.min, rule.max)) return fail(`${k} must be a whole number from ${rule.min} to ${rule.max}`);
+    if (rule.kind === "enum" && !rule.values.includes(x as string)) return fail(`${k} must be one of ${rule.values.join(", ")}`);
+    out[k] = x;
+  }
+  if (Object.keys(out).length === 0) return fail("settings must change something");
+  return { ok: true, value: out as SettingsPatch };
+}
+
 export function parseCreateTable(body: unknown): Parsed<CreateTableRequest> {
   if (!isObj(body)) return fail("body must be an object");
-  const extra = onlyKeys(body, ["tableName", "hostNickname", "smallBlind", "bigBlind", "maxSeats", "minBuyIn", "maxBuyIn", "actionTimeoutSec", "ageConfirmed"]);
+  const extra = onlyKeys(body, ["tableName", "hostNickname", "smallBlind", "bigBlind", "maxSeats", "minBuyIn", "actionTimeoutSec", "variant"]);
   if (extra) return fail(extra);
   const name = cleanName(body.tableName, LIMITS.tableName, "Table name");
   if (!name.ok) return name;
   const nick = cleanName(body.hostNickname, LIMITS.nickname, "Nickname");
   if (!nick.ok) return nick;
-  const { smallBlind, bigBlind, maxSeats, minBuyIn, maxBuyIn, actionTimeoutSec } = body;
+  const { smallBlind, bigBlind, maxSeats, minBuyIn, actionTimeoutSec } = body;
   if (!isInt(smallBlind, LIMITS.blind.min, LIMITS.blind.max)) return fail("smallBlind must be a whole number ≥ 1");
   if (!isInt(bigBlind, smallBlind, LIMITS.blind.max)) return fail("bigBlind must be a whole number ≥ smallBlind");
   if (!isInt(maxSeats, LIMITS.seats.min, LIMITS.seats.max)) return fail("maxSeats must be 2–9");
   if (!isInt(minBuyIn, bigBlind, LIMITS.buyIn.max)) return fail("minBuyIn must be at least the big blind");
-  if (!isInt(maxBuyIn, minBuyIn, LIMITS.buyIn.max)) return fail("maxBuyIn must be at least minBuyIn");
   if (!isInt(actionTimeoutSec, LIMITS.actionTimeoutSec.min, LIMITS.actionTimeoutSec.max)) return fail("actionTimeoutSec must be 10–120");
-  if (body.ageConfirmed !== true) return fail("you must confirm you are 18 or older");
-  return { ok: true, value: { tableName: name.value, hostNickname: nick.value, smallBlind, bigBlind, maxSeats, minBuyIn, maxBuyIn, actionTimeoutSec, ageConfirmed: true } };
+  if (body.variant !== undefined && !VARIANT_KINDS.includes(body.variant as VariantKind)) return fail(`variant must be one of ${VARIANT_KINDS.join(", ")}`);
+  const value: CreateTableRequest = { tableName: name.value, hostNickname: nick.value, smallBlind, bigBlind, maxSeats, minBuyIn, actionTimeoutSec };
+  return { ok: true, value: body.variant === undefined ? value : { ...value, variant: body.variant as VariantKind } };
 }
 
 export function parseJoin(body: unknown): Parsed<JoinRequest> {
-  if (!isObj(body)) return fail("body must be an object");
-  const extra = onlyKeys(body, ["nickname", "ageConfirmed"]);
+  if (body !== null && body !== undefined && !isObj(body)) return fail("body must be an object");
+  const extra = isObj(body) ? onlyKeys(body, []) : null;
   if (extra) return fail(extra);
-  const nick = cleanName(body.nickname, LIMITS.nickname, "Nickname");
-  if (!nick.ok) return nick;
-  if (body.ageConfirmed !== true) return fail("you must confirm you are 18 or older");
-  return { ok: true, value: { nickname: nick.value, ageConfirmed: true } };
+  return { ok: true, value: {} };
 }
 
 const ACTIONS: readonly ActionKind[] = ["FOLD", "CHECK", "CALL", "BET", "RAISE", "ALL_IN"];
@@ -306,17 +644,112 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       if (typeof data.t !== "number" || !Number.isFinite(data.t)) return fail("PING needs a numeric t");
       return { ok: true, value: { type: "PING", t: data.t } };
     }
-    case "SIT": {
-      const e = check(["intentId", "seat", "buyIn"]);
+    case "REACT": {
+      const e = check(["emoji"]);
       if (e) return fail(e);
-      if (!intentOk || !isInt(data.seat, 1, LIMITS.seats.max) || !isInt(data.buyIn, 1, LIMITS.buyIn.max)) return fail("SIT needs intentId, seat and buyIn");
-      return { ok: true, value: { type: "SIT", intentId: data.intentId as string, seat: data.seat, buyIn: data.buyIn } };
+      if (!(REACTIONS as readonly unknown[]).includes(data.emoji)) return fail("unknown reaction");
+      return { ok: true, value: { type: "REACT", emoji: data.emoji as Reaction } };
+    }
+    case "REQUEST_SEAT": {
+      const e = check(["intentId", "seat", "nickname", "stack", "away"]);
+      if (e) return fail(e);
+      if (!intentOk || !isInt(data.seat, 1, LIMITS.seats.max) || !isInt(data.stack, 1, LIMITS.buyIn.max) || typeof data.away !== "boolean") return fail("REQUEST_SEAT needs intentId, seat, stack and away");
+      const nick = cleanName(data.nickname, LIMITS.nickname, "Nickname");
+      if (!nick.ok) return nick;
+      return { ok: true, value: { type: "REQUEST_SEAT", intentId: data.intentId as string, seat: data.seat, nickname: nick.value, stack: data.stack, away: data.away } };
+    }
+    case "ANSWER_SEAT_REQUEST": {
+      const e = check(["intentId", "alias", "accept", "stack", "autoApprove"]);
+      if (e) return fail(e);
+      if (!intentOk || !str(data.alias, 1, 64) || typeof data.accept !== "boolean") return fail("ANSWER_SEAT_REQUEST needs intentId, alias and accept");
+      if (data.stack !== undefined && !isInt(data.stack, 1, LIMITS.buyIn.max)) return fail("stack must be a positive whole number");
+      if (data.autoApprove !== undefined && typeof data.autoApprove !== "boolean") return fail("autoApprove must be true or false");
+      return {
+        ok: true,
+        value: {
+          type: "ANSWER_SEAT_REQUEST",
+          intentId: data.intentId as string,
+          alias: data.alias,
+          accept: data.accept,
+          ...(data.stack !== undefined ? { stack: data.stack as number } : {}),
+          ...(data.autoApprove !== undefined ? { autoApprove: data.autoApprove as boolean } : {}),
+        },
+      };
     }
     case "REBUY": {
       const e = check(["intentId", "amount"]);
       if (e) return fail(e);
       if (!intentOk || !isInt(data.amount, 1, LIMITS.buyIn.max)) return fail("REBUY needs intentId and amount");
       return { ok: true, value: { type: "REBUY", intentId: data.intentId as string, amount: data.amount } };
+    }
+    case "ADJUST_STACK": {
+      const e = check(["intentId", "alias", "stack", "reason"]);
+      if (e) return fail(e);
+      if (!intentOk || !str(data.alias, 1, 64) || !isInt(data.stack, 0, LIMITS.buyIn.max)) return fail("ADJUST_STACK needs intentId, alias and a whole-number stack");
+      const reason = cleanName(data.reason, LIMITS.reason, "Reason");
+      if (!reason.ok) return reason;
+      return { ok: true, value: { type: "ADJUST_STACK", intentId: data.intentId as string, alias: data.alias, stack: data.stack, reason: reason.value } };
+    }
+    case "RIT_VOTE": {
+      const e = check(["intentId", "handNumber", "vote"]);
+      if (e) return fail(e);
+      if (!intentOk || !isInt(data.handNumber, 1, Number.MAX_SAFE_INTEGER) || typeof data.vote !== "boolean") return fail("RIT_VOTE needs intentId, handNumber and vote");
+      return { ok: true, value: { type: "RIT_VOTE", intentId: data.intentId as string, handNumber: data.handNumber, vote: data.vote } };
+    }
+    case "SHOW_CARDS": {
+      const e = check(["intentId", "handNumber", "cards"]);
+      if (e) return fail(e);
+      const cards = data.cards;
+      if (!intentOk || !isInt(data.handNumber, 1, Number.MAX_SAFE_INTEGER) || !Array.isArray(cards) || cards.length < 1 || cards.length > 4 || !cards.every((c) => typeof c === "string" && CARD.test(c)))
+        return fail("SHOW_CARDS needs intentId, handNumber and 1–4 cards");
+      return { ok: true, value: { type: "SHOW_CARDS", intentId: data.intentId as string, handNumber: data.handNumber, cards: cards as string[] } };
+    }
+    case "RABBIT_HUNT": {
+      const e = check(["intentId", "handNumber"]);
+      if (e) return fail(e);
+      if (!intentOk || !isInt(data.handNumber, 1, Number.MAX_SAFE_INTEGER)) return fail("RABBIT_HUNT needs intentId and handNumber");
+      return { ok: true, value: { type: "RABBIT_HUNT", intentId: data.intentId as string, handNumber: data.handNumber } };
+    }
+    case "DISCARD": {
+      const e = check(["intentId", "handNumber", "card"]);
+      if (e) return fail(e);
+      if (!intentOk || !isInt(data.handNumber, 1, Number.MAX_SAFE_INTEGER) || typeof data.card !== "string" || !CARD.test(data.card)) return fail("DISCARD needs intentId, handNumber and a card");
+      return { ok: true, value: { type: "DISCARD", intentId: data.intentId as string, handNumber: data.handNumber, card: data.card } };
+    }
+    case "TRIGGER_BOMB_POT": {
+      const e = check(["intentId", "on"]);
+      if (e) return fail(e);
+      if (!intentOk || typeof data.on !== "boolean") return fail("TRIGGER_BOMB_POT needs intentId and on");
+      return { ok: true, value: { type: "TRIGGER_BOMB_POT", intentId: data.intentId as string, on: data.on } };
+    }
+    case "SET_COHOST":
+    case "MUTE": {
+      const e = check(["intentId", "alias", "on"]);
+      if (e) return fail(e);
+      if (!intentOk || !str(data.alias, 1, 64) || typeof data.on !== "boolean") return fail(`${data.type} needs intentId, alias and on`);
+      return { ok: true, value: { type: data.type, intentId: data.intentId as string, alias: data.alias, on: data.on } };
+    }
+    case "REMOVE_PLAYER": {
+      const e = check(["intentId", "alias"]);
+      if (e) return fail(e);
+      if (!intentOk || !str(data.alias, 1, 64)) return fail("REMOVE_PLAYER needs intentId and alias");
+      return { ok: true, value: { type: "REMOVE_PLAYER", intentId: data.intentId as string, alias: data.alias } };
+    }
+    case "CHAT": {
+      const e = check(["intentId", "text"]);
+      if (e) return fail(e);
+      if (!intentOk) return fail("CHAT needs intentId");
+      const text = cleanChat(data.text);
+      if (!text.ok) return text;
+      return { ok: true, value: { type: "CHAT", intentId: data.intentId as string, text: text.value } };
+    }
+    case "UPDATE_SETTINGS": {
+      const e = check(["intentId", "settings"]);
+      if (e) return fail(e);
+      if (!intentOk) return fail("UPDATE_SETTINGS needs intentId");
+      const settings = parseSettingsPatch(data.settings);
+      if (!settings.ok) return settings;
+      return { ok: true, value: { type: "UPDATE_SETTINGS", intentId: data.intentId as string, settings: settings.value } };
     }
     case "ACTION": {
       const e = check(["intentId", "handNumber", "action", "amount"]);
@@ -329,7 +762,12 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
     case "START":
     case "SIT_OUT":
     case "SIT_IN":
-    case "LEAVE_SEAT": {
+    case "LEAVE_SEAT":
+    case "CANCEL_SEAT_REQUEST":
+    case "SHUFFLE_SEATS":
+    case "PAUSE":
+    case "RESUME":
+    case "END_SESSION": {
       const e = check(["intentId"]);
       if (e) return fail(e);
       if (!intentOk) return fail(`${data.type} needs intentId`);

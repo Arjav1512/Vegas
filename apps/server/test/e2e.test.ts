@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { rngForDecks, stackedDeck } from "../../../packages/engine/test-support/decks";
 import { seededRng } from "../../../packages/engine/test-support/seeded-rng";
-import { actorReady, allUntil, createTable, joinTable, startServer, sync, TestClient, type TestServer } from "./helpers";
+import { actorReady, allUntil, createTable, joinTable, sit, startServer, sync, TestClient, type TestServer } from "./helpers";
 
 let srv: TestServer | null = null;
 const open: TestClient[] = [];
@@ -34,7 +34,7 @@ const hand2 = stackedDeck({
 describe("full session end to end", () => {
   it("plays to showdown, settles a three-way all-in with a side pot, and survives a refresh", async () => {
     srv = await startServer(rngForDecks([hand1, hand2], seededRng(99)));
-    const t = await createTable(srv.base, { minBuyIn: 40, maxBuyIn: 400 });
+    const t = await createTable(srv.base, { minBuyIn: 40 });
     const benTok = await joinTable(srv.base, t.inviteToken, "Ben");
     const catTok = await joinTable(srv.base, t.inviteToken, "Cat");
     const ana = await TestClient.connect(srv.port, t.tableId, t.hostToken);
@@ -43,9 +43,9 @@ describe("full session end to end", () => {
     open.push(ana, ben, cat);
     let all = [ana, ben, cat];
 
-    await ana.intent({ type: "SIT", seat: 1, buyIn: 200 });
-    await ben.intent({ type: "SIT", seat: 3, buyIn: 60 });
-    await cat.intent({ type: "SIT", seat: 5, buyIn: 120 });
+    await sit(ana, 1, 200, ana);
+    await sit(ben, 3, 60, ana);
+    await sit(cat, 5, 120, ana);
     expect(await ana.intent({ type: "START" })).toMatchObject({ type: "ACK" });
     await allUntil(all, (v) => v.handNumber === 1 && v.turn !== null, "hand 1");
 
@@ -82,7 +82,7 @@ describe("full session end to end", () => {
     expect(JSON.stringify(ben.frames)).not.toContain('"8s"'); // Ana's mucked card never reached Ben
 
     // Hand 2 after the 5 s break.
-    srv.time.advance(5000);
+    srv.time.advance(15_000); // 5 s break plus time for runout and showdown animations
     await allUntil(all, (v) => v.handNumber === 2 && v.turn !== null, "hand 2");
     // After hand 1 the stacks are Ana 198, Ben 58, Cat 124; shown here after blinds (Ana BB 2, Cat SB 1).
     expect(ana.latest!.seats.map((s) => s.player?.stack ?? null)).toEqual([196, null, 58, null, 123, null]);
@@ -124,7 +124,7 @@ describe("full session end to end", () => {
     expect(total).toBe(380);
 
     // The session continues: hand 3 is dealt with everyone still holding chips.
-    srv.time.advance(5000);
+    srv.time.advance(15_000); // 5 s break plus time for runout and showdown animations
     await allUntil(all, (v) => v.handNumber === 3, "hand 3");
     expect(ana2.latest!.seats.filter((s) => s.player).map((s) => s.player!.stack + (ana2.latest!.hand!.seats.find((h) => h.seat === s.seat)?.streetContribution ?? 0))).toEqual([74, 174, 132]);
   });

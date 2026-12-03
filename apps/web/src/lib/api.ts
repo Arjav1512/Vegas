@@ -28,5 +28,6 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   createTable: (req: CreateTableRequest) => call<CreateTableResponse>("/api/tables", { method: "POST", body: JSON.stringify(req) }),
   preview: (token: string) => call<InvitePreview>(`/api/invites/${encodeURIComponent(token)}`),
-  join: (token: string, nickname: string) => call<JoinResponse>(`/api/invites/${encodeURIComponent(token)}/join`, { method: "POST", body: JSON.stringify({ nickname, ageConfirmed: true }) }),
+  /** Following an invite link: no details needed (the nickname is asked in the seat popover). */
+  join: (token: string) => call<JoinResponse>(`/api/invites/${encodeURIComponent(token)}/join`, { method: "POST", body: "{}" }),
 };

@@ -38,7 +38,9 @@ The table is a full-screen mode. Lobby, Leave and Settings live in the **Menu**,
 
 - **Landscape layout** when viewport width ≥ height × 1.1 (desktops, tablets in landscape, phones held sideways). `[C]` RQ-40, ratio `[A]`
 - **Portrait layout** otherwise: vertical oval table, hero at the bottom, opponents along the sides and top, action bar full width below the table. `[C]`
-- The table scales to fit the viewport with a fixed aspect ratio (landscape oval 2:1, portrait oval 1:1.6) `[A]`. UI chrome (menu button, chat, action bar) sits outside the oval.
+- The table scales to fit the viewport with a fixed aspect ratio (landscape oval 2:1, portrait oval 1:1.55) `[A]`. UI chrome (menu button, chat, action bar) sits outside the oval.
+- **Fit to window** (2026-12-03): the table is laid out at a generous size (never below 600 px wide in landscape, 340 px in portrait, so card and plate minimums keep their proportions), then the oval and every seat, card, plate, badge, bet and the dealer button are measured and the whole table is scaled down as one piece until it fits the space between the top bar and the status line. It is never scaled up. Nothing on the table can leave the window at any size (Playwright checks 360×640 to 1920×1080).
+- **No jumping:** a fixed one-line status row sits under the table for messages ("Next hand in 4", "Pick an empty seat"); on narrow screens a band for the action panel is kept at the bottom whenever you are seated, so the table does not move when your turn comes or ends. In landscape the top bar floats over the room's empty corners so the table gets the full height.
 - Minimum supported viewport: 360 × 640 portrait `[A]`.
 
 ### 3.1 Landscape wireframe
@@ -123,6 +125,9 @@ Slots used by table size (`maxSeats`, not occupancy, so seats never jump):
 
 ## 4. Table Anatomy `[C]`
 
+### 4.0 Scale `[C]` (2026-12-02)
+Everything on the table is sized relative to the table's own width (CSS container units), with readable minimums for phones and caps for large screens. Names, stacks, the pot, bets, buttons and cards are deliberately large: a stack must be readable at arm's length on a laptop and at a glance on a phone. Minimums: names 14 px, stacks 16 px, pot 20 px, bet amounts 15 px, action buttons 56 px tall.
+
 ### 4.1 Room background
 Dark room with a low-contrast tonal pattern (original geometric or damask-like motif, ≤ 6% luminance difference) that never competes with the cards. A soft vignette darkens the corners.
 
@@ -137,20 +142,27 @@ Dark room with a low-contrast tonal pattern (original geometric or damask-like m
 - Name plate below: name (truncated with an ellipsis at 12 characters) and stack.
 - Opponents' face-down cards fan above their avatar (2, 3 or 4 cards; fan angle narrows as count grows).
 - Status badges on the plate: All-in, Sitting out, Away, Disconnected, Waiting for BB, Host, Co-host. Icon + text, never colour alone.
+- **Empty seats are always visible** (2026-12-03): a large dashed circle with "+ Sit" for a viewer who can pick a seat, otherwise a dashed circle with the seat number.
 - Folded, away and sitting-out players dim to about 40% opacity.
 - The acting seat's plate gets a thin timer bar; the hero gets the green glow (§4.9).
 
 ### 4.4 Cards
-- Hero's face-up cards are larger than opponents' (about 1.6×).
-- Card faces: large rank and suit index top-left, large centre suit pip; designed for legibility at 28 px wide.
+- Hero's face-up cards are larger than opponents' (about 1.6×); board cards sit between the two. A personal "larger cards" option scales all three up by about 20%.
+- Card faces: large rank and suit index top-left, a big suit pip bottom-right; legible at 36 px wide.
+- **Card back (original, classic red):** deep red gradient with a fine cream diamond lattice, a cream border inside a thin gold frame, and a round dark-red medallion with a gold serif "V". Drawn in CSS so it scales without assets. Opponents show two fanned backs over the avatar, large enough to read as "this player has cards".
+- Folded cards slide down toward the table and fade out; a folded hero keeps seeing their own cards, dimmed.
 - Two-colour deck by default; four-colour deck option (§9).
 - Shown cards at showdown flip in place over the opponent's avatar.
 
 ### 4.5 Bets and chips
-A small chip stack in front of each player toward the pot, with the amount below it. Stacks use the theme's chip set; the number is always the source of truth (chip stacks are decorative and capped at 8 chips high).
+A chip stack in front of each player toward the pot with a large amount pill beside it. The hero's bet sits further in so it never touches their (bigger) cards; in portrait, side seats' bets sit further in so they clear the name plates. Bets are drawn above name plates, so one is never hidden. The number is always the source of truth.
+
+**Chip graphics** (2026-12-03, original SVG): a short side-on stack of up to 5 chips, each with a coloured face, light edge inserts, an inner ring and a soft highlight. The chips shown are the bet broken into denominations, largest at the bottom: white 1, red 5, green 25, black 100, purple 500, gold 1000.
+
+**Chip movement:** bets slide from the player to their bet spot; at the end of each street every bet sweeps into the pot; an uncalled bet slides back to its owner with "+50 back"; winnings slide from the pot to each winner with "+145" rising above the seat.
 
 ### 4.6 Pot
-- "Pot 145" above the board.
+- "Pot 175" above the board is the **total**: everything collected plus every bet out on this street. While bets are out and something has already been collected, a small secondary detail beside it reads "in the middle 145".
 - Side pots shown separately beside it: "Side pot 1 · 210", each with its own small chip stack.
 - During split or run-it-twice awards, each portion animates to its winner(s) with a label ("Board 1", "Run 2").
 
@@ -161,43 +173,67 @@ A small chip stack in front of each player toward the pot, with the amount below
 - **Rabbit hunt cards:** dashed outline and a "Rabbit" label, so they are never mistaken for the real board.
 
 ### 4.8 Dealer button
-A white "D" disc on the felt, in front of the button seat, offset toward the pot.
+A white "D" disc on the felt, part way toward the pot and offset sideways, so it never sits under the name plate or on the bet line.
 
 ### 4.9 Hero
-- Bottom centre on the rail.
+- Bottom centre on the rail. The hero's cards sit above the avatar and are never covered by it.
+- **Own hand label** (RQ-51, host setting default on): the name of the hero's current made hand ("Pair of jacks", "High card, ace") in a pill directly under their cards. Never draws or odds; never shown for anyone else.
 - On your turn: a soft green glow around the seat, plus a thin timer bar with seconds under the name plate.
 - In the last 10 seconds the timer bar turns to the warning colour and the time-bank control appears.
 - The screen reader announces "Your turn. To call 20. Pot 145." (no strength or odds).
 
-### 4.10 Action bar `[C]`
+### 4.10 Action panel `[C]` (redesigned 2026-12-03)
+
+One panel, part of the table rather than a form. Docked bottom-right on wide landscape screens (≥ 1200 px wide); full width at the bottom everywhere else. Styled from the theme tokens: rich dark panel, a border in the rail colour, soft shadow, rounded corners. It is never wider than the window and never covers your own seat when idle.
 
 ```text
-[ Fold ]   [ Check / Call 20 ]   [ Raise ▸ 60 ]
-                                  [−] [ 60 ] [+]   Min · ½ Pot · ¾ Pot · Pot · All-in
+                                   ╭──────────────╮
+                                   │ YOUR TURN 24s│            ← tag (a tab on the panel edge on narrow screens)
+╭──────────────────────────────────┴──────────────┴─╮
+│▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔                  │ ← turn timer, thin bar along the top edge
+│ ( Min ) ( ½ Pot ) ( ¾ Pot ) ( Pot ) ( All-in )     │ ← raise panel, opens above the buttons
+│ [−] ━━━━━━━●━━━━━━━━━ [+]  [ 60 ]  [×]             │
+│ [  Fold   F ] [  Call 20   C ] [ Raise to 60   R ] │
+╰────────────────────────────────────────────────────╯
 ```
 
 | Rule | Detail |
 |---|---|
-| Buttons | Exactly three: Fold, Check/Call, Bet/Raise. Built only from the server's legal actions. |
-| Prominence | Check/Call is the primary (filled) button; Raise is secondary (filled, theme accent); Fold is tertiary (outline). Fold is never the most prominent. |
-| Raise controls | Amount field, −/+ buttons (step = big blind `[A]`), and presets. Amounts are raise-to totals. |
-| Presets | Min, ½ Pot, ¾ Pot, Pot, All-in. Every preset is clamped to `[minRaiseTo, maxRaiseTo]`; duplicates collapse; a preset equal to the stack is labelled All-in. |
+| Buttons | Exactly three slots: **Fold** (deep red), **Check** / **Call 20** (green, the default), **Bet 4** / **Raise to 60** / **All-in 200** (gold, the strongest). Each shows its shortcut as a small badge. Built only from the server's legal actions; if raising is impossible the third slot stays empty. |
+| Raise | The first tap (or R) opens the raise panel above the buttons; the Raise button then shows the chosen amount and a second tap (or Enter) confirms. × or Esc closes the panel. |
+| Raise panel | Preset pills Min, ½ Pot, ¾ Pot, Pot, All-in (clamped to the legal range, duplicates collapse), a slider, −/+ (step = big blind `[A]`) and an amount field. Amounts are raise-to totals. On short landscape screens the presets and slider share one row. |
 | Pot-limit | "Pot" equals the pot-limit maximum. All-in appears only when the stack is at or below the maximum. |
-| All-in | Only ever a preset inside the raise controls, never a separate button next to Raise. |
-| Free check | Folding when a check is free asks "Fold instead of checking?" |
-| Confirm | On phones, tapping Raise opens the raise controls; a second tap confirms. On desktop, Enter confirms. |
+| Timer | A thin bar along the panel's top edge drains with the turn timer: green, the warning colour in the last 10 s, blue while the time bank runs. The "Your turn" tag shows the seconds and "Time bank". |
+| Free check | Folding when a check is free asks first: the Fold button reads "Fold, not check?" until tapped again. |
+| Pre-actions | When it is not your turn: toggle pills in the same three slots and size, so nothing moves when your turn comes. Facing a bet: "Check / Fold", "Call 20", "Call any"; otherwise "Check / Fold", "Check", "Call any". Labels stay on one line. Unselected pills are muted; a selected pill fills with the theme accent and shows a check icon. All reset on a new street or hand; "Check" and "Call 20" are dropped the moment anyone bets more. They contain no information beyond what is on the table. |
+| States | Hover brightens, press sinks the button, focus shows a 3 px ring, disabled dims. Touch targets ≥ 44 px (buttons 64 px tall, 50 px on short landscape screens). Text contrast meets WCAG AA. |
 | Pending | All buttons disable from tap until `ACK` or `REJECT`. |
-| Advance actions `[A]` | When it is not your turn: "Check/Fold", "Check", "Call 20". They contain no information beyond what is on the table. |
-| Placement | Menu, Lobby, Leave and Settings are never in or beside the action bar. |
-| Shortcuts | F fold, C check/call, R raise, Enter confirm, Esc cancel. |
+| Placement | Menu, Lobby, Leave and Settings are never in or beside the panel. |
+| Shortcuts | F fold, K check, C call, R raise (opens the panel), Enter confirm, Esc close. On by default; Preferences toggle. |
 
 ### 4.11 Chat `[C]`
 - Desktop: a collapsible panel on the right; collapsed state shows an unread count.
 - Mobile: a chat icon with an unread dot; opens a bottom sheet over the lower half of the table, never covering the action bar while it is your turn.
 - Muted players see "You are muted by the host."
 
-### 4.12 Menu
-Top-left button (☰). Items: Lobby, Leave seat, Sit out / Sit in, Ledger, Table info (variant, stakes, rules on), Invite, Fairness (current commitment, how it works), Settings, Host panel (host and co-hosts).
+### 4.11a Winner moment `[C]`
+- The cards that make each winning hand (hole and board) glow gold and lift slightly; shown losing hands dim.
+- The winner's seat gets a pulsing gold ring and a gold hand-name badge ("Flush, ace high").
+- Split pots highlight every winner; side-pot and run awards each fly to their own winners.
+- A result line under the board names who won which pot and with what.
+
+### 4.11b Turn indicator
+The acting seat's avatar pulses (gold); on your turn your seat glows green and pulses. The timer bar sits in the name plate.
+
+### 4.13 Emoji reactions `[C]`
+- A fixed set: 😂 😮 🔥 😡 👏 🙏 💀 🃏, opened from a round button at the bottom-left edge of the table, never over the action bar.
+- Tapping one floats it above your seat for every player (about 2.4 s) with a soft "pop".
+- Seated players only; one every 2 seconds (the server enforces it; the tray greys out meanwhile). Reactions are not logged.
+
+### 4.12 Menu and rails (revised 2026-12-03)
+**Left rail** (top-left; a column on desktop, a row on phones): Menu, Leave seat, Away / I'm back. **Top right:** table name and stakes, sound toggle (everyone), Pause/Resume and End session (host, with a confirmation). "Pausing after this hand" shows under the host controls while a pause is queued.
+
+Menu (☰), current items: Preferences, Add chips, Share link, Lobby. Planned: Items: Lobby, Leave seat, Sit out / Sit in, Ledger, Table info (variant, stakes, rules on), Invite, Fairness (current commitment, how it works), Settings, Host panel (host and co-hosts).
 
 ---
 
@@ -205,12 +241,15 @@ Top-left button (☰). Items: Lobby, Leave seat, Sit out / Sit in, Ledger, Table
 
 ### 5.1 Landing and create table
 - Landing: "Create a table" and "Join with a link".
-- Create table: variant, blinds, ante, seats (2–9), buy-in range, action timer, time bank, guests allowed, approve buy-ins, rebuy limit; home-game rules section (Phase 6); presets (Phase 9). Sensible defaults pre-filled.
+- Create table: variant, blinds, ante, seats (2–9), minimum buy-in (no maximum, RQ-44), action timer, time bank, guests allowed, approve buy-ins; home-game rules section (Phase 6); presets (Phase 9). Sensible defaults pre-filled.
+- Validation is inline and immediate: small blind ≤ big blind; minimum buy-in ≥ big blind; whole positive numbers only (no leading zeros, decimals or signs); timer 10–120 s. Each invalid field shows its message under it, and **Create** stays disabled until the form is valid. The server checks the same rules.
 - Result: the table opens with the invite link and a Copy button.
 
 ### 5.2 Join and identity
-- Invite preview: table name, host, variant, stakes, free seats, guests allowed.
-- Guest: nickname field + "I am 18 or older" checkbox → Join.
+- **The invite link opens the table straight away** (RQ-55) with public information only. The visitor taps an empty seat to open the **seat popover**: nickname (remembered in this browser), intended stack (at least the min buy-in), "Sit with away set", Request seat. No age checkbox anywhere in the app (RQ-61).
+- While waiting: "Seat N requested. Waiting for the host to approve." with Cancel request. If rejected: "The host declined your seat request."
+- **Host popup:** avatar, "<name> wants to join in seat N", editable stack, "Don't ask again (approve everyone automatically)", Reject / Accept. One request at a time, with "N more waiting".
+- **Ready card** in the middle of the felt before the first hand: host sees "Your table is ready" with Start game, Shuffle seats and Copy link (or "Waiting for players" with Copy link until two are seated); others see "Waiting for others" with Copy link. Paused: "The host paused the game" (host gets Resume). Ended: "The session has ended" with final stacks.
 - Sign in (Phase 7): sign-in method per `OQ-1`; non-allowlisted users see "Accounts are invite-only for now. You can still join as a guest."
 - Fairness note on first join: "Every hand can be verified after the session ends. Verification also reveals folded and mucked cards." (`security.md` §5.7)
 - Guest reclaim on a new device: "Reclaim my seat" → waiting for host approval.
@@ -246,7 +285,9 @@ Club home (logo, next/active table, recent sessions), leaderboard per season, ja
 - Disclosure banner: "Verification reveals every card of the session, including folded and mucked hands."
 
 ### 5.10 Settings
-Theme (per viewer), card faces, card backs, four-colour deck, chip set, sounds (on/off and volume, default off per `OQ-8`), reduced motion (follows OS by default), table zoom.
+**Personal settings (built, opened from Menu → Preferences; saved in this browser):** sound on/off (default **on at 70%**, RQ-58) with a Test button, volume, animations (Off / Normal / Fast; Off by default when the system asks for reduced motion), four-colour deck, larger cards, large card index (rank and suit fill the face), keyboard shortcuts (default on).
+Later: theme (per viewer), card faces, card backs, chip set, table zoom.
+**Table settings** (host and co-hosts) are specified with the home-game rules UI (Phase 6 pulled forward, `mvp-plan.md` §1b).
 
 ---
 
@@ -263,7 +304,7 @@ Every state below has a design for both layouts and every theme (§7).
 | Hand starting | Fairness indicator (small lock icon pulses while seeds are exchanged), cards dealt |
 | Your turn | Green glow, timer bar with seconds, action bar enabled |
 | Others acting | Action bar shows advance actions; acting seat's plate shows its timer bar |
-| Time bank | Timer bar switches to time-bank colour with "+45s" label |
+| Time bank | Timer bar switches to the time-bank colour (blue) and the action area says "Time bank activated" |
 | Pineapple discard | Hero's three cards enlarged: "Choose a card to discard" → tap to lift → Discard. Others show "Choosing…" then "Discarded" |
 | All-in | "All-in" badge on plate; stacks show 0 |
 | Run-it-twice vote | Inline bar "Run it twice?" Yes / No with 10 s countdown; then "Running it twice" or "Running once" |
@@ -278,13 +319,13 @@ Every state below has a design for both layouts and every theme (§7).
 | Jackpot hit | Full-table celebration (respects reduced motion); payout breakdown |
 | High hand | Small trophy badge on the plate for the session leader (Phase 9) |
 | Between hands | Countdown "Next hand in 4"; last-hand summary available from a small chip (visual only) |
-| Paused | Dimmed felt with "Paused by host" and who paused |
+| Paused | Centre card "The host paused the game"; host has Resume. A pause asked for mid-hand shows "Pausing after this hand" first |
 | Sitting out | Own plate dimmed with "Sit in" button; seat kept |
 | Away / disconnected (others) | Dimmed plate with "Away" or "Disconnected" badge |
 | Reconnecting (self) | Non-blocking banner "Reconnecting…" with retry; last snapshot visible; action bar disabled |
 | Removed | Full-screen message "You were removed from this table by the host" with Lobby button |
 | Muted | Chat input replaced with "You are muted by the host" |
-| Session ended | Overlay with summary, ledger, settlement, verify |
+| Session ended | Centre card "The session has ended" with final stacks (built); later summary, ledger, settlement, verify |
 | Table full | Join shows "All seats are taken" |
 | Error | Friendly copy (§13); never raw codes |
 
@@ -370,9 +411,35 @@ Theme-aware, text alternatives for every chart, values labelled directly, no col
 
 ## 10. Motion & Sound
 
-- Deal: cards slide from the dealer position (≤ 200 ms each). Chips: slide to pot at street end (≤ 300 ms). Flip at showdown: 250 ms.
-- Reduced motion (OS setting or app toggle): no sliding or flipping; cards and chips appear in place with a short fade (≤ 100 ms).
-- Sounds: original set; off by default until the player enables them (`OQ-8`); a distinct "your turn" alert, also available as vibration on supported phones.
+### 10.1 Motion `[C]`
+- **Deal:** card backs fly from the dealer button to each seat, one card at a time in deal order; hole cards pop in as they land.
+- **Board:** new cards flip in one after another, after the previous street's bets have swept into the pot. An all-in runout deals each street with a pause, so it reads as a sequence.
+- **Showdown:** shown hands flip in show order; then the winner moment (§4.11a).
+- **Chips:** see §4.5. **Fold:** cards slide away. **Turn:** pulse (§4.11b).
+- Timings are planned from the server's per-snapshot cues (`security.md` §7) by a pure, tested planner (`apps/web/src/lib/cuePlan.ts`). Normal speed: deal 85 ms per card, chips 360 ms, sweep 440 ms, board 160 ms per card, award 640 ms. "Fast" uses 55% of these.
+- **Off** (personal setting; the default when the system asks for reduced motion): nothing moves; cards and chips appear in place; reactions appear and fade without travelling. Sounds still play.
+- A hidden tab gets no animations or sounds; on return the player sees the current state at once.
+- The server lengthens the pause before the next hand by the time a runout or showdown needs to play out.
+
+### 10.2 Sound `[C]`
+All sounds are synthesised at runtime with the Web Audio API: no audio files, so nothing to license (§12). On by default at 70% volume (RQ-58). Recorded CC0 sounds replace these after owner approval (RQ-57, `docs/asset-licenses.md`). Mute and volume in personal settings.
+
+| Moment | Sound |
+|---|---|
+| Card dealt | short filtered "thwip" |
+| Card flip (board, showdown) | two quick paper clicks |
+| Check | double knuckle tap |
+| Call / bet / blind | 3 ceramic chip clacks |
+| Raise | 5 clacks with a small rising tone |
+| All-in | chip cascade with a low swell |
+| Fold | soft swish |
+| Chips sweep into the pot | rising swish with many small clacks |
+| Your turn | two-note chime |
+| Timer running low | tick each second in your last 5 s |
+| Win | short major arpeggio and chips |
+| Emoji reaction | bubble pop |
+| Run-it-twice prompt | two-tone question (Phase 6 UI) |
+| 7-2 bounty, bomb pot, bad beat jackpot | three distinct short fanfares (Phase 6 UI) |
 
 ---
 
@@ -414,7 +481,7 @@ Plain, friendly, short. Error codes map to messages; raw codes never appear.
 | `TABLE_FULL` | All seats are taken. |
 | `NOT_YOUR_TURN` | Hold on, it's not your turn yet. |
 | `BUY_IN_PENDING` | Waiting for the host to approve your buy-in. |
-| `REBUY_LIMIT` | You've reached this table's rebuy limit. |
+| `BUY_IN_TOO_SMALL` | That's below the table's minimum buy-in. |
 | `SESSION_LIVE` | Hand history opens when the session ends. |
 | `SESSION_ENDED` | This session has ended. |
 | `RATE_LIMITED` | Slow down a little and try again. |
@@ -439,7 +506,6 @@ Plain, friendly, short. Error codes map to messages; raw codes never appear.
 
 | ID | Question | Interim |
 |---|---|---|
-| `OQ-8` | Sounds on by default? | Off |
 | D-1 `[A]` | Exact seat slot coordinates and the portrait oval ratio | Values in §3.3, to be tuned with real devices |
-| D-2 `[A]` | Advance actions (Check/Fold, Call) | Included |
+| D-2 `[A]` | Advance actions (Check/Fold, Call) | Included as pre-action pills (§4.10) |
 | D-3 `[A]` | Landscape threshold ratio | width ≥ height × 1.1 |

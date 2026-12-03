@@ -16,10 +16,16 @@ export interface SeatView {
   readonly allIn: boolean;
   readonly lastAction: ActionLabel | null;
   readonly cardCount: number;
-  /** Own cards always; others only when shown at showdown. */
+  /** Own cards always; others only when shown (showdown, or revealed at an all-in). */
   readonly cards: Card[] | null;
   readonly shown: boolean;
   readonly mucked: boolean;
+  /** Cards this seat chose to show after the hand (public). */
+  readonly shownCards: Card[];
+  /** Pineapple: this seat has discarded (public: discarded or still choosing, never which card). */
+  readonly hasDiscarded: boolean;
+  /** Pineapple: the discarded card, for its owner only. */
+  readonly discarded: Card | null;
 }
 
 export interface PotView {
@@ -34,8 +40,10 @@ export interface ResultView {
     readonly amount: number;
     readonly portions: { readonly run: number; readonly board: number; readonly amount: number; readonly winners: number[]; readonly shares: { seat: number; amount: number }[]; readonly handName: string | null }[];
   }[];
-  readonly reveals: { readonly seat: number; readonly cards: Card[]; readonly handNames: string[] }[];
+  readonly reveals: { readonly seat: number; readonly cards: Card[]; readonly handNames: string[]; readonly bestCards: Card[][] }[];
   readonly mucks: number[];
+  readonly runs: number;
+  readonly jackpotDrop: number;
 }
 
 export interface HandView {
@@ -54,6 +62,14 @@ export interface HandView {
   readonly toAct: number | null;
   readonly seats: SeatView[];
   readonly result: ResultView | null;
+  /** Run 2 of an agreed run it twice (shared cards plus the second runout), per board. */
+  readonly secondRun: Card[][] | null;
+  /** Run-it-twice votes, public as they arrive (RQ-45). */
+  readonly ritVotes: { seat: number; vote: boolean | null }[] | null;
+  /** Rabbit hunt cards per board, once someone asked. */
+  readonly rabbit: Card[][] | null;
+  readonly bombPot: boolean;
+  readonly bounty: { winner: number; total: number } | null;
 }
 
 export function viewFor(state: HandState, viewer: number | null): HandView {
@@ -84,6 +100,9 @@ export function viewFor(state: HandState, viewer: number | null): HandView {
       cards: x.seat === viewer || x.shown ? [...x.holeCards] : null,
       shown: x.shown,
       mucked: x.mucked,
+      shownCards: [...x.shownCards],
+      hasDiscarded: x.discarded !== null,
+      discarded: x.seat === viewer ? x.discarded : null,
     })),
     result: state.result
       ? {
@@ -93,9 +112,16 @@ export function viewFor(state: HandState, viewer: number | null): HandView {
             amount: p.amount,
             portions: p.portions.map((q) => ({ run: q.run, board: q.board, amount: q.amount, winners: [...q.winners], shares: q.shares.map((s) => ({ ...s })), handName: q.handName })),
           })),
-          reveals: state.result.reveals.map((r) => ({ seat: r.seat, cards: [...r.cards], handNames: [...r.handNames] })),
+          reveals: state.result.reveals.map((r) => ({ seat: r.seat, cards: [...r.cards], handNames: [...r.handNames], bestCards: r.bestCards.map((b) => [...b]) })),
           mucks: [...state.result.mucks],
+          runs: state.result.runs,
+          jackpotDrop: state.result.jackpotDrop?.amount ?? 0,
         }
       : null,
+    secondRun: state.secondRun ? state.secondRun.map((b) => [...b]) : null,
+    ritVotes: state.ritVotes ? state.ritVotes.map((v) => ({ ...v })) : null,
+    rabbit: state.rabbit ? state.rabbit.map((b) => [...b]) : null,
+    bombPot: state.modifiers.bombPot > 0,
+    bounty: state.bounty ? { winner: state.bounty.winner, total: state.bounty.payments.reduce((a, p) => a + p.amount, 0) } : null,
   };
 }

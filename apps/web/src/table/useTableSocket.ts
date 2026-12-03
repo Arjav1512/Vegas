@@ -1,9 +1,12 @@
-import type { ClientMessage, ServerMessage, TableView } from "@vegas/protocol";
+import type { ChatMessage, ClientMessage, LedgerView, LogLine, Reaction, ServerMessage, TableView } from "@vegas/protocol";
+import { CHAT_KEEP, LOG_KEEP, mergeFeed } from "../game/feed";
+import type { LiveReaction } from "./Effects";
+import { play } from "../lib/sound";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { messageFor } from "../lib/copy";
 import { randomId } from "../lib/session";
 
-export type SocketStatus = "connecting" | "open" | "reconnecting" | "denied";
+export type SocketStatus = "connecting" | "open" | "reconnecting" | "denied" | "removed";
 type IntentInput = ClientMessage extends infer M ? (M extends { intentId: string } ? Omit<M, "intentId"> : never) : never;
 type Reply = Extract<ServerMessage, { type: "ACK" | "REJECT" }>;
 
@@ -16,6 +19,10 @@ export function useTableSocket(tableId: string, guestToken: string) {
   const [status, setStatus] = useState<SocketStatus>("connecting");
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [reactions, setReactions] = useState<LiveReaction[]>([]);
+  const [ledger, setLedger] = useState<LedgerView | null>(null);
+  const [chat, setChat] = useState<ChatMessage[]>([]);
+  const [log, setLog] = useState<LogLine[]>([]);
   const offsetRef = useRef(0);
   const wsRef = useRef<WebSocket | null>(null);
   const waiters = useRef(new Map<string, (r: Reply) => void>());
@@ -57,10 +64,32 @@ export function useTableSocket(tableId: string, guestToken: string) {
             waiters.current.delete(msg.intentId);
             break;
           }
+          case "REACTION": {
+            const r: LiveReaction = { id: `${msg.id}-${Date.now()}`, seat: msg.seat, emoji: msg.emoji };
+            setReactions((list) => [...list.slice(-12), r]);
+            play("reaction");
+            setTimeout(() => setReactions((list) => list.filter((x) => x.id !== r.id)), 2600);
+            break;
+          }
+          case "NOTICE":
+            setNotice(msg.text);
+            break;
+          case "LEDGER":
+            setLedger(msg.ledger);
+            break;
+          case "CHAT":
+            setChat((list) => mergeFeed(list, msg.messages, msg.replace, CHAT_KEEP));
+            break;
+          case "LOG":
+            setLog((list) => mergeFeed(list, msg.lines, msg.replace, LOG_KEEP));
+            break;
           case "ERROR":
             if (msg.code === "UNAUTHENTICATED") {
               stopped = true;
               setStatus("denied");
+            } else if (msg.code === "REMOVED") {
+              stopped = true;
+              setStatus("removed");
             } else setNotice(messageFor(msg.code, msg.message));
             break;
         }
@@ -101,8 +130,13 @@ export function useTableSocket(tableId: string, guestToken: string) {
     });
   }, []);
 
+  const react = useCallback((emoji: Reaction) => {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "REACT", emoji } satisfies ClientMessage));
+  }, []);
+
   /** Server time now, corrected by the measured clock offset (UI-003). */
   const serverNow = useCallback(() => Date.now() + offsetRef.current, []);
 
-  return { view, status, notice, clearNotice: () => setNotice(null), send, pending, serverNow };
+  return { view, status, notice, clearNotice: () => setNotice(null), send, pending, serverNow, reactions, react, ledger, chat, log };
 }

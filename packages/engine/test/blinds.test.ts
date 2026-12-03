@@ -102,8 +102,10 @@ describe("newHand validation", () => {
     ["BAD_CONFIG", [{ ...CFG, bigBlind: 0 }, {}, seats, 1, seededRng(1)]],
     ["BAD_CONFIG", [{ ...CFG, smallBlind: 3, bigBlind: 2 }, {}, seats, 1, seededRng(1)]],
     ["BAD_CONFIG", [{ ...CFG, ante: -1 }, {}, seats, 1, seededRng(1)]],
-    ["UNSUPPORTED_MODIFIER", [CFG, { bombPot: { amount: 10 } }, seats, 1, seededRng(1)]],
-    ["UNSUPPORTED_MODIFIER", [CFG, { ritAllowed: true }, seats, 1, seededRng(1)]],
+    ["BAD_MODIFIER", [CFG, { bombPot: { amount: 0 } }, seats, 1, seededRng(1)]],
+    ["BAD_MODIFIER", [CFG, { bounty72: { amount: 2.5 } }, seats, 1, seededRng(1)]],
+    ["BAD_MODIFIER", [CFG, { ritAllowed: "yes" as unknown as boolean }, seats, 1, seededRng(1)]],
+    ["BAD_MODIFIER", [CFG, { bombPot: { amount: 10 }, extraBlindPosts: [3] }, [...seats, { seat: 3, stack: 100 }], 1, seededRng(1)]],
     ["BAD_MODIFIER", [CFG, { boards: 0 }, seats, 1, seededRng(1)]],
   ];
   for (const [code, args] of bad) {

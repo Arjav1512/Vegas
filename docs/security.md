@@ -15,8 +15,8 @@
 | INV-5 | **Versioned events.** Every event carries `schemaVersion`; old events stay replayable. | Replay fixtures per schema version |
 | INV-6 | **Pure, deterministic engine.** No I/O, injected RNG, integer chips. | Property tests; CI purity check |
 | INV-7 | **Table access** requires a valid, unexpired, unrevoked invite token, or an existing seat or membership. | Expired, forged and revoked token tests |
-| INV-8 | **No in-hand assistance.** No HUD, equity, odds, hand-strength labels or opponent stats on the table, or from any endpoint, during a hand. | UI review checklist; API tests for 409 on live data |
-| INV-9 | **No machine-readable hand log during play** (§7). | Contract tests on the WebSocket protocol; no history endpoints for live sessions |
+| INV-8 | **No in-hand assistance.** No HUD, equity, odds or opponent stats on the table, or from any endpoint, during a hand. No hand-strength label for anyone else's hand. **Amended 2026-12-03 (RQ-51):** a player may see the name of *their own* current made hand (for example "Pair of jacks"), computed by the server from only their own cards and the public board, sent only in that player's own frame, and only when the host setting "Show my hand strength" is on (default on). Never draws, outs, odds, equity or rankings against other hands. | UI review checklist; API tests for 409 on live data; test that no frame carries another player's label |
+| INV-9 | **No machine-readable hand log during play** (§7). **Amended 2026-12-03 (RQ-52):** the host may turn on a human-readable live log of public actions (default off). When it is on, every player sees a banner saying so; it shows only what already happened in public view (actions, amounts, board, shown cards), is rendered for reading, is not downloadable during the session, and has no API. | Contract tests on the WebSocket protocol; no history endpoints for live sessions |
 | INV-10 | **No single party controls the deck.** The server commits to its seed before any client seed is revealed, and client seeds are committed before any is revealed (§5). | Protocol tests; verifier fixtures |
 | INV-11 | **Integer chips, conserved.** Stacks, pots, jackpot balance and ledger always reconcile. | Property tests; ledger reconciliation tests |
 | INV-12 | **Play money only.** No payments, no cash-out value, no currency anywhere in the product. | Review checklist |
@@ -51,7 +51,7 @@
 ### 3.1 Rules
 - `viewFor(state, viewer)` is the ONLY producer of client-visible hand state. `[C]`
 - A viewer receives: own hole cards and own discard; boards; public actions; stacks; pots; cards revealed at showdown or shown by choice; rabbit-hunt cards.
-- A viewer NEVER receives during the session: other players' hole cards or discards, mucked or folded cards, burn cards, undealt deck order, server or client seeds (other than their own client seed), RIT votes before all are in.
+- A viewer NEVER receives during the session: other players' hole cards or discards, mucked or folded cards, burn cards, undealt deck order, server or client seeds (other than their own client seed). (Run-it-twice votes are public as they arrive since RQ-45, 2026-12-02; they are choices, not hidden cards.)
 - `legalActions` are sent only to the acting seat.
 - Folded and mucked hands are never shown by any API, replay, history, share link or export. After the session-end reveal they become computable from the seeds by participants who run the verifier; that is the accepted disclosure in §5.7, and no Vegas screen ever renders them.
 
@@ -207,7 +207,7 @@ The seedable test RNG MUST NOT be reachable in a production build or configurati
 - ≥ 128 bits from the CSPRNG, URL-safe encoding.
 - Store `tokenHash` only; never plaintext in the database, logs or traces.
 - Default TTL 24 h; the host can revoke any time.
-- Acceptance rate-limited (for example 10/min/IP).
+- Acceptance rate-limited (10/min/IP; table creation 20/min/IP). Only the end-to-end test server raises these, through the explicit `VEGAS_E2E_RATE_LIMIT` environment variable that Playwright sets (many browser contexts share one address); production never sets it.
 - The preview endpoint reveals only the table name, host display name, variant, stakes, free seats and whether guests are allowed.
 - Responses: invalid `404 INVITE_INVALID`, expired `410 INVITE_EXPIRED`, revoked `410 INVITE_REVOKED`, ended `409 SESSION_ENDED`, guests not allowed `403 GUESTS_NOT_ALLOWED`.
 - Removing a player revokes any invite they created (co-hosts) and their seat; existing tokens they hold stop working for them. `[A]`
@@ -226,6 +226,13 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
 | No live stats | Personal stats update only after the session ends (`RQ-36`). No endpoint returns any player's stats for a live session. |
 | Minimal frames | Frames carry only what the current view needs. No hidden fields "for later". |
 | Rate limits | WebSocket message rate and REST rate limits per connection, user and IP. |
+| Animation cues are not a log | A snapshot may carry `cues`: the public events of the single change that produced it (seat, action, amount, counts). They never contain cards, are empty on joins, reconnects and presence updates, and are not kept: the next snapshot replaces them. Everything in a cue is already visible by comparing two consecutive snapshots, so cues add no information, only timing for animations. |
+| Run-it-twice votes | Public as they arrive (RQ-45): a vote is a public choice, not hidden information |
+| Rabbit hunt cards | Public once a dealt-in player asks; burns are skipped and never shown; only after a hand ended by folds |
+| All-in reveal | With the host setting on, live hands are shown when no more betting is possible: the same cards §11.3 reveals at showdown, only earlier |
+| Own hand label | Only the viewer's own made-hand name (amended INV-8), computed server-side from that viewer's cards and the public board, in that viewer's frame only, when the host setting is on. Folded players get none. |
+| Seat requests | Only the host's frames carry pending seat requests (nickname, seat, intended stack). Other viewers see only seated players. A visitor who opened the invite link but has not asked for a seat has no nickname and is not shown to anyone. |
+| Reactions | Emoji reactions are a fixed set of 8, from seated players only, at most one per 2 s per player (server-enforced), broadcast and never written to the event log. They carry a seat number and an emoji, nothing else. |
 | No public API | There is no documented third-party API for live tables. |
 
 ---
@@ -249,7 +256,8 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
 | Invite and guest tokens | Hash only | Never | Plaintext only to the creator, once |
 | Session secrets | Hashed or managed | Never | Never |
 | Email / sign-in identifier, allowlist | Restricted | Never | Self and platform admin only |
-| Chat | Live state only; deleted at session end | Never | Table participants during the session |
+| Chat | Live state only; player messages deleted at session end (system notices about the table stay) | Never | Table participants during the session |
+| Live log lines | Live state only (last 400 lines); built from PUBLIC events only | Never | Table participants, only while the host has the live log on |
 | Ledger, stats | Normal | Opaque IDs only | Per §4.7 |
 
 - Transport: HTTPS/WSS only. `[C]`
@@ -262,7 +270,7 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
 
 - Play money only, permanently. No payments, purchases, prizes, cash-out value or chip sales.
 - No currency symbols or currency fields anywhere, including the ledger and settlement view (`RQ-12`). Settlement shows chips and says players settle outside the app.
-- Users confirm they are 18 or older at sign-up and guest join (self-declared) `[C]` RQ-11.
+- No age confirmation is asked anywhere (owner decision RQ-61, 2026-12-03, superseding the self-declared 18+ gate of RQ-11): Vegas is play money only, among friends who invite each other.
 - Any change that touches money requires legal review first and is outside the product scope.
 
 ---

@@ -1,9 +1,11 @@
 import type { HandSeatView, SeatSlot, TableView } from "@vegas/protocol";
-import { cardsLabel } from "../lib/cards";
+import type { CSSProperties } from "react";
 import { formatChips } from "../lib/amount";
+import { cardsLabel } from "../lib/cards";
 import type { Point } from "../lib/layout";
 import { Card, CardBack } from "./Card";
 import { TimerBar } from "./TimerBar";
+import { visibleCards } from "../game/hand";
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -12,28 +14,43 @@ function initials(name: string): string {
 
 const ACTION_TEXT: Record<string, string> = { FOLD: "Fold", CHECK: "Check", CALL: "Call", BET: "Bet", RAISE: "Raise", ALL_IN: "All-in" };
 
+export interface SeatFx {
+  cardDelay: number | undefined;
+  justFolded: boolean;
+  winner: boolean;
+  loser: boolean;
+  winDelay: number;
+  winningCards: ReadonlySet<string>;
+}
+
 interface Props {
   slot: SeatSlot;
   pos: Point;
   view: TableView;
   isHero: boolean;
+  fx: SeatFx;
   serverNow: () => number;
-  onSit: (seat: number) => void;
+  /** Null when this viewer cannot pick a seat now (already seated, or a request is waiting). */
+  onSit: ((seat: number) => void) | null;
 }
 
-export function Seat({ slot, pos, view, isHero, serverNow, onSit }: Props) {
-  const style = { left: `${pos.x}%`, top: `${pos.y}%` };
+export function Seat({ slot, pos, view, isHero, fx, serverNow, onSit }: Props) {
+  const style = { left: `${pos.x}%`, top: `${pos.y}%`, "--win-delay": `${fx.winDelay}ms` } as CSSProperties;
   const p = slot.player;
   if (!p) {
-    const canSit = view.you.seat === null;
     return (
       <div className="seat seat-empty" style={style}>
-        {canSit ? (
+        {onSit ? (
           <button className="sit-btn" onClick={() => onSit(slot.seat)} aria-label={`Sit in seat ${slot.seat}`}>
-            Sit here
+            <span className="sit-plus" aria-hidden="true">
+              +
+            </span>
+            Sit
           </button>
         ) : (
-          <span className="seat-open" aria-label={`Seat ${slot.seat} open`} />
+          <span className="seat-open" aria-label={`Seat ${slot.seat} open`}>
+            {slot.seat}
+          </span>
         )}
       </div>
     );
@@ -42,11 +59,12 @@ export function Seat({ slot, pos, view, isHero, serverNow, onSit }: Props) {
   const hand = view.hand;
   const hs: HandSeatView | undefined = hand?.seats.find((s) => s.seat === slot.seat);
   const acting = view.turn?.seat === slot.seat;
-  const dim = Boolean(hs?.folded) || p.status === "SITTING_OUT" || !p.connected;
-  const winnings = hand?.result?.pots.flatMap((pot) => pot.portions.flatMap((q) => q.shares)).filter((sh) => sh.seat === slot.seat).reduce((a, sh) => a + sh.amount, 0) ?? 0;
-  const handName = hand?.result?.reveals.find((r) => r.seat === slot.seat)?.handNames[0];
-  const winningSeat = winnings > 0;
-  const cardSize = isHero ? "lg" : "sm";
+  const dim = p.status === "SITTING_OUT" || !p.connected || (Boolean(hs?.folded) && !fx.justFolded);
+  // One name per board (and per run): "Flush, ace high / Pair of kings" on a double board.
+  const names = hand?.result?.reveals.find((r) => r.seat === slot.seat)?.handNames;
+  const handName = names && names.length > 0 ? names.join(" / ") : undefined;
+  const enter = hs?.shown && !isHero ? "flip" : "deal";
+  const cardKey = `${view.handNumber}-${hs?.shown ? "shown" : "hidden"}`;
 
   let badge: string | null = null;
   if (!p.connected) badge = "Away";
@@ -55,35 +73,55 @@ export function Seat({ slot, pos, view, isHero, serverNow, onSit }: Props) {
   else if (hs?.allIn) badge = "All-in";
   else if (hs?.lastAction) badge = ACTION_TEXT[hs.lastAction] ?? null;
 
+  const variant = isHero ? "hero" : "opp";
+  let cards = null;
+  const shownAfter = hs && !isHero && !hs.cards && hs.shownCards.length > 0;
+  if (hs && (!hs.folded || fx.justFolded || (isHero && hs.cards) || shownAfter)) {
+    const visible = isHero ? hs.cards : visibleCards(hs);
+    const label = hs.cards ? `${isHero ? "Your cards" : `${p.nickname}'s cards`}: ${cardsLabel(hs.cards)}` : shownAfter ? `${p.nickname} shows ${cardsLabel(hs.shownCards)}` : `${p.nickname} has ${hs.cardCount} cards`;
+    const folded = hs.folded && !shownAfter;
+    cards = (
+      <div className={`hole hole-${variant} hole-${hs.cardCount}${folded ? (fx.justFolded && !isHero ? " fold-away" : " hole-folded") : ""}`} aria-label={label} key={cardKey}>
+        {visible
+          ? visible.map((c, i) =>
+              c ? <Card key={c} card={c} variant={variant} enter={shownAfter ? "flip" : enter} delayMs={shownAfter ? 0 : (fx.cardDelay ?? 0)} win={fx.winner && fx.winningCards.has(c)} lose={fx.loser} /> : <CardBack key={`b${i}`} variant="opp" enter="deal" delayMs={0} />,
+            )
+          : Array.from({ length: hs.cardCount }, (_, i) => <CardBack key={i} variant="opp" enter="deal" delayMs={fx.cardDelay ?? 0} />)}
+      </div>
+    );
+  }
+
   return (
-    <div className={`seat${isHero ? " seat-hero" : ""}${acting ? " seat-acting" : ""}${dim ? " seat-dim" : ""}${winningSeat ? " seat-won" : ""}`} style={style}>
-      {hs && !hs.folded && (
-        <div className={`hole hole-${cardSize}`} aria-label={hs.cards ? `${isHero ? "Your cards" : `${p.nickname}'s cards`}: ${cardsLabel(hs.cards)}` : `${p.nickname} has ${hs.cardCount} cards`}>
-          {hs.cards ? hs.cards.map((c) => <Card key={c} card={c} size={cardSize} />) : Array.from({ length: hs.cardCount }, (_, i) => <CardBack key={i} size="sm" />)}
-        </div>
-      )}
-      {hs?.folded && isHero && hs.cards && (
-        <div className="hole hole-lg hole-folded" aria-label={`Your folded cards: ${cardsLabel(hs.cards)}`}>
-          {hs.cards.map((c) => (
-            <Card key={c} card={c} size="lg" />
-          ))}
-        </div>
-      )}
+    <div className={`seat${isHero ? " seat-hero" : ""}${acting ? " seat-acting" : ""}${dim ? " seat-dim" : ""}${fx.winner ? " seat-won" : ""}`} style={style}>
+      {cards}
       <div className="avatar" aria-hidden="true">
         {initials(p.nickname)}
       </div>
       <div className="plate">
         <div className="plate-name">
-          {p.isHost && <span className="host-mark" title="Host" aria-label="Host">★</span>}
+          {p.isHost && (
+            <span className="host-mark" title="Host" aria-label="Host">
+              ★
+            </span>
+          )}
           {p.nickname}
           {isHero && <span className="sr-only"> (you)</span>}
         </div>
         <div className="plate-stack">{formatChips(hs ? hs.stack : p.stack)}</div>
-        {badge && <div className="plate-badge">{badge}</div>}
-        {acting && view.turn && <TimerBar deadline={view.turn.deadline} totalSec={view.config.actionTimeoutSec} serverNow={serverNow} />}
+        {acting && view.turn && (
+          <TimerBar
+            key={view.turn.timeBank ? "bank" : "normal"}
+            deadline={view.turn.deadline}
+            totalSec={view.turn.timeBank ? (isHero ? Math.max(1, view.you.timeBankSec) : view.config.timeBankSec) : view.config.actionTimeoutSec}
+            serverNow={serverNow}
+            isHero={isHero}
+            bank={view.turn.timeBank}
+          />
+        )}
       </div>
-      {winningSeat && <div className="won-chip">+{formatChips(winnings)}</div>}
-      {handName && <div className="hand-name">{handName}</div>}
+      {isHero && view.you.handLabel && !handName && <div className="own-hand">{view.you.handLabel}</div>}
+      {badge && !acting && <div className={`seat-badge${hs?.allIn ? " badge-allin" : ""}`}>{badge}</div>}
+      {handName && <div className={`hand-name${fx.winner ? " hand-name-win" : ""}`}>{handName}</div>}
     </div>
   );
 }

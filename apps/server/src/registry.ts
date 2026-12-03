@@ -8,6 +8,9 @@ import { hashToken, newId, newToken } from "./tokens";
 
 export const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 export const BETWEEN_HANDS_SEC = 5;
+/** Time bank (SEAT-004, RQ-31): 60 s per session, +5 s every 10 hands played, capped at 60 s. */
+export const TIME_BANK_SEC = 60;
+export const TIME_BANK_REFILL_HANDS = 10;
 
 interface InviteRecord {
   readonly tableId: string;
@@ -34,16 +37,17 @@ export class Registry {
     const table = new Table(
       id,
       req.tableName,
+      { maxSeats: req.maxSeats, betweenHandsSec: BETWEEN_HANDS_SEC },
+      this.deps,
       {
+        variant: req.variant ?? "NLHE",
         smallBlind: req.smallBlind,
         bigBlind: req.bigBlind,
-        maxSeats: req.maxSeats,
         minBuyIn: req.minBuyIn,
-        maxBuyIn: req.maxBuyIn,
         actionTimeoutSec: req.actionTimeoutSec,
-        betweenHandsSec: BETWEEN_HANDS_SEC,
+        timeBankSec: TIME_BANK_SEC,
+        timeBankRefillHands: TIME_BANK_REFILL_HANDS,
       },
-      this.deps,
     );
     this.tables.set(id, table);
     const alias = table.addParticipant(req.hostNickname, true);
@@ -72,23 +76,22 @@ export class Registry {
       preview: {
         tableName: t.name,
         hostNickname: t.hostNickname,
-        variant: "NLHE",
-        smallBlind: t.config.smallBlind,
-        bigBlind: t.config.bigBlind,
+        variant: t.settings.variant,
+        smallBlind: t.settings.smallBlind,
+        bigBlind: t.settings.bigBlind,
         maxSeats: t.config.maxSeats,
         freeSeats: t.freeSeats,
-        minBuyIn: t.config.minBuyIn,
-        maxBuyIn: t.config.maxBuyIn,
+        minBuyIn: t.settings.minBuyIn,
         guestsAllowed: true,
       },
     };
   }
 
-  join(inviteToken: string, nickname: string): { ok: true; tableId: string; guestToken: string } | Failure {
+  /** Following the invite link: a participant with no seat and no nickname yet (Q5). They choose both in the seat popover. */
+  join(inviteToken: string): { ok: true; tableId: string; guestToken: string } | Failure {
     const r = this.inviteTable(inviteToken);
     if (!r.ok) return r;
-    if (r.table.nicknameTaken(nickname)) return { ok: false, status: 409, code: "NICKNAME_TAKEN", message: "Someone at this table already uses that nickname." };
-    const alias = r.table.addParticipant(nickname, false);
+    const alias = r.table.addParticipant("", false);
     const guestToken = newToken();
     this.guests.set(hashToken(guestToken), { tableId: r.table.id, alias });
     return { ok: true, tableId: r.table.id, guestToken };
@@ -99,6 +102,11 @@ export class Registry {
     if (!rec || rec.tableId !== tableId) return null;
     const table = this.tables.get(rec.tableId);
     return table ? { table, alias: rec.alias } : null;
+  }
+
+  /** The table with this id (tests and diagnostics). */
+  table(id: string): Table | undefined {
+    return this.tables.get(id);
   }
 
   dispose(): void {

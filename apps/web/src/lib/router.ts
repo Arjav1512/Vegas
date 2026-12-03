@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 
 /** Tiny History-API router (no dependency). */
-export function navigate(path: string): void {
-  window.history.pushState(null, "", path);
+export function navigate(path: string, opts: { replace?: boolean } = {}): void {
+  if (opts.replace) window.history.replaceState(null, "", path);
+  else window.history.pushState(null, "", path);
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
