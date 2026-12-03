@@ -1,11 +1,13 @@
 import type { TableView } from "@vegas/protocol";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { copyText } from "../lib/clipboard";
 import { setPrefs, usePrefs } from "../lib/prefs";
 import { navigate } from "../lib/router";
 import { invitePath } from "../lib/session";
 import type { useTableSocket } from "./useTableSocket";
 import type { Panel } from "./TableScreen";
+import { VARIANT_SHORT } from "../game/settings";
+import { formatChips } from "../lib/amount";
 
 type Send = ReturnType<typeof useTableSocket>["send"];
 
@@ -119,9 +121,21 @@ export function TopRight({ view, send }: { view: TableView; send: Send }) {
       <div className="table-title">
         <strong>{view.name}</strong>
         <span>
-          NLHE {view.config.smallBlind}/{view.config.bigBlind}
+          {VARIANT_SHORT[view.config.variant]} {view.blinds.smallBlind}/{view.blinds.bigBlind}
+          {view.blinds.ante > 0 && ` (ante ${view.blinds.ante})`}
           {view.handNumber > 0 && ` · Hand ${view.handNumber}`}
         </span>
+        {view.config.blindLevels && <LevelClock view={view} />}
+        <div className="title-pills">
+          {view.jackpot && <span className="pill">Jackpot {formatChips(view.jackpot.balance)}</span>}
+          {view.highHand && (
+            <span className="pill" title={`Hand ${view.highHand.handNumber}`}>
+              High hand: {view.highHand.nickname}, {view.highHand.handName.toLowerCase()}
+            </span>
+          )}
+          {view.bombPotNext && <span className="pill">Bomb pot next hand</span>}
+          {view.pendingSettings && <span className="pill">New settings next hand</span>}
+        </div>
       </div>
       <div className="top-buttons">
         <button className="icon-btn" aria-pressed={prefs.sound} aria-label={prefs.sound ? "Mute sounds" : "Turn sounds on"} title={prefs.sound ? "Mute sounds" : "Turn sounds on"} onClick={() => setPrefs({ sound: !prefs.sound })}>
@@ -162,5 +176,22 @@ export function TopRight({ view, send }: { view: TableView; send: Send }) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Rising blinds: the level and a countdown to the next one (play time only). */
+function LevelClock({ view }: { view: TableView }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const next = view.blinds.nextLevelAt;
+  const left = next ? Math.max(0, Math.ceil((next - now) / 1000)) : null;
+  return (
+    <span className="level-clock">
+      Level {view.blinds.level}
+      {left !== null && ` · next in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
+    </span>
   );
 }

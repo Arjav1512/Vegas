@@ -5,11 +5,13 @@ import { betPoint, dealerPoint, type Orientation, type Point } from "../lib/layo
 import { Card, EmptySlot } from "./Card";
 import { ChipStack } from "./Effects";
 import { potTotal } from "../game/pot";
+import { boardRows, resultLines } from "../game/hand";
+import { VARIANT_NAMES } from "../game/settings";
 
 /** Pot (always visible, large), side pots and board(s) in the middle of the felt (design.md §4.6–4.7). */
 export function Center({ view, boardDelays, winningCards, winDelay }: { view: TableView; boardDelays: Readonly<Record<string, number>>; winningCards: ReadonlySet<string>; winDelay: number }) {
   const hand = view.hand;
-  const boards = hand?.boards.length ? hand.boards : [[]];
+  const rows = boardRows(hand);
   const pots = hand?.pots ?? [];
   const streetBets = hand?.seats.reduce((a, s) => a + s.streetContribution, 0) ?? 0;
   const collected = pots.reduce((a, p) => a + p.amount, 0);
@@ -38,34 +40,41 @@ export function Center({ view, boardDelays, winningCards, winDelay }: { view: Ta
           </>
         ) : (
           <span className="pot pot-idle">
-            {view.config.smallBlind}/{view.config.bigBlind} No-Limit Hold'em
+            {view.blinds.smallBlind}/{view.blinds.bigBlind} {VARIANT_NAMES[view.config.variant]}
           </span>
         )}
+        {hand?.bombPot && <span className="side-pot bomb-badge">Bomb pot</span>}
       </div>
-      {boards.map((board, b) => (
-        <div key={b} className="board" aria-label={board.length ? `${boards.length > 1 ? `Board ${b + 1}: ` : "Board: "}${cardsLabel(board)}` : "Board: no cards yet"}>
-          {boards.length > 1 && <span className="board-label">Board {b + 1}</span>}
-          {Array.from({ length: 5 }, (_, i) =>
-            board[i] ? <Card key={`${view.handNumber}-${board[i]}`} card={board[i]!} variant="board" enter="flip" delayMs={boardDelays[board[i]!] ?? 0} win={winningCards.has(board[i]!)} /> : <EmptySlot key={`e${i}`} />,
-          )}
-        </div>
-      ))}
+      <div className={`boards boards-${rows.length}`}>
+        {rows.map((row) => {
+          const rabbitStart = row.cards.length;
+          return (
+            <div key={row.key} className="board" aria-label={row.cards.length ? `${row.label ? `${row.label}: ` : "Board: "}${cardsLabel(row.cards)}` : `${row.label || "Board"}: no cards yet`}>
+              {row.label && <span className="board-label">{row.label}</span>}
+              {Array.from({ length: 5 }, (_, i) => {
+                const c = row.cards[i];
+                if (c) return <Card key={`${view.handNumber}-${row.key}-${c}`} card={c} variant="board" enter="flip" delayMs={boardDelays[c] ?? 0} win={winningCards.has(c)} />;
+                const rabbit = row.rabbit[i - rabbitStart];
+                if (rabbit)
+                  return (
+                    <span key={`r${i}`} className="rabbit-card" title="Rabbit hunt: the card that would have come">
+                      <Card card={rabbit} variant="board" enter="flip" delayMs={0} />
+                    </span>
+                  );
+                return <EmptySlot key={`e${i}`} />;
+              })}
+            </div>
+          );
+        })}
+      </div>
+      {hand?.rabbit && <span className="rabbit-label">Rabbit hunt: these cards were not dealt</span>}
       {hand?.result && <ResultLine view={view} delay={winDelay} />}
     </div>
   );
 }
 
 function ResultLine({ view, delay }: { view: TableView; delay: number }) {
-  const r = view.hand!.result!;
-  const names = new Map(view.seats.filter((s) => s.player).map((s) => [s.seat, s.player!.nickname]));
-  const lines = r.pots.flatMap((p) =>
-    p.portions.map((q) => {
-      const who = q.winners.map((w) => names.get(w) ?? `Seat ${w}`).join(" and ");
-      const what = r.endedBy === "SHOWDOWN" && q.handName ? ` with ${q.handName.toLowerCase()}` : "";
-      const label = r.pots.length > 1 ? (p.index === 0 ? "main pot" : `side pot ${p.index}`) : "the pot";
-      return `${who} ${q.winners.length > 1 ? "split" : "wins"} ${label} (${formatChips(q.amount)})${what}`;
-    }),
-  );
+  const lines = resultLines(view);
   return (
     <div className="result" role="status" style={{ animationDelay: `${delay}ms` }}>
       {lines.map((l, i) => (

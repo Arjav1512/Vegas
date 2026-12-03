@@ -30,6 +30,8 @@ export interface AppDeps {
   readonly timers?: Timers;
   readonly log?: EventLog;
   readonly logger?: (line: string) => void;
+  /** Per-IP limits per minute for creating tables and following invites. Defaults follow security.md §6. */
+  readonly limits?: { readonly createPerMinute?: number; readonly joinPerMinute?: number };
 }
 
 export interface App {
@@ -94,8 +96,8 @@ export function createApp(deps: AppDeps): App {
   const timers = deps.timers ?? realTimers;
   const logger = deps.logger ?? (() => {});
   const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger });
-  const createLimiter = new RateLimiter(20, 60_000, clock);
-  const joinLimiter = new RateLimiter(10, 60_000, clock); // security.md §6: invite acceptance 10/min/IP
+  const createLimiter = new RateLimiter(deps.limits?.createPerMinute ?? 20, 60_000, clock);
+  const joinLimiter = new RateLimiter(deps.limits?.joinPerMinute ?? 10, 60_000, clock); // security.md §6: invite acceptance 10/min/IP
   const previewLimiter = new RateLimiter(60, 60_000, clock);
 
   const server = createServer(async (req, res) => {

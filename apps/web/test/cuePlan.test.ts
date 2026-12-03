@@ -1,4 +1,4 @@
-import { CONFIG, YOU } from "./fixtures";
+import { CONFIG, HAND_EXTRA, VIEW_EXTRA, YOU } from "./fixtures";
 import type { Cue, TableView } from "@vegas/protocol";
 import { describe, expect, it } from "vitest";
 import { betPoint, planCues, POT_POINT, winningCards } from "../src/lib/cuePlan";
@@ -40,9 +40,11 @@ function view(patch: { handNumber?: number; cues?: Cue[]; bets?: Record<number, 
       potTotal: 3,
       pots: [],
       toAct: 1,
-      seats: [1, 2].map((seat) => ({ seat, stack: 100, streetContribution: bets[seat] ?? 0, folded: false, allIn: false, lastAction: null, cardCount: 2, cards: null, shown: false, mucked: false })),
+      seats: [1, 2].map((seat) => ({ seat, stack: 100, streetContribution: bets[seat] ?? 0, folded: false, allIn: false, lastAction: null, cardCount: 2, cards: null, shown: false, mucked: false, shownCards: [] })),
       result: patch.result ?? null,
+      ...HAND_EXTRA,
     },
+    ...VIEW_EXTRA,
     turn: null,
     legal: null,
     canStart: false,
@@ -125,6 +127,8 @@ describe("winningCards", () => {
           { seat: 2, cards: ["Ah", "Ad"], handNames: ["Pair of aces"], bestCards: [["Ah", "Ad", "Kc", "Qd", "9h"]] },
         ],
         mucks: [],
+        runs: 1,
+        jackpotDrop: 0,
       },
     });
     const w = winningCards(v);

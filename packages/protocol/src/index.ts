@@ -71,6 +71,8 @@ export interface CreateTableRequest {
   /** Smallest buy-in or rebuy. There is no maximum and no limit on rebuys (RQ-44). */
   readonly minBuyIn: number;
   readonly actionTimeoutSec: number;
+  /** The game (default NLHE); changeable later in the Game settings. */
+  readonly variant?: VariantKind;
 }
 
 export interface CreateTableResponse {
@@ -83,7 +85,7 @@ export interface CreateTableResponse {
 export interface InvitePreview {
   readonly tableName: string;
   readonly hostNickname: string;
-  readonly variant: "NLHE";
+  readonly variant: VariantKind;
   readonly smallBlind: number;
   readonly bigBlind: number;
   readonly maxSeats: number;
@@ -148,11 +150,20 @@ export type ClientMessage =
   | { readonly type: "REMOVE_PLAYER"; readonly intentId: string; readonly alias: string }
   | { readonly type: "MUTE"; readonly intentId: string; readonly alias: string; readonly on: boolean }
   | { readonly type: "CHAT"; readonly intentId: string; readonly text: string }
-  | { readonly type: "UPDATE_SETTINGS"; readonly intentId: string; readonly settings: SettingsPatch };
+  | { readonly type: "UPDATE_SETTINGS"; readonly intentId: string; readonly settings: SettingsPatch }
+  | { readonly type: "RIT_VOTE"; readonly intentId: string; readonly handNumber: number; readonly vote: boolean }
+  | { readonly type: "SHOW_CARDS"; readonly intentId: string; readonly handNumber: number; readonly cards: readonly string[] }
+  | { readonly type: "RABBIT_HUNT"; readonly intentId: string; readonly handNumber: number }
+  | { readonly type: "TRIGGER_BOMB_POT"; readonly intentId: string; readonly on: boolean };
+
+export type VariantKind = "NLHE" | "PLO4" | "PIN" | "DBO";
+export const VARIANT_KINDS: readonly VariantKind[] = ["NLHE", "PLO4", "PIN", "DBO"];
+export type BadBeatQualifierKind = "ACES_FULL" | "QUAD_EIGHTS" | "STRAIGHT_FLUSH";
 
 /**
- * Table settings the host and co-hosts change from the settings window. Management settings (chat, live log,
- * approvals, own hand strength) apply at once.
+ * Table settings the host and co-hosts change from the settings window (game-rules.md §3, §15, §16).
+ * Table management settings (approvals, chat, live log, own hand strength, rebuys) apply at once; game settings
+ * apply from the next hand ("Update on next hand").
  */
 export interface TableSettings {
   readonly autoApprove: boolean;
@@ -162,11 +173,90 @@ export interface TableSettings {
   readonly guestChat: boolean;
   /** Human-readable log of public actions (amended INV-9, RQ-52). */
   readonly liveLog: boolean;
+  /** Players may add chips between hands (RQ-44). */
+  readonly allowRebuys: boolean;
+  readonly variant: VariantKind;
+  readonly smallBlind: number;
+  readonly bigBlind: number;
+  readonly ante: number;
+  readonly minBuyIn: number;
+  /** Decision time per action. */
+  readonly actionTimeoutSec: number;
+  /** Time bank length and cap; +5 s every `timeBankRefillHands` hands (SEAT-004). */
+  readonly timeBankSec: number;
+  readonly timeBankRefillHands: number;
+  /** Away players are dealt in, post blinds and check or fold at once (RQ-56). */
+  readonly dealToAway: boolean;
+  readonly runItTwice: boolean;
+  readonly rabbitHunt: boolean;
+  readonly showCards: boolean;
+  /** Reveal every live hand as soon as no more betting is possible. */
+  readonly revealAllIn: boolean;
+  /** 7-2 bounty in chips; 0 = off (NLHE and Pineapple only). */
+  readonly bounty72: number;
+  /** A bomb pot every N hands; 0 = only when triggered. */
+  readonly bombPotEvery: number;
+  /** Bomb pot amount in big blinds. */
+  readonly bombPotBB: number;
+  readonly bombPotDoubleBoard: boolean;
+  /** Session bad beat jackpot (RQ-49): drops, qualifier, cap. */
+  readonly jackpot: boolean;
+  readonly jackpotDropBB: number;
+  readonly jackpotCapBB: number;
+  readonly badBeatQualifier: BadBeatQualifierKind;
+  readonly jackpotMinDealtIn: number;
+  /** High hand of the session (recognition only, RQ-25). */
+  readonly highHand: boolean;
+  /** Rising blind levels every `blindLevelMinutes` of play. */
+  readonly blindLevels: boolean;
+  readonly blindLevelMinutes: number;
 }
 
 export type SettingsPatch = Partial<TableSettings>;
 
-export const SETTINGS_KEYS: readonly (keyof TableSettings)[] = ["autoApprove", "showHandStrength", "chatEnabled", "guestChat", "liveLog"];
+type Rule = { readonly kind: "bool" } | { readonly kind: "int"; readonly min: number; readonly max: number } | { readonly kind: "enum"; readonly values: readonly string[] };
+const bool = { kind: "bool" } as const;
+const int = (min: number, max: number) => ({ kind: "int", min, max }) as const;
+
+/** Type and range of every setting. Cross-field rules (big blind ≥ small blind, …) are checked by the server. */
+export const SETTING_RULES: Readonly<Record<keyof TableSettings, Rule>> = {
+  autoApprove: bool,
+  showHandStrength: bool,
+  chatEnabled: bool,
+  guestChat: bool,
+  liveLog: bool,
+  allowRebuys: bool,
+  variant: { kind: "enum", values: VARIANT_KINDS },
+  smallBlind: int(1, 1_000_000),
+  bigBlind: int(1, 1_000_000),
+  ante: int(0, 1_000_000),
+  minBuyIn: int(1, 1_000_000_000),
+  actionTimeoutSec: int(10, 120),
+  timeBankSec: int(0, 300),
+  timeBankRefillHands: int(1, 100),
+  dealToAway: bool,
+  runItTwice: bool,
+  rabbitHunt: bool,
+  showCards: bool,
+  revealAllIn: bool,
+  bounty72: int(0, 1_000_000),
+  bombPotEvery: int(0, 100),
+  bombPotBB: int(1, 100),
+  bombPotDoubleBoard: bool,
+  jackpot: bool,
+  jackpotDropBB: int(1, 10),
+  jackpotCapBB: int(10, 1000),
+  badBeatQualifier: { kind: "enum", values: ["ACES_FULL", "QUAD_EIGHTS", "STRAIGHT_FLUSH"] },
+  jackpotMinDealtIn: int(2, 9),
+  highHand: bool,
+  blindLevels: bool,
+  blindLevelMinutes: int(5, 120),
+};
+
+export const SETTINGS_KEYS = Object.keys(SETTING_RULES) as readonly (keyof TableSettings)[];
+
+/** Settings that apply at once; every other setting applies from the next hand. */
+export const IMMEDIATE_SETTINGS: readonly (keyof TableSettings)[] = ["autoApprove", "showHandStrength", "chatEnabled", "guestChat", "liveLog", "allowRebuys"];
 
 /** One chat line, or a system notice about the table (settings, stacks, co-hosts, removals). Never hand information. */
 export interface ChatMessage {
@@ -211,6 +301,8 @@ export interface HandSeatView {
   readonly cards: readonly string[] | null;
   readonly shown: boolean;
   readonly mucked: boolean;
+  /** Cards shown after the hand (public). */
+  readonly shownCards: readonly string[];
 }
 
 export interface HandResultView {
@@ -229,13 +321,15 @@ export interface HandResultView {
   }[];
   readonly reveals: readonly { readonly seat: number; readonly cards: readonly string[]; readonly handNames: readonly string[]; readonly bestCards: readonly (readonly string[])[] }[];
   readonly mucks: readonly number[];
+  readonly runs: number;
+  readonly jackpotDrop: number;
 }
 
 /** The redacted hand as produced by the engine's viewFor (the only source of hand state for clients). */
 export interface HandPublicView {
   readonly variant: string;
   readonly street: "PREFLOP" | "FLOP" | "TURN" | "RIVER";
-  readonly status: "BETTING" | "POST_HAND" | "CLOSED";
+  readonly status: "BETTING" | "RIT_DECISION" | "DISCARD" | "POST_HAND" | "CLOSED";
   readonly button: number;
   readonly sbSeat: number;
   readonly bbSeat: number;
@@ -246,6 +340,12 @@ export interface HandPublicView {
   readonly toAct: number | null;
   readonly seats: readonly HandSeatView[];
   readonly result: HandResultView | null;
+  /** Run 2 after an agreed run it twice: shared cards plus the second runout, per board. */
+  readonly secondRun: readonly (readonly string[])[] | null;
+  /** Rabbit hunt cards per board, once someone asked. */
+  readonly rabbit: readonly (readonly string[])[] | null;
+  readonly bombPot: boolean;
+  readonly bounty: { readonly winner: number; readonly total: number } | null;
 }
 
 export type PlayerStatus = "ACTIVE" | "SITTING_OUT" | "BUSTED";
@@ -284,17 +384,22 @@ export interface TableView {
   readonly protocolVersion: number;
   readonly tableId: string;
   readonly name: string;
-  readonly config: {
-    readonly variant: "NLHE";
-    readonly smallBlind: number;
-    readonly bigBlind: number;
-    readonly maxSeats: number;
-    readonly minBuyIn: number;
-    readonly actionTimeoutSec: number;
-    readonly betweenHandsSec: number;
-    readonly timeBankSec: number;
-    readonly timeBankRefillHands: number;
-  } & TableSettings;
+  /** The table's settings as they apply now. */
+  readonly config: { readonly maxSeats: number; readonly betweenHandsSec: number } & TableSettings;
+  /** Games this server can deal. */
+  readonly availableVariants: readonly VariantKind[];
+  /** Game settings saved with "Update on next hand", waiting for the current hand to end. */
+  readonly pendingSettings: SettingsPatch | null;
+  /** Blinds for the current (or next) hand; with rising levels, the level and when the next one starts. */
+  readonly blinds: { readonly level: number; readonly smallBlind: number; readonly bigBlind: number; readonly ante: number; readonly nextLevelAt: number | null };
+  /** Run-it-twice votes while they are being asked (public, RQ-45). */
+  readonly rit: { readonly votes: readonly { readonly seat: number; readonly vote: boolean | null }[]; readonly deadline: number } | null;
+  /** A bomb pot is set for the next hand. */
+  readonly bombPotNext: boolean;
+  /** Session bad beat jackpot balance (chips held for players), when the jackpot is on or holds chips. */
+  readonly jackpot: { readonly balance: number } | null;
+  /** High hand of the session so far, when the setting is on. */
+  readonly highHand: { readonly nickname: string; readonly handName: string; readonly cards: readonly string[]; readonly handNumber: number } | null;
   readonly status: "WAITING" | "RUNNING";
   readonly started: boolean;
   readonly handNumber: number;
@@ -319,6 +424,12 @@ export interface TableView {
     readonly muted: boolean;
     /** May send chat messages right now (chat on, not muted, allowed by the guest setting, has a nickname). */
     readonly canChat: boolean;
+    /** Your run-it-twice vote is being asked for. */
+    readonly ritPending: boolean;
+    /** You may show cards from the hand that just ended. */
+    readonly canShow: boolean;
+    /** You may ask for the rabbit hunt on the hand that just ended. */
+    readonly canRabbit: boolean;
   };
   /** Every participant, for the Players tab: only sent to the host and co-hosts. */
   readonly players: readonly ParticipantView[];
@@ -418,6 +529,7 @@ const isInt = (v: unknown, min: number, max: number): v is number => typeof v ==
 // Control characters (C0, DEL, C1) are not allowed in names.
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+const CARD = /^[2-9TJQKA][cdhs]$/;
 
 function fail<T>(message: string): Parsed<T> {
   return { ok: false, message };
@@ -454,9 +566,13 @@ export function parseSettingsPatch(v: unknown): Parsed<SettingsPatch> {
   if (extra) return fail(extra);
   const out: Record<string, unknown> = {};
   for (const k of SETTINGS_KEYS) {
-    if (v[k] === undefined) continue;
-    if (typeof v[k] !== "boolean") return fail(`${k} must be true or false`);
-    out[k] = v[k];
+    const x = v[k];
+    if (x === undefined) continue;
+    const rule = SETTING_RULES[k];
+    if (rule.kind === "bool" && typeof x !== "boolean") return fail(`${k} must be true or false`);
+    if (rule.kind === "int" && !isInt(x, rule.min, rule.max)) return fail(`${k} must be a whole number from ${rule.min} to ${rule.max}`);
+    if (rule.kind === "enum" && !rule.values.includes(x as string)) return fail(`${k} must be one of ${rule.values.join(", ")}`);
+    out[k] = x;
   }
   if (Object.keys(out).length === 0) return fail("settings must change something");
   return { ok: true, value: out as SettingsPatch };
@@ -464,7 +580,7 @@ export function parseSettingsPatch(v: unknown): Parsed<SettingsPatch> {
 
 export function parseCreateTable(body: unknown): Parsed<CreateTableRequest> {
   if (!isObj(body)) return fail("body must be an object");
-  const extra = onlyKeys(body, ["tableName", "hostNickname", "smallBlind", "bigBlind", "maxSeats", "minBuyIn", "actionTimeoutSec"]);
+  const extra = onlyKeys(body, ["tableName", "hostNickname", "smallBlind", "bigBlind", "maxSeats", "minBuyIn", "actionTimeoutSec", "variant"]);
   if (extra) return fail(extra);
   const name = cleanName(body.tableName, LIMITS.tableName, "Table name");
   if (!name.ok) return name;
@@ -476,7 +592,9 @@ export function parseCreateTable(body: unknown): Parsed<CreateTableRequest> {
   if (!isInt(maxSeats, LIMITS.seats.min, LIMITS.seats.max)) return fail("maxSeats must be 2–9");
   if (!isInt(minBuyIn, bigBlind, LIMITS.buyIn.max)) return fail("minBuyIn must be at least the big blind");
   if (!isInt(actionTimeoutSec, LIMITS.actionTimeoutSec.min, LIMITS.actionTimeoutSec.max)) return fail("actionTimeoutSec must be 10–120");
-  return { ok: true, value: { tableName: name.value, hostNickname: nick.value, smallBlind, bigBlind, maxSeats, minBuyIn, actionTimeoutSec } };
+  if (body.variant !== undefined && !VARIANT_KINDS.includes(body.variant as VariantKind)) return fail(`variant must be one of ${VARIANT_KINDS.join(", ")}`);
+  const value: CreateTableRequest = { tableName: name.value, hostNickname: nick.value, smallBlind, bigBlind, maxSeats, minBuyIn, actionTimeoutSec };
+  return { ok: true, value: body.variant === undefined ? value : { ...value, variant: body.variant as VariantKind } };
 }
 
 export function parseJoin(body: unknown): Parsed<JoinRequest> {
@@ -562,6 +680,32 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       const reason = cleanName(data.reason, LIMITS.reason, "Reason");
       if (!reason.ok) return reason;
       return { ok: true, value: { type: "ADJUST_STACK", intentId: data.intentId as string, alias: data.alias, stack: data.stack, reason: reason.value } };
+    }
+    case "RIT_VOTE": {
+      const e = check(["intentId", "handNumber", "vote"]);
+      if (e) return fail(e);
+      if (!intentOk || !isInt(data.handNumber, 1, Number.MAX_SAFE_INTEGER) || typeof data.vote !== "boolean") return fail("RIT_VOTE needs intentId, handNumber and vote");
+      return { ok: true, value: { type: "RIT_VOTE", intentId: data.intentId as string, handNumber: data.handNumber, vote: data.vote } };
+    }
+    case "SHOW_CARDS": {
+      const e = check(["intentId", "handNumber", "cards"]);
+      if (e) return fail(e);
+      const cards = data.cards;
+      if (!intentOk || !isInt(data.handNumber, 1, Number.MAX_SAFE_INTEGER) || !Array.isArray(cards) || cards.length < 1 || cards.length > 4 || !cards.every((c) => typeof c === "string" && CARD.test(c)))
+        return fail("SHOW_CARDS needs intentId, handNumber and 1–4 cards");
+      return { ok: true, value: { type: "SHOW_CARDS", intentId: data.intentId as string, handNumber: data.handNumber, cards: cards as string[] } };
+    }
+    case "RABBIT_HUNT": {
+      const e = check(["intentId", "handNumber"]);
+      if (e) return fail(e);
+      if (!intentOk || !isInt(data.handNumber, 1, Number.MAX_SAFE_INTEGER)) return fail("RABBIT_HUNT needs intentId and handNumber");
+      return { ok: true, value: { type: "RABBIT_HUNT", intentId: data.intentId as string, handNumber: data.handNumber } };
+    }
+    case "TRIGGER_BOMB_POT": {
+      const e = check(["intentId", "on"]);
+      if (e) return fail(e);
+      if (!intentOk || typeof data.on !== "boolean") return fail("TRIGGER_BOMB_POT needs intentId and on");
+      return { ok: true, value: { type: "TRIGGER_BOMB_POT", intentId: data.intentId as string, on: data.on } };
     }
     case "SET_COHOST":
     case "MUTE": {

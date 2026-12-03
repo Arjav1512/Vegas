@@ -16,6 +16,25 @@ export const CONFIG: TableView["config"] = {
   chatEnabled: true,
   guestChat: true,
   liveLog: false,
+  allowRebuys: true,
+  ante: 0,
+  dealToAway: false,
+  runItTwice: false,
+  rabbitHunt: false,
+  showCards: true,
+  revealAllIn: false,
+  bounty72: 0,
+  bombPotEvery: 0,
+  bombPotBB: 5,
+  bombPotDoubleBoard: false,
+  jackpot: false,
+  jackpotDropBB: 1,
+  jackpotCapBB: 100,
+  badBeatQualifier: "QUAD_EIGHTS",
+  jackpotMinDealtIn: 4,
+  highHand: false,
+  blindLevels: false,
+  blindLevelMinutes: 20,
 };
 
 export const YOU: TableView["you"] = {
@@ -31,4 +50,21 @@ export const YOU: TableView["you"] = {
   canManage: true,
   muted: false,
   canChat: true,
+  ritPending: false,
+  canShow: false,
+  canRabbit: false,
 };
+
+/** TableView fields beyond the basics (step 3 onwards). */
+export const VIEW_EXTRA = {
+  availableVariants: ["NLHE"],
+  pendingSettings: null,
+  blinds: { level: 1, smallBlind: 1, bigBlind: 2, ante: 0, nextLevelAt: null },
+  rit: null,
+  bombPotNext: false,
+  jackpot: null,
+  highHand: null,
+} satisfies Partial<TableView>;
+
+/** Hand fields beyond the basics. */
+export const HAND_EXTRA = { secondRun: null, rabbit: null, bombPot: false, bounty: null } as const;

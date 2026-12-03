@@ -21,6 +21,7 @@ import { SettingsWindow } from "./SettingsWindow";
 import { ChatPanel } from "./ChatPanel";
 import { LiveLogBanner, LiveLogPanel } from "./LiveLog";
 import { unreadCount } from "../game/feed";
+import { PostHandActions, RitPrompt } from "./HomeRules";
 import { useTableSocket } from "./useTableSocket";
 
 function useOrientation() {
@@ -100,6 +101,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
       <Announcer view={view} />
       <BottomArea view={view} pending={pending} send={send} onAddChips={() => setChipsOpen(true)} />
       <ActionArea view={view} pending={pending} onAct={act} serverNow={serverNow} />
+      {view.rit && <RitPrompt view={view} send={send} serverNow={serverNow} />}
       {sitSeat !== null && <SeatPopover view={view} seat={sitSeat} onClose={() => setSitSeat(null)} send={send} />}
       {view.you.canManage && <HostRequestModal view={view} send={send} />}
       {(panel === "players" || panel === "game" || panel === "prefs") && <SettingsWindow view={view} send={send} tab={panel} onTab={setPanel} onClose={() => setPanel(null)} />}
@@ -310,6 +312,7 @@ function BottomArea({ view, pending, send, onAddChips }: { view: TableView; pend
         </div>
       )}
       {view.you.pendingChips > 0 && <p>+{formatChips(view.you.pendingChips)} chips will be added after this hand.</p>}
+      <PostHandActions view={view} send={send} />
       <NextHand view={view} />
     </div>
   );

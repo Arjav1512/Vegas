@@ -5,6 +5,7 @@ import { cardsLabel } from "../lib/cards";
 import type { Point } from "../lib/layout";
 import { Card, CardBack } from "./Card";
 import { TimerBar } from "./TimerBar";
+import { visibleCards } from "../game/hand";
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -72,12 +73,17 @@ export function Seat({ slot, pos, view, isHero, fx, serverNow, onSit }: Props) {
 
   const variant = isHero ? "hero" : "opp";
   let cards = null;
-  if (hs && (!hs.folded || fx.justFolded || (isHero && hs.cards))) {
-    const label = hs.cards ? `${isHero ? "Your cards" : `${p.nickname}'s cards`}: ${cardsLabel(hs.cards)}` : `${p.nickname} has ${hs.cardCount} cards`;
+  const shownAfter = hs && !isHero && !hs.cards && hs.shownCards.length > 0;
+  if (hs && (!hs.folded || fx.justFolded || (isHero && hs.cards) || shownAfter)) {
+    const visible = isHero ? hs.cards : visibleCards(hs);
+    const label = hs.cards ? `${isHero ? "Your cards" : `${p.nickname}'s cards`}: ${cardsLabel(hs.cards)}` : shownAfter ? `${p.nickname} shows ${cardsLabel(hs.shownCards)}` : `${p.nickname} has ${hs.cardCount} cards`;
+    const folded = hs.folded && !shownAfter;
     cards = (
-      <div className={`hole hole-${variant}${hs.folded ? (fx.justFolded && !isHero ? " fold-away" : " hole-folded") : ""}`} aria-label={label} key={cardKey}>
-        {hs.cards
-          ? hs.cards.map((c) => <Card key={c} card={c} variant={variant} enter={enter} delayMs={fx.cardDelay ?? 0} win={fx.winner && fx.winningCards.has(c)} lose={fx.loser} />)
+      <div className={`hole hole-${variant} hole-${hs.cardCount}${folded ? (fx.justFolded && !isHero ? " fold-away" : " hole-folded") : ""}`} aria-label={label} key={cardKey}>
+        {visible
+          ? visible.map((c, i) =>
+              c ? <Card key={c} card={c} variant={variant} enter={shownAfter ? "flip" : enter} delayMs={shownAfter ? 0 : (fx.cardDelay ?? 0)} win={fx.winner && fx.winningCards.has(c)} lose={fx.loser} /> : <CardBack key={`b${i}`} variant="opp" enter="deal" delayMs={0} />,
+            )
           : Array.from({ length: hs.cardCount }, (_, i) => <CardBack key={i} variant="opp" enter="deal" delayMs={fx.cardDelay ?? 0} />)}
       </div>
     );

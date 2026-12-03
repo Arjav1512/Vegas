@@ -10,7 +10,8 @@ export { ENABLED_VARIANTS, STREET_ORDER, VARIANTS, type BettingStructure, type B
 export { cardsNeeded, dealLayout, deckFits, type DealLayout } from "./deal";
 export { bestFive, bestHandValue, describeHand, evaluateHand, handCategory, madeHandName, type HandValue } from "./evaluator";
 export { buildPots, splitAmount, type Pot, type PotContribution } from "./pots";
-export { ENGINE_VERSION, apply, isSettled, legalActions, newHand, nextButton, pendingInputs } from "./hand";
+export { ENGINE_VERSION, apply, isSettled, legalActions, newHand, nextButton, pendingInputs, rabbitCards } from "./hand";
+export { BAD_BEAT_QUALIFIERS, badBeatShares, highHandCandidate, proRata, qualifiesBadBeat, type BadBeatQualifier, type BadBeatRules, type HighHand } from "./jackpot";
 export { viewFor, type HandView, type PotView, type ResultView, type SeatView } from "./view";
 export { raisePresets, type RaisePreset } from "./presets";
 export type * from "./types";

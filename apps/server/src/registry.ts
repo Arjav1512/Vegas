@@ -37,17 +37,17 @@ export class Registry {
     const table = new Table(
       id,
       req.tableName,
+      { maxSeats: req.maxSeats, betweenHandsSec: BETWEEN_HANDS_SEC },
+      this.deps,
       {
+        variant: req.variant ?? "NLHE",
         smallBlind: req.smallBlind,
         bigBlind: req.bigBlind,
-        maxSeats: req.maxSeats,
         minBuyIn: req.minBuyIn,
         actionTimeoutSec: req.actionTimeoutSec,
-        betweenHandsSec: BETWEEN_HANDS_SEC,
         timeBankSec: TIME_BANK_SEC,
         timeBankRefillHands: TIME_BANK_REFILL_HANDS,
       },
-      this.deps,
     );
     this.tables.set(id, table);
     const alias = table.addParticipant(req.hostNickname, true);
@@ -76,12 +76,12 @@ export class Registry {
       preview: {
         tableName: t.name,
         hostNickname: t.hostNickname,
-        variant: "NLHE",
-        smallBlind: t.config.smallBlind,
-        bigBlind: t.config.bigBlind,
+        variant: t.settings.variant,
+        smallBlind: t.settings.smallBlind,
+        bigBlind: t.settings.bigBlind,
         maxSeats: t.config.maxSeats,
         freeSeats: t.freeSeats,
-        minBuyIn: t.config.minBuyIn,
+        minBuyIn: t.settings.minBuyIn,
         guestsAllowed: true,
       },
     };

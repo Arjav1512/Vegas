@@ -113,13 +113,20 @@ Some properties change per hand, not per variant. They are passed to `newHand` a
 - No rake. `[C]` (The jackpot drop in §16 is play chips held for players, not rake.)
 - Config changes apply from the next hand only. `[C]`
 
-### 3.1 Table service rules outside the engine (2026-12-03)
+### 3.1 Table service rules outside the engine (2026-12-03, extended 2026-12-04)
 These are enforced by the Table service, not the engine; the engine only ever sees `TIMEOUT` and the dealt-in seats.
 - **Time bank** (`timeBankSec`, RQ-31): when `actionTimeoutSec` runs out, the acting player's remaining bank starts automatically; the seconds used are deducted when they act. When the bank is empty too, the service sends `TIMEOUT`. +5 s after every 10 hands the player is dealt in, never above `timeBankSec`.
 - **Seat requests** (RQ-55): a seat is occupied only after the host approves the request (or auto-approve is on, or the requester is the host). "Sit with away set" seats the player sitting out.
 - **Shuffle seats:** before the first hand only, the host may re-seat the seated players at random among the occupied seats (server CSPRNG). Not allowed once the game has started.
 - **Pause** (RQ-30): takes effect between hands; asked for during a hand (including the post-hand window) it applies when the hand closes. Resume deals the next hand after `betweenHandsSec`.
-- **End session** (RQ-46): the current hand finishes (including the post-hand window), then no more hands are dealt.
+- **End session** (RQ-46): the current hand finishes (including the post-hand window), then no more hands are dealt. The session jackpot is returned pro rata to the players whose drops built it (`JACKPOT_RETURNED`).
+- **Settings** (2026-12-04): the host and co-hosts change settings in the settings window. Table management settings (auto-approve, own hand strength, chat, guest chat, live log, allow rebuys) apply at once; every other setting is a game setting, saved with "Update on next hand" and applied when the next hand starts. Cross-field rules: big blind ≥ small blind, ante ≤ big blind, minimum buy-in ≥ big blind. A new time bank length gives every player the new length.
+- **Rising blinds:** with `blindLevels` on, the blinds and ante are multiplied by a fixed ladder (×1, 2, 3, 4, 6, 8, 10, 15, 20, 30, 40, 50, 75, 100, …) every `blindLevelMinutes` of play. Paused time, and time before the first Start, does not count. A level change is announced; changing the base blinds or the level length restarts the levels.
+- **Bomb pots:** triggered by the host or a co-host for the next hand (HOST-010), or every `bombPotEvery` hands; amount `bombPotBB` × the current big blind; `bombPotDoubleBoard` deals two boards. Players waiting to post a big blind sit out a bomb pot.
+- **Deal to away players** (RQ-56): away players with chips are dealt in, post blinds, and check or fold at once; they answer `no` to run it twice. A hand is never dealt when every eligible player is away.
+- **Allow rebuys:** off refuses rebuys (the first buy-in with the seat request still works; host adjustments still work).
+- **Session bad beat jackpot** (RQ-49): when on, each hand that sees a flop (not a bomb pot) drops `min(jackpotDropBB × BB, cap − balance)`. The engine attributes each drop to the main pot's contributors; the service keeps the balance and contributions. A qualifying bad beat (§16.2, `badBeatQualifier`, `jackpotMinDealtIn`) pays the whole balance when the hand closes (`JACKPOT_PAID`), split per §16.2.
+- **High hand:** when on, the best hand of the session shown at showdown (§16.3) is announced and shown at the table. Recognition only.
 
 ---
 
@@ -307,7 +314,7 @@ Offered when **all** of these hold:
 - at least one street remains to be dealt;
 - enough undealt cards remain for a second runout (§4.4).
 
-Then the hand enters `RIT_DECISION`. Every non-folded seat is asked `RIT_VOTE {yes|no}`. Timeout (10 s `[C]`) counts as `no`. Only if every vote is `yes`, `runs = 2`; otherwise `runs = 1`. Votes are revealed together once all are in.
+Then the hand enters `RIT_DECISION`. Every non-folded seat is asked `RIT_VOTE {yes|no}`. Timeout (10 s `[C]`) counts as `no`. Only if every vote is `yes`, `runs = 2`; otherwise `runs = 1`. **Amended 2026-12-04 (RQ-45):** each vote is public as it arrives (`RIT_VOTED`), and the first `no` (or timeout) decides on one run at once, without waiting for the other votes. The Table service answers `no` at once for away or leaving players.
 
 ---
 
@@ -406,7 +413,9 @@ PLO4 with two boards. One betting round per street; both boards dealt before bet
 
 ## 15. Home-Game Rules (Phase 6)
 
-All are table settings controlled by the host, recorded in `HAND_STARTED`, and off by default `[A]`.
+All are table settings controlled by the host, recorded in `HAND_STARTED`, and off by default `[A]`, except show cards, which is on by default `[A]` (2026-12-04: harmless, and expected at a home game). They change from the next hand ("Update on next hand", §3).
+
+Implemented 2026-12-04 (engine 0.2.0). Extra modifier: `revealAllIn` ("reveal hands when no more action is possible", host setting, default off): when betting closes with at most one seat able to act, every live hand is revealed at once (`HANDS_REVEALED`), before the run-it-twice decision and the runout. Without it, hands are revealed at showdown as in §11.3.
 
 ### 15.1 Run it twice `[C]` RQ-18
 - Offered per §10.2. Maximum two runs.
@@ -591,17 +600,17 @@ Every item is a named test. Fixtures are language-neutral data under `tests/fixt
 - [ ] 9-handed DBO completes without running out of cards
 
 ### 19.10 Home-game rules (Phase 6)
-- [ ] RIT offered only when all conditions hold (§10.2); any `no` or timeout → one run
-- [ ] RIT on flop, turn and river all-ins; side pots × runs; odd chip to run 1; RIT × double board = 4 portions
-- [ ] Bomb pot: posting, short-stack all-in, skip preflop, postflop first to act, double-board bomb pot in NLHE and PLO4
-- [ ] 7-2: qualifies by showdown or post-hand show; not when only part of the main pot is won; payer cap at stack; not in Omaha variants; PIN uses kept cards
-- [ ] Rabbit hunt: correct cards from deck order with burns skipped; not offered after showdown or when capacity is short; no effect on stacks
-- [ ] Show cards: any subset; discards rejected; not available to seats that were not dealt in
+- [x] RIT offered only when all conditions hold (§10.2); any `no` or timeout → one run
+- [x] RIT on flop, turn and river all-ins; side pots × runs; odd chip to run 1; RIT × double board = 4 portions
+- [x] Bomb pot: posting, short-stack all-in, skip preflop, postflop first to act, double-board bomb pot in NLHE and PLO4
+- [x] 7-2: qualifies by showdown or post-hand show; not when only part of the main pot is won; payer cap at stack; not in Omaha variants; PIN uses kept cards
+- [x] Rabbit hunt: correct cards from deck order with burns skipped; not offered after showdown or when capacity is short; no effect on stacks
+- [x] Show cards: any subset; discards rejected; not available to seats that were not dealt in
 
 ### 19.11 Jackpot and high hand (Phase 9)
-- [ ] Drop only when a flop is dealt; never in bomb pots; capped at main pot
-- [ ] Bad beat qualification: each condition individually failing; both-hole-cards rule in Hold'em; payout split and rounding
-- [ ] High hand ignores board-only hands; earliest wins ties
+- [x] Drop only when a flop is dealt; never in bomb pots; capped at main pot
+- [x] Bad beat qualification: each condition individually failing; both-hole-cards rule in Hold'em; payout split and rounding
+- [x] High hand ignores board-only hands; earliest wins ties
 
 ### 19.12 Properties (every phase that adds a variant or modifier)
 - [ ] Chip conservation over ≥ 100,000 seeded random hands **per variant**, and per modifier combination (bomb pot, two boards, RIT, bounty, drop)

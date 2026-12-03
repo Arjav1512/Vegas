@@ -123,7 +123,8 @@ export function foldLedger(s: LedgerState, ev: StoredEvent): LedgerState {
       break;
     case "SESSION_ENDED":
       s.final = true;
-      for (const r of s.rows.values()) if (r.seat !== null) cashOut(r, note);
+      // Everyone still seated is cashed out, and so is anyone who left but was owed chips back from the jackpot.
+      for (const r of s.rows.values()) if (r.seat !== null || r.stack > 0) cashOut(r, note);
       break;
   }
   return s;

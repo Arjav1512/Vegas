@@ -207,7 +207,7 @@ The seedable test RNG MUST NOT be reachable in a production build or configurati
 - ≥ 128 bits from the CSPRNG, URL-safe encoding.
 - Store `tokenHash` only; never plaintext in the database, logs or traces.
 - Default TTL 24 h; the host can revoke any time.
-- Acceptance rate-limited (for example 10/min/IP).
+- Acceptance rate-limited (10/min/IP; table creation 20/min/IP). Only the end-to-end test server raises these, through the explicit `VEGAS_E2E_RATE_LIMIT` environment variable that Playwright sets (many browser contexts share one address); production never sets it.
 - The preview endpoint reveals only the table name, host display name, variant, stakes, free seats and whether guests are allowed.
 - Responses: invalid `404 INVITE_INVALID`, expired `410 INVITE_EXPIRED`, revoked `410 INVITE_REVOKED`, ended `409 SESSION_ENDED`, guests not allowed `403 GUESTS_NOT_ALLOWED`.
 - Removing a player revokes any invite they created (co-hosts) and their seat; existing tokens they hold stop working for them. `[A]`
@@ -227,6 +227,9 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
 | Minimal frames | Frames carry only what the current view needs. No hidden fields "for later". |
 | Rate limits | WebSocket message rate and REST rate limits per connection, user and IP. |
 | Animation cues are not a log | A snapshot may carry `cues`: the public events of the single change that produced it (seat, action, amount, counts). They never contain cards, are empty on joins, reconnects and presence updates, and are not kept: the next snapshot replaces them. Everything in a cue is already visible by comparing two consecutive snapshots, so cues add no information, only timing for animations. |
+| Run-it-twice votes | Public as they arrive (RQ-45): a vote is a public choice, not hidden information |
+| Rabbit hunt cards | Public once a dealt-in player asks; burns are skipped and never shown; only after a hand ended by folds |
+| All-in reveal | With the host setting on, live hands are shown when no more betting is possible: the same cards §11.3 reveals at showdown, only earlier |
 | Own hand label | Only the viewer's own made-hand name (amended INV-8), computed server-side from that viewer's cards and the public board, in that viewer's frame only, when the host setting is on. Folded players get none. |
 | Seat requests | Only the host's frames carry pending seat requests (nickname, seat, intended stack). Other viewers see only seated players. A visitor who opened the invite link but has not asked for a seat has no nickname and is not shown to anyone. |
 | Reactions | Emoji reactions are a fixed set of 8, from seated players only, at most one per 2 s per player (server-enforced), broadcast and never written to the event log. They carry a seat number and an emoji, nothing else. |

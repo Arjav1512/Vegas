@@ -231,6 +231,7 @@ Rules: `game-rules.md` §15. Phase 6. All host-toggled, off by default.
 | HOME-003 | 7-2 bounty (NLHE, Pineapple). | `[C]` RQ-20 |
 | HOME-004 | Rabbit hunting. | `[C]` RQ-21 |
 | HOME-005 | Show any subset of hole cards after a hand. | `[C]` RQ-22 |
+| HOME-006 | Built 2026-12-04 (engine first): run it twice, rabbit hunting, show cards, 7-2 bounty, bomb pots (with double board), session bad beat jackpot, high hand, reveal hands at an all-in, rising blind levels, deal to away players, allow rebuys, plus decision time and time bank length and refill. All in the settings window (Players / Game / Preferences) with large segmented toggles; game settings use "Update on next hand"; presets are saved in the host's browser (RQ-54). Every setting is tested to change the game. | `[C]` |
 
 ### 8.8 Provably Fair (`FAIR`)
 
@@ -711,7 +712,7 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-42 | CODEOWNERS | `@Arjav1512` |
 | RQ-43 | Numbering | Requirements and questions restart for the new plan |
 | RQ-44 | Buy-ins and rebuys (2026-12-02) | No maximum buy-in. Rebuys unlimited, any time between hands, each at least the min buy-in |
-| RQ-45 | Run-it-twice votes (2026-12-02) | Shown live as players agree ("<name> wants to run it twice"); asked of every player in the pot every time (no "always" setting); 10 s, no answer = decline |
+| RQ-45 | Run-it-twice votes (2026-12-02) | Shown live as players agree ("<name> wants to run it twice"); asked of every player in the pot every time (no "always" setting); 10 s, no answer = decline. The first "no" decides at once (2026-12-04) |
 | RQ-46 | Ending a session (2026-12-02) | Minimal host "End session" now: finish the hand, return the session jackpot pro rata, show final stacks, stop dealing (no ledger yet) |
 | RQ-47 | Co-hosts (2026-12-02) | Host-only "Make co-host" now, so co-hosts can change table settings |
 | RQ-48 | Player chat (2026-12-02) | ~~Not now~~ Superseded by RQ-60 (chat in scope). Settings changes and table events go to a system-only notices feed |

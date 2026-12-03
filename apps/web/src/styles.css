@@ -2528,3 +2528,197 @@ input[type="range"] {
   display: grid;
   gap: 4px;
 }
+
+.save-bar {
+  position: sticky;
+  bottom: -16px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px -18px 0;
+  padding: 12px 18px;
+  background: var(--panel-bg, #1a1210);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  z-index: 1;
+}
+
+.presets-box {
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.preset-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 8px;
+  display: grid;
+  gap: 6px;
+}
+
+.preset-list li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.preset-list li span {
+  flex: 1;
+  font-weight: 700;
+}
+
+.preset-save {
+  display: flex;
+  gap: 8px;
+}
+
+.preset-save input {
+  flex: 1;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.pending-pill {
+  display: inline-block;
+}
+
+.seg-big {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* ---------------------------------------------------------------- home-game rules on the table */
+
+.boards {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+}
+
+.boards-3 .board,
+.boards-4 .board {
+  transform: scale(0.82);
+  margin: -6px 0;
+}
+
+.board-label {
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: var(--text-secondary, #e9d8c8);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  margin-right: 4px;
+}
+
+.rabbit-card {
+  opacity: 0.55;
+  filter: grayscale(0.4);
+}
+
+.rabbit-label,
+.bomb-badge {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.rabbit-label {
+  color: var(--text-secondary, #e9d8c8);
+}
+
+.rit-prompt {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 55;
+  width: min(380px, 92vw);
+  display: grid;
+  gap: 10px;
+  padding: 18px 20px;
+  border-radius: 18px;
+  background: var(--panel-bg, #1a1210);
+  border: 1px solid var(--accent, #e0a53a);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+  text-align: center;
+}
+
+.rit-prompt h2 {
+  margin: 0;
+}
+
+.rit-votes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.rit-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.rit-buttons .btn {
+  min-height: 56px;
+  font-size: 1.15rem;
+}
+
+.post-hand {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.show-picker {
+  position: fixed;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
+  z-index: 50;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--panel-bg, #1a1210);
+  border: 1px solid var(--panel-border, rgba(140, 98, 68, 0.6));
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+}
+
+.pick-card {
+  padding: 2px;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: none;
+  cursor: pointer;
+}
+
+.pick-card.on {
+  border-color: var(--accent, #e0a53a);
+}
+
+.title-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+  max-width: 360px;
+}
+
+.level-clock {
+  font-size: 0.8rem;
+  color: var(--text-secondary, #e9d8c8);
+  font-variant-numeric: tabular-nums;
+}

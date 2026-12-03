@@ -16,10 +16,12 @@ export interface SeatView {
   readonly allIn: boolean;
   readonly lastAction: ActionLabel | null;
   readonly cardCount: number;
-  /** Own cards always; others only when shown at showdown. */
+  /** Own cards always; others only when shown (showdown, or revealed at an all-in). */
   readonly cards: Card[] | null;
   readonly shown: boolean;
   readonly mucked: boolean;
+  /** Cards this seat chose to show after the hand (public). */
+  readonly shownCards: Card[];
 }
 
 export interface PotView {
@@ -36,6 +38,8 @@ export interface ResultView {
   }[];
   readonly reveals: { readonly seat: number; readonly cards: Card[]; readonly handNames: string[]; readonly bestCards: Card[][] }[];
   readonly mucks: number[];
+  readonly runs: number;
+  readonly jackpotDrop: number;
 }
 
 export interface HandView {
@@ -54,6 +58,14 @@ export interface HandView {
   readonly toAct: number | null;
   readonly seats: SeatView[];
   readonly result: ResultView | null;
+  /** Run 2 of an agreed run it twice (shared cards plus the second runout), per board. */
+  readonly secondRun: Card[][] | null;
+  /** Run-it-twice votes, public as they arrive (RQ-45). */
+  readonly ritVotes: { seat: number; vote: boolean | null }[] | null;
+  /** Rabbit hunt cards per board, once someone asked. */
+  readonly rabbit: Card[][] | null;
+  readonly bombPot: boolean;
+  readonly bounty: { winner: number; total: number } | null;
 }
 
 export function viewFor(state: HandState, viewer: number | null): HandView {
@@ -84,6 +96,7 @@ export function viewFor(state: HandState, viewer: number | null): HandView {
       cards: x.seat === viewer || x.shown ? [...x.holeCards] : null,
       shown: x.shown,
       mucked: x.mucked,
+      shownCards: [...x.shownCards],
     })),
     result: state.result
       ? {
@@ -95,7 +108,14 @@ export function viewFor(state: HandState, viewer: number | null): HandView {
           })),
           reveals: state.result.reveals.map((r) => ({ seat: r.seat, cards: [...r.cards], handNames: [...r.handNames], bestCards: r.bestCards.map((b) => [...b]) })),
           mucks: [...state.result.mucks],
+          runs: state.result.runs,
+          jackpotDrop: state.result.jackpotDrop?.amount ?? 0,
         }
       : null,
+    secondRun: state.secondRun ? state.secondRun.map((b) => [...b]) : null,
+    ritVotes: state.ritVotes ? state.ritVotes.map((v) => ({ ...v })) : null,
+    rabbit: state.rabbit ? state.rabbit.map((b) => [...b]) : null,
+    bombPot: state.modifiers.bombPot > 0,
+    bounty: state.bounty ? { winner: state.bounty.winner, total: state.bounty.payments.reduce((a, p) => a + p.amount, 0) } : null,
   };
 }

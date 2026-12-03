@@ -23,7 +23,7 @@ export function cuesFrom(events: readonly DomainEvent[]): Cue[] {
         out.push({ kind: "HAND_STARTED", button: p.button as number, seats: (p.seats as { seat: number }[]).map((s) => s.seat) });
         break;
       case "FORCED_BET_POSTED":
-        out.push({ kind: "BLIND", seat: p.seat as number, amount: p.amount as number, dead: p.kind === "ANTE" });
+        out.push({ kind: "BLIND", seat: p.seat as number, amount: p.amount as number, dead: p.kind === "ANTE" || p.kind === "BOMB" });
         break;
       case "ACTION_TAKEN":
         out.push({
@@ -44,6 +44,12 @@ export function cuesFrom(events: readonly DomainEvent[]): Cue[] {
         break;
       case "SHOWDOWN_REVEAL":
         collect();
+        out.push({ kind: "REVEAL", seat: p.seat as number });
+        break;
+      case "HANDS_REVEALED":
+        for (const r of (p.reveals as { seat: number }[]) ?? []) out.push({ kind: "REVEAL", seat: r.seat });
+        break;
+      case "CARDS_SHOWN":
         out.push({ kind: "REVEAL", seat: p.seat as number });
         break;
       case "SHOWDOWN_MUCK":

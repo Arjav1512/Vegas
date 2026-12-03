@@ -7,21 +7,33 @@
 import {
   apply,
   type ActionType,
+  BAD_BEAT_QUALIFIERS,
+  badBeatShares,
+  describeHand,
+  ENABLED_VARIANTS,
+  highHandCandidate,
   legalActions,
   madeHandName,
   newHand,
   nextButton,
+  pendingInputs,
+  proRata,
+  qualifiesBadBeat,
   raisePresets,
   shuffle,
+  VARIANTS,
   viewFor,
+  type Card,
   type DomainEvent,
   type HandInput,
+  type HandModifiers,
   type HandState,
   type Rng,
   type RuleErrorCode,
 } from "@vegas/engine";
 import type { ChatMessage, Cue, ErrorCode, IntentMessage, LegalView, LogLine, ParticipantView, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, TableView, TableSettings } from "@vegas/protocol";
-import { PROTOCOL_VERSION, REACTION_COOLDOWN_MS } from "@vegas/protocol";
+import { IMMEDIATE_SETTINGS, PROTOCOL_VERSION, REACTION_COOLDOWN_MS } from "@vegas/protocol";
+import { blindsAtLevel, levelAt, type Blinds } from "./blinds";
 import { cuesFrom, postHandExtraMs } from "./cues";
 import type { Clock, Timers } from "./clock";
 import type { EventLog, NewEvent } from "./eventlog";
@@ -29,21 +41,54 @@ import { emptyLedger, foldLedger, ledgerView, type LedgerState } from "./ledger"
 import { logLines } from "./livelog";
 import { newId } from "./tokens";
 
+/** Fixed for the table's life. Everything the host can change lives in TableSettings. */
 export interface TableConfig {
-  readonly smallBlind: number;
-  readonly bigBlind: number;
   readonly maxSeats: number;
-  readonly minBuyIn: number;
-  readonly actionTimeoutSec: number;
   readonly betweenHandsSec: number;
-  /** Time bank per player and its cap, in seconds (SEAT-004); +TIME_BANK_TOPUP_SEC every `timeBankRefillHands` hands played. */
-  readonly timeBankSec: number;
-  readonly timeBankRefillHands: number;
 }
 
 export type { TableSettings };
 
-export const DEFAULT_SETTINGS: TableSettings = { autoApprove: false, showHandStrength: true, chatEnabled: true, guestChat: true, liveLog: false };
+/**
+ * Defaults (game-rules.md §3, §15, §16): home-game rules off `[A]`, except show cards (on: harmless and expected).
+ * Time bank 60 s, +5 s every 10 hands (RQ-31). Jackpot values follow OQ-6's interim defaults.
+ */
+export const DEFAULT_SETTINGS: TableSettings = {
+  autoApprove: false,
+  showHandStrength: true,
+  chatEnabled: true,
+  guestChat: true,
+  liveLog: false,
+  allowRebuys: true,
+  variant: "NLHE",
+  smallBlind: 1,
+  bigBlind: 2,
+  ante: 0,
+  minBuyIn: 80,
+  actionTimeoutSec: 30,
+  timeBankSec: 60,
+  timeBankRefillHands: 10,
+  dealToAway: false,
+  runItTwice: false,
+  rabbitHunt: false,
+  showCards: true,
+  revealAllIn: false,
+  bounty72: 0,
+  bombPotEvery: 0,
+  bombPotBB: 5,
+  bombPotDoubleBoard: false,
+  jackpot: false,
+  jackpotDropBB: 1,
+  jackpotCapBB: 100,
+  badBeatQualifier: "QUAD_EIGHTS",
+  jackpotMinDealtIn: 4,
+  highHand: false,
+  blindLevels: false,
+  blindLevelMinutes: 20,
+};
+
+/** Run-it-twice votes are asked for this long; no answer counts as no (RQ-18, RQ-45). */
+export const RIT_VOTE_SEC = 10;
 
 export interface Connection {
   send(msg: ServerMessage): void;
@@ -125,6 +170,7 @@ const ENGINE_TO_WIRE: Record<RuleErrorCode, ErrorCode> = {
   HAND_IN_PROGRESS: "HAND_IN_PROGRESS",
   UNKNOWN_SEAT: "NOT_SEATED",
   NOT_OFFERED: "ILLEGAL_ACTION",
+  ALREADY_DONE: "NO_CHANGE",
 };
 
 export class Table {
@@ -157,6 +203,19 @@ export class Table {
   /** Chat and system notices: live state only, never logged, cleared at session end (CHAT-004). */
   private chat: ChatMessage[] = [];
   private chatSeq = 0;
+  /** Game settings saved during a hand: applied when the next hand starts. */
+  private pendingSettings: SettingsPatch | null = null;
+  /** Rising blind levels: play time counted so far (paused time does not count) and since when it is running. */
+  private levelElapsedMs = 0;
+  private levelRunningSince: number | null = null;
+  private level = 0;
+  private bombPotNext = false;
+  private ritDeadline: number | null = null;
+  /** Session bad beat jackpot: chips held for players and whose drops they were (LEDG-006). */
+  private jackpotBalance = 0;
+  private readonly jackpotFrom = new Map<string, number>();
+  private jackpotPayout: { alias: string; amount: number }[] | null = null;
+  private highHand: { nickname: string; handName: string; cards: string[]; handNumber: number; value: number } | null = null;
   /** Live log lines from public events (sent only while the setting is on). */
   private logBuffer: LogLine[] = [];
   private logSeq = 0;
@@ -169,6 +228,7 @@ export class Table {
     settings: Partial<TableSettings> = {},
   ) {
     this.settings = { ...DEFAULT_SETTINGS, ...settings };
+    if (!ENABLED_VARIANTS.includes(this.settings.variant)) this.settings.variant = "NLHE";
     this.seats = new Array<string | null>(config.maxSeats).fill(null);
     this.sessionStream = `${id}:session`;
     this.record(this.sessionStream, [{ type: "SESSION_STARTED", visibility: "PUBLIC", payload: { tableId: id, name, config: { ...config, variant: "NLHE" }, settings: { ...this.settings } } }]);
@@ -197,7 +257,7 @@ export class Table {
       consecutiveTimeouts: 0,
       pendingChips: 0,
       pendingAdjust: null,
-      timeBank: this.config.timeBankSec,
+      timeBank: this.settings.timeBankSec,
       handsSinceRefill: 0,
       lastReactionAt: Number.NEGATIVE_INFINITY,
       sockets: new Set(),
@@ -303,6 +363,14 @@ export class Table {
         return this.sendChat(p, msg.text);
       case "UPDATE_SETTINGS":
         return this.updateSettings(p, msg.settings);
+      case "RIT_VOTE":
+        return this.handInput(p, msg.handNumber, (seat) => ({ type: "RIT_VOTE", seat, vote: msg.vote }));
+      case "SHOW_CARDS":
+        return this.handInput(p, msg.handNumber, (seat) => ({ type: "SHOW_CARDS", seat, cards: msg.cards as Card[] }));
+      case "RABBIT_HUNT":
+        return this.handInput(p, msg.handNumber, (seat) => ({ type: "RABBIT_HUNT", seat }));
+      case "TRIGGER_BOMB_POT":
+        return this.triggerBombPot(p, msg.on);
     }
   }
 
@@ -324,7 +392,7 @@ export class Table {
     if (seat < 1 || seat > this.config.maxSeats) return no("VALIDATION", "That seat does not exist.");
     const askedByOther = [...this.participants.values()].some((q) => q.request?.seat === seat);
     if (this.seats[seat - 1] !== null || askedByOther) return no("SEAT_TAKEN", "Someone already has or asked for that seat.");
-    if (stack < this.config.minBuyIn) return no("BUY_IN_TOO_SMALL", `Bring at least ${this.config.minBuyIn}.`);
+    if (stack < this.settings.minBuyIn) return no("BUY_IN_TOO_SMALL", `Bring at least ${this.settings.minBuyIn}.`);
     if (this.nicknameTaken(nickname, p.alias)) return no("NICKNAME_TAKEN", "Someone at this table already uses that nickname.");
     p.nickname = nickname;
     if (p.isHost || this.settings.autoApprove) {
@@ -347,7 +415,7 @@ export class Table {
     if (!manages(host)) return no("NOT_HOST", "Only the host or a co-host can answer seat requests.");
     const target = this.participants.get(alias);
     if (!target?.request) return no("NO_REQUEST", "That request is no longer waiting.");
-    if (stack !== undefined && stack < this.config.minBuyIn) return no("BUY_IN_TOO_SMALL", `The stack must be at least ${this.config.minBuyIn}.`);
+    if (stack !== undefined && stack < this.settings.minBuyIn) return no("BUY_IN_TOO_SMALL", `The stack must be at least ${this.settings.minBuyIn}.`);
     const req = target.request;
     target.request = null;
     if (accept) {
@@ -411,6 +479,7 @@ export class Table {
     if (this.eligible().length < 2) return no("NOT_ENOUGH_PLAYERS", "At least two seated players with chips are needed.");
     this.started = true;
     this.paused = false;
+    this.runLevelClock(true);
     this.cancelNextHand();
     this.startHand();
     return ok;
@@ -424,6 +493,7 @@ export class Table {
       this.pausePending = true; // applied when the hand closes (also during the post-hand pause)
     } else {
       this.paused = true;
+      this.runLevelClock(false);
       this.cancelNextHand();
     }
     this.record(this.sessionStream, [{ type: "TABLE_PAUSED", visibility: "PUBLIC", payload: { pending: this.pausePending } }]);
@@ -435,6 +505,7 @@ export class Table {
     if (this.ended) return no("SESSION_ENDED", "This session has ended.");
     this.paused = false;
     this.pausePending = false;
+    if (this.started) this.runLevelClock(true);
     this.record(this.sessionStream, [{ type: "TABLE_RESUMED", visibility: "PUBLIC", payload: {} }]);
     this.maybeResume();
     return ok;
@@ -455,8 +526,10 @@ export class Table {
   private finishSession(): void {
     this.ended = true;
     this.endPending = false;
+    this.runLevelClock(false);
     this.cancelNextHand();
     this.clearTurnTimer();
+    this.returnJackpot();
     for (const q of this.participants.values()) q.request = null;
     // Chat is deleted at session end (CHAT-004); system notices about the table stay readable.
     this.chat = this.chat.filter((m) => m.system);
@@ -527,7 +600,8 @@ export class Table {
   private rebuy(p: Participant, amount: number): Outcome {
     if (this.ended) return no("SESSION_ENDED", "This session has ended.");
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
-    if (amount < this.config.minBuyIn) return no("BUY_IN_TOO_SMALL", `Add at least ${this.config.minBuyIn}.`);
+    if (!this.settings.allowRebuys) return no("REBUYS_OFF", "The host turned rebuys off.");
+    if (amount < this.settings.minBuyIn) return no("BUY_IN_TOO_SMALL", `Add at least ${this.settings.minBuyIn}.`);
     if (this.inLiveHand(p)) {
       p.pendingChips += amount;
       this.record(this.sessionStream, [{ type: "REBUY_QUEUED", visibility: "PUBLIC", payload: { alias: p.alias, amount } }]);
@@ -665,16 +739,78 @@ export class Table {
     if (toast) this.notifyAll(text);
   }
 
+  /**
+   * Settings from the settings window. Table management settings apply at once; game settings apply from the next
+   * hand: during a hand they wait in pendingSettings ("Update on next hand"). Every change is a notice to all.
+   */
   private updateSettings(by: Participant, patch: SettingsPatch): Outcome {
     if (!manages(by)) return no("NOT_HOST", "Only the host or a co-host can change settings.");
-    const changed = (Object.keys(patch) as (keyof TableSettings)[]).filter((k) => patch[k] !== undefined && patch[k] !== this.settings[k]);
-    if (changed.length === 0) return no("NO_CHANGE", "Nothing changed.");
-    for (const k of changed) this.settings[k] = patch[k]!;
-    this.record(this.sessionStream, [{ type: "SETTINGS_CHANGED", visibility: "PUBLIC", payload: Object.fromEntries(changed.map((k) => [k, this.settings[k]])) }]);
+    if (this.ended) return no("SESSION_ENDED", "This session has ended.");
+    const target = { ...this.settings, ...this.pendingSettings, ...patch };
+    const invalid = crossCheck(target);
+    if (invalid) return no("VALIDATION", invalid);
+    const keys = (Object.keys(patch) as (keyof TableSettings)[]).filter((k) => patch[k] !== undefined);
+    const now = keys.filter((k) => IMMEDIATE_SETTINGS.includes(k) && patch[k] !== this.settings[k]);
+    const later = keys.filter((k) => !IMMEDIATE_SETTINGS.includes(k) && patch[k] !== (this.pendingSettings?.[k] ?? this.settings[k]));
+    if (now.length === 0 && later.length === 0) return no("NO_CHANGE", "Nothing changed.");
     const who = by.nickname || "The host";
-    for (const k of changed) this.system(`${who} ${SETTING_TEXT[k](this.settings[k])}.`);
-    if (changed.includes("liveLog")) this.sendAll({ type: "LOG", lines: this.settings.liveLog ? [...this.logBuffer] : [], replace: true });
-    if (changed.includes("autoApprove")) this.seatWaiting();
+    const set = <K extends keyof TableSettings>(k: K, v: TableSettings[K]) => (this.settings[k] = v);
+    for (const k of now) set(k, patch[k]!);
+    if (now.length) {
+      this.record(this.sessionStream, [{ type: "SETTINGS_CHANGED", visibility: "PUBLIC", payload: Object.fromEntries(now.map((k) => [k, this.settings[k]])) }]);
+      for (const k of now) this.system(`${who} ${settingText(k, this.settings[k])}.`);
+    }
+    if (later.length) {
+      const queued = Object.fromEntries(later.map((k) => [k, patch[k]])) as SettingsPatch;
+      if (this.handRunning()) {
+        this.pendingSettings = { ...this.pendingSettings, ...queued };
+        this.system(`${who} changed the game settings. They apply from the next hand.`);
+      } else {
+        this.applyGameSettings(queued, who);
+      }
+    }
+    if (now.includes("liveLog")) this.sendAll({ type: "LOG", lines: this.settings.liveLog ? [...this.logBuffer] : [], replace: true });
+    if (now.includes("autoApprove")) this.seatWaiting();
+    return ok;
+  }
+
+  /** Applies game settings between hands (from "Update on next hand" or straight away when no hand is running). */
+  private applyGameSettings(patch: SettingsPatch, who: string): void {
+    const keys = (Object.keys(patch) as (keyof TableSettings)[]).filter((k) => patch[k] !== undefined && patch[k] !== this.settings[k]);
+    if (keys.length === 0) return;
+    const set = <K extends keyof TableSettings>(k: K, v: TableSettings[K]) => (this.settings[k] = v);
+    for (const k of keys) set(k, patch[k]!);
+    this.record(this.sessionStream, [{ type: "SETTINGS_CHANGED", visibility: "PUBLIC", payload: Object.fromEntries(keys.map((k) => [k, this.settings[k]])) }]);
+    for (const k of keys) this.system(`${who} ${settingText(k, this.settings[k])}.`);
+    // A new time bank length gives everyone the new length; new base blinds or level length restart the levels.
+    if (keys.includes("timeBankSec")) for (const q of this.participants.values()) q.timeBank = this.settings.timeBankSec;
+    if (keys.some((k) => k === "blindLevels" || k === "blindLevelMinutes" || k === "smallBlind" || k === "bigBlind" || k === "ante")) {
+      this.levelElapsedMs = 0;
+      this.level = 0;
+      if (this.levelRunningSince !== null) this.levelRunningSince = this.deps.clock.now();
+    }
+  }
+
+  /** Host or co-host: a bomb pot for the next hand (HOST-010), or cancel it. */
+  private triggerBombPot(by: Participant, on: boolean): Outcome {
+    if (!manages(by)) return no("NOT_HOST", "Only the host or a co-host can call a bomb pot.");
+    if (this.ended) return no("SESSION_ENDED", "This session has ended.");
+    if (this.bombPotNext === on) return no("NO_CHANGE", on ? "A bomb pot is already set for the next hand." : "No bomb pot is set.");
+    this.bombPotNext = on;
+    this.record(this.sessionStream, [{ type: "BOMB_POT_SCHEDULED", visibility: "PUBLIC", payload: { on } }]);
+    this.system(on ? `${by.nickname || "The host"} called a bomb pot for the next hand.` : `${by.nickname || "The host"} cancelled the bomb pot.`);
+    return ok;
+  }
+
+  /** Run-it-twice votes, show cards and rabbit hunt: inputs for the current hand from a seat that is in it. */
+  private handInput(p: Participant, handNumber: number, make: (seat: number) => HandInput): Outcome {
+    if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
+    if (!this.hand || this.hand.status === "CLOSED") return no("NO_HAND", "There is no hand for that.");
+    if (handNumber !== this.handNumber) return no("STALE_HAND", "That was for a previous hand.");
+    if (!this.hand.seats.some((s) => s.seat === p.seat)) return no("NOT_SEATED", "You were not dealt in.");
+    const r = apply(this.hand, make(p.seat));
+    if (!r.ok) return no(ENGINE_TO_WIRE[r.error.code], r.error.message);
+    this.commit(r.state, r.events);
     return ok;
   }
 
@@ -700,8 +836,38 @@ export class Table {
 
   // ------------------------------------------------------------ hand lifecycle
 
+  /** Seated players with chips who will be dealt in. Away players too when "deal to away players" is on (RQ-56). */
   private eligible(): Participant[] {
-    return [...this.participants.values()].filter((p) => p.seat !== null && p.stack > 0 && !p.sittingOut && !p.leaveAfterHand);
+    const seated = [...this.participants.values()].filter((p) => p.seat !== null && p.stack > 0 && !p.leaveAfterHand);
+    const present = seated.filter((p) => !p.sittingOut);
+    // Never deal a hand with nobody actually at the table.
+    if (this.settings.dealToAway && present.length > 0) return seated;
+    return present;
+  }
+
+  private isAway(p: Participant | undefined): boolean {
+    return Boolean(p && (p.sittingOut || p.sitOutAfterHand || p.leaveAfterHand));
+  }
+
+  /** Starts or stops the play clock behind rising blind levels (paused time does not count). */
+  private runLevelClock(on: boolean): void {
+    const now = this.deps.clock.now();
+    if (on && this.levelRunningSince === null) this.levelRunningSince = now;
+    if (!on && this.levelRunningSince !== null) {
+      this.levelElapsedMs += now - this.levelRunningSince;
+      this.levelRunningSince = null;
+    }
+  }
+
+  private levelElapsed(): number {
+    return this.levelElapsedMs + (this.levelRunningSince === null ? 0 : this.deps.clock.now() - this.levelRunningSince);
+  }
+
+  /** Blinds for the next hand: the table's blinds, raised by level when rising blinds are on. */
+  private currentBlinds(): Blinds & { level: number } {
+    const base = { smallBlind: this.settings.smallBlind, bigBlind: this.settings.bigBlind, ante: this.settings.ante };
+    const level = this.settings.blindLevels ? levelAt(this.levelElapsed(), this.settings.blindLevelMinutes) : 0;
+    return { ...blindsAtLevel(base, level), level };
   }
 
   /** After the host's first Start, deal again automatically whenever two players are ready (unless paused or ended). */
@@ -715,7 +881,22 @@ export class Table {
       this.broadcast();
       return;
     }
-    const players = this.eligible().sort((a, b) => a.seat! - b.seat!);
+    if (this.pendingSettings) {
+      const patch = this.pendingSettings;
+      this.pendingSettings = null;
+      this.applyGameSettings(patch, "The host");
+    }
+    const st = this.settings;
+    const variant = VARIANTS[st.variant];
+    const blindsNow = this.currentBlinds();
+    if (blindsNow.level !== this.level) {
+      this.level = blindsNow.level;
+      this.system(`Blinds are up: ${blindsNow.smallBlind}/${blindsNow.bigBlind}${blindsNow.ante ? `, ante ${blindsNow.ante}` : ""} (level ${blindsNow.level + 1}).`);
+    }
+    const bomb = this.bombPotNext || (st.bombPotEvery > 0 && (this.handNumber + 1) % st.bombPotEvery === 0);
+    // Players waiting to post a big blind sit out a bomb pot (§15.2): there are no blinds to post.
+    let players = this.eligible().sort((a, b) => a.seat! - b.seat!);
+    if (bomb) players = players.filter((p) => !p.needsBigBlind);
     if (players.length < 2) {
       this.hand = null;
       this.broadcast();
@@ -725,14 +906,32 @@ export class Table {
     const button = nextButton(seatNums, this.button);
     const order = [...seatNums.filter((s) => s > button), ...seatNums.filter((s) => s <= button)];
     const blinds = seatNums.length === 2 ? new Set([button, order[0]]) : new Set([order[0], order[1]]);
-    const extra = players.filter((p) => p.needsBigBlind && !blinds.has(p.seat!)).map((p) => p.seat!);
+    const extra = bomb ? [] : players.filter((p) => p.needsBigBlind && !blinds.has(p.seat!)).map((p) => p.seat!);
+    const mods: { -readonly [K in keyof HandModifiers]: HandModifiers[K] } = {
+      extraBlindPosts: extra,
+      ritAllowed: st.runItTwice,
+      rabbitHunt: st.rabbitHunt,
+      showCards: st.showCards,
+      revealAllIn: st.revealAllIn,
+    };
+    if (bomb) {
+      mods.bombPot = { amount: st.bombPotBB * blindsNow.bigBlind };
+      if (st.bombPotDoubleBoard) mods.boards = 2;
+    }
+    if (st.bounty72 > 0 && variant.bountyEligible) mods.bounty72 = { amount: st.bounty72 };
+    if (st.jackpot && !bomb) {
+      const room = st.jackpotCapBB * blindsNow.bigBlind - this.jackpotBalance;
+      const drop = Math.min(st.jackpotDropBB * blindsNow.bigBlind, room);
+      if (drop > 0) mods.jackpotDrop = { amount: drop };
+    }
     const r = newHand(
-      { variant: "NLHE", smallBlind: this.config.smallBlind, bigBlind: this.config.bigBlind, ante: 0 },
-      { extraBlindPosts: extra },
+      { variant: st.variant, smallBlind: blindsNow.smallBlind, bigBlind: blindsNow.bigBlind, ante: blindsNow.ante },
+      mods,
       players.map((p) => ({ seat: p.seat!, stack: p.stack })),
       button,
       this.deps.rng,
     );
+    if (r.ok && bomb) this.bombPotNext = false;
     if (!r.ok) {
       this.deps.logger(`[vegas] table ${this.id}: could not start hand (${r.error.code})`);
       this.hand = null;
@@ -765,10 +964,31 @@ export class Table {
         this.autoFold(seat);
         return;
       }
-      this.armTimer(seat, this.config.actionTimeoutSec * 1000, false);
+      // Dealt in while away (RQ-56): check or fold at once.
+      if (actor && this.isAway(actor)) {
+        const t = apply(state, { type: "TIMEOUT", seat });
+        if (t.ok) {
+          this.commit(t.state, t.events);
+          return;
+        }
+      }
+      this.armTimer(seat, this.settings.actionTimeoutSec * 1000, false);
+    } else if (state.status === "RIT_DECISION") {
+      // Away or leaving players answer no at once; everyone else has RIT_VOTE_SEC (no answer = no).
+      for (const pend of pendingInputs(state)) {
+        if (this.isAway(this.participantAt(pend.seat))) {
+          const t = apply(state, { type: "TIMEOUT", seat: pend.seat });
+          if (t.ok) {
+            this.commit(t.state, t.events);
+            return;
+          }
+        }
+      }
+      this.armRitTimer();
     } else if (state.status === "POST_HAND") {
+      if (events.some((e) => e.type === "HAND_SETTLED")) this.afterSettle(state);
       // Always show the result; a pending pause or end applies when the hand closes.
-      this.scheduleNextHand(postHandExtraMs(cues));
+      if (this.nextHandTimer === null) this.scheduleNextHand(postHandExtraMs(cues));
     }
     this.broadcast();
   }
@@ -781,6 +1001,82 @@ export class Table {
     this.logBuffer.push(...lines);
     if (this.logBuffer.length > LOG_KEEP) this.logBuffer.splice(0, this.logBuffer.length - LOG_KEEP);
     if (this.settings.liveLog) this.sendAll({ type: "LOG", lines, replace: false });
+  }
+
+  private armRitTimer(): void {
+    const ms = RIT_VOTE_SEC * 1000;
+    this.ritDeadline = this.deps.clock.now() + ms;
+    const handNumber = this.handNumber;
+    this.turnTimer = this.deps.timers.setTimeout(() => {
+      this.turnTimer = null;
+      if (!this.hand || this.handNumber !== handNumber || this.hand.status !== "RIT_DECISION") return;
+      // No answer counts as no: the first timeout decides on one run.
+      const pend = pendingInputs(this.hand)[0];
+      if (!pend) return;
+      const r = apply(this.hand, { type: "TIMEOUT", seat: pend.seat });
+      if (r.ok) this.commit(r.state, r.events);
+    }, ms);
+  }
+
+  /**
+   * After a hand settles: the jackpot drop joins the session jackpot, a qualifying bad beat is paid when the hand
+   * closes (so the ledger sees it after the hand's final stacks), and a better high hand is announced.
+   */
+  private afterSettle(state: HandState): void {
+    const result = state.result!;
+    const aliasAt = (seat: number) => this.seats[seat - 1] ?? "";
+    if (result.jackpotDrop) {
+      this.jackpotBalance += result.jackpotDrop.amount;
+      for (const sh of result.jackpotDrop.shares) {
+        const a = aliasAt(sh.seat);
+        this.jackpotFrom.set(a, (this.jackpotFrom.get(a) ?? 0) + sh.amount);
+      }
+    }
+    if (this.settings.jackpot && this.jackpotBalance > 0) {
+      const q = qualifiesBadBeat(state, { minDealtIn: this.settings.jackpotMinDealtIn, minLosingValue: BAD_BEAT_QUALIFIERS[this.settings.badBeatQualifier] });
+      if (q) {
+        const others = state.seats.map((x) => x.seat).filter((x) => x !== q.loser && x !== q.winner);
+        this.jackpotPayout = badBeatShares(this.jackpotBalance, q.loser, q.winner, others).map((x) => ({ alias: aliasAt(x.seat), amount: x.amount }));
+        const name = (seat: number) => this.participantAt(seat)?.nickname ?? `Seat ${seat}`;
+        this.system(`Bad beat jackpot! ${name(q.loser)} lost with ${result.reveals.find((x) => x.seat === q.loser)!.handNames[0]!.toLowerCase()}: ${this.jackpotBalance} chips are shared out when the hand ends.`, true);
+      }
+    }
+    if (this.settings.highHand) {
+      const hh = highHandCandidate(state);
+      if (hh && (!this.highHand || hh.value > this.highHand.value)) {
+        const nickname = this.participantAt(hh.seat)?.nickname ?? `Seat ${hh.seat}`;
+        this.highHand = { nickname, handName: describeHand(hh.value), cards: hh.cards, handNumber: this.handNumber, value: hh.value };
+        this.system(`New high hand: ${nickname}, ${describeHand(hh.value).toLowerCase()}.`);
+      }
+    }
+  }
+
+  /** Pays a qualifying bad beat out of the session jackpot once the hand has closed. */
+  private payJackpot(): void {
+    const shares = this.jackpotPayout;
+    this.jackpotPayout = null;
+    if (!shares) return;
+    for (const sh of shares) {
+      const p = this.participants.get(sh.alias);
+      if (p && p.seat !== null) p.stack += sh.amount;
+    }
+    this.record(this.sessionStream, [{ type: "JACKPOT_PAID", visibility: "PUBLIC", payload: { shares } }]);
+    this.jackpotBalance -= shares.reduce((a, x) => a + x.amount, 0);
+    this.jackpotFrom.clear();
+  }
+
+  /** Session end: the session jackpot goes back to the players whose drops built it, pro rata (LEDG-006, RQ-46). */
+  private returnJackpot(): void {
+    if (this.jackpotBalance <= 0) return;
+    const shares = proRata(this.jackpotBalance, [...this.jackpotFrom].map(([id, amount]) => ({ id, amount }))).map((x) => ({ alias: x.id, amount: x.amount }));
+    for (const sh of shares) {
+      const p = this.participants.get(sh.alias);
+      if (p && p.seat !== null) p.stack += sh.amount;
+    }
+    this.record(this.sessionStream, [{ type: "JACKPOT_RETURNED", visibility: "PUBLIC", payload: { shares } }]);
+    this.jackpotBalance = 0;
+    this.jackpotFrom.clear();
+    this.system("The session jackpot was returned to the players who paid into it.");
   }
 
   private armTimer(seat: number, ms: number, bank: boolean): void {
@@ -844,12 +1140,13 @@ export class Table {
           const p = this.participantAt(s.seat);
           if (p) p.stack = s.stack;
         }
+        this.payJackpot();
       }
       for (const p of this.participants.values()) {
         if (p.seat === null || !dealt.has(p.seat)) continue;
         p.handsSinceRefill += 1;
-        if (p.handsSinceRefill >= this.config.timeBankRefillHands) {
-          p.timeBank = Math.min(this.config.timeBankSec, p.timeBank + TIME_BANK_TOPUP_SEC);
+        if (p.handsSinceRefill >= this.settings.timeBankRefillHands) {
+          p.timeBank = Math.min(this.settings.timeBankSec, p.timeBank + TIME_BANK_TOPUP_SEC);
           p.handsSinceRefill = 0;
         }
       }
@@ -878,6 +1175,7 @@ export class Table {
     if (this.pausePending) {
       this.paused = true;
       this.pausePending = false;
+      this.runLevelClock(false);
       this.broadcast();
       return;
     }
@@ -888,6 +1186,7 @@ export class Table {
     if (this.turnTimer !== null) this.deps.timers.clearTimeout(this.turnTimer);
     this.turnTimer = null;
     this.turnDeadline = null;
+    this.ritDeadline = null;
     this.turnUsesBank = false;
   }
 
@@ -947,7 +1246,7 @@ export class Table {
     let handLabel: string | null = null;
     if (this.settings.showHandStrength && hand && viewerSeat !== null && hand.status !== "CLOSED") {
       const own = hand.seats.find((s) => s.seat === viewerSeat)!;
-      if (!own.folded) handLabel = madeHandName(hand.handUse, own.holeCards, hand.boards[0] ?? []);
+      if (!own.folded) handLabel = handLabelFor(hand, own.holeCards);
     }
     const bankLeft = turn?.timeBank && turn.seat === p.seat ? Math.max(0, Math.ceil((turn.deadline - this.deps.clock.now()) / 1000)) : p.timeBank;
     const requests: SeatRequestView[] = manages(p)
@@ -958,7 +1257,14 @@ export class Table {
       protocolVersion: PROTOCOL_VERSION,
       tableId: this.id,
       name: this.name,
-      config: { variant: "NLHE", ...this.config, ...this.settings },
+      config: { ...this.config, ...this.settings },
+      availableVariants: [...ENABLED_VARIANTS],
+      pendingSettings: this.pendingSettings,
+      blinds: this.blindsView(),
+      rit: hand && hand.status === "RIT_DECISION" && this.ritDeadline !== null ? { votes: hand.ritVotes!.map((v) => ({ ...v })), deadline: this.ritDeadline } : null,
+      bombPotNext: this.bombPotNext,
+      jackpot: this.settings.jackpot || this.jackpotBalance > 0 ? { balance: this.jackpotBalance } : null,
+      highHand: this.settings.highHand && this.highHand ? { nickname: this.highHand.nickname, handName: this.highHand.handName, cards: this.highHand.cards, handNumber: this.highHand.handNumber } : null,
       status: this.handRunning() ? "RUNNING" : "WAITING",
       started: this.started,
       handNumber: this.handNumber,
@@ -976,6 +1282,9 @@ export class Table {
         canManage: manages(p),
         muted: p.muted,
         canChat: this.chatBlock(p).ok,
+        ritPending: Boolean(viewerSeat !== null && hand?.status === "RIT_DECISION" && hand.ritVotes!.some((v) => v.seat === viewerSeat && v.vote === null)),
+        canShow: Boolean(viewerSeat !== null && hand?.status === "POST_HAND" && hand.modifiers.showCards && canStillShow(hand, viewerSeat)),
+        canRabbit: Boolean(viewerSeat !== null && hand?.status === "POST_HAND" && hand.modifiers.rabbitHunt && !hand.rabbit && rabbitAvailable(hand)),
       },
       players: manages(p) ? this.playerList(seats) : [],
       requests,
@@ -999,6 +1308,10 @@ export class Table {
             toAct: handView.toAct,
             seats: handView.seats,
             result: handView.result,
+            secondRun: handView.secondRun,
+            rabbit: handView.rabbit,
+            bombPot: handView.bombPot,
+            bounty: handView.bounty,
           }
         : null,
       turn,
@@ -1006,6 +1319,13 @@ export class Table {
       canStart: manages(p) && idle && !this.paused && !this.ended && this.nextHandTimer === null && this.eligible().length >= 2,
       cues: this.pendingCues,
     };
+  }
+
+  private blindsView(): TableView["blinds"] {
+    const b = this.currentBlinds();
+    const minutes = this.settings.blindLevelMinutes * 60_000;
+    const nextLevelAt = this.settings.blindLevels && this.levelRunningSince !== null && !this.ended ? this.deps.clock.now() + (minutes - (this.levelElapsed() % minutes)) : null;
+    return { level: b.level + 1, smallBlind: b.smallBlind, bigBlind: b.bigBlind, ante: b.ante, nextLevelAt };
   }
 
   private playerList(seats: readonly SeatSlot[]): ParticipantView[] {
@@ -1058,11 +1378,74 @@ function manages(p: Participant): boolean {
   return p.isHost || p.isCohost;
 }
 
-const onOff = (v: boolean) => (v ? "on" : "off");
-const SETTING_TEXT: Record<keyof TableSettings, (v: boolean) => string> = {
-  autoApprove: (v) => `turned auto-approve for seat requests ${onOff(v)}`,
-  showHandStrength: (v) => `turned "show my hand strength" ${onOff(v)}`,
-  chatEnabled: (v) => `turned chat ${onOff(v)}`,
-  guestChat: (v) => (v ? "let everyone chat" : "limited chat to the host and co-hosts"),
-  liveLog: (v) => `turned the live log ${onOff(v)}`,
+const onOff = (v: unknown) => (v ? "on" : "off");
+const LABEL: Record<keyof TableSettings, string> = {
+  autoApprove: "auto-approve for seat requests",
+  showHandStrength: '"show my hand strength"',
+  chatEnabled: "chat",
+  guestChat: "guest chat",
+  liveLog: "the live log",
+  allowRebuys: "rebuys",
+  variant: "the game",
+  smallBlind: "the small blind",
+  bigBlind: "the big blind",
+  ante: "the ante",
+  minBuyIn: "the minimum buy-in",
+  actionTimeoutSec: "the decision time",
+  timeBankSec: "the time bank",
+  timeBankRefillHands: "the time bank refill",
+  dealToAway: "dealing to away players",
+  runItTwice: "run it twice",
+  rabbitHunt: "rabbit hunting",
+  showCards: "show cards",
+  revealAllIn: "revealing hands at an all-in",
+  bounty72: "the 7-2 bounty",
+  bombPotEvery: "automatic bomb pots",
+  bombPotBB: "the bomb pot size",
+  bombPotDoubleBoard: "double-board bomb pots",
+  jackpot: "the bad beat jackpot",
+  jackpotDropBB: "the jackpot drop",
+  jackpotCapBB: "the jackpot cap",
+  badBeatQualifier: "the bad beat qualifier",
+  jackpotMinDealtIn: "the bad beat minimum players",
+  highHand: "the high hand",
+  blindLevels: "rising blinds",
+  blindLevelMinutes: "the blind level length",
 };
+const QUALIFIER_TEXT = { ACES_FULL: "aces full or better", QUAD_EIGHTS: "four eights or better", STRAIGHT_FLUSH: "a straight flush or better" } as const;
+
+/** Notice text for a settings change, e.g. "turned run it twice on", "set the big blind to 4". */
+function settingText<K extends keyof TableSettings>(k: K, v: TableSettings[K]): string {
+  if (k === "guestChat") return v ? "let everyone chat" : "limited chat to the host and co-hosts";
+  if (typeof v === "boolean") return `turned ${LABEL[k]} ${onOff(v)}`;
+  if (k === "bounty72" || k === "bombPotEvery") return v === 0 ? `turned ${LABEL[k]} off` : k === "bounty72" ? `set the 7-2 bounty to ${v}` : `set a bomb pot every ${v} hands`;
+  if (k === "badBeatQualifier") return `set the bad beat qualifier to ${QUALIFIER_TEXT[v as keyof typeof QUALIFIER_TEXT]}`;
+  const unit = k === "actionTimeoutSec" || k === "timeBankSec" ? " s" : k === "blindLevelMinutes" ? " minutes" : k === "bombPotBB" || k === "jackpotDropBB" || k === "jackpotCapBB" ? " BB" : k === "timeBankRefillHands" ? " hands" : "";
+  return `set ${LABEL[k]} to ${String(v)}${unit}`;
+}
+
+/** Cross-field rules the per-key ranges cannot express. Returns an error message or null. */
+export function crossCheck(t: TableSettings): string | null {
+  if (t.bigBlind < t.smallBlind) return "The big blind must be at least the small blind.";
+  if (t.ante > t.bigBlind) return "The ante cannot be more than the big blind.";
+  if (t.minBuyIn < t.bigBlind) return "The minimum buy-in must be at least the big blind.";
+  if (!ENABLED_VARIANTS.includes(t.variant)) return "That game is not available yet.";
+  return null;
+}
+
+/** The viewer's own made hand (amended INV-8), by the variant's hand-use rule; one label per board. */
+function handLabelFor(hand: HandState, hole: readonly Card[]): string | null {
+  const labels = hand.boards.map((b) => madeHandName(hand.handUse, hole, b));
+  if (hand.boards.length === 1) return labels[0] ?? null;
+  if (labels.every((l) => l === null)) return null;
+  return labels.map((l, i) => `Board ${i + 1}: ${l ?? "—"}`).join(" · ");
+}
+
+function canStillShow(hand: HandState, seat: number): boolean {
+  const st = hand.seats.find((s) => s.seat === seat);
+  return Boolean(st && !st.shown && st.holeCards.some((c) => !st.shownCards.includes(c)));
+}
+
+function rabbitAvailable(hand: HandState): boolean {
+  return hand.result?.endedBy === "FOLD" && hand.boards[0]!.length < 5;
+}

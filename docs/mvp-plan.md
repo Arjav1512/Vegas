@@ -57,7 +57,7 @@ Owner-requested work on `feat/game-features` (branched from `feat/table-experien
 |---|---|---|
 | 1 | Ledger: live for everyone from the Menu, zero-sum total row, money timeline, CSV; final ledger and settlement after End session; derived from the event log (rebuild == incremental) | Done |
 | 2 | Menu and table management: Players tab (stacks, status, edit stack with audit, make co-host, remove), live log (host setting, banner), player chat (rate limited, mute, guest toggle), reliable reactions (server grace of 300 ms for network jitter against the client's 2 s cooldown) | Done |
-| 3 | Game rules in the engine and the settings window (Players / Game / Preferences, "Update on next hand", presets in the host's browser) | |
+| 3 | Game rules in the engine and the settings window (Players / Game / Preferences, "Update on next hand", presets in the host's browser) | Done (engine 0.2.0; `game-rules.md` §19.10–19.11 and modifier property tests) |
 | 4 | PLO4, Pineapple, Double Board Omaha in the engine and the UI | |
 | 5 | Age checkbox: already removed everywhere (RQ-61); nothing left to remove | Done |
 
