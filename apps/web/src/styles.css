@@ -2118,8 +2118,8 @@ input[type="range"] {
   height: 100%;
   background: var(--panel-bg, #1a1210);
   border-left: 1px solid var(--panel-border, rgba(140, 98, 68, 0.6));
-  display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   color: var(--text-primary);
 }
 
@@ -2166,6 +2166,8 @@ input[type="range"] {
 }
 
 .sheet-body {
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   padding: 16px 18px;
 }
@@ -2270,4 +2272,259 @@ input[type="range"] {
   float: right;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------------------------------------------------------------- settings controls, players, chat, live log */
+
+.settings h3 {
+  margin: 18px 0 4px;
+  font-size: 1.05rem;
+}
+
+.settings h3:first-child {
+  margin-top: 0;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.setting-text {
+  display: grid;
+  gap: 2px;
+}
+
+.setting-label {
+  font-weight: 700;
+}
+
+.seg-big {
+  display: inline-flex;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.seg-big button {
+  min-width: 64px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.seg-big button + button {
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.seg-big button.active {
+  background: var(--accent, #e0a53a);
+  color: #1a1210;
+}
+
+.seg-big button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.stepper button {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+
+.stepper input {
+  width: 80px;
+  height: 44px;
+  text-align: center;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text-primary);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-small {
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: 0.9rem;
+}
+
+.btn-danger {
+  border-color: rgba(255, 120, 110, 0.6);
+  color: #ffb3ab;
+}
+
+.player-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.player-item {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.player-main {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.player-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.presence {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #6b5d55;
+  flex-shrink: 0;
+}
+
+.presence.on {
+  background: #4cd07d;
+}
+
+.stack-editor {
+  display: grid;
+  gap: 10px;
+}
+
+.badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #e0453a;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 20px;
+  text-align: center;
+}
+
+.rail-btn {
+  position: relative;
+}
+
+.chat-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.chat-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+
+.chat-list .chat-time {
+  margin-left: auto;
+  font-size: 0.75rem;
+}
+
+.chat-system {
+  color: var(--text-secondary, #c9b8a8);
+  font-style: italic;
+}
+
+.chat-mine strong {
+  color: var(--accent, #e0a53a);
+}
+
+.chat-form {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+
+.chat-form input {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.livelog-banner {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 6px 8px 6px 14px;
+  border-radius: 999px;
+  background: rgba(106, 167, 255, 0.18);
+  border: 1px solid rgba(106, 167, 255, 0.6);
+  font-size: 0.9rem;
+  max-width: calc(100vw - 260px);
+}
+
+@media (max-width: 700px) {
+  .livelog-banner {
+    top: auto;
+    bottom: 52px;
+    max-width: calc(100vw - 20px);
+    font-size: 0.8rem;
+  }
+}
+
+.log-hand h3 {
+  margin: 14px 0 6px;
+  font-size: 1rem;
+  color: var(--text-secondary, #c9b8a8);
+}
+
+.log-hand ol {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
 }

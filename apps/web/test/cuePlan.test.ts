@@ -1,3 +1,4 @@
+import { CONFIG, YOU } from "./fixtures";
 import type { Cue, TableView } from "@vegas/protocol";
 import { describe, expect, it } from "vitest";
 import { betPoint, planCues, POT_POINT, winningCards } from "../src/lib/cuePlan";
@@ -14,13 +15,14 @@ function view(patch: { handNumber?: number; cues?: Cue[]; bets?: Record<number, 
     protocolVersion: 1,
     tableId: "tbl_x",
     name: "t",
-    config: { variant: "NLHE", smallBlind: 1, bigBlind: 2, maxSeats: 2, minBuyIn: 40, actionTimeoutSec: 30, betweenHandsSec: 5, timeBankSec: 30, timeBankRefillHands: 10, autoApprove: false, showHandStrength: true },
+    config: CONFIG,
     status: "RUNNING",
     started: true,
     handNumber: patch.handNumber ?? 1,
     nextHandAt: null,
-    you: { alias: "sp_a", nickname: "Ana", isHost: true, seat: 1, pendingChips: 0, request: null, handLabel: null, timeBankSec: 30 },
+    you: YOU,
     requests: [],
+    players: [],
     paused: false,
     pausePending: false,
     ended: false,

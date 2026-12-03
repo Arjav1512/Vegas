@@ -78,6 +78,11 @@ describe("parseClientMessage", () => {
       { type: "LEAVE_SEAT", intentId: "i7" },
       { type: "REBUY", intentId: "i8", amount: 100 },
       { type: "ADJUST_STACK", intentId: "i16", alias: "sp_x", stack: 0, reason: "Cash out early" },
+      { type: "SET_COHOST", intentId: "i17", alias: "sp_x", on: true },
+      { type: "MUTE", intentId: "i18", alias: "sp_x", on: false },
+      { type: "REMOVE_PLAYER", intentId: "i19", alias: "sp_x" },
+      { type: "CHAT", intentId: "i20", text: "nice hand" },
+      { type: "UPDATE_SETTINGS", intentId: "i21", settings: { liveLog: true, guestChat: false } },
       { type: "REACT", emoji: "🔥" },
     ]) {
       expect(ok(f)).toEqual({ ok: true, value: f });
@@ -95,6 +100,12 @@ describe("parseClientMessage", () => {
     ["seat request with a bad nickname", { type: "REQUEST_SEAT", intentId: "i", seat: 1, nickname: "B", stack: 100, away: false }],
     ["stack adjustment without a reason", { type: "ADJUST_STACK", intentId: "i", alias: "sp_x", stack: 10, reason: "" }],
     ["stack adjustment with a negative stack", { type: "ADJUST_STACK", intentId: "i", alias: "sp_x", stack: -1, reason: "Oops!" }],
+    ["empty chat", { type: "CHAT", intentId: "i", text: "   " }],
+    ["chat over 280 characters", { type: "CHAT", intentId: "i", text: "x".repeat(281) }],
+    ["chat with a control character", { type: "CHAT", intentId: "i", text: "hi\u0007" }],
+    ["settings with an unknown key", { type: "UPDATE_SETTINGS", intentId: "i", settings: { godMode: true } }],
+    ["settings with a wrong type", { type: "UPDATE_SETTINGS", intentId: "i", settings: { liveLog: "yes" } }],
+    ["settings that change nothing", { type: "UPDATE_SETTINGS", intentId: "i", settings: {} }],
     ["the old SIT message", { type: "SIT", intentId: "i", seat: 1, buyIn: 100 }],
     ["short token", { type: "HELLO", tableId: "t", guestToken: "abc" }],
     ["non-numeric ping", { type: "PING", t: "now" }],
@@ -103,6 +114,9 @@ describe("parseClientMessage", () => {
     ["reaction with text", { type: "REACT", emoji: "hello" }],
   ];
   for (const [label, frame] of bad) it(`rejects ${label}`, () => expect(ok(frame).ok).toBe(false));
+  it("chat line breaks become spaces", () => {
+    expect(ok({ type: "CHAT", intentId: "i", text: " a\nb " })).toEqual({ ok: true, value: { type: "CHAT", intentId: "i", text: "a b" } });
+  });
   it("rejects invalid JSON and oversized frames", () => {
     expect(parseClientMessage("{not json").ok).toBe(false);
     expect(parseClientMessage(JSON.stringify({ type: "PING", t: 1, pad: "x".repeat(5000) })).ok).toBe(false);

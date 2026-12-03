@@ -41,7 +41,7 @@ export function CenterCard({ view, send, onLedger }: { view: TableView; send: Se
     return (
       <div className="center-card" role="status">
         <h2>The host paused the game</h2>
-        {view.you.isHost && (
+        {view.you.canManage && (
           <button className="btn btn-primary btn-big" onClick={() => void send({ type: "RESUME" })}>
             Resume
           </button>
@@ -50,7 +50,7 @@ export function CenterCard({ view, send, onLedger }: { view: TableView; send: Se
     );
   }
   if (view.started) return null;
-  if (view.you.isHost) {
+  if (view.you.canManage) {
     return (
       <div className="center-card" role="status">
         <h2>{view.canStart ? "Your table is ready" : "Waiting for players"}</h2>

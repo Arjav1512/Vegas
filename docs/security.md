@@ -253,7 +253,8 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
 | Invite and guest tokens | Hash only | Never | Plaintext only to the creator, once |
 | Session secrets | Hashed or managed | Never | Never |
 | Email / sign-in identifier, allowlist | Restricted | Never | Self and platform admin only |
-| Chat | Live state only; deleted at session end | Never | Table participants during the session |
+| Chat | Live state only; player messages deleted at session end (system notices about the table stay) | Never | Table participants during the session |
+| Live log lines | Live state only (last 400 lines); built from PUBLIC events only | Never | Table participants, only while the host has the live log on |
 | Ledger, stats | Normal | Opaque IDs only | Per §4.7 |
 
 - Transport: HTTPS/WSS only. `[C]`

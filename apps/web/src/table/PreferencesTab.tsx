@@ -1,13 +1,11 @@
 import { setPrefs, usePrefs, type AnimationSpeed } from "../lib/prefs";
 import { play } from "../lib/sound";
 
-/** Personal settings (design.md §5.10): saved in this browser only. */
-export function SettingsPanel({ onClose }: { onClose: () => void }) {
+/** Personal settings (design.md §5.10): saved in this browser only. The Preferences tab of the settings window. */
+export function PreferencesTab() {
   const p = usePrefs();
   return (
-    <div className="dialog-backdrop" onClick={onClose}>
-      <div className="dialog settings" role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(e) => e.stopPropagation()}>
-        <h2 id="settings-title">Preferences</h2>
+    <div className="settings prefs-tab">
         <label className="check">
           <input type="checkbox" checked={p.sound} onChange={(e) => setPrefs({ sound: e.target.checked })} />
           Sound
@@ -49,12 +47,6 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           Keyboard shortcuts (F fold, K check, C call, R raise, Enter confirm, Esc cancel)
         </label>
         <p className="hint">Saved in this browser. Table rules are set by the host.</p>
-        <div className="dialog-actions">
-          <button className="btn btn-primary" onClick={onClose}>
-            Done
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

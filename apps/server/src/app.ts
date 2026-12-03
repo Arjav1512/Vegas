@@ -173,7 +173,7 @@ export function createApp(deps: AppDeps): App {
     const send = (msg: ServerMessage) => {
       if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
     };
-    const conn: Connection = { send };
+    const conn: Connection = { send, close: () => ws.close(4004, "removed") };
     let session: { table: Table; alias: string } | null = null;
     const limiter = new RateLimiter(WS_MESSAGES_PER_SECOND, 1000, clock);
     let strikes = 0;

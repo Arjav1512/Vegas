@@ -10,7 +10,7 @@ import type { Panel } from "./TableScreen";
 type Send = ReturnType<typeof useTableSocket>["send"];
 
 /** Left rail: Menu, Leave seat, Away (design.md §4.12). Menu items never sit beside the action buttons. */
-export function LeftRail({ view, send, onOpen, onAddChips }: { view: TableView; send: Send; onOpen: (p: Panel) => void; onAddChips: () => void }) {
+export function LeftRail({ view, send, onOpen, onAddChips, unread }: { view: TableView; send: Send; onOpen: (p: Panel) => void; onAddChips: () => void; unread: number }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const me = view.seats.find((s) => s.seat === view.you.seat)?.player;
@@ -30,6 +30,19 @@ export function LeftRail({ view, send, onOpen, onAddChips }: { view: TableView; 
             <button role="menuitem" onClick={() => onOpen("ledger")}>
               Ledger
             </button>
+            {view.you.canManage && (
+              <button role="menuitem" onClick={() => onOpen("players")}>
+                Players
+              </button>
+            )}
+            <button role="menuitem" onClick={() => onOpen("game")}>
+              {view.you.canManage ? "Game settings" : "Table rules"}
+            </button>
+            {view.config.liveLog && (
+              <button role="menuitem" onClick={() => onOpen("log")}>
+                Live log
+              </button>
+            )}
             <button role="menuitem" onClick={() => onOpen("prefs")}>
               Preferences
             </button>
@@ -49,6 +62,17 @@ export function LeftRail({ view, send, onOpen, onAddChips }: { view: TableView; 
           </div>
         )}
       </div>
+      <button className="rail-btn" aria-label={unread > 0 ? `Chat, ${unread} unread` : "Chat"} onClick={() => onOpen("chat")}>
+        <span className="rail-icon" aria-hidden="true">
+          💬
+        </span>
+        Chat
+        {unread > 0 && (
+          <span className="badge" aria-hidden="true">
+            {unread > 9 ? "9+" : unread}
+          </span>
+        )}
+      </button>
       {me && (
         <button className="rail-btn" onClick={() => void send({ type: "LEAVE_SEAT" })}>
           <span className="rail-icon" aria-hidden="true">
@@ -103,7 +127,7 @@ export function TopRight({ view, send }: { view: TableView; send: Send }) {
         <button className="icon-btn" aria-pressed={prefs.sound} aria-label={prefs.sound ? "Mute sounds" : "Turn sounds on"} title={prefs.sound ? "Mute sounds" : "Turn sounds on"} onClick={() => setPrefs({ sound: !prefs.sound })}>
           <SpeakerIcon on={prefs.sound} />
         </button>
-        {view.you.isHost && view.started && !view.ended && (
+        {view.you.canManage && view.started && !view.ended && (
           <button className="icon-btn" aria-label={pausedOrPending ? "Resume the game" : "Pause the game"} title={pausedOrPending ? "Resume the game" : "Pause the game"} onClick={() => void send({ type: pausedOrPending ? "RESUME" : "PAUSE" })}>
             {pausedOrPending ? "▶" : "❚❚"}
           </button>

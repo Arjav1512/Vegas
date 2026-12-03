@@ -32,6 +32,9 @@ export type ErrorCode =
   | "ILLEGAL_ACTION"
   | "BAD_AMOUNT"
   | "NO_CHANGE"
+  | "REMOVED"
+  | "CHAT_OFF"
+  | "MUTED"
   | "REBUYS_OFF"
   | "INTERNAL";
 
@@ -51,6 +54,7 @@ export const LIMITS = {
   actionTimeoutSec: { min: 10, max: 120 },
   intentId: { min: 1, max: 64 },
   token: { min: 16, max: 128 },
+  chat: { min: 1, max: 280 },
   /** Mandatory reason for a host stack adjustment (HOST-005). */
   reason: { min: 3, max: 80 },
   frameBytes: 4096,
@@ -139,7 +143,60 @@ export type ClientMessage =
   | { readonly type: "SIT_IN"; readonly intentId: string }
   | { readonly type: "LEAVE_SEAT"; readonly intentId: string }
   | { readonly type: "REBUY"; readonly intentId: string; readonly amount: number }
-  | { readonly type: "ADJUST_STACK"; readonly intentId: string; readonly alias: string; readonly stack: number; readonly reason: string };
+  | { readonly type: "ADJUST_STACK"; readonly intentId: string; readonly alias: string; readonly stack: number; readonly reason: string }
+  | { readonly type: "SET_COHOST"; readonly intentId: string; readonly alias: string; readonly on: boolean }
+  | { readonly type: "REMOVE_PLAYER"; readonly intentId: string; readonly alias: string }
+  | { readonly type: "MUTE"; readonly intentId: string; readonly alias: string; readonly on: boolean }
+  | { readonly type: "CHAT"; readonly intentId: string; readonly text: string }
+  | { readonly type: "UPDATE_SETTINGS"; readonly intentId: string; readonly settings: SettingsPatch };
+
+/**
+ * Table settings the host and co-hosts change from the settings window. Management settings (chat, live log,
+ * approvals, own hand strength) apply at once.
+ */
+export interface TableSettings {
+  readonly autoApprove: boolean;
+  readonly showHandStrength: boolean;
+  readonly chatEnabled: boolean;
+  /** Players other than the host and co-hosts may chat (RQ-60). */
+  readonly guestChat: boolean;
+  /** Human-readable log of public actions (amended INV-9, RQ-52). */
+  readonly liveLog: boolean;
+}
+
+export type SettingsPatch = Partial<TableSettings>;
+
+export const SETTINGS_KEYS: readonly (keyof TableSettings)[] = ["autoApprove", "showHandStrength", "chatEnabled", "guestChat", "liveLog"];
+
+/** One chat line, or a system notice about the table (settings, stacks, co-hosts, removals). Never hand information. */
+export interface ChatMessage {
+  readonly id: string;
+  readonly at: number;
+  readonly alias: string | null;
+  readonly nickname: string;
+  readonly text: string;
+  readonly system: boolean;
+}
+
+/** One line of the live log, in words. */
+export interface LogLine {
+  readonly id: number;
+  readonly handNumber: number;
+  readonly text: string;
+}
+
+/** A participant, for the host's Players tab. */
+export interface ParticipantView {
+  readonly alias: string;
+  readonly nickname: string;
+  readonly seat: number | null;
+  readonly stack: number;
+  readonly status: "PLAYING" | "AWAY" | "BUSTED" | "REQUESTED" | "WATCHING";
+  readonly connected: boolean;
+  readonly isHost: boolean;
+  readonly isCohost: boolean;
+  readonly muted: boolean;
+}
 
 export type IntentMessage = Extract<ClientMessage, { intentId: string }>;
 
@@ -202,6 +259,7 @@ export interface SeatSlot {
     readonly status: PlayerStatus;
     readonly connected: boolean;
     readonly isHost: boolean;
+    readonly isCohost: boolean;
     readonly inHand: boolean;
   };
 }
@@ -236,9 +294,7 @@ export interface TableView {
     readonly betweenHandsSec: number;
     readonly timeBankSec: number;
     readonly timeBankRefillHands: number;
-    readonly autoApprove: boolean;
-    readonly showHandStrength: boolean;
-  };
+  } & TableSettings;
   readonly status: "WAITING" | "RUNNING";
   readonly started: boolean;
   readonly handNumber: number;
@@ -257,8 +313,16 @@ export interface TableView {
     readonly request: { readonly seat: number; readonly stack: number } | null;
     readonly handLabel: string | null;
     readonly timeBankSec: number;
+    readonly isCohost: boolean;
+    /** Host or co-host: may approve seats, manage players and change settings. */
+    readonly canManage: boolean;
+    readonly muted: boolean;
+    /** May send chat messages right now (chat on, not muted, allowed by the guest setting, has a nickname). */
+    readonly canChat: boolean;
   };
-  /** Seat requests waiting for approval: only sent to the host. */
+  /** Every participant, for the Players tab: only sent to the host and co-hosts. */
+  readonly players: readonly ParticipantView[];
+  /** Seat requests waiting for approval: only sent to the host and co-hosts. */
   readonly requests: readonly SeatRequestView[];
   readonly paused: boolean;
   /** The host asked to pause during a hand; it takes effect when the hand ends. */
@@ -284,7 +348,11 @@ export type ServerMessage =
   | { readonly type: "PONG"; readonly t: number; readonly serverNow: number }
   | { readonly type: "REACTION"; readonly id: string; readonly seat: number; readonly emoji: Reaction }
   | { readonly type: "NOTICE"; readonly text: string; readonly tone: "info" | "warn" }
-  | { readonly type: "LEDGER"; readonly ledger: LedgerView };
+  | { readonly type: "LEDGER"; readonly ledger: LedgerView }
+  /** Chat and system notices: the full recent list (replace) or new lines to append. */
+  | { readonly type: "CHAT"; readonly messages: readonly ChatMessage[]; readonly replace: boolean }
+  /** Live log lines (only while the host has it on): the full list (replace) or new lines to append. */
+  | { readonly type: "LOG"; readonly lines: readonly LogLine[]; readonly replace: boolean };
 
 // ---------------------------------------------------------------- ledger (PRD §8.9)
 
@@ -367,6 +435,31 @@ export function cleanName(v: unknown, limits: { min: number; max: number }, labe
   if (CONTROL.test(s)) return fail(`${label} contains invalid characters`);
   if ([...s].length < limits.min || [...s].length > limits.max) return fail(`${label} must be ${limits.min}–${limits.max} characters`);
   return { ok: true, value: s };
+}
+
+/** Chat text: plain text, trimmed, 1–280 characters, no control characters (line breaks become spaces). */
+export function cleanChat(v: unknown): Parsed<string> {
+  if (typeof v !== "string") return fail("Message must be text");
+  const s = v.replace(/[\r\n\t]+/g, " ").trim();
+  if (CONTROL.test(s)) return fail("Message contains invalid characters");
+  const len = [...s].length;
+  if (len < LIMITS.chat.min || len > LIMITS.chat.max) return fail(`Message must be ${LIMITS.chat.min}–${LIMITS.chat.max} characters`);
+  return { ok: true, value: s };
+}
+
+/** A partial settings object: known keys only, each with the right type and range. */
+export function parseSettingsPatch(v: unknown): Parsed<SettingsPatch> {
+  if (!isObj(v)) return fail("settings must be an object");
+  const extra = onlyKeys(v, SETTINGS_KEYS);
+  if (extra) return fail(extra);
+  const out: Record<string, unknown> = {};
+  for (const k of SETTINGS_KEYS) {
+    if (v[k] === undefined) continue;
+    if (typeof v[k] !== "boolean") return fail(`${k} must be true or false`);
+    out[k] = v[k];
+  }
+  if (Object.keys(out).length === 0) return fail("settings must change something");
+  return { ok: true, value: out as SettingsPatch };
 }
 
 export function parseCreateTable(body: unknown): Parsed<CreateTableRequest> {
@@ -469,6 +562,35 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       const reason = cleanName(data.reason, LIMITS.reason, "Reason");
       if (!reason.ok) return reason;
       return { ok: true, value: { type: "ADJUST_STACK", intentId: data.intentId as string, alias: data.alias, stack: data.stack, reason: reason.value } };
+    }
+    case "SET_COHOST":
+    case "MUTE": {
+      const e = check(["intentId", "alias", "on"]);
+      if (e) return fail(e);
+      if (!intentOk || !str(data.alias, 1, 64) || typeof data.on !== "boolean") return fail(`${data.type} needs intentId, alias and on`);
+      return { ok: true, value: { type: data.type, intentId: data.intentId as string, alias: data.alias, on: data.on } };
+    }
+    case "REMOVE_PLAYER": {
+      const e = check(["intentId", "alias"]);
+      if (e) return fail(e);
+      if (!intentOk || !str(data.alias, 1, 64)) return fail("REMOVE_PLAYER needs intentId and alias");
+      return { ok: true, value: { type: "REMOVE_PLAYER", intentId: data.intentId as string, alias: data.alias } };
+    }
+    case "CHAT": {
+      const e = check(["intentId", "text"]);
+      if (e) return fail(e);
+      if (!intentOk) return fail("CHAT needs intentId");
+      const text = cleanChat(data.text);
+      if (!text.ok) return text;
+      return { ok: true, value: { type: "CHAT", intentId: data.intentId as string, text: text.value } };
+    }
+    case "UPDATE_SETTINGS": {
+      const e = check(["intentId", "settings"]);
+      if (e) return fail(e);
+      if (!intentOk) return fail("UPDATE_SETTINGS needs intentId");
+      const settings = parseSettingsPatch(data.settings);
+      if (!settings.ok) return settings;
+      return { ok: true, value: { type: "UPDATE_SETTINGS", intentId: data.intentId as string, settings: settings.value } };
     }
     case "ACTION": {
       const e = check(["intentId", "handNumber", "action", "amount"]);

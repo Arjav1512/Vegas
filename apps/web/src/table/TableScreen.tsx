@@ -16,8 +16,11 @@ import { HostRequestModal, RequestPending, SeatPopover } from "./SeatRequest";
 import { FlightLayer, ReactionLayer } from "./Effects";
 import { ReactionTray } from "./ReactionTray";
 import { Seat } from "./Seat";
-import { SettingsPanel } from "./SettingsPanel";
 import { LedgerPanel } from "./LedgerPanel";
+import { SettingsWindow } from "./SettingsWindow";
+import { ChatPanel } from "./ChatPanel";
+import { LiveLogBanner, LiveLogPanel } from "./LiveLog";
+import { unreadCount } from "../game/feed";
 import { useTableSocket } from "./useTableSocket";
 
 function useOrientation() {
@@ -31,7 +34,8 @@ function useOrientation() {
 }
 
 export function TableScreen({ tableId, guestToken }: { tableId: string; guestToken: string }) {
-  const { view, status, notice, clearNotice, send, pending, serverNow, reactions, react, ledger } = useTableSocket(tableId, guestToken);
+  const { view, status, notice, clearNotice, send, pending, serverNow, reactions, react, ledger, chat, log } = useTableSocket(tableId, guestToken);
+  const [seenChat, setSeenChat] = useState<string | null>(null);
   const orientation = useOrientation();
   const prefs = usePrefs();
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -46,6 +50,19 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
     return () => clearTimeout(id);
   }, [notice, clearNotice]);
 
+  if (status === "removed") {
+    return (
+      <main className="page">
+        <div className="panel">
+          <h1>You were removed from this table</h1>
+          <p>The host removed you. Your chips were cashed out in the ledger.</p>
+          <button className="btn btn-primary" onClick={() => navigate("/")}>
+            Back to start
+          </button>
+        </div>
+      </main>
+    );
+  }
   if (status === "denied") {
     return (
       <main className="page">
@@ -67,9 +84,10 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
   return (
     <div className={cls.filter(Boolean).join(" ")}>
       <header className="topbar">
-        <LeftRail view={view} send={send} onOpen={setPanel} onAddChips={() => setChipsOpen(true)} />
+        <LeftRail view={view} send={send} onOpen={setPanel} onAddChips={() => setChipsOpen(true)} unread={panel === "chat" ? 0 : unreadCount(chat, seenChat, view.you.alias)} />
         <TopRight view={view} send={send} />
       </header>
+      {view.config.liveLog && panel !== "log" && <LiveLogBanner onOpen={() => setPanel("log")} />}
       {status === "reconnecting" && (
         <div className="banner" role="status">
           Reconnecting… your seat is kept.
@@ -83,8 +101,20 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
       <BottomArea view={view} pending={pending} send={send} onAddChips={() => setChipsOpen(true)} />
       <ActionArea view={view} pending={pending} onAct={act} serverNow={serverNow} />
       {sitSeat !== null && <SeatPopover view={view} seat={sitSeat} onClose={() => setSitSeat(null)} send={send} />}
-      {view.you.isHost && <HostRequestModal view={view} send={send} />}
-      {panel === "prefs" && <SettingsPanel onClose={() => setPanel(null)} />}
+      {view.you.canManage && <HostRequestModal view={view} send={send} />}
+      {(panel === "players" || panel === "game" || panel === "prefs") && <SettingsWindow view={view} send={send} tab={panel} onTab={setPanel} onClose={() => setPanel(null)} />}
+      {panel === "chat" && (
+        <ChatPanel
+          view={view}
+          messages={chat}
+          send={send}
+          onClose={() => {
+            setSeenChat(chat.at(-1)?.id ?? null);
+            setPanel(null);
+          }}
+        />
+      )}
+      {panel === "log" && <LiveLogPanel lines={log} onClose={() => setPanel(null)} />}
       {panel === "ledger" && <LedgerPanel ledger={ledger} tableName={view.name} onClose={() => setPanel(null)} />}
       {chipsOpen && <BuyInDialog view={view} onClose={() => setChipsOpen(false)} send={send} />}
       {notice && (
@@ -116,7 +146,7 @@ function CenterOverlay({ view, send, onLedger }: { view: TableView; send: Send; 
 
 type Send = ReturnType<typeof useTableSocket>["send"];
 /** Panels opened from the Menu. */
-export type Panel = "prefs" | "ledger";
+export type Panel = "ledger" | "chat" | "log" | "players" | "game" | "prefs";
 
 /** Computes the animation plan for each new snapshot, plays its sounds, and the "your turn" chime. */
 function usePlan(view: TableView | null, positions: ReadonlyMap<number, { x: number; y: number }>, speed: number, orientation: "landscape" | "portrait"): { plan: Plan | null; planKey: number } {

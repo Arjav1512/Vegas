@@ -185,12 +185,13 @@ Hard gates: `security.md` §1 (`INV-1`…`INV-13`). Summary: server authoritativ
 | HOST-003 | Pause and resume, between hands only: pausing during a hand shows "Pausing after this hand" and takes effect when it ends; everyone then sees "The host paused the game". Before the first hand the host may also shuffle seats (random re-seating among the occupied seats, server CSPRNG). | `[C]` RQ-30 |
 | HOST-004 | Change blinds and ante, effective next hand. | `[C]` |
 | HOST-005 | Adjust a player's stack with a mandatory reason (3–80 characters). Every adjustment is an event (`STACK_ADJUSTED`: who, by whom, from, to, reason) shown to all players as a notice and in the ledger timeline. It counts as a buy-in correction so the ledger stays zero-sum `[A]`. The host sets the new stack; for a player in the running hand the same change in chips is applied when the hand closes (E32). | `[C]` RQ-28 |
-| HOST-006 | Remove a player: they are cashed out after the current hand and cannot rejoin this session without a new invite. | `[C]` |
+| HOST-006 | Remove a player: they are cashed out after the current hand (folded at once if it is their turn), their tab is disconnected and can no longer connect. The host cannot be removed; nobody removes themselves (that is Leave seat). Until invite management exists (INV-001 revoke and new links), a removed player could follow the same invite link again as a new participant, still subject to seat approval `[A]`. | `[C]` |
 | HOST-007 | Appoint co-hosts. Co-hosts have every host power except removing the host, appointing co-hosts, transferring host or ending the session (and ending a club). | `[C]` RQ-27 |
 | HOST-008 | Transfer host to another participant. If the host disconnects, co-hosts keep acting; with no co-host, the table runs on with host-only actions unavailable until the host returns `[A]`. | `[A]` |
 | HOST-009 | Saved table presets (accounts only, Phase 9). | `[C]` |
 | HOST-010 | Trigger a bomb pot for the next hand (Phase 6). | `[C]` |
-| HOST-011 | Mute a player in chat. | `[C]` RQ-33 |
+| HOST-011 | Mute a player in chat (host and co-hosts; the host cannot be muted). | `[C]` RQ-33 |
+| HOST-012 | Players tab (2026-12-04, host and co-hosts): every participant with seat, stack, status (playing, away, out of chips, asked for a seat, watching) and connection; Edit stack (HOST-005), Make/Remove co-host (host only), Mute/Unmute, Remove (with confirmation). | `[C]` |
 
 ### 8.5 Identity (`ID`)
 
@@ -307,8 +308,8 @@ Definitions `[D]`: VPIP = hands where the player voluntarily put chips in preflo
 |---|---|---|
 | CHAT-001 | Table chat for all participants, guests included. | `[C]` RQ-33 |
 | CHAT-002 | Host and co-hosts can mute a player. | `[C]` |
-| CHAT-003 | Rate-limited, max 280 chars, plain text, no links rendered as clickable `[A]`. | `[A]` |
-| CHAT-004 | Chat lives in live state only and is deleted at session end; it is never in the event log. | `[C]` |
+| CHAT-003 | Rate-limited (a burst of 5, then one message every 2 s per player `[A]`), max 280 chars, plain text (line breaks become spaces), no links rendered as clickable. Chat needs a nickname (chosen with the seat request). Host settings: chat on/off, and "guests can chat" (off: only the host and co-hosts write). | `[A]` |
+| CHAT-004 | Chat lives in live state only (the last 100 lines) and its player messages are deleted at session end; it is never in the event log. System notices about the table (settings, stack adjustments, co-hosts, mutes, removals) share the feed and stay after the end (RQ-48). | `[C]` |
 | CHAT-005 | The server never posts hand information into chat (anti-HUD). | `[C]` INV-9 |
 
 ### 8.15 Interface & PWA (`UI`)
@@ -717,7 +718,7 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-49 | Home-game rules timing (2026-12-02) | Run it twice, rabbit hunt, 7-2, bomb pots, high hand and the session bad beat jackpot pulled forward from Phase 6/9 into the table-experience work |
 | RQ-50 | Reactions (2026-12-02) | Fixed set 😂 😮 🔥 😡 👏 🙏 💀 🃏, 1 per 2 s per player |
 | RQ-51 | Own hand strength (2026-12-03) | Show each player the name of their own made hand only (never others', never draws or odds); host setting, default on. INV-8 amended |
-| RQ-52 | Live log (2026-12-03) | Host setting, default off; banner when on; public actions only; no API; not downloadable during play. INV-9 amended |
+| RQ-52 | Live log (2026-12-03) | Host setting, default off; banner when on; public actions only; no API; not downloadable during play. INV-9 amended. Built 2026-12-04: the server writes sentences from PUBLIC hand events only (the last 400 lines) and sends them over the table's WebSocket only while the setting is on; turning it off clears every client's copy |
 | RQ-53 | Opponent stats (2026-12-03) | None on the table, ever |
 | RQ-54 | Table presets (2026-12-03) | Saved in the host's browser for now (before accounts) |
 | RQ-55 | Invite link (2026-12-03) | Opens the table straight away with public information only; nickname and stack are asked in the seat popover; the host approves seat requests (HOST-001) |

@@ -20,12 +20,13 @@ import {
   type Rng,
   type RuleErrorCode,
 } from "@vegas/engine";
-import type { Cue, ErrorCode, IntentMessage, LegalView, Reaction, SeatRequestView, SeatSlot, ServerMessage, TableView } from "@vegas/protocol";
+import type { ChatMessage, Cue, ErrorCode, IntentMessage, LegalView, LogLine, ParticipantView, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, TableView, TableSettings } from "@vegas/protocol";
 import { PROTOCOL_VERSION, REACTION_COOLDOWN_MS } from "@vegas/protocol";
 import { cuesFrom, postHandExtraMs } from "./cues";
 import type { Clock, Timers } from "./clock";
 import type { EventLog, NewEvent } from "./eventlog";
 import { emptyLedger, foldLedger, ledgerView, type LedgerState } from "./ledger";
+import { logLines } from "./livelog";
 import { newId } from "./tokens";
 
 export interface TableConfig {
@@ -40,14 +41,14 @@ export interface TableConfig {
   readonly timeBankRefillHands: number;
 }
 
-/** Host-changeable table settings (more arrive with the settings panel). */
-export interface TableSettings {
-  autoApprove: boolean;
-  showHandStrength: boolean;
-}
+export type { TableSettings };
+
+export const DEFAULT_SETTINGS: TableSettings = { autoApprove: false, showHandStrength: true, chatEnabled: true, guestChat: true, liveLog: false };
 
 export interface Connection {
   send(msg: ServerMessage): void;
+  /** Closes the connection (after a removal). */
+  close?(): void;
 }
 
 export interface TableDeps {
@@ -69,6 +70,14 @@ interface Participant {
   /** Empty until the player requests a seat (Q5: the nickname is asked in the seat popover). */
   nickname: string;
   readonly isHost: boolean;
+  /** Co-host: every host power except ending the session and appointing co-hosts (HOST-007, RQ-47). */
+  isCohost: boolean;
+  muted: boolean;
+  /** Removed by the host (HOST-006): cashed out after the hand, this tab can no longer connect. */
+  removed: boolean;
+  /** Chat token bucket (CHAT-003). */
+  chatTokens: number;
+  chatRefilledAt: number;
   seat: number | null;
   request: SeatRequest | null;
   /** Stack between hands; during a hand the engine state is authoritative. */
@@ -91,6 +100,13 @@ interface Participant {
 }
 
 const MAX_REMEMBERED_INTENTS = 200;
+/** Chat: a burst of CHAT_BURST messages, then one every CHAT_REFILL_MS (CHAT-003). */
+export const CHAT_BURST = 5;
+export const CHAT_REFILL_MS = 2000;
+const CHAT_KEEP = 100;
+const LOG_KEEP = 400;
+/** Reactions arriving up to this much early still count (network jitter against the client's own cooldown). */
+const REACTION_GRACE_MS = 300;
 /** Events that change the ledger: a LEDGER frame follows the next broadcast. */
 const LEDGER_EVENTS = new Set(["SEAT_TAKEN", "SEATS_SHUFFLED", "REBUY", "STACK_ADJUSTED", "HAND_CLOSED", "JACKPOT_DROP", "JACKPOT_PAID", "JACKPOT_RETURNED", "SEAT_LEFT", "SESSION_ENDED"]);
 export const TIMEOUTS_BEFORE_SIT_OUT = 2;
@@ -113,7 +129,7 @@ const ENGINE_TO_WIRE: Record<RuleErrorCode, ErrorCode> = {
 
 export class Table {
   readonly participants = new Map<string, Participant>();
-  readonly settings: TableSettings;
+  readonly settings: { -readonly [K in keyof TableSettings]: TableSettings[K] };
   private readonly seats: (string | null)[];
   private hand: HandState | null = null;
   private handNumber = 0;
@@ -138,6 +154,12 @@ export class Table {
   /** Session ledger, folded from every recorded event (a projection of the log, LEDG-007). */
   private readonly ledger: LedgerState = emptyLedger();
   private ledgerDirty = true;
+  /** Chat and system notices: live state only, never logged, cleared at session end (CHAT-004). */
+  private chat: ChatMessage[] = [];
+  private chatSeq = 0;
+  /** Live log lines from public events (sent only while the setting is on). */
+  private logBuffer: LogLine[] = [];
+  private logSeq = 0;
 
   constructor(
     readonly id: string,
@@ -146,7 +168,7 @@ export class Table {
     private readonly deps: TableDeps,
     settings: Partial<TableSettings> = {},
   ) {
-    this.settings = { autoApprove: false, showHandStrength: true, ...settings };
+    this.settings = { ...DEFAULT_SETTINGS, ...settings };
     this.seats = new Array<string | null>(config.maxSeats).fill(null);
     this.sessionStream = `${id}:session`;
     this.record(this.sessionStream, [{ type: "SESSION_STARTED", visibility: "PUBLIC", payload: { tableId: id, name, config: { ...config, variant: "NLHE" }, settings: { ...this.settings } } }]);
@@ -160,6 +182,11 @@ export class Table {
       alias,
       nickname,
       isHost,
+      isCohost: false,
+      muted: false,
+      removed: false,
+      chatTokens: CHAT_BURST,
+      chatRefilledAt: this.deps.clock.now(),
       seat: null,
       request: null,
       stack: 0,
@@ -197,9 +224,16 @@ export class Table {
   connect(alias: string, conn: Connection): void {
     const p = this.participants.get(alias);
     if (!p) return;
+    if (p.removed) {
+      conn.send({ type: "ERROR", code: "REMOVED", message: "The host removed you from this table." });
+      conn.close?.();
+      return;
+    }
     p.sockets.add(conn);
     conn.send({ type: "WELCOME", you: { alias, nickname: p.nickname, isHost: p.isHost } });
     conn.send({ type: "LEDGER", ledger: ledgerView(this.ledger) });
+    conn.send({ type: "CHAT", messages: [...this.chat], replace: true });
+    if (this.settings.liveLog) conn.send({ type: "LOG", lines: [...this.logBuffer], replace: true });
     this.broadcast();
   }
 
@@ -259,6 +293,16 @@ export class Table {
         return this.rebuy(p, msg.amount);
       case "ADJUST_STACK":
         return this.adjustStack(p, msg.alias, msg.stack, msg.reason);
+      case "SET_COHOST":
+        return this.setCohost(p, msg.alias, msg.on);
+      case "REMOVE_PLAYER":
+        return this.removePlayer(p, msg.alias);
+      case "MUTE":
+        return this.mute(p, msg.alias, msg.on);
+      case "CHAT":
+        return this.sendChat(p, msg.text);
+      case "UPDATE_SETTINGS":
+        return this.updateSettings(p, msg.settings);
     }
   }
 
@@ -300,7 +344,7 @@ export class Table {
   }
 
   private answerRequest(host: Participant, alias: string, accept: boolean, stack: number | undefined, autoApprove: boolean | undefined): Outcome {
-    if (!host.isHost) return no("NOT_HOST", "Only the host can answer seat requests.");
+    if (!manages(host)) return no("NOT_HOST", "Only the host or a co-host can answer seat requests.");
     const target = this.participants.get(alias);
     if (!target?.request) return no("NO_REQUEST", "That request is no longer waiting.");
     if (stack !== undefined && stack < this.config.minBuyIn) return no("BUY_IN_TOO_SMALL", `The stack must be at least ${this.config.minBuyIn}.`);
@@ -320,7 +364,11 @@ export class Table {
   setAutoApprove(on: boolean): void {
     this.settings.autoApprove = on;
     this.record(this.sessionStream, [{ type: "SETTINGS_CHANGED", visibility: "PUBLIC", payload: { autoApprove: on } }]);
-    if (!on) return;
+    this.seatWaiting();
+  }
+
+  private seatWaiting(): void {
+    if (!this.settings.autoApprove) return;
     for (const q of this.participants.values()) {
       if (q.request) {
         const r = q.request;
@@ -340,7 +388,7 @@ export class Table {
 
   /** Host only, before the game starts: re-seats the seated players at random among their seats (server CSPRNG). */
   private shuffleSeats(p: Participant): Outcome {
-    if (!p.isHost) return no("NOT_HOST", "Only the host can shuffle seats.");
+    if (!manages(p)) return no("NOT_HOST", "Only the host or a co-host can shuffle seats.");
     if (this.started || this.handRunning()) return no("GAME_STARTED", "Seats can only be shuffled before the game starts.");
     const taken = this.seats.map((a, i) => (a ? i + 1 : 0)).filter((s) => s > 0);
     if (taken.length < 2) return no("NOT_ENOUGH_PLAYERS", "Seat at least two players first.");
@@ -357,7 +405,7 @@ export class Table {
   // ------------------------------------------------------------ host: start, pause, end
 
   private start(p: Participant): Outcome {
-    if (!p.isHost) return no("NOT_HOST", "Only the host can start the game.");
+    if (!manages(p)) return no("NOT_HOST", "Only the host or a co-host can start the game.");
     if (this.ended) return no("SESSION_ENDED", "This session has ended.");
     if (this.handRunning()) return no("HAND_IN_PROGRESS", "A hand is already in progress.");
     if (this.eligible().length < 2) return no("NOT_ENOUGH_PLAYERS", "At least two seated players with chips are needed.");
@@ -370,7 +418,7 @@ export class Table {
 
   /** Pause takes effect between hands (RQ-30): during a hand it is queued until the hand ends. */
   private pause(p: Participant): Outcome {
-    if (!p.isHost) return no("NOT_HOST", "Only the host can pause the game.");
+    if (!manages(p)) return no("NOT_HOST", "Only the host or a co-host can pause the game.");
     if (this.ended) return no("SESSION_ENDED", "This session has ended.");
     if (this.handRunning()) {
       this.pausePending = true; // applied when the hand closes (also during the post-hand pause)
@@ -383,7 +431,7 @@ export class Table {
   }
 
   private resume(p: Participant): Outcome {
-    if (!p.isHost) return no("NOT_HOST", "Only the host can resume the game.");
+    if (!manages(p)) return no("NOT_HOST", "Only the host or a co-host can resume the game.");
     if (this.ended) return no("SESSION_ENDED", "This session has ended.");
     this.paused = false;
     this.pausePending = false;
@@ -410,6 +458,9 @@ export class Table {
     this.cancelNextHand();
     this.clearTurnTimer();
     for (const q of this.participants.values()) q.request = null;
+    // Chat is deleted at session end (CHAT-004); system notices about the table stay readable.
+    this.chat = this.chat.filter((m) => m.system);
+    this.sendAll({ type: "CHAT", messages: [...this.chat], replace: true });
     this.record(this.sessionStream, [
       { type: "SESSION_ENDED", visibility: "PUBLIC", payload: { stacks: [...this.participants.values()].filter((q) => q.seat !== null).map((q) => ({ alias: q.alias, stack: q.stack })) } },
     ]);
@@ -493,7 +544,7 @@ export class Table {
    * applied when the hand closes (E32), as the same change in chips.
    */
   private adjustStack(by: Participant, alias: string, stack: number, reason: string): Outcome {
-    if (!by.isHost) return no("NOT_HOST", "Only the host can change stacks.");
+    if (!manages(by)) return no("NOT_HOST", "Only the host or a co-host can change stacks.");
     if (this.ended) return no("SESSION_ENDED", "This session has ended.");
     const target = this.participants.get(alias);
     if (!target || target.seat === null) return no("NOT_SEATED", "That player is not seated.");
@@ -504,7 +555,7 @@ export class Table {
     if (this.inLiveHand(target)) {
       const prev = target.pendingAdjust?.delta ?? 0;
       target.pendingAdjust = { delta: prev + delta, reason, byNickname };
-      this.notifyAll(`${byNickname} will set ${target.nickname}'s stack to ${stack} after this hand (${reason}).`);
+      this.system(`${byNickname} will set ${target.nickname}'s stack to ${stack} after this hand (${reason}).`, true);
       return ok;
     }
     this.applyAdjust(target, delta, reason, byNickname);
@@ -523,8 +574,112 @@ export class Table {
       Object.assign(target, { consecutiveTimeouts: 0 });
       target.needsBigBlind = this.started && this.handNumber > 0;
     }
-    this.notifyAll(`${byNickname} set ${target.nickname}'s stack from ${from} to ${to} (${reason}).`);
+    this.system(`${byNickname} set ${target.nickname}'s stack from ${from} to ${to} (${reason}).`, true);
     this.maybeResume();
+  }
+
+  // ------------------------------------------------------------ co-hosts, removal, chat, settings
+
+  /** Host only (RQ-47): co-hosts get every host power except ending the session and appointing co-hosts. */
+  private setCohost(by: Participant, alias: string, on: boolean): Outcome {
+    if (!by.isHost) return no("NOT_HOST", "Only the host can make co-hosts.");
+    const target = this.participants.get(alias);
+    if (!target || target.removed || target.isHost) return no("VALIDATION", "Pick another player.");
+    if (target.nickname === "") return no("VALIDATION", "That player has no nickname yet.");
+    if (target.isCohost === on) return no("NO_CHANGE", on ? "Already a co-host." : "Not a co-host.");
+    target.isCohost = on;
+    this.record(this.sessionStream, [{ type: "COHOST_SET", visibility: "PUBLIC", payload: { alias, on } }]);
+    this.system(on ? `${target.nickname} is now a co-host.` : `${target.nickname} is no longer a co-host.`);
+    return ok;
+  }
+
+  /**
+   * Removes a player (HOST-006): out of the hand at once if it is their turn, cashed out when the hand ends, and this
+   * tab can no longer connect. The host cannot be removed, and nobody removes themselves (that is Leave seat).
+   */
+  private removePlayer(by: Participant, alias: string): Outcome {
+    if (!manages(by)) return no("NOT_HOST", "Only the host or a co-host can remove players.");
+    const target = this.participants.get(alias);
+    if (!target || target.removed) return no("VALIDATION", "That player is not here.");
+    if (target.isHost) return no("NOT_HOST", "The host cannot be removed.");
+    if (target === by) return no("VALIDATION", "Use Leave seat instead.");
+    target.removed = true;
+    target.isCohost = false;
+    target.request = null;
+    if (target.seat !== null) this.leaveSeat(target);
+    this.record(this.sessionStream, [{ type: "PLAYER_REMOVED", visibility: "PUBLIC", payload: { alias, byNickname: by.nickname || "Host" } }]);
+    this.system(`${by.nickname || "The host"} removed ${target.nickname || "a guest"} from the table.`);
+    for (const conn of [...target.sockets]) {
+      conn.send({ type: "ERROR", code: "REMOVED", message: "The host removed you from this table." });
+      conn.close?.();
+    }
+    target.sockets.clear();
+    return ok;
+  }
+
+  private mute(by: Participant, alias: string, on: boolean): Outcome {
+    if (!manages(by)) return no("NOT_HOST", "Only the host or a co-host can mute players.");
+    const target = this.participants.get(alias);
+    if (!target || target.removed || target.isHost) return no("VALIDATION", "Pick another player.");
+    if (target.muted === on) return no("NO_CHANGE", on ? "Already muted." : "Not muted.");
+    target.muted = on;
+    this.system(on ? `${target.nickname || "A guest"} was muted in chat.` : `${target.nickname || "A guest"} can chat again.`);
+    return ok;
+  }
+
+  private chatBlock(p: Participant): Outcome {
+    if (this.ended) return no("SESSION_ENDED", "This session has ended.");
+    if (!this.settings.chatEnabled) return no("CHAT_OFF", "The host turned chat off.");
+    if (!this.settings.guestChat && !manages(p)) return no("CHAT_OFF", "Only the host and co-hosts can chat at this table.");
+    if (p.muted) return no("MUTED", "The host muted you in chat.");
+    if (p.nickname === "") return no("VALIDATION", "Pick a nickname first: ask for a seat.");
+    return ok;
+  }
+
+  /** Chat (CHAT-001…005): plain text, rate limited, live state only. */
+  private sendChat(p: Participant, text: string): Outcome {
+    const blocked = this.chatBlock(p);
+    if (!blocked.ok) return blocked;
+    const now = this.deps.clock.now();
+    const refill = Math.floor((now - p.chatRefilledAt) / CHAT_REFILL_MS);
+    if (refill > 0) {
+      p.chatTokens = Math.min(CHAT_BURST, p.chatTokens + refill);
+      p.chatRefilledAt += refill * CHAT_REFILL_MS;
+    }
+    if (p.chatTokens <= 0) return no("RATE_LIMITED", "Slow down a little.");
+    if (p.chatTokens === CHAT_BURST) p.chatRefilledAt = now;
+    p.chatTokens -= 1;
+    this.pushChat({ id: `c${++this.chatSeq}`, at: now, alias: p.alias, nickname: p.nickname, text, system: false });
+    return ok;
+  }
+
+  private pushChat(m: ChatMessage): void {
+    this.chat.push(m);
+    if (this.chat.length > CHAT_KEEP) this.chat.splice(0, this.chat.length - CHAT_KEEP);
+    this.sendAll({ type: "CHAT", messages: [m], replace: false });
+  }
+
+  /** A system notice in the chat feed (and a toast for everyone when `toast`). Never hand information (CHAT-005). */
+  private system(text: string, toast = false): void {
+    this.pushChat({ id: `c${++this.chatSeq}`, at: this.deps.clock.now(), alias: null, nickname: "Table", text, system: true });
+    if (toast) this.notifyAll(text);
+  }
+
+  private updateSettings(by: Participant, patch: SettingsPatch): Outcome {
+    if (!manages(by)) return no("NOT_HOST", "Only the host or a co-host can change settings.");
+    const changed = (Object.keys(patch) as (keyof TableSettings)[]).filter((k) => patch[k] !== undefined && patch[k] !== this.settings[k]);
+    if (changed.length === 0) return no("NO_CHANGE", "Nothing changed.");
+    for (const k of changed) this.settings[k] = patch[k]!;
+    this.record(this.sessionStream, [{ type: "SETTINGS_CHANGED", visibility: "PUBLIC", payload: Object.fromEntries(changed.map((k) => [k, this.settings[k]])) }]);
+    const who = by.nickname || "The host";
+    for (const k of changed) this.system(`${who} ${SETTING_TEXT[k](this.settings[k])}.`);
+    if (changed.includes("liveLog")) this.sendAll({ type: "LOG", lines: this.settings.liveLog ? [...this.logBuffer] : [], replace: true });
+    if (changed.includes("autoApprove")) this.seatWaiting();
+    return ok;
+  }
+
+  private sendAll(msg: ServerMessage): void {
+    for (const q of this.participants.values()) for (const s of q.sockets) s.send(msg);
   }
 
   private addChips(p: Participant, amount: number): void {
@@ -598,6 +753,7 @@ export class Table {
   /** Persists engine events (append before ACK, NFR-005), installs the new state and re-arms timers. */
   private commit(state: HandState, events: readonly DomainEvent[]): void {
     this.record(this.handStream(), events);
+    this.appendLog(state, events);
     this.hand = state;
     const cues = cuesFrom(events);
     this.pendingCues.push(...cues);
@@ -615,6 +771,16 @@ export class Table {
       this.scheduleNextHand(postHandExtraMs(cues));
     }
     this.broadcast();
+  }
+
+  /** Turns the public events into live-log lines; sends them only while the live log is on (amended INV-9). */
+  private appendLog(state: HandState, events: readonly DomainEvent[]): void {
+    const ctx = { handNumber: this.handNumber, boards: state.boardsCount, name: (seat: number) => this.participantAt(seat)?.nickname || `Seat ${seat}` };
+    const lines = events.flatMap((e) => logLines(e, ctx)).map((text) => ({ id: ++this.logSeq, handNumber: this.handNumber, text }));
+    if (lines.length === 0) return;
+    this.logBuffer.push(...lines);
+    if (this.logBuffer.length > LOG_KEEP) this.logBuffer.splice(0, this.logBuffer.length - LOG_KEEP);
+    if (this.settings.liveLog) this.sendAll({ type: "LOG", lines, replace: false });
   }
 
   private armTimer(seat: number, ms: number, bank: boolean): void {
@@ -768,7 +934,7 @@ export class Table {
       const inHand = handView?.seats.find((s) => s.seat === seat);
       const stack = inHand && hand!.status !== "CLOSED" ? inHand.stack : occ.stack;
       const status = occ.sittingOut ? "SITTING_OUT" : stack === 0 && !inHand ? "BUSTED" : "ACTIVE";
-      return { seat, player: { alias: occ.alias, nickname: occ.nickname, stack, status, connected: occ.sockets.size > 0, isHost: occ.isHost, inHand: Boolean(inHand) } };
+      return { seat, player: { alias: occ.alias, nickname: occ.nickname, stack, status, connected: occ.sockets.size > 0, isHost: occ.isHost, isCohost: occ.isCohost, inHand: Boolean(inHand) } };
     });
     const turn =
       hand && hand.status === "BETTING" && hand.toAct !== null && this.turnDeadline !== null ? { seat: hand.toAct, deadline: this.turnDeadline, timeBank: this.turnUsesBank } : null;
@@ -784,7 +950,7 @@ export class Table {
       if (!own.folded) handLabel = madeHandName(hand.handUse, own.holeCards, hand.boards[0] ?? []);
     }
     const bankLeft = turn?.timeBank && turn.seat === p.seat ? Math.max(0, Math.ceil((turn.deadline - this.deps.clock.now()) / 1000)) : p.timeBank;
-    const requests: SeatRequestView[] = p.isHost
+    const requests: SeatRequestView[] = manages(p)
       ? [...this.participants.values()].filter((q) => q.request).map((q) => ({ alias: q.alias, nickname: q.nickname, seat: q.request!.seat, stack: q.request!.stack, away: q.request!.away }))
       : [];
     const idle = !this.handRunning();
@@ -797,12 +963,26 @@ export class Table {
       started: this.started,
       handNumber: this.handNumber,
       nextHandAt: this.paused || this.ended || this.pausePending || this.endPending ? null : this.nextHandAt,
-      you: { alias: p.alias, nickname: p.nickname, isHost: p.isHost, seat: p.seat, pendingChips: p.pendingChips, request: p.request ? { seat: p.request.seat, stack: p.request.stack } : null, handLabel, timeBankSec: bankLeft },
+      you: {
+        alias: p.alias,
+        nickname: p.nickname,
+        isHost: p.isHost,
+        seat: p.seat,
+        pendingChips: p.pendingChips,
+        request: p.request ? { seat: p.request.seat, stack: p.request.stack } : null,
+        handLabel,
+        timeBankSec: bankLeft,
+        isCohost: p.isCohost,
+        canManage: manages(p),
+        muted: p.muted,
+        canChat: this.chatBlock(p).ok,
+      },
+      players: manages(p) ? this.playerList(seats) : [],
       requests,
       paused: this.paused,
       pausePending: this.pausePending,
       ended: this.ended,
-      canShuffle: p.isHost && !this.started && idle && this.seats.filter((s) => s !== null).length >= 2,
+      canShuffle: manages(p) && !this.started && idle && this.seats.filter((s) => s !== null).length >= 2,
       seats,
       hand: handView
         ? {
@@ -823,9 +1003,20 @@ export class Table {
         : null,
       turn,
       legal,
-      canStart: p.isHost && idle && !this.paused && !this.ended && this.nextHandTimer === null && this.eligible().length >= 2,
+      canStart: manages(p) && idle && !this.paused && !this.ended && this.nextHandTimer === null && this.eligible().length >= 2,
       cues: this.pendingCues,
     };
+  }
+
+  private playerList(seats: readonly SeatSlot[]): ParticipantView[] {
+    const out: ParticipantView[] = [];
+    for (const q of this.participants.values()) {
+      if (q.removed) continue;
+      const slot = q.seat !== null ? seats[q.seat - 1]?.player : null;
+      const status: ParticipantView["status"] = slot ? (slot.status === "SITTING_OUT" ? "AWAY" : slot.status === "BUSTED" ? "BUSTED" : "PLAYING") : q.request ? "REQUESTED" : "WATCHING";
+      out.push({ alias: q.alias, nickname: q.nickname, seat: q.seat, stack: slot?.stack ?? 0, status, connected: q.sockets.size > 0, isHost: q.isHost, isCohost: q.isCohost, muted: q.muted });
+    }
+    return out.sort((a, b) => (a.seat ?? 99) - (b.seat ?? 99));
   }
 
   broadcast(): void {
@@ -849,10 +1040,9 @@ export class Table {
     const p = this.participants.get(alias);
     if (!p || p.seat === null) return no("NOT_SEATED", "Take a seat to react.");
     const now = this.deps.clock.now();
-    if (now - p.lastReactionAt < REACTION_COOLDOWN_MS) return no("RATE_LIMITED", "One reaction every 2 seconds.");
+    if (now - p.lastReactionAt < REACTION_COOLDOWN_MS - REACTION_GRACE_MS) return no("RATE_LIMITED", "One reaction every 2 seconds.");
     p.lastReactionAt = now;
-    const msg: ServerMessage = { type: "REACTION", id: `r${++this.reactionSeq}`, seat: p.seat, emoji };
-    for (const q of this.participants.values()) for (const s of q.sockets) s.send(msg);
+    this.sendAll({ type: "REACTION", id: `r${++this.reactionSeq}`, seat: p.seat, emoji });
     return ok;
   }
 
@@ -862,3 +1052,17 @@ export class Table {
     this.cancelNextHand();
   }
 }
+
+/** Host or co-host. */
+function manages(p: Participant): boolean {
+  return p.isHost || p.isCohost;
+}
+
+const onOff = (v: boolean) => (v ? "on" : "off");
+const SETTING_TEXT: Record<keyof TableSettings, (v: boolean) => string> = {
+  autoApprove: (v) => `turned auto-approve for seat requests ${onOff(v)}`,
+  showHandStrength: (v) => `turned "show my hand strength" ${onOff(v)}`,
+  chatEnabled: (v) => `turned chat ${onOff(v)}`,
+  guestChat: (v) => (v ? "let everyone chat" : "limited chat to the host and co-hosts"),
+  liveLog: (v) => `turned the live log ${onOff(v)}`,
+};
