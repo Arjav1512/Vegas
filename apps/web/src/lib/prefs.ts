@@ -22,6 +22,8 @@ export interface Prefs {
   readonly largeIndex: boolean;
   /** F / K / C / R / Enter / Esc in the action area. */
   readonly shortcuts: boolean;
+  /** Your-turn alert (P4, NEW): the chime and "Your turn" in the tab title when the action comes to you. */
+  readonly turnAlert: boolean;
 }
 
 const KEY = "vegas.prefs.v1";
@@ -35,7 +37,7 @@ function systemReducedMotion(): boolean {
  * motion (design.md §10), keyboard shortcuts on.
  */
 export function defaultPrefs(reducedMotion = systemReducedMotion()): Prefs {
-  return { theme: DEFAULT_THEME, matchDeck: true, sound: true, volume: 0.7, fourColour: false, animation: reducedMotion ? "off" : "normal", largerCards: false, largeIndex: false, shortcuts: true };
+  return { theme: DEFAULT_THEME, matchDeck: true, sound: true, volume: 0.7, fourColour: false, animation: reducedMotion ? "off" : "normal", largerCards: false, largeIndex: false, shortcuts: true, turnAlert: true };
 }
 
 export function parsePrefs(raw: string | null, reducedMotion = systemReducedMotion()): Prefs {
@@ -53,6 +55,7 @@ export function parsePrefs(raw: string | null, reducedMotion = systemReducedMoti
       largerCards: typeof o.largerCards === "boolean" ? o.largerCards : d.largerCards,
       largeIndex: typeof o.largeIndex === "boolean" ? o.largeIndex : d.largeIndex,
       shortcuts: typeof o.shortcuts === "boolean" ? o.shortcuts : d.shortcuts,
+      turnAlert: typeof o.turnAlert === "boolean" ? o.turnAlert : d.turnAlert,
     };
   } catch {
     return d;

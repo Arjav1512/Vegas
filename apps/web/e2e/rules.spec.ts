@@ -8,10 +8,14 @@ test.afterEach(closePlayers);
 async function gameSettings(page: Page) {
   await page.getByRole("button", { name: "Menu" }).click();
   await page.getByRole("menuitem", { name: /Game settings|Table rules/ }).click();
-  return page.getByRole("dialog", { name: "Settings" });
+  return page.getByRole("dialog", { name: "Game settings" });
 }
 
-const choose = (scope: ReturnType<Page["getByRole"]>, group: string, option: string) => scope.getByRole("radiogroup", { name: group }).getByRole("radio", { name: option }).click();
+// House rules are switches in the settings window (P2).
+const turnOn = async (scope: ReturnType<Page["getByRole"]>, name: string) => {
+  const sw = scope.getByRole("switch", { name, exact: true });
+  if ((await sw.getAttribute("aria-checked")) !== "true") await sw.click();
+};
 
 test("settings window: Update on next hand, presets in the host's browser, read-only rules for players", async ({ browser }) => {
   const ana = await newPlayer(browser, "Ana");
@@ -26,11 +30,13 @@ test("settings window: Update on next hand, presets in the host's browser, read-
   await expect(update).toBeDisabled();
   await s.getByLabel("Small blind", { exact: true }).fill("2");
   await s.getByLabel("Big blind", { exact: true }).fill("4");
-  await choose(s, "Run it twice", "On");
+  await turnOn(s, "Run it twice");
+  await expect(s.getByRole("status").filter({ hasText: "3 changes" })).toBeVisible();
   // Save the draft as a preset, in this browser.
+  await s.getByRole("button", { name: "+ Save current" }).click();
   await s.getByLabel("Preset name").fill("Friday 2/4");
-  await s.getByRole("button", { name: "Save as preset" }).click();
-  await expect(s.getByRole("list", { name: "Saved presets" })).toContainText("Friday 2/4");
+  await s.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(s.getByRole("group", { name: "Presets" })).toContainText("Friday 2/4");
   await ana.page.screenshot({ path: test.info().outputPath("game-settings.png") });
   await update.click();
   await expect(ana.page.getByTestId("table-header")).toContainText("New settings next hand");
@@ -40,7 +46,7 @@ test("settings window: Update on next hand, presets in the host's browser, read-
   // Ben sees the rules read-only.
   const r = await gameSettings(ben.page);
   await expect(r.getByRole("tab", { name: "Table rules", selected: true })).toBeVisible();
-  await expect(r.getByRole("radiogroup", { name: "Run it twice" }).getByRole("radio", { name: "Off" })).toBeDisabled();
+  await expect(r.getByRole("switch", { name: "Run it twice" })).toBeDisabled();
   await expect(r.getByRole("button", { name: "Update on next hand" })).toHaveCount(0);
   await ben.page.keyboard.press("Escape");
 
@@ -54,7 +60,7 @@ test("settings window: Update on next hand, presets in the host's browser, read-
   // The preset is still there after a reload.
   await ana.page.reload();
   const again = await gameSettings(ana.page);
-  await expect(again.getByRole("list", { name: "Saved presets" })).toContainText("Friday 2/4");
+  await expect(again.getByRole("group", { name: "Presets" })).toContainText("Friday 2/4");
 });
 
 test("run it twice: both players asked, votes shown live, two runs dealt", async ({ browser }) => {
@@ -63,7 +69,7 @@ test("run it twice: both players asked, votes shown live, two runs dealt", async
   const invite = await createTable(ana);
   await joinAndSit(ben, ana, invite, 2);
   const s = await gameSettings(ana.page);
-  await choose(s, "Run it twice", "On");
+  await turnOn(s, "Run it twice");
   await s.getByRole("button", { name: "Update on next hand" }).click();
   await ana.page.keyboard.press("Escape");
   await startGame(ana);
@@ -98,7 +104,7 @@ test("after the hand: show cards and rabbit hunt; bomb pot called by the host", 
   const invite = await createTable(ana);
   await joinAndSit(ben, ana, invite, 2);
   const s = await gameSettings(ana.page);
-  await choose(s, "Rabbit hunting", "On");
+  await turnOn(s, "Rabbit hunt");
   await s.getByRole("button", { name: "Update on next hand" }).click();
   await ana.page.keyboard.press("Escape");
   await startGame(ana);

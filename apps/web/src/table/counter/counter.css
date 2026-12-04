@@ -746,3 +746,149 @@ p.t-felt-note {
   font-weight: 600;
   color: var(--color-text1);
 }
+
+/* Settings window (P2-P4): rows from the design system; extras for the drawer layout. */
+.t-settings {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--space-8);
+}
+.t-settings .c-section {
+  margin-top: var(--space-8);
+}
+.t-settings .c-section:first-child {
+  margin-top: var(--space-2);
+}
+.t-settings__wide {
+  width: 100%;
+  margin: 0 0 var(--space-2);
+}
+/* Timing labels: "Action timer", "Time bank" in the small secondary style (P2). */
+.t-settings__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font: var(--type-body-s);
+  letter-spacing: var(--type-body-s-tracking);
+  color: var(--color-text2);
+}
+/* P2 phone footer: Discard and Update only. */
+.c-sheet .t-settings__changes {
+  display: none;
+}
+.c-sheet .t-settings-window__save {
+  flex: 1;
+}
+.c-sheet .t-settings-window__discard {
+  width: 128px;
+  flex: none;
+}
+.t-settings__pair {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+.t-settings__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.t-settings__name {
+  display: inline-flex;
+  gap: var(--space-3);
+}
+.t-settings__timing {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-6);
+}
+.t-settings__timing > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.c-sheet .t-settings__timing {
+  grid-template-columns: 1fr;
+}
+.t-settings__note {
+  margin: var(--space-4) 0 0;
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-settings__changes {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+
+/* P3 co-hosts: avatar, name, Remove; "+ Add co-host" in the accent colour. */
+.t-cohost {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 52px;
+  border-bottom: var(--border-hairline) solid var(--color-line);
+}
+.t-cohost__name {
+  flex: 1;
+  font: var(--type-body);
+  letter-spacing: var(--type-body-tracking);
+  color: var(--color-text1);
+  text-align: left;
+}
+.t-cohost--pick {
+  width: 100%;
+  padding: 0;
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  background: none;
+  cursor: pointer;
+}
+.t-cohost__action {
+  font: var(--type-body-s);
+  color: var(--accent);
+}
+.t-cohost__add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: 600 15px/20px var(--font-sans);
+  cursor: pointer;
+}
+
+/* P4 Preferences. */
+.t-settings__info {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-2);
+  padding: var(--space-5) var(--space-7);
+  border-radius: var(--radius-panel-s);
+  background: var(--color-surface2);
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-themes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-4);
+}
+.t-deck {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+}
+.t-deck__preview {
+  display: flex;
+  gap: var(--space-2);
+}

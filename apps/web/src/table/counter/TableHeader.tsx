@@ -87,13 +87,11 @@ export function headerPills(view: TableView, now: number): HeaderPill[] {
     pills.push({ kind: "not-started", text: "New settings next hand" });
   if (view.pausePending)
     pills.push({ kind: "not-started", text: "Pausing after this hand" });
-  if (view.you.canManage && view.requests.length > 0)
+  const waiting = view.requests.length + view.chipRequests.length;
+  if (view.you.canManage && waiting > 0)
     pills.push({
       kind: "requests",
-      text:
-        view.requests.length === 1
-          ? "1 request"
-          : `${view.requests.length} requests`,
+      text: waiting === 1 ? "1 request" : `${waiting} requests`,
     });
   return pills;
 }
@@ -344,7 +342,7 @@ function TableMenu({
                   {view.requests.length > 1 ? "s" : ""}
                 </Tag>
               ) : undefined,
-            onSelect: run(() => onPanel("players")),
+            onSelect: run(() => onPanel("roster")),
           },
         ]
       : []),

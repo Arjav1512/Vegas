@@ -26,6 +26,7 @@ function view(patch: { handNumber?: number; cues?: Cue[]; bets?: Record<number, 
     paused: false,
     pausedAt: null,
     jackpotHit: null,
+    chipRequests: [],
     pausePending: false,
     ended: false,
     canShuffle: false,
@@ -144,6 +145,10 @@ describe("prefs", () => {
   it("defaults sound on at 70% (RQ-58), shortcuts on, and motion off when the system asks for reduced motion", () => {
     expect(parsePrefs(null, false)).toMatchObject({ sound: true, volume: 0.7, shortcuts: true, largeIndex: false });
     expect(parsePrefs(null, true).animation).toBe("off");
+    // Your-turn alert (P4): on by default; a stored choice is kept; junk falls back.
+    expect(parsePrefs(null, false).turnAlert).toBe(true);
+    expect(parsePrefs(JSON.stringify({ turnAlert: false }), false).turnAlert).toBe(false);
+    expect(parsePrefs(JSON.stringify({ turnAlert: "no" }), false).turnAlert).toBe(true);
     expect(parsePrefs(null, false).animation).toBe("normal");
   });
   it("ignores corrupted or out-of-range stored values", () => {

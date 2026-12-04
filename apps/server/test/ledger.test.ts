@@ -132,6 +132,39 @@ describe("session ledger", () => {
     expect(host.ledger!.rows.find((r) => r.nickname === "Cat")!.cashOut).toBe(row(fin, "Cat").cashOut); // no double cash-out
   });
 
+  it("approve added chips (owner decision): players wait for the host or a co-host; the host does not; the ledger records approved chips", async () => {
+    const { t, host, others } = await table(["Ben"]);
+    const [ben] = others as [TestClient];
+    await sit(host, 1, 100, host);
+    await sit(ben, 2, 100, host);
+    expect(await host.intent({ type: "UPDATE_SETTINGS", settings: { approveAddedChips: true } })).toMatchObject({ type: "ACK" });
+    // Ben asks: nothing is added yet; the host sees the request, Ben sees his own.
+    expect(await ben.intent({ type: "REBUY", amount: 60 })).toMatchObject({ type: "ACK" });
+    await host.until(() => host.latest!.chipRequests.length === 1, "host sees the request");
+    const benAlias = ben.latest!.you.alias;
+    expect(host.latest!.chipRequests).toEqual([{ alias: benAlias, nickname: "Ben", seat: 2, amount: 60 }]);
+    await ben.until(() => ben.latest!.you.chipRequest === 60, "Ben sees his request");
+    expect(ben.latest!.chipRequests).toEqual([]); // only for the host and co-hosts
+    expect(row(host.ledger!, "Ben").rebuys.count).toBe(0);
+    // Only a manager answers; approving adds the chips (a normal rebuy in the ledger).
+    expect(await ben.intent({ type: "ANSWER_CHIPS_REQUEST", alias: benAlias, accept: true })).toMatchObject({ type: "REJECT", code: "NOT_HOST" });
+    expect(await host.intent({ type: "ANSWER_CHIPS_REQUEST", alias: benAlias, accept: true })).toMatchObject({ type: "ACK" });
+    await host.until(() => row(host.ledger!, "Ben").rebuys.amount === 60, "approved chips in the ledger");
+    expect(row(host.ledger!, "Ben").stack).toBe(160);
+    expect(host.latest!.chipRequests).toEqual([]);
+    // A denied request adds nothing; the host's own chips need no approval.
+    await ben.intent({ type: "REBUY", amount: 40 });
+    await host.until(() => host.latest!.chipRequests.length === 1, "second request");
+    expect(await host.intent({ type: "ANSWER_CHIPS_REQUEST", alias: benAlias, accept: false })).toMatchObject({ type: "ACK" });
+    await ben.until(() => ben.latest!.you.chipRequest === null, "denied");
+    expect(await host.intent({ type: "ANSWER_CHIPS_REQUEST", alias: benAlias, accept: true })).toMatchObject({ type: "REJECT", code: "NO_REQUEST" });
+    expect(await host.intent({ type: "REBUY", amount: 50 })).toMatchObject({ type: "ACK" });
+    await host.until(() => row(host.ledger!, "Host").rebuys.amount === 50, "host's chips at once");
+    expect(row(host.ledger!, "Ben").rebuys).toEqual({ count: 1, amount: 60 });
+    zeroSum(host.ledger!);
+    expect(rebuilt(t.tableId)).toEqual(host.ledger);
+  });
+
   it("a player who leaves and sits again keeps one row with both buy-ins", async () => {
     const { t, host, others } = await table(["Ben"]);
     const [ben] = others as [TestClient];

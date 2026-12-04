@@ -1,7 +1,7 @@
 import { REACTION_COOLDOWN_MS, type Reaction, type TableView } from "@vegas/protocol";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { planCues, type Plan } from "../lib/cuePlan";
-import { speedFactor, usePrefs } from "../lib/prefs";
+import { getPrefs, speedFactor, usePrefs } from "../lib/prefs";
 import { play } from "../lib/sound";
 import { formatChips } from "../lib/amount";
 import { cardsLabel } from "../lib/cards";
@@ -10,7 +10,7 @@ import { anchorSeat, stagePercentPositions } from "../game/seating";
 import { CounterTable } from "./counter/CounterTable";
 import { useStage } from "./counter/useStage";
 import { Button } from "../ui/controls";
-import { Dialog } from "../ui/panels";
+import { Dialog, Drawer } from "../ui/panels";
 import { navigate } from "../lib/router";
 import { buyInError } from "../lib/validate";
 import { CenterCard } from "./CenterCard";
@@ -21,6 +21,7 @@ import { FlightLayer, ReactionLayer } from "./Effects";
 import { REACTION_CHARS, ReactionTray as NewReactionTray } from "../ui/content";
 import { LedgerPanel } from "./LedgerPanel";
 import { SettingsWindow } from "./SettingsWindow";
+import { PlayersTab } from "./PlayersTab";
 import { ChatPanel } from "./ChatPanel";
 import { LiveLogBanner, LiveLogPanel } from "./LiveLog";
 import { unreadCount } from "../game/feed";
@@ -48,6 +49,13 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
   const [approvalCollapsed, setApprovalCollapsed] = useState(false);
 
   const yourTurn = Boolean(view?.legal);
+  // Your-turn alert (P4): "Your turn" in the tab title while the action is on you.
+  useEffect(() => {
+    if (!yourTurn || !prefs.turnAlert) return;
+    const before = document.title;
+    document.title = `Your turn · ${view?.name ?? "Vegas"}`;
+    return () => void (document.title = before);
+  }, [yourTurn, prefs.turnAlert]);
   // S3: on phone the request card collapses to the header badge by itself when it is your turn.
   useEffect(() => {
     if (yourTurn) setApprovalCollapsed(true);
@@ -119,7 +127,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
         notices={
           <>
             {/* SPEC-GAP: a seat request and a new high hand at once are not drawn; the request wins the slot. */}
-            {view.requests.length > 0 ? <HostApproval view={view} frame={fit.frame} send={send} collapsed={approvalCollapsed} onCollapse={() => setApprovalCollapsed(true)} /> : <HighHand view={view} frame={fit.frame} />}
+            {view.requests.length + view.chipRequests.length > 0 ? <HostApproval view={view} frame={fit.frame} send={send} collapsed={approvalCollapsed} onCollapse={() => setApprovalCollapsed(true)} /> : <HighHand view={view} frame={fit.frame} />}
           </>
         }
         console={{ send, pending, onAct: act, onSit: setSitSeat, onAddChips: () => setChipsOpen(true), onChat: () => setPanel("chat"), onSettings: () => setPanel("game") }}
@@ -152,7 +160,13 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
       {view.config.liveLog && panel !== "log" && <LiveLogBanner onOpen={() => setPanel("log")} />}
       <CenterOverlay view={view} send={send} onLedger={() => setPanel("ledger")} />
       <Announcer view={view} />
-      {(panel === "players" || panel === "game" || panel === "prefs") && <SettingsWindow view={view} send={send} tab={panel} onTab={setPanel} onClose={() => setPanel(null)} />}
+      {/* Players management (P5, from the menu): restyled at P5; for now the existing list in a drawer. */}
+      {panel === "roster" && (
+        <Drawer title="Players" sub={`${view.players.filter((p) => p.seat !== null).length} seated`} onClose={() => setPanel(null)}>
+          <PlayersTab view={view} send={send} />
+        </Drawer>
+      )}
+      {(panel === "players" || panel === "game" || panel === "prefs") && <SettingsWindow view={view} send={send} tab={panel} onTab={setPanel} onClose={() => setPanel(null)} frame={fit.frame} />}
       {panel === "chat" && (
         <ChatPanel
           view={view}
@@ -224,7 +238,7 @@ function CenterOverlay({ view, send, onLedger }: { view: TableView; send: Send; 
 
 type Send = ReturnType<typeof useTableSocket>["send"];
 /** Panels opened from the Menu. */
-export type Panel = "ledger" | "chat" | "log" | "players" | "game" | "prefs";
+export type Panel = "ledger" | "chat" | "log" | "players" | "game" | "prefs" | "roster";
 
 /** Computes the animation plan for each new snapshot, plays its sounds, and the "your turn" chime. */
 function usePlan(view: TableView | null, positions: ReadonlyMap<number, { x: number; y: number }>, speed: number, orientation: "landscape" | "portrait"): { plan: Plan | null; planKey: number } {
@@ -235,7 +249,7 @@ function usePlan(view: TableView | null, positions: ReadonlyMap<number, { x: num
     const before = prev.current;
     prev.current = view;
     if (view.cues.length === 0 && before) {
-      if (!before.legal && view.legal) play("yourTurn");
+      if (!before.legal && view.legal && getPrefs().turnAlert) play("yourTurn");
       return;
     }
     // A hidden tab (another app or browser tab in front) gets no animations or sounds: when the player comes
@@ -243,7 +257,7 @@ function usePlan(view: TableView | null, positions: ReadonlyMap<number, { x: num
     const hidden = document.visibilityState === "hidden";
     const plan = planCues(before, view, positions, hidden ? 0 : speed, orientation);
     if (!hidden) for (const s of plan.sounds) play(s.name, s.at);
-    if (view.legal && !before?.legal) play("yourTurn", plan.total);
+    if (view.legal && !before?.legal && getPrefs().turnAlert) play("yourTurn", plan.total);
     setState((st) => ({ plan, planKey: st.planKey + 1 }));
     // positions and speed are read when a snapshot arrives; changing them does not re-trigger a plan.
   }, [view]);

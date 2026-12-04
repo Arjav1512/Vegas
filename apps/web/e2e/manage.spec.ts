@@ -21,8 +21,9 @@ test("Players tab: edit a stack with a reason, make a co-host, remove a player",
   await joinAndSit(cat, ana, invite, 3);
 
   await menu(ana.page, "Players");
-  const settings = ana.page.getByRole("dialog", { name: "Settings" });
-  await expect(settings.getByRole("tab", { name: "Players", selected: true })).toBeVisible();
+  // The menu's Players opens player management (P5).
+  const settings = ana.page.getByRole("dialog", { name: "Players" });
+  await expect(settings).toBeVisible();
   await expect(playerItem(ana.page, "Ben")).toContainText("Playing · seat 2 · 200 chips");
 
   // Edit Ben's stack: needs a reason; everyone is told.
@@ -39,7 +40,7 @@ test("Players tab: edit a stack with a reason, make a co-host, remove a player",
   await expect(playerItem(ana.page, "Cat")).toContainText("co-host");
   await ana.page.screenshot({ path: test.info().outputPath("players-tab.png") });
   await menu(cat.page, "Players");
-  const catSettings = cat.page.getByRole("dialog", { name: "Settings" });
+  const catSettings = cat.page.getByRole("dialog", { name: "Players" });
   await expect(playerItem(cat.page, "Ben").getByRole("button", { name: "Edit stack" })).toBeVisible();
   await expect(playerItem(cat.page, "Ben").getByRole("button", { name: "Make co-host" })).toHaveCount(0);
   await expect(playerItem(cat.page, "Ana").getByRole("button", { name: "Remove" })).toHaveCount(0);
@@ -85,11 +86,15 @@ test("chat with unread badge and mute; live log with banner; reactions reach eve
   await expect(ben.page.getByLabel("Message", { exact: true })).toHaveCount(0);
 
   // Live log: off by default, Ana turns it on; everyone gets the banner and readable lines.
-  await ana.page.getByRole("dialog", { name: "Settings" }).getByRole("tab", { name: "Game" }).click();
-  const liveLog = ana.page.getByRole("radiogroup", { name: "Live log" });
-  await expect(liveLog.getByRole("radio", { name: "Off" })).toHaveAttribute("aria-checked", "true");
-  await liveLog.getByRole("radio", { name: "On" }).click();
-  await expect(liveLog.getByRole("radio", { name: "On" })).toHaveAttribute("aria-checked", "true");
+  // The switch is in Game settings · Players (P3).
+  await ana.page.keyboard.press("Escape");
+  await menu(ana.page, "Game settings");
+  const gs = ana.page.getByRole("dialog", { name: "Game settings" });
+  await gs.getByRole("tab", { name: "Players" }).click();
+  const liveLog = gs.getByRole("switch", { name: "Live hand log" });
+  await expect(liveLog).toHaveAttribute("aria-checked", "false");
+  await liveLog.click();
+  await expect(liveLog).toHaveAttribute("aria-checked", "true");
   await ana.page.keyboard.press("Escape");
   await ben.page.keyboard.press("Escape");
   await expect(cat.page.getByRole("status").filter({ hasText: "The live log is on" })).toBeVisible();

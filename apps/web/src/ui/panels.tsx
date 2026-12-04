@@ -10,7 +10,9 @@ import "./panels.css";
 // ---------------------------------------------------------------- Modal behaviour
 
 /** Esc closes, focus moves inside and is trapped, and returns to the opener on close (drawer.md, dialog.md, sheet.md). */
-export function useModal<T extends HTMLElement = HTMLDivElement>(active: boolean, onClose: (() => void) | undefined) {
+/** `focus`: "field" focuses the first text field (forms: seat request, add chips); "panel" focuses the panel itself
+ * (settings, ledger, log), so nothing inside starts with a focus ring. */
+export function useModal<T extends HTMLElement = HTMLDivElement>(active: boolean, onClose: (() => void) | undefined, focus: "field" | "panel" = "field") {
   const ref = useRef<T>(null);
   useEffect(() => {
     if (!active) return;
@@ -19,7 +21,7 @@ export function useModal<T extends HTMLElement = HTMLDivElement>(active: boolean
     const focusables = () => Array.from(root?.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select, textarea, [tabindex]:not([tabindex="-1"])') ?? []);
     // The first text field when there is one (name, amount), else the first control.
     const field = root?.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled):not([readonly]), textarea:not(:disabled)');
-    (field ?? focusables()[0] ?? root)?.focus();
+    (focus === "panel" ? root : (field ?? focusables()[0] ?? root))?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
@@ -162,7 +164,7 @@ export interface PanelShellProps {
 }
 
 export function Drawer({ title, sub, onClose, tabs, footer, children, contained, className }: PanelShellProps) {
-  const ref = useModal(!contained, onClose);
+  const ref = useModal(!contained, onClose, "panel");
   return (
     <div className={cx("c-overlay", contained && "is-contained")}>
       <div className="c-scrim c-scrim--light" onClick={onClose} aria-hidden="true" />
@@ -200,7 +202,7 @@ export interface SheetProps extends PanelShellProps {
 }
 
 export function Sheet({ title, sub, onClose, tabs, footer, children, contained, variant = "full", top, className }: SheetProps) {
-  const ref = useModal(!contained, onClose);
+  const ref = useModal(!contained, onClose, variant === "full" ? "panel" : "field");
   return (
     <div className={cx("c-overlay", contained && "is-contained")}>
       <div className="c-scrim c-scrim--medium" onClick={onClose} aria-hidden="true" />
@@ -485,8 +487,8 @@ export function ApprovalCard({ name, seat, buyIn, who = "guest", more, phone, bu
         {phone && onCollapse && <IconButton icon="chevdown" label="Hide request" onClick={onCollapse} />}
       </div>
       {editor}
-      <div className="c-notice__actions">
-        {phone && (
+      <div className={cx("c-notice__actions", phone && !onEdit && "c-notice__actions--two")}>
+        {phone && onEdit && (
           <Button variant="ghost" onClick={onEdit}>
             Edit
           </Button>

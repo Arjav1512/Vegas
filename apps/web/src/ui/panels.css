@@ -243,7 +243,7 @@
   background: var(--color-handle-bar);
 }
 .c-sheet .c-panel-head {
-  min-height: 56px;
+  min-height: 52px; /* P2-P4 phone: tabs at y 109 */
   padding: 0 var(--space-4) 0 var(--space-8);
 }
 .c-sheet .c-panel-head__title {
@@ -922,4 +922,9 @@
 }
 .c-notice--phone .c-notice__dontask {
   height: var(--size-control-xs);
+}
+
+/* Chips request on the phone: no Edit, so Deny and Approve share the row. */
+.c-notice--phone .c-notice__actions--two {
+  grid-template-columns: 1fr 1fr;
 }

@@ -146,6 +146,7 @@ export type ClientMessage =
   | { readonly type: "SIT_IN"; readonly intentId: string }
   | { readonly type: "LEAVE_SEAT"; readonly intentId: string }
   | { readonly type: "REBUY"; readonly intentId: string; readonly amount: number }
+  | { readonly type: "ANSWER_CHIPS_REQUEST"; readonly intentId: string; readonly alias: string; readonly accept: boolean }
   | { readonly type: "ADJUST_STACK"; readonly intentId: string; readonly alias: string; readonly stack: number; readonly reason: string }
   | { readonly type: "SET_COHOST"; readonly intentId: string; readonly alias: string; readonly on: boolean }
   | { readonly type: "REMOVE_PLAYER"; readonly intentId: string; readonly alias: string }
@@ -177,6 +178,8 @@ export interface TableSettings {
   readonly liveLog: boolean;
   /** Players may add chips between hands (RQ-44). */
   readonly allowRebuys: boolean;
+  /** Chips added by anyone but the host and co-hosts wait for one of them to approve (owner decision, P3). */
+  readonly approveAddedChips: boolean;
   readonly variant: VariantKind;
   readonly smallBlind: number;
   readonly bigBlind: number;
@@ -228,6 +231,7 @@ export const SETTING_RULES: Readonly<Record<keyof TableSettings, Rule>> = {
   guestChat: bool,
   liveLog: bool,
   allowRebuys: bool,
+  approveAddedChips: bool,
   variant: { kind: "enum", values: VARIANT_KINDS },
   smallBlind: int(1, 1_000_000),
   bigBlind: int(1, 1_000_000),
@@ -258,7 +262,7 @@ export const SETTING_RULES: Readonly<Record<keyof TableSettings, Rule>> = {
 export const SETTINGS_KEYS = Object.keys(SETTING_RULES) as readonly (keyof TableSettings)[];
 
 /** Settings that apply at once; every other setting applies from the next hand. */
-export const IMMEDIATE_SETTINGS: readonly (keyof TableSettings)[] = ["autoApprove", "showHandStrength", "chatEnabled", "guestChat", "liveLog", "allowRebuys"];
+export const IMMEDIATE_SETTINGS: readonly (keyof TableSettings)[] = ["autoApprove", "showHandStrength", "chatEnabled", "guestChat", "liveLog", "allowRebuys", "approveAddedChips"];
 
 /** One chat line, or a system notice about the table (settings, stacks, co-hosts, removals). Never hand information. */
 export interface ChatMessage {
@@ -435,6 +439,8 @@ export interface TableView {
     readonly seat: number | null;
     readonly pendingChips: number;
     readonly request: { readonly seat: number; readonly stack: number } | null;
+    /** Chips you asked to add, waiting for the host or a co-host ("Approve added chips"). */
+    readonly chipRequest: number | null;
     readonly handLabel: string | null;
     readonly timeBankSec: number;
     readonly isCohost: boolean;
@@ -456,6 +462,8 @@ export interface TableView {
   readonly players: readonly ParticipantView[];
   /** Seat requests waiting for approval: only sent to the host and co-hosts. */
   readonly requests: readonly SeatRequestView[];
+  /** Added chips waiting for approval ("Approve added chips"): only sent to the host and co-hosts. */
+  readonly chipRequests: readonly { readonly alias: string; readonly nickname: string; readonly seat: number; readonly amount: number }[];
   readonly paused: boolean;
   /** Server epoch ms when the current pause took effect; null when not paused. */
   readonly pausedAt: number | null;
@@ -689,6 +697,12 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
           ...(data.autoApprove !== undefined ? { autoApprove: data.autoApprove as boolean } : {}),
         },
       };
+    }
+    case "ANSWER_CHIPS_REQUEST": {
+      const e = check(["intentId", "alias", "accept"]);
+      if (e) return fail(e);
+      if (!intentOk || !str(data.alias, 1, 64) || typeof data.accept !== "boolean") return fail("ANSWER_CHIPS_REQUEST needs intentId, alias and accept");
+      return { ok: true, value: { type: "ANSWER_CHIPS_REQUEST", intentId: data.intentId as string, alias: data.alias, accept: data.accept } };
     }
     case "REBUY": {
       const e = check(["intentId", "amount"]);

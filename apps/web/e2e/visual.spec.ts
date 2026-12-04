@@ -59,6 +59,12 @@ export const MATCHED: ReadonlyArray<readonly [screen: string, frame: "desktop" |
   ["V4DoubleBoardOmaha", "phone"],
   ["P1Menu", "desktop"],
   ["P1Menu", "phone"],
+  ["P2SettingsGame", "desktop"],
+  ["P2SettingsGame", "phone"],
+  ["P3SettingsPlayers", "desktop"],
+  ["P3SettingsPlayers", "phone"],
+  ["P4SettingsPrefs", "desktop"],
+  ["P4SettingsPrefs", "phone"],
 ];
 
 const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } } as const;

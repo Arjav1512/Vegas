@@ -1,6 +1,24 @@
 // Fixed TableView states that reproduce the design reference screens (docs/design-system/reference/*.png), for the
 // dev screen harness (/dev/screen/<Screen>) and the Playwright visual snapshots. Synthetic data only.
+import type { GameDraft, Preset } from "../game/settings";
 import type { TableView } from "@vegas/protocol";
+
+/** The host's roster for the management screens: everyone seated in the 9-seat fixtures (P3, P5). */
+function roster(cohosts: readonly number[] = []): TableView["players"] {
+  return [1, 2, 3, 4, 5, 6, 7, 8, 9].map((seat) => ({
+    alias: `sp_${seat}`,
+    nickname: seat === 1 ? "Ari" : NAMES_FOR_ROSTER[seat]!,
+    seat,
+    stack: STACKS_FOR_ROSTER[seat]!,
+    status: seat === 4 ? ("AWAY" as const) : ("PLAYING" as const),
+    connected: true,
+    isHost: seat === 1,
+    isCohost: cohosts.includes(seat),
+    muted: false,
+  }));
+}
+const NAMES_FOR_ROSTER: Record<number, string> = { 2: "Nina", 3: "Theo", 4: "Sam", 5: "Priya", 6: "Maya", 7: "Raj", 8: "Leo", 9: "Ollie" };
+const STACKS_FOR_ROSTER: Record<number, number> = { 1: 436, 2: 188, 3: 530, 4: 240, 5: 96, 6: 356, 7: 702, 8: 265, 9: 150 };
 
 /** Fixed server time for every fixture, so countdowns render the same each time. */
 export const NOW = 1_800_000_000_000;
@@ -26,6 +44,7 @@ const CONFIG: TableView["config"] = {
   guestChat: true,
   liveLog: false,
   allowRebuys: true,
+  approveAddedChips: false,
   ante: 0,
   dealToAway: false,
   runItTwice: true,
@@ -92,6 +111,7 @@ export function baseView(over: Partial<TableView> = {}): TableView {
       isHost: true,
       seat: 1,
       pendingChips: 0,
+      chipRequest: null,
       request: null,
       handLabel: "Pair of kings",
       timeBankSec: 30,
@@ -109,6 +129,7 @@ export function baseView(over: Partial<TableView> = {}): TableView {
     paused: false,
     pausedAt: null,
     jackpotHit: null,
+    chipRequests: [],
     pausePending: false,
     ended: false,
     canShuffle: false,
@@ -567,6 +588,11 @@ export interface ScreenFixture {
   readonly reconnecting?: boolean;
   /** P1: the menu is open. */
   readonly menu?: boolean;
+  /** P2-P4: the settings window is open on this tab, with these edits not yet saved. */
+  readonly settings?: "players" | "game" | "prefs";
+  readonly edits?: Partial<GameDraft>;
+  /** P2: presets saved in this browser. */
+  readonly presets?: readonly Preset[];
   /** Your turn: the raise amount already picked in the reference (V1: ½ pot 70). */
   readonly raise?: number;
 }
@@ -614,6 +640,26 @@ export const SCREENS: Record<string, ScreenFixture> = {
   V3PineappleDiscard: { view: pineappleDiscard() },
   V4DoubleBoardOmaha: { view: doubleBoard() },
   // P1: the host's menu with one seat request waiting (the request card sits under the menu).
+  // P2: Game settings with three unsaved changes (action timer, 7-2 bounty, bomb pots).
+  P2SettingsGame: {
+    view: { ...s6(false), config: { ...s6(false).config, runItTwice: true, rabbitHunt: true, jackpot: true, badBeatQualifier: "QUAD_EIGHTS", blindLevels: true, blindLevelMinutes: 20, actionTimeoutSec: 30, timeBankSec: 30, bombPotDoubleBoard: true } },
+    preAction: "checkFold",
+    settings: "game",
+    edits: { actionTimeoutSec: 20, bounty72: 5, bombPotEvery: 10 },
+    presets: [
+      { name: "Classic NLH", settings: { variant: "NLHE", smallBlind: 1, bigBlind: 2 } },
+      { name: "Omaha night", settings: { variant: "PLO4", smallBlind: 1, bigBlind: 2 } },
+      { name: "Action", settings: { variant: "NLHE", smallBlind: 2, bigBlind: 5, bombPotEvery: 5 } },
+    ],
+  },
+  // P3: the Players tab: auto-approve off, add chips with approval, Maya co-host, one change (minimum buy-in).
+  P3SettingsPlayers: {
+    view: { ...s6(false), config: { ...s6(false).config, approveAddedChips: true, minBuyIn: 80 }, players: roster([6]) },
+    preAction: "checkFold",
+    settings: "players",
+    edits: { minBuyIn: 100 },
+  },
+  P4SettingsPrefs: { view: s6(false), preAction: "checkFold", settings: "prefs" },
   P1Menu: { view: { ...s6(false), requests: [{ alias: "sp_k", nickname: "Kabir", seat: 4, stack: 200, away: false }] }, preAction: "checkFold", menu: true },
   H10HighHand: { view: highHand() },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },

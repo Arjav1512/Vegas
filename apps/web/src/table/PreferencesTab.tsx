@@ -1,52 +1,79 @@
-import { setPrefs, usePrefs, type AnimationSpeed } from "../lib/prefs";
-import { play } from "../lib/sound";
+// Game settings · Preferences tab (docs/design-system/screens/P4SettingsPrefs.md): personal, saved in this browser and
+// applied at once. Theme, deck, card index, motion and sound, and the your-turn alert (NEW).
+import { THEMES, TOKENS, type ThemeName } from "../styles/tokens";
+import { effectiveFourColour, setPrefs, usePrefs, type AnimationSpeed } from "../lib/prefs";
+import { Row, SectionHeader, Segmented, Switch } from "../ui/controls";
+import { PlayingCard } from "../ui/cards";
+import { ThemeCard } from "../ui/content";
+import { Icon } from "../ui/Icon";
 
-/** Personal settings (design.md §5.10): saved in this browser only. The Preferences tab of the settings window. */
-export function PreferencesTab() {
+const THEME_NAMES: Record<ThemeName, string> = { jade: "Jade", oxblood: "Oxblood", ink: "Ink", carbon: "Carbon" };
+const DECK_NAMES = { "two-colour": "two-colour", "four-colour": "four-colour" } as const;
+
+export function PreferencesTab({ phone }: { phone?: boolean }) {
   const p = usePrefs();
+  const themeDeck = TOKENS.theme[p.theme].deck;
+  const four = effectiveFourColour(p);
   return (
-    <div className="settings prefs-tab">
-        <label className="check">
-          <input type="checkbox" checked={p.sound} onChange={(e) => setPrefs({ sound: e.target.checked })} />
-          Sound
-        </label>
-        <label className="field">
-          Volume
-          <div className="volume-row">
-            <input type="range" min={0} max={100} value={Math.round(p.volume * 100)} disabled={!p.sound} onChange={(e) => setPrefs({ volume: Number(e.target.value) / 100 })} aria-label="Volume" />
-            <button className="btn btn-preset" disabled={!p.sound} onClick={() => play("chips")}>
-              Test
-            </button>
-          </div>
-        </label>
-        <fieldset className="field">
-          <legend>Animations</legend>
-          <div className="segmented">
-            {(["off", "normal", "fast"] as AnimationSpeed[]).map((s) => (
-              <label key={s} className={p.animation === s ? "seg active" : "seg"}>
-                <input type="radio" name="anim" value={s} checked={p.animation === s} onChange={() => setPrefs({ animation: s })} />
-                {s === "off" ? "Off" : s === "normal" ? "Normal" : "Fast"}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <label className="check">
-          <input type="checkbox" checked={p.fourColour} onChange={(e) => setPrefs({ fourColour: e.target.checked })} />
-          Four-colour deck (♦ blue, ♣ green)
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={p.largerCards} onChange={(e) => setPrefs({ largerCards: e.target.checked })} />
-          Larger cards
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={p.largeIndex} onChange={(e) => setPrefs({ largeIndex: e.target.checked })} />
-          Large card index (big rank and suit)
-        </label>
-        <label className="check">
-          <input type="checkbox" checked={p.shortcuts} onChange={(e) => setPrefs({ shortcuts: e.target.checked })} />
-          Keyboard shortcuts (F fold, K check, C call, R raise, Enter confirm, Esc cancel)
-        </label>
-        <p className="hint">Saved in this browser. Table rules are set by the host.</p>
+    <div className="t-settings">
+      <p className="t-settings__info">
+        <Icon name="user" size={15} /> Only you see these. They apply right away.
+      </p>
+
+      <SectionHeader>Table theme</SectionHeader>
+      <div className="t-themes" role="radiogroup" aria-label="Table theme">
+        {THEMES.map((t) => (
+          <ThemeCard key={t} theme={t} name={THEME_NAMES[t]} phone={phone} selected={p.theme === t} onSelect={() => setPrefs({ theme: t })} />
+        ))}
+      </div>
+      <Row label="Match deck to table" sub={`${THEME_NAMES[p.theme]} uses the ${DECK_NAMES[themeDeck]} deck`} control={<Switch label="Match deck to table" checked={p.matchDeck} onChange={(v) => setPrefs({ matchDeck: v })} />} />
+
+      <SectionHeader>Deck</SectionHeader>
+      <div className="t-deck">
+        <Segmented
+          label="Deck"
+          disabled={p.matchDeck}
+          value={four ? "four" : "two"}
+          options={[
+            { value: "two", label: "Two-colour" },
+            { value: "four", label: "Four-colour" },
+          ]}
+          onChange={(v) => setPrefs({ fourColour: v === "four" })}
+        />
+        <span className="t-deck__preview" aria-hidden="true">
+          {["As", "Kh", "Qd", "Jc"].map((c) => (
+            <PlayingCard key={c} card={c} mini="verify-desktop" />
+          ))}
+        </span>
+      </div>
+      {p.matchDeck && <p className="t-settings__note">Turn off Match deck to choose your own.</p>}
+      <Row label="Large card index" sub="Bigger rank and suit on every card" control={<Switch label="Large card index" checked={p.largeIndex} onChange={(v) => setPrefs({ largeIndex: v })} />} />
+      {/* SPEC-GAP: kept by owner decision, not drawn in P4. */}
+      <Row label="Larger cards" sub="Your cards and the board drawn bigger" control={<Switch label="Larger cards" checked={p.largerCards} onChange={(v) => setPrefs({ largerCards: v })} />} />
+
+      <SectionHeader>Motion and sound</SectionHeader>
+      <Row
+        label="Animation speed"
+        sub="Off also follows your system setting"
+        control={
+          <Segmented
+            label="Animation speed"
+            size="compact"
+            inline
+            value={p.animation}
+            options={[
+              { value: "off", label: "Off" },
+              { value: "normal", label: "Normal" },
+              { value: "fast", label: "Fast" },
+            ]}
+            onChange={(v) => setPrefs({ animation: v as AnimationSpeed })}
+          />
+        }
+      />
+      <Row label="Sounds" control={<Switch label="Sounds" checked={p.sound} onChange={(v) => setPrefs({ sound: v })} />} />
+      <Row label="Your-turn alert" sub="Sound and tab title" control={<Switch label="Your-turn alert" checked={p.turnAlert} onChange={(v) => setPrefs({ turnAlert: v })} />} />
+      {/* SPEC-GAP: kept by owner decision, not drawn in P4 (desktop keys; "?" lists them). */}
+      {!phone && <Row label="Keyboard shortcuts" sub="F fold · K check · C call · R raise · ? for all" control={<Switch label="Keyboard shortcuts" checked={p.shortcuts} onChange={(v) => setPrefs({ shortcuts: v })} />} />}
     </div>
   );
 }

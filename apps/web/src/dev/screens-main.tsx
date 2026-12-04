@@ -10,6 +10,7 @@ import { CounterTable } from "../table/counter/CounterTable";
 import { SeatRequest } from "../table/counter/SeatRequest";
 import { HostApproval } from "../table/counter/HostApproval";
 import { HighHand } from "../table/counter/HighHand";
+import { SettingsWindow } from "../table/SettingsWindow";
 import { frameSize, type Frame } from "../game/seating";
 import { NOW, SCREENS } from "./fixtures";
 
@@ -21,12 +22,15 @@ const fx = SCREENS[name];
 const { w, h } = frameSize(frame);
 // The waiting room shows the invite link the host saved when creating the table.
 if (fx) sessionStorage.setItem(`vegas.invite.${fx.view.tableId}`, "/t/friday-night");
+// P2: the host's presets in this browser (the reference shows three).
+localStorage.setItem("vegas.presets.v1", JSON.stringify(fx?.presets ?? []));
 const noop = () => undefined;
 const send = (() => Promise.resolve({ type: "ACK" })) as never;
 
 createRoot(root).render(
   <StrictMode>
     {fx ? (
+      <>
       <CounterTable
         view={fx.view}
         now={NOW}
@@ -38,9 +42,11 @@ createRoot(root).render(
         onResume={noop}
         overlay={fx.seatRequest ? <SeatRequest view={fx.view} seat={fx.seatRequest} frame={frame} onClose={noop} send={send} /> : undefined}
         header={{ send, unread: 0, open: null, onPanel: noop, onAddChips: noop, onReactions: noop, reactionsOpen: false, onEndSession: noop, requestsCollapsed: fx.approvalCollapsed ?? false, onRequests: noop, initialMenuOpen: fx.menu }}
-        notices={fx.view.requests.length > 0 ? <HostApproval view={fx.view} frame={frame} send={send} collapsed={fx.approvalCollapsed ?? false} onCollapse={noop} /> : <HighHand view={fx.view} frame={frame} />}
+        notices={fx.view.requests.length + fx.view.chipRequests.length > 0 ? <HostApproval view={fx.view} frame={frame} send={send} collapsed={fx.approvalCollapsed ?? false} onCollapse={noop} /> : <HighHand view={fx.view} frame={frame} />}
         console={{ send, pending: false, onAct: noop, onSit: noop, onAddChips: noop, onChat: noop, onSettings: noop, initialPreAction: fx.preAction, initialRaise: fx.raise }}
       />
+      {fx.settings && <SettingsWindow view={fx.view} send={send} tab={fx.settings} onTab={noop} onClose={noop} frame={frame} initialEdits={fx.edits} />}
+      </>
     ) : (
       <ul style={{ fontFamily: "var(--font-sans)", color: "var(--color-text1)" }}>
         {Object.keys(SCREENS).map((k) => (
