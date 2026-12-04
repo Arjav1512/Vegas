@@ -537,6 +537,9 @@
 .c-field--hero .c-field__input {
   font: 500 26px/1 var(--font-mono);
 }
+.c-field__input--mono {
+  font: 400 14px/1 var(--font-mono);
+}
 .c-field__input::placeholder {
   color: var(--color-text3);
 }

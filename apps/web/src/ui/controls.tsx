@@ -256,13 +256,15 @@ export interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   readonly hint?: ReactNode;
   readonly error?: string | null | undefined;
   readonly numeric?: boolean | undefined;
+  /** Monospace value without numeric input (links, hashes). */
+  readonly mono?: boolean | undefined;
   /** A secondary button of the same height after the field (Join, Copy). */
   readonly trailing?: ReactNode;
   readonly force?: ForcedState;
   readonly width?: number | undefined;
 }
 
-export function Field({ label, labelMeta, hideLabel, size = "default", icon, suffix, hint, error, numeric, trailing, force, width, className, id, ...rest }: FieldProps) {
+export function Field({ label, labelMeta, hideLabel, size = "default", icon, suffix, hint, error, numeric, mono, trailing, force, width, className, id, ...rest }: FieldProps) {
   const auto = useId();
   const inputId = id ?? auto;
   const msgId = `${inputId}-msg`;
@@ -288,7 +290,7 @@ export function Field({ label, labelMeta, hideLabel, size = "default", icon, suf
           <input
             id={inputId}
             {...rest}
-            className={cx("c-field__input", (numeric || size === "large" || size === "hero") && "num")}
+            className={cx("c-field__input", (numeric || size === "large" || size === "hero") && "num", mono && "c-field__input--mono")}
             inputMode={numeric ? "numeric" : rest.inputMode}
             aria-invalid={error ? true : undefined}
             aria-describedby={msg ? msgId : undefined}

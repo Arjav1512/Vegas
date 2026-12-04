@@ -237,3 +237,84 @@
   left: 8px;
   top: 690px;
 }
+
+/* Waiting room (S4, S5) */
+.t-mid {
+  gap: 0;
+}
+.t-mid .c-field {
+  margin-top: var(--space-6);
+}
+.t-mid > .c-status__line {
+  margin-top: var(--space-6);
+}
+.t-line-tight {
+  margin-top: var(--space-4);
+}
+.t-row-center {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.t-btn-48 {
+  height: var(--size-control-l);
+}
+.t-copy-ib {
+  border: var(--border-hairline) solid var(--color-line-strong);
+  background: var(--color-surface2);
+  width: 46px;
+}
+.t-phone-stack {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.t-phone-stack .c-you {
+  padding-top: 0;
+  margin-bottom: var(--space-4);
+}
+.t-phone-text {
+  margin: var(--space-4) 0 var(--space-8);
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-phone-foot--tight {
+  margin-top: var(--space-1);
+}
+/* Felt note before the game starts (S4, S5). */
+.t-felt-note {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: var(--type-body-s);
+  color: var(--pot-label);
+  z-index: var(--z-board);
+}
+.t-felt-note--phone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+}
+.t-felt-note__title {
+  font: var(--type-title-xs);
+  color: var(--color-text1);
+}
+p.t-felt-note {
+  margin: 0;
+}
+.t-phone-stack .c-you__stack {
+  font: 500 22px/26px var(--font-mono);
+}
+.t-gap8 .c-footnote {
+  margin-top: var(--space-1);
+}
+.t-phone-stack .c-field + .c-btn,
+.t-phone-stack .c-field + .t-phone-text {
+  margin-top: var(--space-2);
+}

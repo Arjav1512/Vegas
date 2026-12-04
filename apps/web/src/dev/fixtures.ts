@@ -193,6 +193,26 @@ function s1(): TableView {
   return { ...base, you: watcher(base), seats, hand, turn: null };
 }
 
+/** S4 / S5: the waiting room before the first hand. Seats 4, 5, 7 and 9 are open; you hold 200 in seat 1. */
+function waiting(host: boolean): TableView {
+  const base = baseView();
+  const open = [4, 5, 7, 9];
+  const seats = base.seats.map((x) =>
+    open.includes(x.seat) ? { ...x, player: null } : { ...x, player: { ...x.player!, stack: x.seat === 1 ? 200 : x.player!.stack, isHost: host ? x.seat === 1 : x.seat === 6, inHand: false } },
+  );
+  return {
+    ...base,
+    status: "WAITING",
+    started: false,
+    handNumber: 0,
+    canStart: host,
+    canShuffle: host,
+    blinds: { ...base.blinds, nextLevelAt: null },
+    you: { ...base.you, isHost: host, canManage: host, handLabel: null },
+    seats,
+  };
+}
+
 export interface ScreenFixture {
   readonly view: TableView;
   /** The pre-action already chosen in the reference. */
@@ -218,6 +238,8 @@ export const SCREENS: Record<string, ScreenFixture> = {
   S2SeatRequest: { view: { ...s1(), you: { ...s1().you, nickname: "Kabir" } }, seatRequest: 4 },
   S3HostApproval: { view: s3(2), preAction: "checkFold" },
   S3bHostApprovalCollapsed: { view: s3(1), preAction: "checkFold", approvalCollapsed: true },
+  S4WaitingHost: { view: waiting(true) },
+  S5WaitingGuest: { view: waiting(false) },
   S6PreActions: { view: s6(false), preAction: "checkFold" },
   S6bPreActionsBet: { view: s6(true), preAction: "call" },
 };

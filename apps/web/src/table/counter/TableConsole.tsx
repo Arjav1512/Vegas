@@ -11,7 +11,7 @@ import { copyText } from "../../lib/clipboard";
 import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor, type PreAction } from "../../lib/preActions";
 import { usePrefs } from "../../lib/prefs";
 import { invitePath } from "../../lib/session";
-import { Button, Field, Kbd } from "../../ui/controls";
+import { Button, Field, IconButton, Kbd } from "../../ui/controls";
 import { Console, ConsoleFootnote, ConsoleStatus, HandPanel, PreActions, RaiseSizing, TimeBankButton, TurnActions, YouBlock, type ActionPanelProps } from "../../ui/console";
 import { Avatar } from "../../ui/table";
 import { Icon } from "../../ui/Icon";
@@ -533,33 +533,46 @@ function BetweenConsole(p: StateProps) {
 
 // ---------------------------------------------------------------- waiting room (S4, S5) and viewing (S1)
 
+/** S4 / S5: the invite link with Copy (icon-only on phone). */
+function InviteLink({ view, phone }: { view: TableView; phone: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const invite = invitePath(view.tableId);
+  if (!invite) return null;
+  const link = location.origin + invite;
+  const copy = () => void copyText(link).then(setCopied);
+  return (
+    <Field
+      label="Invite link"
+      hideLabel
+      icon="link"
+      mono
+      readOnly
+      value={link.replace(/^https?:\/\//, "")}
+      trailing={
+        phone ? (
+          <IconButton icon={copied ? "check" : "copy"} label={copied ? "Link copied" : "Copy invite link"} className="t-copy-ib" onClick={copy} />
+        ) : (
+          <Button icon={copied ? "check" : "copy"} onClick={copy}>
+            {copied ? "Copied" : "Copy"}
+          </Button>
+        )
+      }
+    />
+  );
+}
+
 function WaitingRoomConsole(p: StateProps) {
   const { view, frame, send } = p;
   const phone = frame === "phone";
-  const [copied, setCopied] = useState(false);
-  const invite = invitePath(view.tableId);
   const seated = view.seats.filter((s) => s.player).length;
-  const host = view.seats.find((s) => s.player?.isHost)?.player?.nickname ?? "the host";
-  const link = invite ? location.origin + invite : "";
-  const you = <YouBlock avatar={<Avatar name={view.you.nickname} size={phone ? 48 : 72} variant="you" />} who={view.you.canManage ? `You · ${view.you.isHost ? "host" : "co-host"}` : "You"} stack={stackOf(view)} seat={`Seat ${view.you.seat}`} />;
+  const host = view.seats.find((s) => s.player?.isHost)?.player?.nickname;
+  const role = view.you.canManage ? `You · ${view.you.isHost ? "host" : "co-host"}` : "You";
+  const you = <YouBlock avatar={<Avatar name={view.you.nickname} size={phone ? 48 : 72} variant="you" />} who={role} stack={stackOf(view)} seat={phone ? undefined : `Seat ${view.you.seat}`} />;
+  const foot = `${seated} seated · needs 2 to start`;
   if (view.you.canManage) {
-    const linkField = invite ? (
-      <Field
-        label="Invite link"
-        hideLabel
-        icon="link"
-        readOnly
-        value={link.replace(/^https?:\/\//, "")}
-        trailing={
-          <Button icon="copy" onClick={() => void copyText(link).then(setCopied)}>
-            {copied ? "Copied" : "Copy"}
-          </Button>
-        }
-      />
-    ) : null;
     const start = (
-      <Button size={phone ? "xl" : "hero96"} variant="primary" block disabled={!view.canStart} onClick={() => void send({ type: "START" })}>
-        <span className="t-stack-center">
+      <Button size={phone ? "hero64" : "hero96"} variant="primary" block disabled={!view.canStart} onClick={() => void send({ type: "START" })}>
+        <span className={phone ? "t-row-center" : "t-stack-center"}>
           <Icon name="play" size={18} />
           Start game
         </span>
@@ -567,43 +580,40 @@ function WaitingRoomConsole(p: StateProps) {
     );
     const extra = (
       <div className="t-two">
-        <Button icon="shuffle" disabled={!view.canShuffle} onClick={() => void send({ type: "SHUFFLE_SEATS" })}>
-          Shuffle seats
+        <Button size={phone ? "l" : "l"} icon="shuffle" disabled={!view.canShuffle} onClick={() => void send({ type: "SHUFFLE_SEATS" })} className={phone ? "t-btn-48" : undefined}>
+          {phone ? "Shuffle" : "Shuffle seats"}
         </Button>
-        <Button icon="settings" onClick={p.onSettings}>
+        <Button size="l" icon="settings" onClick={p.onSettings} className={phone ? "t-btn-48" : undefined}>
           Settings
         </Button>
       </div>
     );
-    const foot = `${seated} seated · ${view.canStart ? "ready to start" : "needs 2 to start"}`;
     if (phone)
       return (
-        <Shell p={p}
+        <Shell
+          p={p}
           cols={{
             phone: (
-              <>
-                <div className="t-phone-top">{you}</div>
-                <div className="t-phone-status">
-                  <span className="c-status__title">Invite your table</span>
-                  {linkField}
-                </div>
-                <div className="t-phone-action">
-                  {start}
-                  <ConsoleFootnote>{foot}</ConsoleFootnote>
-                </div>
-              </>
+              <div className="t-phone-stack">
+                {you}
+                <InviteLink view={view} phone />
+                {start}
+                {extra}
+                <p className="t-phone-foot t-phone-foot--tight">{foot}</p>
+              </div>
             ),
           }}
         />
       );
     return (
-      <Shell p={p}
+      <Shell
+        p={p}
         cols={{
           left: you,
           mid: (
-            <div className="c-status">
+            <div className="c-status t-mid">
               <span className="c-status__title">Invite your table</span>
-              {linkField}
+              <InviteLink view={view} phone={false} />
               <span className="c-status__line">Anyone with the link can watch and request a seat. You approve each one.</span>
             </div>
           ),
@@ -618,22 +628,46 @@ function WaitingRoomConsole(p: StateProps) {
       />
     );
   }
+  const buttons = (
+    <>
+      <Button size="l" block onClick={p.onAddChips} className={phone ? "t-btn-48" : undefined}>
+        Change buy-in
+      </Button>
+      <Button size="l" variant="ghost" block icon="door" onClick={() => void send({ type: "LEAVE_SEAT" })} className={phone ? "t-btn-48" : undefined}>
+        Stand up
+      </Button>
+    </>
+  );
+  if (phone)
+    return (
+      <Shell
+        p={p}
+        cols={{
+          phone: (
+            <div className="t-phone-stack">
+              {you}
+              <InviteLink view={view} phone />
+              <p className="t-phone-text">{host ? `${host}, the host, will start the game.` : "The host will start the game."} You'll be dealt in automatically.</p>
+              <div className="t-two">{buttons}</div>
+            </div>
+          ),
+        }}
+      />
+    );
   return (
-    <Simple
-      {...p}
-      left={you}
-      title={`Waiting for ${host} to start`}
-      line="You're seated. The game starts when the host is ready."
-      action={
-        <div className="t-gap8">
-          <Button size="l" block onClick={p.onAddChips}>
-            Change buy-in
-          </Button>
-          <Button size="l" variant="ghost" block icon="door" onClick={() => void send({ type: "LEAVE_SEAT" })}>
-            Stand up
-          </Button>
-        </div>
-      }
+    <Shell
+      p={p}
+      cols={{
+        left: you,
+        mid: (
+          <div className="c-status t-mid">
+            <span className="c-status__title">{host ? `Waiting for ${host} to start` : "Waiting for the host to start"}</span>
+            <span className="c-status__line t-line-tight">Bring someone along:</span>
+            <InviteLink view={view} phone={false} />
+          </div>
+        ),
+        right: <div className="t-col-pad t-gap8">{buttons}</div>,
+      }}
     />
   );
 }

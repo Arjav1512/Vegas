@@ -522,6 +522,10 @@
   font: var(--type-title-m);
   letter-spacing: var(--type-title-m-tracking);
 }
+/* Without a kicker the title sits a little lower (S1, S4, S5). */
+.c-status > .c-status__title:first-child {
+  margin-top: var(--space-2);
+}
 .c-status__timer {
   display: flex;
   align-items: center;

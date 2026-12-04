@@ -4,7 +4,7 @@
 import type { TableView } from "@vegas/protocol";
 import type { CSSProperties, ReactNode } from "react";
 import { anchorSeat, betCenter, seatSlots, slotCenter, type Frame } from "../../game/seating";
-import { bets, boardModel, potModel, seatModel } from "../../game/tableModel";
+import { bets, boardModel, gameLabel, potModel, seatModel } from "../../game/tableModel";
 import { LAYOUT } from "../../styles/tokens";
 import { BetChip, Board } from "../../ui/cards";
 import { Pot, Seat, SeatPlate, TableFelt } from "../../ui/table";
@@ -29,6 +29,20 @@ export interface CounterTableProps {
   readonly notices?: ReactNode;
   /** The seat a request is open for (S2): ringed on desktop, selected plate on phone. */
   readonly selectedSeat?: number | null | undefined;
+}
+
+/** "5 of 9 seated · NLH 1/2 · min 100" (host) or "5 of 9 seated · the host starts the game" (S4, S5; RQ-80: no range). */
+function feltNote(view: TableView): string {
+  const seated = view.seats.filter((s) => s.player).length;
+  const count = `${seated} of ${view.config.maxSeats} seated`;
+  return view.you.canManage ? `${count} · ${gameLabel(view)} · min ${view.config.minBuyIn}` : `${count} · the host starts the game`;
+}
+
+/** Phone felt note title: "Waiting to start" for the host, "Waiting for Maya" for a guest (S4, S5 phone). */
+function feltTitle(view: TableView): string {
+  if (view.you.canManage) return "Waiting to start";
+  const host = view.seats.find((s) => s.player?.isHost)?.player?.nickname;
+  return host ? `Waiting for ${host}` : "Waiting for the host";
 }
 
 function at(x: number, y: number, extra?: CSSProperties): CSSProperties {
@@ -58,6 +72,19 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
             <Pot phone={phone} label={pot.label} amount={pot.amount} tone={pot.tone} hand={pot.hand} />
           </div>
         )}
+        {!view.started && !view.ended &&
+          (phone ? (
+            <div className="t-felt-note t-felt-note--phone" style={{ left: L.pot.centerX, top: 380 }}>
+              <span className="t-felt-note__title">{feltTitle(view)}</span>
+              <span>
+                {view.seats.filter((s) => s.player).length} of {view.config.maxSeats} seated
+              </span>
+            </div>
+          ) : (
+            <p className="t-felt-note" style={{ left: L.pot.centerX, top: 388 }}>
+              {feltNote(view)}
+            </p>
+          ))}
         {(view.hand || view.started) && (
           <div data-testid="board" className="t-board" style={at(boardPos.x, boardPos.y)}>
             <Board phone={phone} rows={rows.map((r) => ({ cards: r.cards, states: r.states, label: r.label, tag: r.tag, winner: r.winner }))} rabbit={Boolean(view.hand?.rabbit)} />

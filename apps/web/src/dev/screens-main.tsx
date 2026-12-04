@@ -18,6 +18,8 @@ const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
 const fx = SCREENS[name];
 const { w, h } = frameSize(frame);
+// The waiting room shows the invite link the host saved when creating the table.
+if (fx) sessionStorage.setItem(`vegas.invite.${fx.view.tableId}`, "/t/friday-night");
 const noop = () => undefined;
 const send = (() => Promise.resolve({ type: "ACK" })) as never;
 
