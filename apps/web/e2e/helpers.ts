@@ -7,8 +7,8 @@ export interface Player {
   readonly page: Page;
 }
 
-export async function newPlayer(browser: Browser, name: string, viewport = { width: 1440, height: 900 }): Promise<Player> {
-  const context = await browser.newContext({ viewport });
+export async function newPlayer(browser: Browser, name: string, viewport = { width: 1440, height: 900 }, options: { baseURL?: string } = {}): Promise<Player> {
+  const context = await browser.newContext({ viewport, ...options });
   const page = await context.newPage();
   return { name, context, page };
 }

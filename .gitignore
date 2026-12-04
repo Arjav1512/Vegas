@@ -56,3 +56,4 @@ supabase/.branches/
 .gstack/
 apps/web/e2e-results/
 apps/web/e2e-report/
+apps/web/e2e-dist/

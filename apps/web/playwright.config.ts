@@ -5,6 +5,8 @@ import { defineConfig, devices } from "@playwright/test";
 
 const SERVER_PORT = 8797;
 const WEB_PORT = 5183;
+/** A production build (vite build + vite preview), for tests that must hold outside the development setup. */
+export const PROD_WEB_PORT = 5184;
 
 export default defineConfig({
   testDir: "e2e",
@@ -40,6 +42,13 @@ export default defineConfig({
       url: `http://localhost:${WEB_PORT}`,
       reuseExistingServer: false,
       timeout: 60_000,
+    },
+    {
+      command: `pnpm exec vite build --outDir e2e-dist --emptyOutDir && pnpm exec vite preview --outDir e2e-dist --port ${PROD_WEB_PORT} --strictPort`,
+      env: { VEGAS_SERVER: `http://127.0.0.1:${SERVER_PORT}` },
+      url: `http://localhost:${PROD_WEB_PORT}`,
+      reuseExistingServer: false,
+      timeout: 120_000,
     },
   ],
 });

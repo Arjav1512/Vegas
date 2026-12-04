@@ -31,7 +31,14 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     // Playwright writes reports and traces here; watching them would reload every open tab during a test run.
-    watch: { ignored: ["**/e2e-results/**", "**/e2e-report/**"] },
+    watch: { ignored: ["**/e2e-results/**", "**/e2e-report/**", "**/e2e-dist/**"] },
+    proxy: {
+      "/api": { target: API_TARGET, changeOrigin: false },
+      "/ws": { target: API_TARGET, ws: true, changeOrigin: false },
+    },
+  },
+  // `vite preview` serves a production build; the Playwright production-build tests use it with the same proxy.
+  preview: {
     proxy: {
       "/api": { target: API_TARGET, changeOrigin: false },
       "/ws": { target: API_TARGET, ws: true, changeOrigin: false },
