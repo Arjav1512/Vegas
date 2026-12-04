@@ -1,0 +1,579 @@
+// Counter panels and feedback: Header, Drawer, Sheet, Dialog, Float / docked panel and rail, Menu and row menu, Toast,
+// Banners, Notice cards, Seat request. Specs: docs/design-system/components/{header,drawer,sheet,dialog,float-panel,
+// menu,toast,banner,notice-card,seat-request}.md.
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { Button, IconButton, Segmented, Spinner, cx, type SegmentOption } from "./controls";
+import { Icon, type IconName } from "./Icon";
+import { Avatar } from "./table";
+import "./panels.css";
+
+// ---------------------------------------------------------------- Modal behaviour
+
+/** Esc closes, focus moves inside and is trapped, and returns to the opener on close (drawer.md, dialog.md, sheet.md). */
+export function useModal(active: boolean, onClose: (() => void) | undefined) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!active) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const root = ref.current;
+    const focusables = () => Array.from(root?.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select, textarea, [tabindex]:not([tabindex="-1"])') ?? []);
+    (focusables()[0] ?? root)?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose?.();
+      } else if (e.key === "Tab") {
+        const f = focusables();
+        if (f.length === 0) return;
+        const first = f[0]!;
+        const last = f[f.length - 1]!;
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      opener?.focus?.();
+    };
+  }, [active, onClose]);
+  return ref;
+}
+
+// ---------------------------------------------------------------- Header
+
+export interface HeaderPill {
+  readonly kind: "level" | "watching" | "not-started" | "sitting-out" | "bomb" | "high-hand" | "jackpot" | "requests";
+  readonly text: ReactNode;
+}
+
+export interface HeaderTool {
+  readonly icon: IconName;
+  readonly label: string;
+  readonly onClick?: (() => void) | undefined;
+  readonly selected?: boolean | undefined;
+  readonly badge?: number | undefined;
+}
+
+export interface HeaderProps {
+  readonly phone?: boolean | undefined;
+  readonly tableName: string;
+  /** "NLH 1/2". */
+  readonly game: string;
+  readonly pills?: readonly HeaderPill[] | undefined;
+  /** Desktop order: Ledger, Hand log, Reactions, Chat, Menu. Phone: menu (left) and reactions, chat (right). */
+  readonly tools: readonly HeaderTool[];
+  readonly menu?: HeaderTool | undefined;
+  /** Phone sub line under the title ("NLH 1/2 · 2/4 in 8:12"), or the request badge that replaces it. */
+  readonly sub?: ReactNode;
+  readonly badge?: { readonly text: string; readonly onClick?: (() => void) | undefined } | undefined;
+  /** Phone: a toast takes the header slot. */
+  readonly toast?: ReactNode;
+}
+
+const PILL_ICON: Partial<Record<HeaderPill["kind"], IconName>> = { watching: "user", "sitting-out": "clock", bomb: "bomb", "high-hand": "trophy", jackpot: "trophy" };
+
+export function HeaderPillView({ pill }: { readonly pill: HeaderPill }) {
+  const icon = PILL_ICON[pill.kind];
+  return (
+    <span className={cx("c-hpill", `c-hpill--${pill.kind}`)}>
+      {icon && <Icon name={icon} size={14} />}
+      {pill.text}
+    </span>
+  );
+}
+
+export function Header({ phone, tableName, game, pills = [], tools, menu, sub, badge, toast }: HeaderProps) {
+  if (phone) {
+    if (toast) return <header className="c-header c-header--phone c-header--toast">{toast}</header>;
+    return (
+      <header className="c-header c-header--phone">
+        {menu && <IconButton icon={menu.icon} label={menu.label} onClick={menu.onClick} selected={menu.selected} badge={menu.badge} />}
+        {badge ? (
+          <button type="button" className="c-header__center c-header__center--button" onClick={badge.onClick}>
+            <span className="c-header__title">{tableName}</span>
+            <span className="c-header__badge">
+              {badge.text} <Icon name="chevdown" size={13} />
+            </span>
+          </button>
+        ) : (
+          <div className="c-header__center">
+            <span className="c-header__title">{tableName}</span>
+            <span className="c-header__sub num">{sub}</span>
+          </div>
+        )}
+        {tools.map((t) => (
+          <IconButton key={t.label} icon={t.icon} label={t.label} onClick={t.onClick} selected={t.selected} badge={t.badge} />
+        ))}
+      </header>
+    );
+  }
+  return (
+    <header className="c-header c-header--desktop">
+      <span className="c-header__brand">
+        <img src="/icons/topbar-mark-dark.svg" width="24" height="24" alt="" />
+        Vegas
+      </span>
+      <span className="c-header__divider" aria-hidden="true" />
+      <span className="c-header__table">{tableName}</span>
+      <span className="c-header__game num">{game}</span>
+      {pills
+        .filter((p) => p.kind === "level")
+        .map((p, i) => (
+          <HeaderPillView key={`l${i}`} pill={p} />
+        ))}
+      <span className="c-header__flex" />
+      {pills
+        .filter((p) => p.kind !== "level")
+        .map((p, i) => (
+          <HeaderPillView key={i} pill={p} />
+        ))}
+      <span className="c-header__tools">
+        {tools.map((t) => (
+          <IconButton key={t.label} icon={t.icon} label={t.label} onClick={t.onClick} selected={t.selected} badge={t.badge} />
+        ))}
+        {menu && <IconButton icon={menu.icon} label={menu.label} onClick={menu.onClick} selected={menu.selected} badge={menu.badge} />}
+      </span>
+    </header>
+  );
+}
+
+// ---------------------------------------------------------------- Drawer (desktop) and Sheet (phone)
+
+export interface PanelShellProps {
+  readonly title: string;
+  readonly sub?: ReactNode;
+  readonly onClose?: (() => void) | undefined;
+  readonly tabs?: { readonly options: readonly SegmentOption<string>[]; readonly value: string; readonly onChange?: ((v: string) => void) | undefined } | undefined;
+  readonly footer?: ReactNode;
+  readonly children?: ReactNode;
+  /** Gallery: render inside the parent box instead of over the viewport, without trapping focus. */
+  readonly contained?: boolean | undefined;
+  readonly className?: string | undefined;
+}
+
+export function Drawer({ title, sub, onClose, tabs, footer, children, contained, className }: PanelShellProps) {
+  const ref = useModal(!contained, onClose);
+  return (
+    <div className={cx("c-overlay", contained && "is-contained")}>
+      <div className="c-scrim c-scrim--light" onClick={onClose} aria-hidden="true" />
+      <div ref={ref} className={cx("c-drawer", className)} role="dialog" aria-modal={!contained || undefined} aria-label={title} tabIndex={-1}>
+        <PanelHead title={title} sub={sub} onClose={onClose} />
+        {tabs && (
+          <div className="c-drawer__tabs">
+            <Segmented size="tabs" tabs label={title} options={tabs.options} value={tabs.value} onChange={tabs.onChange} />
+          </div>
+        )}
+        <div className="c-drawer__body">{children}</div>
+        {footer && <div className="c-drawer__footer">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+function PanelHead({ title, sub, onClose }: { title: string; sub?: ReactNode; onClose?: (() => void) | undefined }) {
+  return (
+    <div className="c-panel-head">
+      <div className="c-panel-head__text">
+        <h2 className="c-panel-head__title">{title}</h2>
+        {sub && <span className="c-panel-head__sub">{sub}</span>}
+      </div>
+      {onClose && <IconButton icon="x" label="Close" onClick={onClose} />}
+    </div>
+  );
+}
+
+export interface SheetProps extends PanelShellProps {
+  /** full: settings, ledger, log, chat; dialog: edit stack, add chips, end session, seat request; tray: reactions. */
+  readonly variant?: "full" | "dialog" | "tray" | undefined;
+  /** Top edge in the 844 phone frame (full 44; chat/log 120-200; dialog 300-420; tray 590). */
+  readonly top?: number | undefined;
+}
+
+export function Sheet({ title, sub, onClose, tabs, footer, children, contained, variant = "full", top, className }: SheetProps) {
+  const ref = useModal(!contained, onClose);
+  return (
+    <div className={cx("c-overlay", contained && "is-contained")}>
+      <div className="c-scrim c-scrim--medium" onClick={onClose} aria-hidden="true" />
+      <div
+        ref={ref}
+        className={cx("c-sheet", `c-sheet--${variant}`, className)}
+        style={{ top: top ?? (variant === "full" ? 44 : variant === "tray" ? 590 : 360) }}
+        role="dialog"
+        aria-modal={!contained || undefined}
+        aria-label={title}
+        tabIndex={-1}
+      >
+        <span className="c-sheet__handle" aria-hidden="true" />
+        {variant !== "tray" && <PanelHead title={title} sub={sub} onClose={onClose} />}
+        {tabs && (
+          <div className="c-sheet__tabs">
+            <Segmented size="tabs" tabs label={title} options={tabs.options} value={tabs.value} onChange={tabs.onChange} />
+          </div>
+        )}
+        <div className="c-sheet__body">{children}</div>
+        {footer && <div className="c-sheet__footer">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Dialog (desktop)
+
+export interface DialogProps {
+  readonly title: string;
+  readonly onClose?: (() => void) | undefined;
+  readonly children?: ReactNode;
+  readonly footer?: ReactNode;
+  /** alertdialog: End session; prize: jackpot. */
+  readonly variant?: "default" | "alert" | "prize" | undefined;
+  readonly width?: number | undefined;
+  readonly contained?: boolean | undefined;
+  readonly hideTitle?: boolean | undefined;
+}
+
+export function Dialog({ title, onClose, children, footer, variant = "default", width = 440, contained, hideTitle }: DialogProps) {
+  const ref = useModal(!contained, onClose);
+  return (
+    <div className={cx("c-overlay", "c-overlay--center", contained && "is-contained")}>
+      <div className="c-scrim" onClick={variant === "alert" ? undefined : onClose} aria-hidden="true" />
+      <div
+        ref={ref}
+        className={cx("c-dialog", `c-dialog--${variant}`)}
+        style={{ width }}
+        role={variant === "default" ? "dialog" : "alertdialog"}
+        aria-modal={!contained || undefined}
+        aria-label={title}
+        tabIndex={-1}
+      >
+        {!hideTitle && (
+          <div className="c-dialog__head">
+            <h2 className="c-panel-head__title">{title}</h2>
+            {onClose && <IconButton icon="x" label="Close" onClick={onClose} />}
+          </div>
+        )}
+        <div className="c-dialog__body">{children}</div>
+        {footer && <div className="c-dialog__footer">{footer}</div>}
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Float panel, docked panel, rail
+
+export interface FloatPanelProps {
+  readonly title: string;
+  readonly sub?: ReactNode;
+  readonly mode: "float" | "docked";
+  readonly onClose?: (() => void) | undefined;
+  readonly footer?: ReactNode;
+  readonly children?: ReactNode;
+  readonly className?: string | undefined;
+  readonly style?: CSSProperties | undefined;
+}
+
+export function FloatPanel({ title, sub, mode, onClose, footer, children, className, style }: FloatPanelProps) {
+  return (
+    <aside className={cx("c-float", `c-float--${mode}`, className)} style={style} role="complementary" aria-label={title}>
+      <PanelHead title={title} sub={sub} onClose={onClose} />
+      <div className="c-float__body">{children}</div>
+      {footer && <div className="c-float__footer">{footer}</div>}
+    </aside>
+  );
+}
+
+/** Collapsed float panel: 56x168 with the panel's icon button, unread badge and a vertical label. */
+export function PanelRail({ icon, label, unread, onExpand, style }: { readonly icon: IconName; readonly label: string; readonly unread?: number | undefined; readonly onExpand?: (() => void) | undefined; readonly style?: CSSProperties | undefined }) {
+  return (
+    <aside className="c-rail" style={style} role="complementary" aria-label={`${label}, collapsed`}>
+      <IconButton icon={icon} label={`Open ${label.toLowerCase()}`} badge={unread} onClick={onExpand} />
+      <span className="c-rail__label">{label}</span>
+    </aside>
+  );
+}
+
+// ---------------------------------------------------------------- Menu and row menu
+
+export interface MenuItem {
+  readonly id: string;
+  readonly label: string;
+  readonly icon?: IconName | undefined;
+  readonly sub?: string | undefined;
+  readonly danger?: boolean | undefined;
+  readonly disabled?: boolean | undefined;
+  /** Trailing tag, switch or other control. */
+  readonly trailing?: ReactNode;
+  readonly onSelect?: (() => void) | undefined;
+  /** A divider before this item. */
+  readonly divider?: boolean | undefined;
+}
+
+export interface MenuProps {
+  readonly label: string;
+  readonly items: readonly MenuItem[];
+  /** Menu header: name and 'You · host · 2h 14m'. */
+  readonly head?: { readonly name: string; readonly sub: string } | undefined;
+  /** Row menu: raised above a drawer (popover colours). */
+  readonly row?: boolean | undefined;
+  readonly className?: string | undefined;
+  readonly style?: CSSProperties | undefined;
+}
+
+export function Menu({ label, items, head, row, className, style }: MenuProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const onKey = (e: ReactKeyboardEvent) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const list = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"]), [role="menuitemcheckbox"]') ?? []);
+    const i = list.indexOf(document.activeElement as HTMLElement);
+    list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
+  };
+  return (
+    <div ref={ref} className={cx("c-menu", row && "c-menu--row", className)} style={style} role="menu" aria-label={label} onKeyDown={onKey}>
+      {head && (
+        <div className="c-menu__head">
+          <span className="c-menu__name">{head.name}</span>
+          <span className="c-menu__sub">{head.sub}</span>
+        </div>
+      )}
+      {items.map((it) => (
+        <div key={it.id} className="c-menu__wrap">
+          {it.divider && <hr className="c-menu__divider" />}
+          <div
+            className={cx("c-menu__item", it.danger && "is-danger", it.disabled && "is-disabled")}
+            role="menuitem"
+            tabIndex={it.disabled ? -1 : 0}
+            aria-disabled={it.disabled || undefined}
+            onClick={it.disabled ? undefined : it.onSelect}
+            onKeyDown={(e) => {
+              if (!it.disabled && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                it.onSelect?.();
+              }
+            }}
+          >
+            {it.icon && <Icon name={it.icon} size={18} />}
+            <span className="c-menu__text">
+              <span className="c-menu__label">{it.label}</span>
+              {it.sub && <span className="c-menu__item-sub">{it.sub}</span>}
+            </span>
+            {it.trailing && <span className="c-menu__trailing">{it.trailing}</span>}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Toast
+
+export type ToastKind = "success" | "info" | "warning" | "error";
+
+export interface ToastProps {
+  readonly kind: ToastKind;
+  readonly children: ReactNode;
+  readonly action?: { readonly label: string; readonly onClick?: (() => void) | undefined } | undefined;
+  readonly onDismiss?: (() => void) | undefined;
+  readonly phone?: boolean | undefined;
+}
+
+const TOAST_ICON: Record<ToastKind, IconName> = { success: "check", info: "clock", warning: "clock", error: "x" };
+
+export function Toast({ kind, children, action, onDismiss, phone }: ToastProps) {
+  return (
+    <div className={cx("c-toast", `c-toast--${kind}`, phone && "c-toast--phone")} role={kind === "error" ? "alert" : "status"}>
+      <span className="c-toast__disc">
+        <Icon name={TOAST_ICON[kind]} size={15} stroke={2.4} />
+      </span>
+      <span className="c-toast__text">{children}</span>
+      {action && (
+        <Button variant="ghost" size="s" onClick={action.onClick} className="c-toast__action">
+          {action.label}
+        </Button>
+      )}
+      {(onDismiss || kind === "error") && <IconButton icon="x" label="Dismiss" compact onClick={onDismiss} />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Banners
+
+export function ReconnectingBanner({ phone, onRetry }: { readonly phone?: boolean | undefined; readonly onRetry?: (() => void) | undefined }) {
+  return (
+    <div className={cx("c-reconnect", phone && "c-reconnect--phone")} role="status">
+      <Spinner size={20} className="c-reconnect__spin" />
+      <span className="c-reconnect__text">Reconnecting…</span>
+      <Button size="default" variant="secondary" className="c-reconnect__retry" onClick={onRetry}>
+        Retry
+      </Button>
+    </div>
+  );
+}
+
+export function ActionBanner({ name, text, phone }: { readonly name: string; readonly text: string; readonly phone?: boolean | undefined }) {
+  return (
+    <div className={cx("c-action-banner", phone && "c-action-banner--phone")} role="status">
+      <Avatar name={name} size={phone ? 22 : 24} />
+      <span className="c-action-banner__text">
+        {name} {text}
+      </span>
+      {!phone && <span className="c-action-banner__time num">now</span>}
+    </div>
+  );
+}
+
+export function LiveLogNote({ children }: { readonly children: ReactNode }) {
+  return (
+    <div className="c-live-note" role="status">
+      <Icon name="eye" size={17} />
+      <span>{children}</span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Notice cards
+
+export function ApprovalCard({
+  name,
+  seat,
+  buyIn,
+  more,
+  phone,
+  collapsible,
+  onApprove,
+  onDeny,
+  onEdit,
+  onCollapse,
+  kind = "seat",
+}: {
+  readonly name: string;
+  readonly seat?: number | undefined;
+  readonly buyIn: number;
+  readonly more?: number | undefined;
+  readonly phone?: boolean | undefined;
+  readonly collapsible?: boolean | undefined;
+  readonly onApprove?: (() => void) | undefined;
+  readonly onDeny?: (() => void) | undefined;
+  readonly onEdit?: (() => void) | undefined;
+  readonly onCollapse?: (() => void) | undefined;
+  /** seat request (S3) or added chips (RQ-69). */
+  readonly kind?: "seat" | "chips" | undefined;
+}) {
+  const title = kind === "seat" ? `${name} wants seat ${seat}` : `${name} wants to add chips`;
+  return (
+    <div className={cx("c-notice", "c-notice--approval", phone && "c-notice--phone")} role="alertdialog" aria-label={title}>
+      <div className="c-notice__top">
+        <Avatar name={name} size={36} />
+        <div className="c-notice__text">
+          <span className="c-notice__title">{title}</span>
+          <span className="c-notice__sub">
+            {kind === "seat" ? "Buy-in" : "Add"} <span className="num">{buyIn}</span>
+          </span>
+        </div>
+        {collapsible && <IconButton icon="chevdown" label="Collapse" compact onClick={onCollapse} />}
+      </div>
+      <div className="c-notice__actions">
+        <Button size="s" variant="secondary" onClick={onDeny}>
+          Deny
+        </Button>
+        <Button size="s" variant="primary" onClick={onApprove}>
+          Approve
+        </Button>
+      </div>
+      {(onEdit || more) && (
+        <div className="c-notice__foot">
+          {onEdit && (
+            <button type="button" className="c-link" onClick={onEdit}>
+              Edit {kind === "seat" ? "buy-in" : "amount"}
+            </button>
+          )}
+          {more ? <span className="c-notice__more">{more} more</span> : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function PausedCard({ minutesAgo, byYou, canResume, onResume, phone }: { readonly minutesAgo: string; readonly byYou: boolean; readonly canResume: boolean; readonly onResume?: (() => void) | undefined; readonly phone?: boolean | undefined }) {
+  return (
+    <div className={cx("c-notice", "c-notice--paused", phone && "c-notice--phone")} role="status">
+      <span className="c-notice__disc">
+        <Icon name="pause" size={22} stroke={2.4} />
+      </span>
+      <span className="c-notice__big">Game paused</span>
+      <span className="c-notice__body">
+        {byYou ? "You" : "The host"} paused it <span className="num">{minutesAgo}</span> ago. Chat stays open.
+      </span>
+      {canResume && (
+        <Button variant="primary" size="l" block onClick={onResume} icon="play">
+          Resume
+        </Button>
+      )}
+      <span className="c-notice__fine">Only {canResume ? "you" : "the host"} and co-hosts can resume</span>
+    </div>
+  );
+}
+
+export function HighHandCard({ holder, hand, phone }: { readonly holder: string; readonly hand: string; readonly phone?: boolean | undefined }) {
+  return (
+    <div className={cx("c-notice", "c-notice--prize", phone && "c-notice--phone")} role="status">
+      <div className="c-notice__top">
+        <span className="c-notice__trophy">
+          <Icon name="trophy" size={20} />
+        </span>
+        <div className="c-notice__text">
+          <span className="c-notice__title">
+            High hand: {holder} · {hand}
+          </span>
+          <span className="c-notice__sub">Stays until beaten or the session ends.</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Seat request
+
+export interface SeatRequestProps {
+  readonly seat: number;
+  readonly host: string;
+  readonly minBuyIn: number;
+  readonly name: string;
+  readonly buyIn: string;
+  readonly onName?: ((v: string) => void) | undefined;
+  readonly onBuyIn?: ((v: string) => void) | undefined;
+  readonly error?: string | null | undefined;
+  readonly onCancel?: (() => void) | undefined;
+  readonly onRequest?: (() => void) | undefined;
+  readonly phone?: boolean | undefined;
+  /** Children slot for the fields, built from Field in the screen. */
+  readonly children?: ReactNode;
+  readonly style?: CSSProperties | undefined;
+}
+
+/** The popover frame (desktop, arrow on its left edge) or dialog sheet body (phone). Fields come in as children. */
+export function SeatRequestFrame({ seat, host, onCancel, onRequest, phone, children, style }: SeatRequestProps) {
+  return (
+    <div className={cx("c-seatreq", phone && "c-seatreq--phone")} style={style} role="dialog" aria-label={`Take seat ${seat}`}>
+      {!phone && <span className="c-seatreq__arrow" aria-hidden="true" />}
+      <h2 className="c-panel-head__title">Take seat {seat}</h2>
+      {children}
+      <p className="c-seatreq__note">{host}, the host, approves seats.</p>
+      <div className="c-seatreq__actions">
+        {!phone && (
+          <Button variant="secondary" onClick={onCancel}>
+            Cancel
+          </Button>
+        )}
+        <Button variant="primary" size={phone ? "l" : "default"} block={phone} onClick={onRequest}>
+          Request seat
+        </Button>
+      </div>
+    </div>
+  );
+}

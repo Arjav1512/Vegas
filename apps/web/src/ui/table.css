@@ -1,0 +1,462 @@
+/* Table, avatar, seats, plates, pot and timers (table.md, avatar.md, seat.md, seat-plate.md, pot.md, timer.md). */
+
+/* ------------------------------------------------------------------ Table */
+.c-table {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.c-table__rail,
+.c-table__felt,
+.c-table__arc,
+.c-table__edge {
+  position: absolute;
+}
+.c-table--desktop .c-table__rail {
+  left: var(--layout-desktop-rail-left);
+  top: var(--layout-desktop-rail-top);
+  width: var(--layout-desktop-rail-width);
+  height: var(--layout-desktop-rail-height);
+  border-radius: var(--layout-desktop-rail-radius);
+}
+.c-table--desktop .c-table__felt {
+  left: var(--layout-desktop-felt-left);
+  top: var(--layout-desktop-felt-top);
+  width: var(--layout-desktop-felt-width);
+  height: var(--layout-desktop-felt-height);
+  border-radius: var(--layout-desktop-felt-radius);
+  background: var(--felt-gradient);
+}
+.c-table--desktop .c-table__arc {
+  left: var(--layout-desktop-felt-inner-line-left);
+  top: var(--layout-desktop-felt-inner-line-top);
+  width: var(--layout-desktop-felt-inner-line-width);
+  height: var(--layout-desktop-felt-inner-line-height);
+  border: var(--border-hairline) solid var(--color-felt-inner-line);
+  border-bottom: 0;
+  border-radius: 400px 400px 0 0 / 310px 310px 0 0;
+}
+.c-table--desktop .c-table__edge {
+  left: var(--layout-desktop-front-edge-left);
+  top: var(--layout-desktop-front-edge-top);
+  width: var(--layout-desktop-front-edge-width);
+  height: var(--layout-desktop-front-edge-height);
+  border-radius: var(--layout-desktop-front-edge-radius);
+}
+.c-table--phone .c-table__rail {
+  left: var(--layout-phone-rail-left);
+  top: var(--layout-phone-rail-top);
+  width: var(--layout-phone-rail-width);
+  height: var(--layout-phone-rail-height);
+  border-radius: var(--layout-phone-rail-radius);
+}
+.c-table--phone .c-table__felt {
+  left: var(--layout-phone-felt-left);
+  top: var(--layout-phone-felt-top);
+  width: var(--layout-phone-felt-width);
+  height: var(--layout-phone-felt-height);
+  border-radius: var(--layout-phone-felt-radius);
+  background: var(--felt-gradient-phone);
+}
+.c-table--phone .c-table__edge {
+  left: var(--layout-phone-front-edge-left);
+  top: var(--layout-phone-front-edge-top);
+  width: var(--layout-phone-front-edge-width);
+  height: var(--layout-phone-front-edge-height);
+  border-radius: var(--layout-phone-front-edge-radius);
+}
+.c-table__rail {
+  background: var(--color-rail-gradient);
+  box-shadow: var(--shadow-rail);
+}
+.c-table__felt {
+  box-shadow: var(--shadow-felt);
+}
+.c-table__edge {
+  background: var(--color-front-edge-gradient);
+  /* Spec: inset rgba(255,255,255,.2) + 0 8px 16px rgba(0,0,0,.6). SPEC-GAP: white/black at those alphas are not
+     tokens; text1 at 20% and bg at 60% are used. */
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--color-text1) 20%, transparent),
+    0 8px 16px color-mix(in srgb, var(--color-bg) 60%, transparent);
+}
+
+/* ------------------------------------------------------------------ Avatar */
+.c-avatar {
+  position: relative;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  border-radius: var(--radius-pill);
+  background: var(--color-avatar-bg);
+  border: var(--bw) solid var(--color-line-strong);
+  color: var(--color-avatar-text);
+}
+.c-avatar__initials {
+  font: 600 var(--font) / 1 var(--font-sans);
+}
+.c-avatar--in {
+  border-color: var(--color-seat-border-in);
+}
+.c-avatar--phone.c-avatar--in {
+  border-color: var(--color-seat-border-in);
+}
+.c-avatar--acting,
+.c-avatar--you {
+  border-color: var(--accent);
+}
+.c-avatar--away {
+  border-style: dashed;
+}
+.c-avatar--away .c-avatar__initials {
+  opacity: 0.55;
+}
+.c-avatar--pending {
+  border: 2px dashed var(--accent);
+}
+.c-avatar--empty {
+  background: transparent;
+  border: var(--bw) dashed var(--color-line-dashed);
+  color: var(--accent);
+}
+.c-avatar__badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: var(--badge);
+  height: var(--badge);
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-pill);
+  box-shadow: 0 0 0 2px var(--color-bg);
+}
+.c-avatar__badge.is-warning {
+  background: var(--color-warning);
+  color: var(--color-warning-ink);
+}
+.c-avatar__badge.is-accent {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* ------------------------------------------------------------------ Timers */
+.c-ring {
+  position: absolute;
+  left: -8px;
+  top: -8px;
+}
+.c-ring__track {
+  fill: none;
+  stroke: var(--color-line-strong);
+  stroke-width: 3;
+}
+.c-ring__progress {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.c-ring.is-warning .c-ring__progress,
+.c-vote-ring.is-warning .c-ring__progress {
+  stroke: var(--color-warning);
+}
+.c-timer-pill {
+  display: inline-block;
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: var(--type-num-s);
+  font-weight: var(--font-weight-semibold);
+}
+.c-timer-pill--phone {
+  padding: 0 7px;
+  font: 600 12px/18px var(--font-mono);
+}
+.c-timer-pill.is-warning {
+  background: var(--color-warning);
+  color: var(--color-warning-ink);
+  animation: c-pulse 1000ms var(--ease-standard) infinite;
+}
+@keyframes c-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+[data-motion="off"] .c-timer-pill.is-warning {
+  animation: none;
+}
+.c-timer-bar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 3px;
+  background: var(--accent);
+  transition: width 1000ms linear;
+}
+.c-timer-bar.is-warning {
+  background: var(--color-warning);
+}
+.c-vote-ring {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+}
+.c-vote-ring svg {
+  position: absolute;
+  inset: 0;
+}
+.c-vote-ring__value {
+  font: 600 13px/1 var(--font-mono);
+  color: var(--color-text1);
+}
+
+/* ------------------------------------------------------------------ Seat (desktop) */
+.c-seat {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: var(--layout-desktop-seat-box-width);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text1);
+  font: inherit;
+  text-align: center;
+  transition: opacity var(--t-m) var(--ease-exit);
+}
+.c-seat__avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+}
+.c-seat__name {
+  margin-top: var(--space-3);
+  font: var(--type-seat-name);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c-seat__stack {
+  font: var(--type-num-seat);
+}
+.c-seat__note {
+  font: 500 14px/18px var(--font-sans);
+  color: var(--accent);
+}
+.c-seat__under {
+  margin-top: var(--space-2);
+}
+.c-seat__dealer {
+  position: absolute;
+  left: 24px;
+  top: 36px;
+}
+.c-seat__reaction {
+  position: absolute;
+  left: 104px;
+  top: -6px;
+  transform: translate(-50%, -50%);
+  z-index: var(--z-reaction);
+}
+.c-seat--folded {
+  opacity: 0.38;
+}
+.c-seat--away .c-seat__name,
+.c-seat--away .c-seat__stack {
+  opacity: 0.55;
+}
+.c-seat--away .c-avatar__badge {
+  /* Seat spec: badge 22 at left 82 top −4 of the seat box. */
+  top: -4px;
+  right: auto;
+  left: calc(82px - 36px);
+}
+.c-seat--empty {
+  cursor: pointer;
+}
+.c-seat--empty:hover .c-avatar--empty {
+  border-color: var(--color-text2);
+}
+.c-seat__cards {
+  display: flex;
+  gap: var(--space-2);
+}
+.c-seat.is-lose .c-seat__cards {
+  opacity: 0.6;
+}
+
+/* Reaction bubble (reactions.md): 48 (phone 38). */
+.c-bubble {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface2);
+  border: var(--border-hairline) solid var(--color-line-strong);
+  box-shadow: var(--shadow-reaction);
+  animation: c-bubble calc(var(--duration-l) * var(--motion-speed)) var(--ease-spring) both;
+}
+.c-bubble--phone {
+  width: 38px;
+  height: 38px;
+}
+@keyframes c-bubble {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+/* ------------------------------------------------------------------ Seat plate (phone) */
+.c-plate {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: var(--layout-phone-plate-width);
+  height: var(--layout-phone-plate-height);
+  padding: 0;
+  border-radius: var(--layout-phone-plate-radius);
+  background: var(--color-seat-plate-bg);
+  border: var(--border-hairline) solid var(--color-seat-plate-border);
+  box-shadow: var(--shadow-plate);
+  color: var(--color-text1);
+  font: inherit;
+}
+.c-plate__avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.c-plate__name {
+  font: var(--type-seat-name-phone);
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.c-plate__stack {
+  font: var(--type-num-seat-phone);
+}
+.c-plate__note {
+  font: 500 12px/17px var(--font-sans);
+  color: var(--accent);
+}
+.c-plate__under {
+  position: absolute;
+  left: 50%;
+  bottom: -11px;
+  transform: translateX(-50%);
+}
+.c-plate__dealer {
+  position: absolute;
+  left: -7px;
+  top: -7px;
+}
+.c-plate__reaction {
+  position: absolute;
+  right: -14px;
+  top: -14px;
+  z-index: var(--z-reaction);
+}
+.c-plate--in {
+  border-color: var(--color-seat-border-in-phone);
+}
+.c-plate--acting {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-plate-acting);
+}
+.c-plate--folded > * {
+  opacity: 0.42;
+}
+.c-plate--away {
+  border-style: dashed;
+}
+.c-plate--empty {
+  border: var(--border-medium) dashed var(--color-line-dashed);
+  /* Spec: rgba(10,11,13,.7) = bg at 70%. */
+  background: color-mix(in srgb, var(--color-bg) 70%, transparent);
+  box-shadow: none;
+  cursor: pointer;
+}
+.c-plate__plus {
+  color: var(--accent);
+}
+.c-plate--pending {
+  border: var(--border-medium) dashed var(--accent);
+}
+.c-plate__cards {
+  position: absolute;
+  left: 50%;
+  top: -12px;
+  transform: translateX(-50%);
+  z-index: 1;
+  display: flex;
+  gap: var(--space-1);
+}
+.c-plate--showdown .c-plate__avatar {
+  visibility: hidden;
+}
+.c-plate.is-win {
+  border-color: var(--accent);
+}
+.c-plate.is-selected {
+  width: 84px;
+  height: 76px;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 5px var(--accent-tint-18);
+}
+
+/* ------------------------------------------------------------------ Pot */
+.c-pot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.c-pot__label {
+  font: var(--type-overline);
+  letter-spacing: var(--type-overline-tracking);
+  text-transform: uppercase;
+  color: var(--pot-label);
+}
+.c-pot--win .c-pot__label {
+  color: var(--accent);
+}
+.c-pot--prize .c-pot__label {
+  color: var(--color-prize);
+}
+.c-pot__amount {
+  font: var(--type-num-pot);
+  color: var(--color-text1);
+}
+.c-pot--phone .c-pot__amount {
+  font: var(--type-num-pot-phone);
+}
+.c-pot--phone.is-result .c-pot__amount {
+  font: 500 28px/32px var(--font-mono);
+}
+.c-pot__hand {
+  font: 500 16px/22px var(--font-sans);
+  color: var(--color-text1);
+}
+.c-pot--phone .c-pot__hand {
+  font-size: 14px;
+  line-height: 20px;
+}

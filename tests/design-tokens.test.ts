@@ -60,6 +60,8 @@ describe("raw colour check", () => {
     expect(find(`.white-card { color: var(--color-text1); background: transparent; fill: currentColor; }`, { css: true })).toEqual([]);
     expect(find(`document.getElementById("root"); const href = "#ledger";`)).toEqual([]);
     expect(find(`/* was #fff */ .x { color: var(--accent); }`, { css: true })).toEqual([]);
+    expect(find(`/* Spec: rgba(0,0,0,.6)\n   and #fff */\n.x { color: var(--accent); }`, { css: true })).toEqual([]);
+    expect(find(`/* note */\n.x { color: #fff; }`, { css: true })).toEqual([{ line: 2, text: "#fff", kind: "hex colour" }]);
   });
 
   it("passes on the web source today (legacy files are listed, and must be emptied before merge)", () => {

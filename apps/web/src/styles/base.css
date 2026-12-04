@@ -83,3 +83,27 @@ body {
   white-space: nowrap;
   border: 0;
 }
+
+/* Durations scaled by the animation-speed preference (foundations §6). */
+:root {
+  --t-xs: calc(var(--duration-xs) * var(--motion-speed));
+  --t-s: calc(var(--duration-s) * var(--motion-speed));
+  --t-m: calc(var(--duration-m) * var(--motion-speed));
+  --t-l: calc(var(--duration-l) * var(--motion-speed));
+  --t-xl: calc(var(--duration-xl) * var(--motion-speed));
+}
+
+/* 44x44 hit area for visuals smaller than 44 (foundations §7.2). */
+.c-hit {
+  position: relative;
+}
+.c-hit::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+.c-icon {
+  flex: none;
+  stroke-width: var(--size-icon-stroke);
+}

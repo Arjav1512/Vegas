@@ -35,9 +35,11 @@ const NAMED_IN_CSS = new RegExp(`(?<=[:\\s,(])(?:${NAMED.join("|")})(?=\\s*[;,)!
 /** Returns every raw colour in a file's text, with 1-based line numbers. */
 export function findRawColours(text, { css = false } = {}) {
   const hits = [];
-  const lines = text.split("\n");
+  // CSS comments (single- or multi-line) are documentation, not colours: blank them but keep line numbers.
+  const source = css ? text.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, " ")) : text;
+  const lines = source.split("\n");
   lines.forEach((line, i) => {
-    const code = css ? line.replace(/\/\*.*?\*\//g, "") : line.replace(/\/\/.*$/, "");
+    const code = css ? line : line.replace(/\/\/.*$/, "");
     for (const { name, re } of PATTERNS) {
       for (const m of code.matchAll(re)) hits.push({ line: i + 1, text: m[0], kind: name });
     }
