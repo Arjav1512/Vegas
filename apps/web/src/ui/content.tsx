@@ -28,11 +28,23 @@ export type EmojiName = keyof typeof EMOJI;
 export const REACTION_EMOJI: readonly EmojiName[] = ["thumbs-up", "tears-of-joy", "open-mouth", "loudly-crying", "fire", "clapping", "folded-hands", "clown"];
 export const QUICK_PHRASES = ["Nice hand", "GG", "Unlucky", "Ship it"] as const;
 
+/** The protocol's reaction characters (REACTIONS) in tray order, matching REACTION_EMOJI. */
+export const REACTION_CHARS: Readonly<Record<string, EmojiName>> = {
+  "👍": "thumbs-up",
+  "😂": "tears-of-joy",
+  "😮": "open-mouth",
+  "😭": "loudly-crying",
+  "🔥": "fire",
+  "👏": "clapping",
+  "🙏": "folded-hands",
+  "🤡": "clown",
+};
+
 export function Emoji({ name, size = 30, inline }: { readonly name: EmojiName; readonly size?: number | undefined; readonly inline?: boolean | undefined }) {
   return <img className={cx("c-emoji", inline && "c-emoji--inline")} src={`/emoji/${name}.svg`} width={size} height={size} alt={EMOJI[name]} role="img" draggable={false} />;
 }
 
-export function ReactionTray({ onReact, onPhrase, cooling }: { readonly onReact?: ((e: EmojiName) => void) | undefined; readonly onPhrase?: ((p: string) => void) | undefined; readonly cooling?: boolean | undefined }) {
+export function ReactionTray({ onReact, onPhrase, cooling, phrases = true }: { readonly onReact?: ((e: EmojiName) => void) | undefined; readonly onPhrase?: ((p: string) => void) | undefined; readonly cooling?: boolean | undefined; readonly phrases?: boolean | undefined }) {
   return (
     <div className="c-tray" role="group" aria-label="Reactions">
       <div className="c-tray__emoji">
@@ -42,14 +54,18 @@ export function ReactionTray({ onReact, onPhrase, cooling }: { readonly onReact?
           </button>
         ))}
       </div>
-      <hr className="c-tray__divider" />
-      <div className="c-tray__phrases">
-        {QUICK_PHRASES.map((p) => (
-          <Chip key={p} kind="action" disabled={cooling} onClick={() => onPhrase?.(p)}>
-            {p}
-          </Chip>
-        ))}
-      </div>
+      {phrases && (
+        <>
+          <hr className="c-tray__divider" />
+          <div className="c-tray__phrases">
+            {QUICK_PHRASES.map((p) => (
+              <Chip key={p} kind="action" disabled={cooling} onClick={() => onPhrase?.(p)}>
+                {p}
+              </Chip>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }

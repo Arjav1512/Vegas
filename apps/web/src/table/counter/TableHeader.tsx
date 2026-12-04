@@ -1,0 +1,172 @@
+// Table header (docs/design-system/components/header.md) and the Menu (screens/P1Menu.md), wired to the existing
+// table actions. Presentation plus local open/closed state only; every change goes out through `send` or callbacks.
+import { blindsAtLevel, type TableView } from "@vegas/protocol";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { gameLabel } from "../../game/tableModel";
+import { copyText } from "../../lib/clipboard";
+import { invitePath } from "../../lib/session";
+import { Header, Menu, type HeaderPill, type HeaderTool, type MenuItem } from "../../ui/panels";
+import { Switch, Tag } from "../../ui/controls";
+import type { Frame } from "../../game/seating";
+import type { useTableSocket } from "../useTableSocket";
+import type { Panel } from "../TableScreen";
+
+type Send = ReturnType<typeof useTableSocket>["send"];
+
+function mmss(ms: number): string {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+/** Header pills, in the order the design shows them. */
+export function headerPills(view: TableView, now: number): HeaderPill[] {
+  const pills: HeaderPill[] = [];
+  if (view.config.blindLevels && view.blinds.nextLevelAt) {
+    // "Level 2 · 2/4 in 8:12": the next level, its blinds, and when it starts.
+    const next = blindsAtLevel({ smallBlind: view.config.smallBlind, bigBlind: view.config.bigBlind, ante: view.config.ante }, view.blinds.level);
+    pills.push({
+      kind: "level",
+      text: (
+        <>
+          Level {view.blinds.level + 1} · {next.smallBlind}/{next.bigBlind} in <span className="num">{mmss(view.blinds.nextLevelAt - now)}</span>
+        </>
+      ),
+    });
+  }
+  if (view.you.seat === null) pills.push({ kind: "watching", text: "Watching" });
+  if (!view.started) pills.push({ kind: "not-started", text: "Not started" });
+  const me = view.seats.find((s) => s.seat === view.you.seat)?.player;
+  if (me?.status === "SITTING_OUT") pills.push({ kind: "sitting-out", text: "Sitting out" });
+  if (view.hand?.bombPot && view.hand.status !== "CLOSED") pills.push({ kind: "bomb", text: view.hand.boards.length > 1 ? "Bomb pot · double board" : "Bomb pot" });
+  else if (view.bombPotNext) pills.push({ kind: "bomb", text: "Bomb pot next hand" });
+  if (view.highHand) pills.push({ kind: "high-hand", text: `High hand: ${view.highHand.nickname} · ${view.highHand.handName}` });
+  if (view.jackpot) pills.push({ kind: "jackpot", text: <>Jackpot <span className="num">{view.jackpot.balance.toLocaleString("en-US")}</span></> });
+  // SPEC-GAP: "New settings next hand" and "Pausing after this hand" are not drawn; shown as neutral pills.
+  if (view.pendingSettings) pills.push({ kind: "not-started", text: "New settings next hand" });
+  if (view.pausePending) pills.push({ kind: "not-started", text: "Pausing after this hand" });
+  if (view.you.canManage && view.requests.length > 0) pills.push({ kind: "requests", text: view.requests.length === 1 ? "1 request" : `${view.requests.length} requests` });
+  return pills;
+}
+
+export interface TableHeaderProps {
+  readonly view: TableView;
+  readonly frame: Frame;
+  readonly send: Send;
+  readonly unread: number;
+  readonly open: Panel | null;
+  readonly onPanel: (p: Panel) => void;
+  readonly onAddChips: () => void;
+  readonly onReactions: () => void;
+  readonly reactionsOpen: boolean;
+  readonly onEndSession: () => void;
+  /** Phone: a toast takes the header slot (E3). */
+  readonly toast?: ReactNode;
+  /** Server time, for the level countdown. */
+  readonly now: number;
+}
+
+export function TableHeader({ view, frame, send, unread, open, onPanel, onAddChips, onReactions, reactionsOpen, onEndSession, toast, now }: TableHeaderProps) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const phone = frame === "phone";
+  const tools: HeaderTool[] = phone
+    ? [
+        { icon: "smile", label: "Reactions", onClick: onReactions, selected: reactionsOpen },
+        { icon: "chat", label: "Chat", onClick: () => onPanel("chat"), badge: unread || undefined, selected: open === "chat" },
+      ]
+    : [
+        { icon: "ledger", label: "Ledger", onClick: () => onPanel("ledger"), selected: open === "ledger" },
+        { icon: "log", label: "Hand log", onClick: () => onPanel("log"), selected: open === "log" },
+        { icon: "smile", label: "Reactions", onClick: onReactions, selected: reactionsOpen },
+        { icon: "chat", label: "Chat", onClick: () => onPanel("chat"), badge: unread || undefined, selected: open === "chat" },
+      ];
+  const menu: HeaderTool = { icon: phone ? "menu" : "more", label: "Menu", onClick: () => setMenuOpen((o) => !o), selected: menuOpen };
+  const next = view.config.blindLevels && view.blinds.nextLevelAt ? blindsAtLevel({ smallBlind: view.config.smallBlind, bigBlind: view.config.bigBlind, ante: view.config.ante }, view.blinds.level) : null;
+  return (
+    <div className="t-header" data-testid="table-header">
+      <Header
+        phone={phone}
+        tableName={view.name}
+        game={gameLabel(view)}
+        pills={headerPills(view, now)}
+        tools={tools}
+        menu={menu}
+        sub={
+          <>
+            {gameLabel(view)}
+            {next && view.blinds.nextLevelAt && (
+              <>
+                {" · "}
+                {next.smallBlind}/{next.bigBlind} in {mmss(view.blinds.nextLevelAt - now)}
+              </>
+            )}
+          </>
+        }
+        badge={phone && view.you.canManage && view.requests.length > 0 ? { text: view.requests.length === 1 ? "1 seat request" : `${view.requests.length} seat requests` } : undefined}
+        toast={toast}
+      />
+      {menuOpen && <TableMenu view={view} frame={frame} send={send} onPanel={onPanel} onAddChips={onAddChips} onEndSession={onEndSession} onClose={() => setMenuOpen(false)} />}
+    </div>
+  );
+}
+
+function TableMenu({ view, frame, send, onPanel, onAddChips, onEndSession, onClose }: { view: TableView; frame: Frame; send: Send; onPanel: (p: Panel) => void; onAddChips: () => void; onEndSession: () => void; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [copied, setCopied] = useState(false);
+  const me = view.seats.find((s) => s.seat === view.you.seat)?.player;
+  const away = me?.status === "SITTING_OUT";
+  const invite = invitePath(view.tableId);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node) && !(e.target as HTMLElement).closest?.('[aria-label="Menu"]')) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onDown);
+    ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onDown);
+    };
+  }, [onClose]);
+  const run = (fn: () => void) => () => {
+    fn();
+    onClose();
+  };
+  const pausedOrPending = view.paused || view.pausePending;
+  const items: MenuItem[] = [
+    { id: "settings", label: view.you.canManage ? "Game settings" : "Table rules", icon: "settings", onSelect: run(() => onPanel("game")) },
+    ...(view.you.canManage ? [{ id: "players", label: "Players", icon: "user" as const, trailing: view.requests.length > 0 ? <Tag variant="accent">{view.requests.length} request{view.requests.length > 1 ? "s" : ""}</Tag> : undefined, onSelect: run(() => onPanel("players")) }] : []),
+    ...(frame === "phone"
+      ? [
+          { id: "ledger", label: "Ledger", icon: "ledger" as const, onSelect: run(() => onPanel("ledger")) },
+          { id: "log", label: "Hand log", icon: "log" as const, onSelect: run(() => onPanel("log")) },
+        ]
+      : []),
+    // SPEC-GAP: Preferences is a tab of the settings window in the design; kept as a direct menu item until P4.
+    { id: "prefs", label: "Preferences", icon: "eye", onSelect: run(() => onPanel("prefs")) },
+    ...(me
+      ? [
+          { id: "chips", label: "Add chips", icon: "plus" as const, divider: true, onSelect: run(onAddChips) },
+          {
+            id: "away",
+            label: "Sit out next hand",
+            icon: "clock" as const,
+            trailing: <Switch checked={away} label="Sit out next hand" onChange={() => void send({ type: away ? "SIT_IN" : "SIT_OUT" })} />,
+            onSelect: () => void send({ type: away ? "SIT_IN" : "SIT_OUT" }),
+          },
+          { id: "stand", label: "Stand up", icon: "door" as const, onSelect: run(() => void send({ type: "LEAVE_SEAT" })) },
+        ]
+      : []),
+    ...(invite ? [{ id: "invite", label: copied ? "Link copied" : "Copy invite link", icon: "link" as const, divider: true, onSelect: () => void copyText(location.origin + invite).then(setCopied) }] : []),
+    // Verify shuffle ships with the provably fair shuffle (NEW-FUNCTIONALITY.md): shown disabled during the session.
+    { id: "verify", label: "Verify shuffle", icon: "shield", sub: "Verifiable when the session ends", disabled: true },
+    ...(view.you.canManage && view.started && !view.ended ? [{ id: "pause", label: pausedOrPending ? "Resume game" : "Pause game", icon: pausedOrPending ? ("play" as const) : ("pause" as const), divider: true, onSelect: run(() => void send({ type: pausedOrPending ? "RESUME" : "PAUSE" })) }] : []),
+    ...(view.you.isHost && !view.ended ? [{ id: "end", label: "End session", icon: "power" as const, danger: true, onSelect: run(onEndSession) }] : []),
+  ];
+  const role = view.you.isHost ? "host" : view.you.isCohost ? "co-host" : view.you.seat !== null ? "player" : "watching";
+  return (
+    <div ref={ref} className={`t-menu t-menu--${frame}`}>
+      <Menu label="Menu" head={{ name: view.name, sub: `You · ${role}` }} items={items} />
+    </div>
+  );
+}

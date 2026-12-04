@@ -1,0 +1,174 @@
+/* Counter table screen: the scaled stage and the placement of its parts (foundations §3). Tokens only. */
+
+.t-app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--color-bg);
+  color: var(--color-text1);
+  font: var(--type-body);
+  font-feature-settings: var(--font-feature-settings);
+}
+/* The pre-Counter stylesheet draws an outline on focus; the Counter focus ring is the box-shadow from base.css. */
+.t-app :focus-visible {
+  outline: none;
+}
+.t-stage {
+  position: absolute;
+  transform-origin: 0 0;
+}
+.t-header-slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  z-index: var(--z-banner);
+}
+.t-header {
+  position: relative;
+}
+.t-menu {
+  position: absolute;
+  z-index: var(--z-popover);
+  border: var(--border-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-card-l);
+  box-shadow: var(--shadow-popover);
+}
+.t-menu--desktop {
+  right: var(--space-10);
+  top: 56px;
+}
+.t-menu--phone {
+  left: var(--space-4);
+  top: 52px;
+}
+.t-seat {
+  z-index: var(--z-seat);
+}
+.t-bet {
+  z-index: var(--z-bet);
+}
+.t-pot,
+.t-board {
+  z-index: var(--z-board);
+}
+.t-console {
+  z-index: var(--z-console);
+}
+.t-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: var(--z-reaction);
+}
+.t-fx > * {
+  pointer-events: auto;
+}
+
+/* Console layout helpers */
+.t-col-pad {
+  padding-top: 26px;
+}
+.t-gap8 {
+  display: grid;
+  gap: var(--space-4);
+}
+.t-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+.t-stack-center {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+}
+.t-fill {
+  position: relative;
+  height: 100%;
+}
+.t-hand {
+  position: relative;
+  height: 100%;
+}
+.t-bank {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.t-bank > * {
+  pointer-events: auto;
+}
+.t-after-actions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 96px;
+  display: grid;
+  gap: var(--space-4);
+}
+.t-turn {
+  position: absolute;
+  inset: 0;
+}
+
+/* Phone console: hand at the top (12-14), status from 112-120, action row at 264 (console.md). */
+.t-phone-top {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+}
+.t-phone-top .c-you {
+  padding-top: 0;
+}
+.t-phone-status {
+  position: absolute;
+  left: 13px;
+  right: 13px;
+  top: 116px;
+}
+.t-phone-status .c-status {
+  position: static;
+}
+.t-phone-next {
+  position: absolute;
+  left: 13px;
+  right: 13px;
+  top: 214px;
+}
+.t-phone-next .c-status {
+  position: static;
+}
+.t-phone-action {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.t-react {
+  position: absolute;
+  z-index: var(--z-popover);
+}
+.t-react--desktop {
+  left: 900px;
+  top: 62px;
+}
+.t-react--phone {
+  left: 8px;
+  top: 590px;
+}
+.t-dialog-text {
+  margin: 0;
+  font: var(--type-body);
+  color: var(--color-text2);
+}
+
+.t-app--phone .t-hand {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}

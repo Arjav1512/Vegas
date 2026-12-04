@@ -1,0 +1,43 @@
+// Dev-only screen harness: /dev/screen/<Screen>?frame=desktop|phone renders the real Counter table from a fixed
+// fixture at the reference frame size (scale 1, no motion), for comparison with docs/design-system/reference/ and
+// for the Playwright visual snapshots. Never bundled by `vite build`.
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import "../styles/tokens.css";
+import "../styles/base.css";
+import "../styles.css";
+import { CounterTable } from "../table/counter/CounterTable";
+import { frameSize, type Frame } from "../game/seating";
+import { NOW, SCREENS } from "./fixtures";
+
+const name = decodeURIComponent(location.pathname.replace(/^\/dev\/screen\/?/, ""));
+const frame: Frame = new URLSearchParams(location.search).get("frame") === "phone" ? "phone" : "desktop";
+const root = document.getElementById("root");
+if (!root) throw new Error("Missing #root element");
+const fx = SCREENS[name];
+const { w, h } = frameSize(frame);
+const noop = () => undefined;
+const send = (() => Promise.resolve({ type: "ACK" })) as never;
+
+createRoot(root).render(
+  <StrictMode>
+    {fx ? (
+      <CounterTable
+        view={fx.view}
+        now={NOW}
+        fit={{ frame, scale: 1, left: 0, top: 0, width: w, height: h, wide: false }}
+        onPickSeat={noop}
+        header={{ send, unread: 0, open: null, onPanel: noop, onAddChips: noop, onReactions: noop, reactionsOpen: false, onEndSession: noop }}
+        console={{ send, pending: false, onAct: noop, onSit: noop, onAddChips: noop, onChat: noop, onSettings: noop, initialPreAction: fx.preAction }}
+      />
+    ) : (
+      <ul style={{ fontFamily: "var(--font-sans)", color: "var(--color-text1)" }}>
+        {Object.keys(SCREENS).map((k) => (
+          <li key={k}>
+            <a href={`/dev/screen/${k}?frame=desktop`}>{k} desktop</a> · <a href={`/dev/screen/${k}?frame=phone`}>phone</a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </StrictMode>,
+);

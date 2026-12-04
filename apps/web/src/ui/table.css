@@ -275,7 +275,8 @@
   transform: translate(-50%, -50%);
   z-index: var(--z-reaction);
 }
-.c-seat--folded {
+/* Folded: the seat dims to .38; the dealer button stays readable (S6: Ollie folded, dealer button bright). */
+.c-seat--folded > :not(.c-seat__dealer) {
   opacity: 0.38;
 }
 .c-seat--away .c-seat__name,
@@ -386,7 +387,7 @@
   border-color: var(--accent);
   box-shadow: var(--shadow-plate-acting);
 }
-.c-plate--folded > * {
+.c-plate--folded > :not(.c-plate__dealer) {
   opacity: 0.42;
 }
 .c-plate--away {

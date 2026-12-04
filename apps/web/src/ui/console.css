@@ -503,29 +503,32 @@
   right: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
 }
 .c-status__kicker {
+  margin-bottom: var(--space-6);
   font: var(--type-overline);
   letter-spacing: var(--type-overline-tracking);
   text-transform: uppercase;
   color: var(--color-text3);
 }
-.c-status__title-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
 .c-status__title {
   font: var(--type-title-m);
   letter-spacing: var(--type-title-m-tracking);
 }
+.c-status__timer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-top: var(--space-8);
+  min-height: 20px;
+}
 .c-status__time {
-  font: var(--type-num-s);
+  margin-left: auto;
+  font: 500 15px/20px var(--font-mono);
   color: var(--color-text1);
 }
 .c-status__bar {
+  flex: 1;
   display: block;
   height: 4px;
   border-radius: var(--radius-pill);
@@ -538,6 +541,39 @@
   background: var(--accent);
 }
 .c-status__line {
+  margin-top: var(--space-6);
   font: var(--type-body-s);
   color: var(--color-text2);
+}
+.c-status__line .num {
+  color: var(--color-text1);
+}
+
+/* Phone status (S6 phone): title 16/22 with the time on its row, the bar under it, then the line. */
+.c-status--compact .c-status__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.c-status--compact .c-status__title {
+  font: 600 16px/22px var(--font-sans);
+  letter-spacing: 0;
+}
+.c-status--compact .c-status__timer {
+  margin-top: var(--space-4);
+  min-height: 4px;
+}
+.c-status--compact .c-status__line {
+  margin-top: var(--space-6);
+}
+/* Phone console parts are positioned against the whole console. */
+.c-pre--phone {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  pointer-events: none;
+}
+.c-pre--phone .c-pre__group {
+  pointer-events: auto;
 }

@@ -1,0 +1,79 @@
+// Seat placement and what the Counter table shows (game/seating.ts, game/tableModel.ts), checked against the reference
+// screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
+import { describe, expect, it } from "vitest";
+import { anchorSeat, betCenter, seatSlots, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
+import { bets, boardModel, consoleMode, facingLine, orderLine, potModel, presetLabel, seatModel, toCall } from "../src/game/tableModel";
+import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
+
+const s6 = SCREENS.S6PreActions!.view;
+const s6b = SCREENS.S6bPreActionsBet!.view;
+
+describe("seat placement", () => {
+  it("puts you at the console and the others clockwise through slots 2-9", () => {
+    const slots = seatSlots(9, 1);
+    expect([...slots]).toEqual([
+      [2, 2],
+      [3, 3],
+      [4, 4],
+      [5, 5],
+      [6, 6],
+      [7, 7],
+      [8, 8],
+      [9, 9],
+    ]);
+    expect(seatSlots(9, 4).get(5)).toBe(2);
+    expect(seatSlots(9, 4).get(3)).toBe(9);
+  });
+
+  it("matches the S6 seat boxes (centre - 64, centre - 28)", () => {
+    const maya = slotCenter("desktop", 6);
+    expect([maya.x - 64, maya.y - 28]).toEqual([779, 81]);
+    const sam = slotCenter("phone", 2);
+    expect([sam.x - 40, sam.y - 36]).toEqual([10, 274]);
+  });
+
+  it("places the S6b bet 120 px below a top seat on desktop and 55 px on phone", () => {
+    expect(betCenter("desktop", 6)).toEqual({ x: 843, y: 229 });
+    expect(betCenter("phone", 6)).toEqual({ x: 242, y: 181 });
+  });
+
+  it("covers every table size, and anchors watchers on the first open seat", () => {
+    for (let n = 2; n <= 9; n++) expect(SLOT_SETS[n]).toHaveLength(n - 1);
+    const view = baseView({ you: { ...baseView().you, seat: null }, seats: baseView().seats.map((s) => (s.seat === 4 ? { ...s, player: null } : s)) });
+    expect(anchorSeat(view)).toBe(4);
+    expect(stagePercentPositions("desktop", 9, 1).get(1)!.y).toBeGreaterThan(70);
+  });
+});
+
+describe("table model on S6", () => {
+  it("shows Maya acting with 18 of 30 seconds, Sam away, the folded seats and Ollie's dealer button", () => {
+    expect(seatModel(s6, 6, NOW)).toMatchObject({ state: "acting", secondsLeft: 18, totalSeconds: 30, backs: 2 });
+    expect(seatModel(s6, 4, NOW).state).toBe("away");
+    expect(seatModel(s6, 5, NOW).state).toBe("folded");
+    expect(seatModel(s6, 8, NOW)).toMatchObject({ state: "in", backs: 2 });
+    expect(seatModel(s6, 9, NOW)).toMatchObject({ state: "folded", dealer: true });
+  });
+
+  it("reads the pot, the flop and the console", () => {
+    expect(potModel(s6)).toMatchObject({ label: "Pot", amount: "60", tone: "pot" });
+    expect(boardModel(s6)).toEqual([{ cards: ["Kh", "9s", "4d"], states: {}, label: undefined, tag: undefined, winner: undefined }]);
+    expect(consoleMode(s6)).toBe("pre-actions");
+    expect(orderLine(s6)).toBe("Then Leo, then you.");
+    expect(toCall(s6)).toBe(0);
+  });
+
+  it("on S6b: Maya's bet of 20 faces you, and the pot excludes it", () => {
+    expect(bets(s6b)).toEqual([{ seat: 6, amount: 20 }]);
+    expect(potModel(s6b)!.amount).toBe("60");
+    expect(facingLine(s6b)).toBe("Maya bet 20.");
+    expect(orderLine(s6b)).toBe("Then you.");
+    expect(toCall(s6b)).toBe(20);
+  });
+});
+
+describe("raise preset labels", () => {
+  it("use the design's words, and call the pot-limit ceiling Pot", () => {
+    expect(["Min", "½ Pot", "¾ Pot", "Max", "All-in"].map((l) => presetLabel(l, true))).toEqual(["Min", "½ pot", "¾ pot", "Pot", "All-in"]);
+    expect(presetLabel("Max", false)).toBe("Max");
+  });
+});

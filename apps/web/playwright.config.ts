@@ -15,6 +15,8 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never", outputFolder: "e2e-report" }]] : "list",
   outputDir: "e2e-results",
+  // Visual baselines live in one folder, named by screen and frame; only Linux (CI) runs them (e2e/visual.spec.ts).
+  snapshotPathTemplate: "{testDir}/__screenshots__/{arg}{ext}",
   use: {
     ...devices["Desktop Chrome"],
     channel: "chrome",

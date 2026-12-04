@@ -11,8 +11,10 @@ export function rankText(card: string): string {
   return card[0] === "T" ? "10" : card[0]!;
 }
 
+/** The suit glyph with the text-presentation selector (U+FE0E), so no platform draws it as a colour emoji. */
 export function suitSymbol(card: string): string {
-  return SUIT_SYMBOLS[card[1]!] ?? "?";
+  const s = SUIT_SYMBOLS[card[1]!];
+  return s ? `${s}\uFE0E` : "?";
 }
 
 export function suitName(card: string): string {

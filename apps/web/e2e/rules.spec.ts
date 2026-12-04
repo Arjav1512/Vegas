@@ -1,6 +1,6 @@
 // Step 3 (game features): the settings window and the home-game rules at the table.
 import { expect, test, type Page } from "@playwright/test";
-import { actionPanel, actor, boardCount, createTable, joinAndSit, newPlayer, startGame } from "./helpers";
+import { actionPanel, actor, boardCount, createTable, joinAndSit, newPlayer, startGame, handNumber } from "./helpers";
 
 async function gameSettings(page: Page) {
   await page.getByRole("button", { name: "Menu" }).click();
@@ -30,7 +30,7 @@ test("settings window: Update on next hand, presets in the host's browser, read-
   await expect(s.getByRole("list", { name: "Saved presets" })).toContainText("Friday 2/4");
   await ana.page.screenshot({ path: test.info().outputPath("game-settings.png") });
   await update.click();
-  await expect(ana.page.locator(".title-pills")).toContainText("New settings next hand");
+  await expect(ana.page.getByTestId("table-header")).toContainText("New settings next hand");
   await expect(s).toContainText("Saved changes apply from the next hand.");
   await ana.page.keyboard.press("Escape");
 
@@ -44,8 +44,9 @@ test("settings window: Update on next hand, presets in the host's browser, read-
   // Finish the hand: the next one uses 2/4.
   const first = await actor([ana, ben]);
   await actionPanel(first).getByRole("button", { name: /^Fold/ }).click();
-  await expect(ana.page.locator(".table-title")).toContainText("NLHE 2/4 · Hand 2", { timeout: 20_000 });
-  await expect(ana.page.locator(".title-pills")).not.toContainText("New settings next hand");
+  await expect.poll(() => handNumber(ana), { timeout: 20_000 }).toBe(2);
+  await expect(ana.page.getByTestId("table-header")).toContainText("NLH 2/4");
+  await expect(ana.page.getByTestId("table-header")).not.toContainText("New settings next hand");
 
   // The preset is still there after a reload.
   await ana.page.reload();
@@ -65,8 +66,8 @@ test("run it twice: both players asked, votes shown live, two runs dealt", async
   await startGame(ana);
 
   const first = await actor([ana, ben]);
+  await first.page.getByRole("group", { name: "Raise amount" }).getByRole("radio", { name: /^All-in / }).click();
   await first.page.keyboard.press("r");
-  await first.page.getByRole("group", { name: "Raise amount" }).getByRole("button", { name: "All-in" }).click();
   await first.page.keyboard.press("Enter");
   await expect(actionPanel(first)).toBeHidden();
   const second = await actor([ana, ben]);
@@ -79,7 +80,7 @@ test("run it twice: both players asked, votes shown live, two runs dealt", async
   await ben.page.getByRole("dialog", { name: "Run it twice?" }).getByRole("button", { name: "Twice" }).click();
   await expect(ana.page.getByLabel(/^Run 2: /)).toBeVisible({ timeout: 10_000 });
   await expect(ana.page.getByLabel(/^Run 1: /)).toBeVisible();
-  await expect(ana.page.locator(".result")).toContainText("run 2");
+  await expect(ana.page.getByTestId("result")).toContainText("run 2");
   await ana.page.screenshot({ path: test.info().outputPath("run-twice.png") });
 });
 
@@ -102,21 +103,21 @@ test("after the hand: show cards and rabbit hunt; bomb pot called by the host", 
   await first.page.getByRole("group", { name: "After the hand" }).getByRole("button", { name: "Show some…" }).click();
   await first.page.locator(".pick-card").first().click();
   await first.page.getByRole("button", { name: "Show 1" }).click();
-  await expect(first.page.locator(".rabbit-label")).toBeVisible();
-  await expect(first.page.locator(".rabbit-card")).toHaveCount(5);
-  await expect(other.page.getByLabel(new RegExp(`^${first.name} shows `))).toBeVisible();
+  await expect(first.page.getByTestId("rabbit-label")).toBeVisible();
+  await expect(first.page.getByTestId("board").getByRole("img", { name: /rabbit card$/ })).toHaveCount(5);
+  await expect(other.page.getByRole("group", { name: new RegExp(`^${first.name}, \\d+, shown`) })).toBeVisible();
   await first.page.screenshot({ path: test.info().outputPath("rabbit.png") });
 
   // Bomb pot for the next hand, called from the settings window.
   const g = await gameSettings(ana.page);
   await g.getByRole("button", { name: "Bomb pot next hand" }).click();
-  await expect(ben.page.locator(".title-pills")).toContainText("Bomb pot next hand");
+  await expect(ben.page.getByTestId("table-header")).toContainText("Bomb pot next hand");
   await ana.page.keyboard.press("Escape");
   // If another hand already started, fold through it: the bomb pot is the next hand dealt.
   await expect
     .poll(
       async () => {
-        if (await ana.page.locator(".bomb-badge").isVisible()) return true;
+        if (await ana.page.getByTestId("table-header").getByText(/^Bomb pot( · double board)?$/).isVisible()) return true;
         for (const p of [ana, ben]) {
           const fold = actionPanel(p).getByRole("button", { name: /^Fold/ });
           if (await fold.isVisible()) await fold.click().catch(() => undefined);

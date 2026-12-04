@@ -1,0 +1,31 @@
+// Visual snapshots of the Counter screens that match their reference (docs/design-system/reference/), rendered from
+// the dev screen fixtures (/dev/screen/<Screen>) at the reference frame size with motion off.
+//
+// Baselines are generated on Linux in CI (fonts anti-alias differently on macOS), so these run only on Linux. To
+// regenerate them, push a commit whose message contains [visual-baselines]: the "visual baselines" CI job runs with
+// --update-snapshots and uploads the images as an artifact to commit into e2e/__screenshots__/.
+import { expect, test } from "@playwright/test";
+
+/** Screens whose comparison with the reference has been reviewed (Counter build, step 3). */
+export const MATCHED: ReadonlyArray<readonly [screen: string, frame: "desktop" | "phone"]> = [
+  ["S6PreActions", "desktop"],
+  ["S6PreActions", "phone"],
+  ["S6bPreActionsBet", "desktop"],
+  ["S6bPreActionsBet", "phone"],
+];
+
+const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } } as const;
+
+test.describe("visual snapshots", () => {
+  test.skip(process.platform !== "linux", "baselines are generated on Linux CI");
+  for (const [screen, frame] of MATCHED) {
+    test(`${screen} ${frame}`, async ({ page }) => {
+      await page.setViewportSize(SIZES[frame]);
+      await page.goto(`/dev/screen/${screen}?frame=${frame}`);
+      await expect(page.getByTestId("table")).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      // Small tolerance for anti-aliasing only.
+      await expect(page).toHaveScreenshot(`${screen}-${frame}.png`, { maxDiffPixelRatio: 0.005, threshold: 0.2, animations: "disabled" });
+    });
+  }
+});

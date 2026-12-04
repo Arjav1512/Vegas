@@ -298,8 +298,13 @@ export function Field({ label, hideLabel, size = "default", icon, suffix, hint, 
 
 // ---------------------------------------------------------------- Kbd
 
-export function Kbd({ children }: { readonly children: ReactNode }) {
-  return <kbd className="c-kbd">{children}</kbd>;
+/** Key label. `decorative` hides it from screen readers when the control already names the key (aria-keyshortcuts). */
+export function Kbd({ children, decorative }: { readonly children: ReactNode; readonly decorative?: boolean | undefined }) {
+  return (
+    <kbd className="c-kbd" aria-hidden={decorative || undefined}>
+      {children}
+    </kbd>
+  );
 }
 
 // ---------------------------------------------------------------- Section header and settings row (foundations §3.1)

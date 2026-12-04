@@ -40,14 +40,19 @@
   font: 600 var(--rank) / var(--rank-line) var(--font-sans);
   letter-spacing: -0.02em;
 }
+.c-suit {
+  display: block;
+  flex: none;
+}
 .c-card__suit {
-  font-size: var(--suit);
-  line-height: 1;
+  width: calc(var(--suit) * 0.72);
+  height: calc(var(--suit) * 0.72);
+  margin-top: calc(var(--suit) * 0.22);
 }
 .c-card__pip {
   align-self: flex-end;
-  font-size: var(--pip);
-  line-height: 0.8;
+  width: calc(var(--pip) * 0.85);
+  height: calc(var(--pip) * 0.85);
 }
 
 /* Large index preference: rank 0.373 x height (700), suit stacked, no pip. */
@@ -63,7 +68,8 @@
 }
 [data-large-index="true"] .c-card:not(.no-large) .c-card__suit,
 .c-card.is-large .c-card__suit {
-  font-size: var(--large-suit);
+  width: calc(var(--large-suit) * 0.8);
+  height: calc(var(--large-suit) * 0.8);
 }
 [data-large-index="true"] .c-card:not(.no-large) .c-card__pip,
 .c-card.is-large .c-card__pip {
@@ -81,7 +87,9 @@
   font: 600 var(--font) / 1 var(--font-sans);
 }
 .c-card--mini .c-card__suit {
-  font-size: calc(var(--font) * 0.8);
+  width: calc(var(--font) * 0.62);
+  height: calc(var(--font) * 0.62);
+  margin-top: 1px;
 }
 /* Double-board phone: 53x60, rank 24 + suit 19 side by side. */
 .c-card--double-phone {
@@ -99,7 +107,9 @@
   letter-spacing: -0.02em;
 }
 .c-card--double-phone .c-card__suit {
-  font-size: 19px;
+  width: 14px;
+  height: 14px;
+  margin-top: 0;
 }
 
 /* States */

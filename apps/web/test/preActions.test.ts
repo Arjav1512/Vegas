@@ -1,6 +1,6 @@
 import type { LegalView } from "@vegas/protocol";
 import { describe, expect, it } from "vitest";
-import { keepPreAction, preActionOptions, resolvePreAction, shortcutFor } from "../src/lib/preActions";
+import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor } from "../src/lib/preActions";
 
 const free: LegalView = { canCheck: true, callAmount: 0, raise: { kind: "BET", min: 2, max: 100 }, allInTo: 100, presets: [] };
 const facing: LegalView = { canCheck: false, callAmount: 10, raise: { kind: "RAISE", min: 20, max: 100 }, allInTo: 100, presets: [] };
@@ -34,7 +34,14 @@ describe("keepPreAction", () => {
   });
   it("offers three pills in the action-button slots, labels on one line", () => {
     expect(preActionOptions(0).map((o) => o.label)).toEqual(["Check / Fold", "Check", "Call any"]);
-    expect(preActionOptions(20).map((o) => o.label)).toEqual(["Check / Fold", "Call 20", "Call any"]);
+    // Facing a bet (S6b): Fold · Call N · Call any, keys F / C / A; no bet: F / K / C.
+    expect(preActionOptions(20).map((o) => o.label)).toEqual(["Fold", "Call 20", "Call any"]);
+    expect(preActionOptions(20).map((o) => o.key)).toEqual(["F", "C", "A"]);
+    expect(preActionOptions(0).map((o) => o.key)).toEqual(["F", "K", "C"]);
+    expect(preActionOptions(0)[0]!.rule).toBe("Checks if it can. Folds if anyone bets.");
+    expect(preActionForKey("a", 20)).toBe("callAny");
+    expect(preActionForKey("c", 0)).toBe("callAny");
+    expect(preActionForKey("k", 20)).toBeNull();
   });
   it("drops Check when someone bets, keeps Check / Fold and Call any", () => {
     expect(keepPreAction("check", s("1:FLOP", 0), s("1:FLOP", 10))).toBeNull();
@@ -51,7 +58,7 @@ describe("shortcutFor", () => {
     expect(shortcutFor("k", free, false)).toBe("CHECK");
     expect(shortcutFor("k", facing, false)).toBeNull();
     expect(shortcutFor("c", facing, false)).toBe("CALL");
-    expect(shortcutFor("c", free, false)).toBeNull();
+    expect(shortcutFor("c", free, false)).toBe("CHECK");
     expect(shortcutFor("r", facing, false)).toBe("OPEN_RAISE");
     expect(shortcutFor("r", { ...facing, raise: null }, false)).toBeNull();
   });

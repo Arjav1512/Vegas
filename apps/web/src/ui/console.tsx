@@ -72,12 +72,17 @@ export function HandPanel({ cards, stack, phone, label, sub, boards, pill, folde
         ))}
       </div>
       <div className="c-hand__info">
-        <span className="c-hand__stack num">{stack}</span>
-        {pill && (
+        <span className="c-hand__stack num" data-testid="hero-stack">
+          {stack}
+        </span>
+        {/* Desktop keeps the 22 px amount-pill row even when empty, so the label never moves (hand-panel.md). */}
+        {(pill || !phone) && (
           <span className="c-hand__pill">
-            <AmountPill variant={pill.variant} phone={phone}>
-              {pill.text}
-            </AmountPill>
+            {pill && (
+              <AmountPill variant={pill.variant} phone={phone}>
+                {pill.text}
+              </AmountPill>
+            )}
           </span>
         )}
         {folded ? (
@@ -224,7 +229,7 @@ export function RaiseSizing(p: ActionPanelProps) {
         size="raise"
         label="Raise presets"
         value={presetValue}
-        options={p.presets.map((x) => ({ value: x.label, label: x.label, sub: x.amount }))}
+        options={p.presets.map((x) => ({ value: x.label, label: x.label, sub: x.amount, ariaLabel: `${x.label} ${x.amount}` }))}
         onChange={(v) => {
           const preset = p.presets.find((x) => x.label === v);
           if (preset) p.onAmount?.(preset.amount);
@@ -236,12 +241,12 @@ export function RaiseSizing(p: ActionPanelProps) {
 }
 
 /** Fold / Call (or Check) / Raise in the action footprint, plus the time bank on desktop. */
-export function TurnActions(p: Pick<ActionPanelProps, "phone" | "toCall" | "raiseText" | "canRaise" | "onFold" | "onCall" | "onRaise" | "timeBank">) {
+export function TurnActions(p: Pick<ActionPanelProps, "phone" | "toCall" | "raiseText" | "canRaise" | "onFold" | "onCall" | "onRaise" | "timeBank"> & { readonly foldLabel?: string | undefined; readonly disabled?: boolean | undefined }) {
   const actions = (
     <div className={cx("c-actions", p.phone && "c-actions--phone")}>
-      <ActionSlot variant="secondary" label="Fold" hint="F" phone={p.phone} onClick={p.onFold} />
-      <ActionSlot variant="secondary" label={p.toCall > 0 ? `Call ${p.toCall}` : "Check"} hint="C" phone={p.phone} onClick={p.onCall} />
-      <ActionSlot variant="primary" label={p.raiseText} hint="R" phone={p.phone} onClick={p.onRaise} disabled={p.canRaise === false} />
+      <ActionSlot variant="secondary" label={p.foldLabel ?? "Fold"} hint="F" phone={p.phone} onClick={p.onFold} disabled={p.disabled} />
+      <ActionSlot variant="secondary" label={p.toCall > 0 ? `Call ${p.toCall}` : "Check"} hint="C" phone={p.phone} onClick={p.onCall} disabled={p.disabled} />
+      {p.canRaise === false && p.raiseText === "" ? <span aria-hidden="true" /> : <ActionSlot variant="primary" label={p.raiseText} hint="R" phone={p.phone} onClick={p.onRaise} disabled={p.canRaise === false || p.disabled} />}
     </div>
   );
   if (p.phone) return actions;
@@ -264,11 +269,11 @@ export function ActionPanel(p: ActionPanelProps) {
   );
 }
 
-function ActionSlot({ variant, label, hint, phone, onClick, disabled }: { variant: "primary" | "secondary"; label: string; hint: string; phone?: boolean | undefined; onClick?: (() => void) | undefined; disabled?: boolean }) {
+function ActionSlot({ variant, label, hint, phone, onClick, disabled }: { variant: "primary" | "secondary"; label: string; hint: string; phone?: boolean | undefined; onClick?: (() => void) | undefined; disabled?: boolean | undefined }) {
   return (
     <button type="button" className={cx("c-slot-btn", `c-btn--${variant}`, "c-btn", phone && "c-slot-btn--phone")} onClick={onClick} disabled={disabled} aria-keyshortcuts={hint}>
       <span className="c-slot-btn__label">{label}</span>
-      {!phone && <Kbd>{hint}</Kbd>}
+      {!phone && <Kbd decorative>{hint}</Kbd>}
     </button>
   );
 }
@@ -334,7 +339,7 @@ export function PreActions({ options, selected, onSelect, phone, disabled, force
             >
               {on && <Icon name="check" size={phone ? 16 : 20} stroke={2.2} />}
               <span className="c-pre__label">{o.label}</span>
-              {!phone && <Kbd>{o.key}</Kbd>}
+              {!phone && <Kbd decorative>{o.key}</Kbd>}
             </button>
           );
         })}
@@ -366,19 +371,36 @@ export function ConsoleFootnote({ children }: { readonly children: ReactNode }) 
   return <p className="c-footnote">{children}</p>;
 }
 
-/** Mid-column status: title, optional timer value and bar, and a line under it. */
-export function ConsoleStatus({ kicker, title, time, progress, line }: { readonly kicker?: string | undefined; readonly title: ReactNode; readonly time?: string | undefined; readonly progress?: number | undefined; readonly line?: ReactNode }) {
+/** Mid-column status: kicker, title, the countdown bar with its time beside it, and a line under it (S6). */
+export function ConsoleStatus({ kicker, title, time, progress, line, compact }: { readonly kicker?: string | undefined; readonly title: ReactNode; readonly time?: string | undefined; readonly progress?: number | undefined; readonly line?: ReactNode; readonly compact?: boolean | undefined }) {
+  // Phone (compact): the time sits on the title row and the bar runs full width under it (S6 phone).
+  const bar =
+    progress !== undefined ? (
+      <span className="c-status__bar">
+        <span style={{ width: `${Math.max(0, Math.min(1, progress)) * 100}%` }} />
+      </span>
+    ) : null;
   return (
-    <div className="c-status">
+    <div className={cx("c-status", compact && "c-status--compact")}>
       {kicker && <span className="c-status__kicker">{kicker}</span>}
-      <div className="c-status__title-row">
-        <span className="c-status__title">{title}</span>
-        {time && <span className="c-status__time num">{time}</span>}
-      </div>
-      {progress !== undefined && (
-        <span className="c-status__bar">
-          <span style={{ width: `${Math.max(0, Math.min(1, progress)) * 100}%` }} />
-        </span>
+      {compact ? (
+        <>
+          <div className="c-status__row">
+            {title !== "" && <span className="c-status__title">{title}</span>}
+            {time && <span className="c-status__time num">{time}</span>}
+          </div>
+          {bar && <div className="c-status__timer">{bar}</div>}
+        </>
+      ) : (
+        <>
+          {title !== "" && <span className="c-status__title">{title}</span>}
+          {(bar || time) && (
+            <div className="c-status__timer">
+              {bar}
+              {time && <span className="c-status__time num">{time}</span>}
+            </div>
+          )}
+        </>
       )}
       {line && <span className="c-status__line">{line}</span>}
     </div>

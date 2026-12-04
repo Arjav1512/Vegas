@@ -49,7 +49,7 @@ test("Players tab: edit a stack with a reason, make a co-host, remove a player",
   await expect(ben.page.getByRole("heading", { name: "You were removed from this table" })).toBeVisible();
   await expect(playerItem(ana.page, "Ben")).toHaveCount(0);
   await expect(ana.page.getByRole("button", { name: "Sit in seat 2" })).toHaveCount(0); // Ana is seated: empty seats show numbers
-  await expect(cat.page.locator(".seat").nth(1)).not.toContainText("Ben");
+  await expect(cat.page.getByTestId("table")).not.toContainText("Ben");
 });
 
 test("chat with unread badge and mute; live log with banner; reactions reach everyone", async ({ browser }) => {
@@ -100,14 +100,14 @@ test("chat with unread badge and mute; live log with banner; reactions reach eve
 
   // Reactions: from either seat, seen by everyone, including Cat without a seat.
   await ana.page.getByRole("button", { name: "Reactions" }).click();
-  await ana.page.getByRole("menuitem", { name: "React 🔥" }).click();
+  await ana.page.getByRole("group", { name: "Reactions" }).getByRole("button", { name: "fire" }).click();
   for (const p of [ben, cat]) await expect(p.page.getByRole("img", { name: "Reaction 🔥" })).toBeVisible();
   await ben.page.getByRole("button", { name: "Reactions" }).click();
-  await ben.page.getByRole("menuitem", { name: "React 👏" }).click();
+  await ben.page.getByRole("group", { name: "Reactions" }).getByRole("button", { name: "clapping hands" }).click();
   for (const p of [ana, cat]) await expect(p.page.getByRole("img", { name: "Reaction 👏" })).toBeVisible();
   await ana.page.waitForTimeout(2100);
   await ana.page.getByRole("button", { name: "Reactions" }).click();
-  await ana.page.getByRole("menuitem", { name: "React 😂" }).click();
+  await ana.page.getByRole("group", { name: "Reactions" }).getByRole("button", { name: "face with tears of joy" }).click();
   await expect(ben.page.getByRole("img", { name: "Reaction 😂" })).toBeVisible();
   await expect(ana.page.getByRole("alert")).toHaveCount(0); // no "too fast" notice
 });

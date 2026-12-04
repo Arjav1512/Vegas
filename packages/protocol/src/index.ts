@@ -107,7 +107,8 @@ export interface JoinResponse {
 export type ActionKind = "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN";
 
 /** The fixed reaction set (design.md §4.13). Anything else is rejected. */
-export const REACTIONS = ["😂", "😮", "🔥", "😡", "👏", "🙏", "💀", "🃏"] as const;
+/** The table reactions (PRD RQ-71): the Fluent emoji set of the Counter design, in tray order. */
+export const REACTIONS = ["👍", "😂", "😮", "😭", "🔥", "👏", "🙏", "🤡"] as const;
 export type Reaction = (typeof REACTIONS)[number];
 /** Minimum gap between two reactions from the same player. */
 export const REACTION_COOLDOWN_MS = 2000;
@@ -776,4 +777,22 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
     default:
       return fail("unknown frame type");
   }
+}
+
+/**
+ * Rising blind levels: each level multiplies the table's base blinds and ante by this fixed ladder, so chips stay whole
+ * numbers (1/2 → 2/4 → 3/6 …). Shared so the header can show the next level's blinds (moved from apps/server).
+ */
+export const LEVEL_MULTIPLIERS = [1, 2, 3, 4, 6, 8, 10, 15, 20, 30, 40, 50, 75, 100, 150, 200, 300, 400, 500] as const;
+
+export interface Blinds {
+  readonly smallBlind: number;
+  readonly bigBlind: number;
+  readonly ante: number;
+}
+
+/** Blinds at a 0-based level. */
+export function blindsAtLevel(base: Blinds, level: number): Blinds {
+  const m = LEVEL_MULTIPLIERS[Math.min(level, LEVEL_MULTIPLIERS.length - 1)]!;
+  return { smallBlind: base.smallBlind * m, bigBlind: base.bigBlind * m, ante: base.ante * m };
 }

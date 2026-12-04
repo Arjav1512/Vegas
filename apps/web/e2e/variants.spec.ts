@@ -1,6 +1,6 @@
 // Step 4 (game features): PLO4, Pineapple and Double Board Omaha at the table.
 import { expect, test } from "@playwright/test";
-import { actionPanel, actor, boardCount, checkDown, createTable, joinAndSit, newPlayer, startGame } from "./helpers";
+import { actionPanel, actor, boardCount, checkDown, createTable, heroCards, joinAndSit, newPlayer, startGame } from "./helpers";
 
 test("Pot-Limit Omaha chosen at creation: four hole cards, pot-limit raise", async ({ browser }) => {
   const ana = await newPlayer(browser, "Ana");
@@ -8,13 +8,12 @@ test("Pot-Limit Omaha chosen at creation: four hole cards, pot-limit raise", asy
   const invite = await createTable(ana, { game: "Pot-Limit Omaha" });
   await joinAndSit(ben, ana, invite, 2);
   await startGame(ana);
-  await expect(ana.page.locator(".table-title")).toContainText("PLO 1/2");
-  for (const p of [ana, ben]) await expect(p.page.locator(".seat-hero .hole .card")).toHaveCount(4);
+  await expect(ana.page.getByTestId("table-header")).toContainText("PLO 1/2");
+  for (const p of [ana, ben]) await expect(heroCards(p)).toHaveCount(4);
   const first = await actor([ana, ben]);
-  await first.page.keyboard.press("r");
   const raise = first.page.getByRole("group", { name: "Raise amount" });
-  await expect(raise.getByRole("button", { name: "Pot" })).toBeVisible();
-  await expect(raise.getByLabel("Amount slider")).toHaveAttribute("max", "6"); // pot limit heads-up at 1/2
+  await expect(raise.getByRole("radio", { name: /^Pot / })).toBeVisible();
+  await expect(raise.getByRole("slider", { name: "Raise amount" })).toHaveAttribute("max", "6"); // pot limit heads-up at 1/2
   await first.page.screenshot({ path: test.info().outputPath("plo.png") });
 });
 
@@ -24,7 +23,7 @@ test("Pineapple: three cards, discard one in private with a timer, then two-card
   const invite = await createTable(ana, { game: "Pineapple" });
   await joinAndSit(ben, ana, invite, 2);
   await startGame(ana);
-  for (const p of [ana, ben]) await expect(p.page.locator(".seat-hero .hole .card")).toHaveCount(3);
+  for (const p of [ana, ben]) await expect(heroCards(p)).toHaveCount(3);
   const first = await actor([ana, ben]);
   await actionPanel(first).getByRole("button", { name: /^Call/ }).click();
   await expect(actionPanel(first)).toBeHidden();
@@ -42,8 +41,8 @@ test("Pineapple: three cards, discard one in private with a timer, then two-card
   await benPrompt.locator(".pick-card").first().click();
   await benPrompt.getByRole("button", { name: /^Discard / }).click();
   await expect.poll(() => boardCount(ana)).toBe(3);
-  for (const p of [ana, ben]) await expect(p.page.locator(".seat-hero .hole .card")).toHaveCount(2);
-  await expect(ben.page.locator(".seat:not(.seat-hero) .hole .card-back")).toHaveCount(2);
+  for (const p of [ana, ben]) await expect(heroCards(p)).toHaveCount(2);
+  await expect(ben.page.getByTestId(/^seat-\d+$/).getByTestId("card-back")).toHaveCount(2);
 });
 
 test("Double Board Omaha: two labelled boards and each board's winner", async ({ browser }) => {
@@ -52,12 +51,12 @@ test("Double Board Omaha: two labelled boards and each board's winner", async ({
   const invite = await createTable(ana, { game: "Double Board Omaha" });
   await joinAndSit(ben, ana, invite, 2);
   await startGame(ana);
-  for (const p of [ana, ben]) await expect(p.page.locator(".seat-hero .hole .card")).toHaveCount(4);
+  for (const p of [ana, ben]) await expect(heroCards(p)).toHaveCount(4);
   await checkDown([ana, ben]);
   await expect(ana.page.getByLabel(/^Board 1: /)).toBeVisible({ timeout: 15_000 });
   await expect(ana.page.getByLabel(/^Board 2: /)).toBeVisible();
-  await expect(ana.page.locator(".board-winner")).toHaveCount(2, { timeout: 15_000 });
-  await expect(ana.page.locator(".board-winner").first()).toHaveText(/(wins|split)$/);
-  await expect(ana.page.locator(".result")).toContainText("board 2");
+  await expect(ana.page.getByTestId("board-winner")).toHaveCount(2, { timeout: 15_000 });
+  await expect(ana.page.getByTestId("board-winner").first()).toHaveText(/(wins|split)$/);
+  await expect(ana.page.getByTestId("result")).toContainText("board 2");
   await ana.page.screenshot({ path: test.info().outputPath("dbo.png") });
 });

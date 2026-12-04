@@ -23,7 +23,7 @@ export async function createTable(host: Player, opts: { seat?: number; tableName
   await page.getByRole("button", { name: "Create table" }).click();
   await expect(page).toHaveURL(/\/t\/tbl_/);
   await requestSeat(host, opts.seat ?? 1);
-  await expect(page.locator(".seat-hero")).toBeVisible();
+  await expect(page.getByTestId("hero")).toBeVisible();
   const invite = await page.evaluate(() => {
     const key = Object.keys(sessionStorage).find((k) => k.startsWith("vegas.invite."));
     return key ? sessionStorage.getItem(key) : null;
@@ -32,9 +32,9 @@ export async function createTable(host: Player, opts: { seat?: number; tableName
   return invite;
 }
 
-/** Open the seat popover for an empty seat and request it. */
+/** Open the seat popover for an empty seat (the console's "Sit in seat N", or the seat itself) and request it. */
 export async function requestSeat(p: Player, seat: number, stack?: number): Promise<void> {
-  await p.page.getByRole("button", { name: `Sit in seat ${seat}` }).click();
+  await p.page.getByRole("button", { name: new RegExp(`^(Sit in seat ${seat}|Seat ${seat}, open\\. Sit here)$`) }).first().click();
   const dialog = p.page.getByRole("dialog");
   await dialog.getByLabel("Your nickname").fill(p.name);
   if (stack !== undefined) await dialog.getByLabel(/Intended stack/).fill(String(stack));
@@ -50,7 +50,7 @@ export async function joinAndSit(guest: Player, host: Player, invite: string, se
   const ask = host.page.getByRole("alertdialog");
   await expect(ask).toContainText(guest.name);
   await ask.getByRole("button", { name: "Accept" }).click();
-  await expect(guest.page.locator(".seat-hero")).toBeVisible();
+  await expect(guest.page.getByTestId("hero")).toBeVisible();
 }
 
 export async function startGame(host: Player): Promise<void> {
@@ -75,7 +75,17 @@ export function prePanel(p: Player): Locator {
 }
 
 export async function boardCount(p: Player): Promise<number> {
-  return p.page.locator(".board .card:not(.card-empty)").count();
+  return p.page.getByTestId("board").getByRole("img").count();
+}
+
+/** Your hole cards in the console. */
+export function heroCards(p: Player): Locator {
+  return p.page.getByTestId("hero-cards").getByRole("img");
+}
+
+/** The number of the hand on the table (0 before the first). */
+export async function handNumber(p: Player): Promise<number> {
+  return Number(await p.page.getByTestId("table").getAttribute("data-hand"));
 }
 
 /** True when the element's box lies fully inside the window. */

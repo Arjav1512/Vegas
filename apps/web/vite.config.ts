@@ -4,8 +4,8 @@ import { defineConfig, type Plugin } from "vite";
 const API_TARGET = process.env.VEGAS_SERVER ?? "http://127.0.0.1:8787";
 
 /**
- * Dev only: /dev/gallery serves the Counter component gallery (dev-gallery.html). It is not a build input, so it never
- * ships; `vite build` only bundles index.html.
+ * Dev only: /dev/gallery serves the Counter component gallery (dev-gallery.html) and /dev/screen/<Screen> the screen
+ * fixtures (dev-screens.html). Neither is a build input, so they never ship; `vite build` only bundles index.html.
  */
 function devGallery(): Plugin {
   return {
@@ -14,6 +14,8 @@ function devGallery(): Plugin {
     configureServer(server) {
       server.middlewares.use((req, _res, next) => {
         if (req.url === "/dev/gallery" || req.url?.startsWith("/dev/gallery?") || req.url === "/dev/gallery/") req.url = "/dev-gallery.html";
+        // Screen fixtures keep their path (the harness reads it), served from dev-screens.html.
+        else if (req.url?.startsWith("/dev/screen")) req.url = "/dev-screens.html";
         next();
       });
     },

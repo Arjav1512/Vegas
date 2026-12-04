@@ -1,0 +1,684 @@
+// Your console (docs/design-system/components/console.md): hand panel, status, pre-actions or your-turn controls, and
+// the other console states (waiting room, viewing, between hands, after the hand, sitting out). Game rules stay in the
+// server and in lib/ and game/ modules; this file holds only local UI state (chosen pre-action, raise amount).
+import type { TableView } from "@vegas/protocol";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { anchorSeat, type Frame } from "../../game/seating";
+import { consoleMode, facingLine, heroCards, orderLine, potModel, presetLabel, toCall, turnClock } from "../../game/tableModel";
+import { resultLines } from "../../game/hand";
+import { clampAmount } from "../../lib/amount";
+import { copyText } from "../../lib/clipboard";
+import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor, type PreAction } from "../../lib/preActions";
+import { usePrefs } from "../../lib/prefs";
+import { invitePath } from "../../lib/session";
+import { Button, Field, Kbd } from "../../ui/controls";
+import { Console, ConsoleFootnote, ConsoleStatus, HandPanel, PreActions, RaiseSizing, TimeBankButton, TurnActions, YouBlock, type ActionPanelProps } from "../../ui/console";
+import { Avatar } from "../../ui/table";
+import { Icon } from "../../ui/Icon";
+import { PostHandActions } from "../HomeRules";
+import type { useTableSocket } from "../useTableSocket";
+
+type Send = ReturnType<typeof useTableSocket>["send"];
+type Act = (action: "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN", amount?: number) => void;
+
+export interface TableConsoleProps {
+  readonly view: TableView;
+  readonly frame: Frame;
+  readonly send: Send;
+  readonly pending: boolean;
+  readonly now: number;
+  readonly onAct: Act;
+  readonly onSit: (seat: number) => void;
+  readonly onAddChips: () => void;
+  readonly onChat: () => void;
+  readonly onSettings: () => void;
+  /** Dev harness and visual tests only: a pre-action already chosen when the console first renders. */
+  readonly initialPreAction?: PreAction | undefined;
+}
+
+function nameOf(view: TableView, seat: number | null | undefined): string {
+  if (seat === null || seat === undefined) return "";
+  return view.seats.find((s) => s.seat === seat)?.player?.nickname ?? `Seat ${seat}`;
+}
+
+function mmss(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+type PreState = ReturnType<typeof usePreAction>;
+type StateProps = TableConsoleProps & { readonly hand: ReactNode; readonly pre: PreState };
+
+export function TableConsole(props: TableConsoleProps) {
+  const { view, frame } = props;
+  const mode = consoleMode(view);
+  // The chosen pre-action lives here so it survives the switch from waiting to your turn.
+  const pre = usePreAction(view, props.initialPreAction);
+  const hand = heroHand(view, frame === "phone");
+  return <ConsoleContent {...props} mode={mode} hand={hand} pre={pre} />;
+}
+
+interface Columns {
+  readonly left?: ReactNode;
+  readonly mid?: ReactNode;
+  readonly right?: ReactNode;
+  /** Phone: everything, already positioned. */
+  readonly phone?: ReactNode;
+}
+
+/** The console frame for one state: three columns on desktop, one positioned column on phone. */
+function Shell({ p, cols, timer }: { p: TableConsoleProps; cols: Columns; timer?: { seconds: number; total: number } | null }) {
+  const phone = p.frame === "phone";
+  const paused = p.view.paused && p.view.status !== "RUNNING";
+  return (
+    <Console phone={phone} dimmed={paused} timer={timer ?? undefined} left={cols.left} mid={cols.mid} right={cols.right}>
+      {cols.phone}
+    </Console>
+  );
+}
+
+function heroHand(view: TableView, phone: boolean): ReactNode {
+  const { cards, folded, lifted } = heroCards(view);
+  const stack = view.seats.find((s) => s.seat === view.you.seat)?.player?.stack ?? 0;
+  if (cards.length === 0) return null;
+  const label = view.you.handLabel ?? undefined;
+  const boards = label && label.includes(" · Board 2") ? label.split(" · ").map((x) => x.replace(/^Board \d+: /, "")) : undefined;
+  const states: Record<number, "lifted"> = {};
+  for (const i of lifted) states[i] = "lifted";
+  return (
+    <div data-testid="hero-cards" className="t-hand">
+      <HandPanel phone={phone} cards={cards} stack={stack} label={boards ? undefined : label} boards={boards} folded={folded} cardStates={states} />
+    </div>
+  );
+}
+
+function ConsoleContent(p: StateProps & { mode: ReturnType<typeof consoleMode> }) {
+  const { view, frame, mode } = p;
+  const phone = frame === "phone";
+  switch (mode) {
+    case "turn":
+      return <TurnConsole {...p} />;
+    case "pre-actions":
+      return <PreActionConsole {...p} />;
+    case "folded":
+    case "all-in":
+      return <WaitingConsole {...p} kicker={mode === "folded" ? "Folded" : "All in"} />;
+    case "after-hand":
+      return <AfterHandConsole {...p} />;
+    case "waiting-room":
+      return <WaitingRoomConsole {...p} />;
+    case "sitting-out":
+      return phone ? (
+        <Shell p={p} cols={{ phone: <SittingOutPhone {...p} /> }} />
+      ) : (
+        <Shell p={p}
+          cols={{
+            left: <YouBlock avatar={<Avatar name={view.you.nickname} size={72} variant="away" />} who="You" stack={stackOf(view)} note="Sitting out" tone="warning" />,
+            mid: <ConsoleStatus kicker="Away" title="You're sitting out" line="Your seat and stack are safe. You're not dealt in until you come back." />,
+            right: (
+              <div className="t-col-pad">
+                <Button size="hero120" variant="primary" block onClick={() => void p.send({ type: "SIT_IN" })} aria-keyshortcuts="Enter">
+                  <span className="t-stack-center">
+                    Sit back in <Kbd>Enter</Kbd>
+                  </span>
+                </Button>
+                <ConsoleFootnote>You'll be dealt in from the next hand.</ConsoleFootnote>
+              </div>
+            ),
+          }}
+        />
+      );
+    case "busted":
+      return (
+        <Simple
+          {...p}
+          left={<YouBlock avatar={<Avatar name={view.you.nickname} size={72} variant="you" />} who="You" stack={0} seat={`Seat ${view.you.seat}`} />}
+          title="Out of chips"
+          line={view.config.allowRebuys ? "Add chips to keep playing." : "The host has turned off adding chips."}
+          action={
+            view.config.allowRebuys ? (
+              <Button size="xl" variant="primary" block onClick={p.onAddChips}>
+                Buy in again
+              </Button>
+            ) : undefined
+          }
+        />
+      );
+    case "viewing":
+      return <ViewingConsole {...p} />;
+    case "full":
+      return (
+        <Simple
+          {...p}
+          left={<YouBlock avatar={<Avatar size={72} variant="empty" />} who="Watching" />}
+          title="This table is full"
+          line="A seat button appears here when one opens."
+          action={
+            <Button size="l" block icon="chat" onClick={p.onChat}>
+              Open chat
+            </Button>
+          }
+        />
+      );
+    default:
+      return <BetweenConsole {...p} />;
+  }
+}
+
+function stackOf(view: TableView): number {
+  return view.seats.find((s) => s.seat === view.you.seat)?.player?.stack ?? 0;
+}
+
+/** Left / title / line / one action, the shape of most quiet console states. */
+function Simple(p: StateProps & { left: ReactNode; title: string; kicker?: string; line?: ReactNode; action?: ReactNode; foot?: ReactNode }) {
+  if (p.frame === "phone") {
+    return (
+      <Shell p={p}
+        cols={{
+          phone: (
+            <>
+              <div className="t-phone-top">{p.left}</div>
+              <div className="t-phone-status">
+                <ConsoleStatus kicker={p.kicker} title={p.title} line={p.line} />
+              </div>
+              {p.action && <div className="t-phone-action">{p.action}</div>}
+            </>
+          ),
+        }}
+      />
+    );
+  }
+  return (
+    <Shell p={p}
+      cols={{
+        left: p.left,
+        mid: <ConsoleStatus kicker={p.kicker} title={p.title} line={p.line} />,
+        right: p.action ? (
+          <div className="t-col-pad">
+            {p.action}
+            {p.foot && <ConsoleFootnote>{p.foot}</ConsoleFootnote>}
+          </div>
+        ) : null,
+      }}
+    />
+  );
+}
+
+function SittingOutPhone(p: TableConsoleProps) {
+  return (
+    <>
+      <div className="t-phone-top">
+        <YouBlock avatar={<Avatar name={p.view.you.nickname} size={48} variant="away" />} who="You" stack={stackOf(p.view)} note="Sitting out" tone="warning" />
+      </div>
+      <div className="t-phone-status">
+        <ConsoleStatus kicker="Away" title="You're sitting out" line="You'll be dealt in from the next hand." />
+      </div>
+      <div className="t-phone-action">
+        <Button size="xl" variant="primary" block onClick={() => void p.send({ type: "SIT_IN" })}>
+          Sit back in
+        </Button>
+      </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- waiting for others (pre-actions)
+
+function usePreAction(view: TableView, initial?: PreAction) {
+  const hand = view.hand;
+  const now = { key: `${view.handNumber}:${hand?.street ?? ""}`, currentBet: hand?.currentBet ?? 0 };
+  const [chosen, setChosen] = useState<{ pre: PreAction; key: string; currentBet: number } | null>(initial ? { pre: initial, ...now } : null);
+  const pre = chosen ? keepPreAction(chosen.pre, chosen, now) : null;
+  return { pre, setPre: (p: PreAction | null) => setChosen(p ? { pre: p, ...now } : null), clear: () => setChosen(null) };
+}
+
+function statusFor(view: TableView, now: number, phone: boolean) {
+  const clock = turnClock(view, now);
+  const actor = nameOf(view, view.turn?.seat);
+  const pot = potModel(view);
+  const words = [facingLine(view), orderLine(view)].filter(Boolean).join(" ");
+  const line = (
+    <>
+      {words}
+      {!phone && pot && (
+        <>
+          {words ? " " : ""}Pot <span className="num">{pot.amount}</span>
+        </>
+      )}
+    </>
+  );
+  return {
+    kicker: phone ? undefined : "Waiting",
+    title: actor ? `${actor} is deciding` : "Waiting",
+    time: clock ? mmss(clock.seconds) : undefined,
+    progress: clock ? clock.seconds / clock.total : undefined,
+    line: words || (!phone && pot) ? line : undefined,
+  };
+}
+
+function PreActionConsole(p: StateProps) {
+  const { view, frame, now } = p;
+  const phone = frame === "phone";
+  const pre = p.pre;
+  const owe = toCall(view);
+  const options = preActionOptions(owe);
+  const prefs = usePrefs();
+  useEffect(() => {
+    if (!prefs.shortcuts) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const id = preActionForKey(e.key, owe);
+      if (!id) return;
+      e.preventDefault();
+      pre.setPre(pre.pre === id ? null : id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  const status = statusFor(view, now, phone);
+  const toggles = <PreActions phone={phone} options={options} selected={pre.pre} onSelect={(id) => pre.setPre(id as PreAction | null)} />;
+  if (phone) {
+    return (
+      <Shell p={p}
+        cols={{
+          phone: (
+            <>
+              {p.hand}
+              <div className="t-phone-status">
+                <ConsoleStatus compact title={status.title} time={status.time} progress={status.progress} line={status.line} />
+              </div>
+              {toggles}
+            </>
+          ),
+        }}
+      />
+    );
+  }
+  return <Shell p={p} cols={{ left: p.hand, mid: <ConsoleStatus {...status} />, right: toggles }} />;
+}
+
+function WaitingConsole(p: StateProps & { kicker: string }) {
+  const { view, frame, now } = p;
+  const phone = frame === "phone";
+  const s = statusFor(view, now, phone);
+  // SPEC-GAP: folded / all-in while others act is not drawn; the waiting status is shown with its own kicker.
+  const status = <ConsoleStatus compact={phone} kicker={p.kicker} title={view.turn ? s.title : p.kicker === "All in" ? "You're all in" : "Waiting for the hand to finish"} time={s.time} progress={s.progress} line={s.line} />;
+  if (phone)
+    return (
+      <Shell p={p}
+        cols={{
+          phone: (
+            <>
+              {p.hand}
+              <div className="t-phone-status">{status}</div>
+            </>
+          ),
+        }}
+      />
+    );
+  return <Shell p={p} cols={{ left: p.hand, mid: status }} />;
+}
+
+// ---------------------------------------------------------------- your turn
+
+function TurnConsole(p: StateProps) {
+  const { view, frame, pending, onAct } = p;
+  const phone = frame === "phone";
+  const legal = view.legal!;
+  const raise = legal.raise;
+  const prefs = usePrefs();
+  const [amount, setAmount] = useState(raise?.min ?? 0);
+  const [foldConfirm, setFoldConfirm] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const pre = p.pre;
+
+  // Your turn arrives: run the pre-action if it still applies, and reset the raise amount. Once per turn: React may
+  // run a mount effect twice (StrictMode), and a second send would land as your action on the next street.
+  const firedFor = useRef<string | null>(null);
+  useEffect(() => {
+    const turnKey = `${view.handNumber}:${view.hand?.street}:${view.hand?.currentBet}`;
+    if (firedFor.current === turnKey) return;
+    firedFor.current = turnKey;
+    const intent = resolvePreAction(pre.pre, legal);
+    pre.clear();
+    if (raise) setAmount(raise.min);
+    if (intent) onAct(intent);
+    // only when a new turn arrives
+  }, [view.handNumber, view.hand?.street, view.hand?.currentBet]);
+
+  const raiseTo = raise ? clampAmount(amount, raise.min, raise.max) : 0;
+  const allIn = Boolean(raise && raiseTo === legal.allInTo);
+  const doRaise = () => raise && onAct(allIn ? "ALL_IN" : raise.kind, allIn ? undefined : raiseTo);
+  const doFold = () => {
+    if (legal.canCheck && !foldConfirm) setFoldConfirm(true);
+    else onAct("FOLD");
+  };
+
+  useEffect(() => {
+    if (!prefs.shortcuts) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (pending || e.metaKey || e.ctrlKey || e.altKey) return;
+      const inRaise = e.target instanceof HTMLInputElement && rootRef.current?.contains(e.target);
+      if (e.target instanceof HTMLInputElement && !inRaise) return;
+      if (inRaise && e.key === "Enter") {
+        e.preventDefault();
+        doRaise();
+        return;
+      }
+      if (inRaise && e.key === "Escape") {
+        (e.target as HTMLElement).blur();
+        if (raise) setAmount(raise.min);
+        return;
+      }
+      if (inRaise) return;
+      const cmd = shortcutFor(e.key, legal, false);
+      if (!cmd) return;
+      e.preventDefault();
+      if (cmd === "OPEN_RAISE") rootRef.current?.querySelector<HTMLInputElement>(".c-slider__input")?.focus();
+      else if (cmd === "FOLD") doFold();
+      else if (cmd === "CHECK" || cmd === "CALL") onAct(cmd);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  const plo = view.hand?.variant === "PLO4" || view.hand?.variant === "DBO";
+  const presets = legal.presets.map((x) => ({ label: presetLabel(x.label, plo), amount: x.amount }));
+  const raiseLabel = plo && raise ? `Raise to · Pot limit · Max ${raise.max}` : raise?.kind === "BET" ? "Bet" : "Raise to";
+  const raiseText = !raise ? "" : allIn ? `All-in ${raiseTo}` : raise.kind === "BET" ? `Bet ${raiseTo}` : `Raise ${raiseTo}`;
+  const props: ActionPanelProps = {
+    phone,
+    raiseLabel,
+    amount: raiseTo,
+    bigBlind: view.blinds.bigBlind,
+    min: raise?.min ?? 0,
+    max: raise?.max ?? 0,
+    presets,
+    onAmount: setAmount,
+    toCall: legal.canCheck ? 0 : legal.callAmount,
+    raiseText,
+    canRaise: Boolean(raise),
+    onFold: doFold,
+    onCall: () => onAct(legal.canCheck ? "CHECK" : "CALL"),
+    onRaise: doRaise,
+    timeBank: undefined,
+  };
+  const foldLabel = foldConfirm ? "Fold, not check?" : undefined;
+  const sizing = raise ? (
+    <div role="group" aria-label={raise.kind === "BET" ? "Bet amount" : "Raise amount"} className="t-fill">
+      <RaiseSizing {...props} />
+    </div>
+  ) : (
+    <ConsoleStatus kicker="Your turn" title={legal.canCheck ? "Check or fold" : `Call ${legal.callAmount} or fold`} />
+  );
+  const actions = <TurnActions {...props} foldLabel={foldLabel} disabled={pending} />;
+  const bankLeft = view.you.timeBankSec;
+  const bank = bankLeft > 0 && !view.turn?.timeBank ? <TimeBankButton seconds={bankLeft} phone={phone} /> : null;
+  if (phone) {
+    return (
+      <Shell p={p} timer={turnClock(view, p.now)}
+        cols={{
+          phone: (
+            <div ref={rootRef} role="group" aria-label="Your action" className="t-turn">
+              {p.hand}
+              {sizing}
+              {actions}
+              {bank}
+            </div>
+          ),
+        }}
+      />
+    );
+  }
+  return (
+    <Shell p={p} timer={turnClock(view, p.now)}
+      cols={{
+        left: p.hand,
+        mid: (
+          <div ref={rootRef} className="t-fill">
+            {sizing}
+          </div>
+        ),
+        right: (
+          <div role="group" aria-label="Your action" className="t-fill">
+            {actions}
+            {bank && <div className="t-bank">{bank}</div>}
+          </div>
+        ),
+      }}
+    />
+  );
+}
+
+// ---------------------------------------------------------------- after the hand, between hands
+
+function useCountdown(deadline: number | null, now: number): number | null {
+  return deadline ? Math.max(0, Math.ceil((deadline - now) / 1000)) : null;
+}
+
+function AfterHandConsole(p: StateProps) {
+  const { view, frame, now, send } = p;
+  const phone = frame === "phone";
+  const pot = potModel(view);
+  const lines = resultLines(view);
+  const left = useCountdown(view.nextHandAt, now);
+  const me = view.seats.find((s) => s.seat === view.you.seat)?.player;
+  const title = pot && pot.tone === "win" ? `${pot.label.replace(/ wins$/, " wins")} ${pot.amount}`.replace(/^You win/, "You win") : (lines[0] ?? "Hand over");
+  const sitOut = me ? (
+    <Button size="l" block onClick={() => void send({ type: me.status === "SITTING_OUT" ? "SIT_IN" : "SIT_OUT" })}>
+      {me.status === "SITTING_OUT" ? "Deal me in next hand" : "Sit out next hand"}
+    </Button>
+  ) : null;
+  // SPEC-GAP until H1-H4 and V4 are rebuilt: every result line is listed (runs and boards included).
+  const status = (
+    <div data-testid="result" className="t-fill">
+      <ConsoleStatus compact={phone} title={title} line={lines.join(" ")} />
+    </div>
+  );
+  const next = left !== null ? <ConsoleStatus kicker="Next hand" title="" time={mmss(left)} /> : null;
+  const post = <PostHandActions view={view} send={send} />;
+  if (phone) {
+    return (
+      <Shell p={p}
+        cols={{
+          phone: (
+            <>
+              {p.hand}
+              <div className="t-phone-status">{status}</div>
+              <div className="t-phone-next">{next}</div>
+              <div className="t-phone-action">
+                {post}
+                {sitOut}
+              </div>
+            </>
+          ),
+        }}
+      />
+    );
+  }
+  return (
+    <Shell p={p}
+      cols={{
+        left: p.hand,
+        mid: status,
+        right: (
+          <div className="t-fill">
+            {next}
+            <div className="t-after-actions">
+              {post}
+              {sitOut}
+            </div>
+          </div>
+        ),
+      }}
+    />
+  );
+}
+
+function BetweenConsole(p: StateProps) {
+  const { view, now } = p;
+  const left = useCountdown(view.nextHandAt, now);
+  const waiting = view.started && !view.paused && !view.ended && view.status === "WAITING" && !view.nextHandAt;
+  const pendingChips = view.you.pendingChips > 0 ? `+${view.you.pendingChips} chips are added before the next hand.` : undefined;
+  return (
+    <Simple
+      {...p}
+      left={<YouBlock avatar={<Avatar name={view.you.nickname} size={p.frame === "phone" ? 48 : 72} variant="you" />} who="You" stack={stackOf(view)} seat={`Seat ${view.you.seat}`} />}
+      kicker="Between hands"
+      title={left !== null ? `Next hand in ${mmss(left)}` : waiting ? "Waiting for more players with chips" : view.paused ? "Game paused" : "Waiting"}
+      line={pendingChips}
+    />
+  );
+}
+
+// ---------------------------------------------------------------- waiting room (S4, S5) and viewing (S1)
+
+function WaitingRoomConsole(p: StateProps) {
+  const { view, frame, send } = p;
+  const phone = frame === "phone";
+  const [copied, setCopied] = useState(false);
+  const invite = invitePath(view.tableId);
+  const seated = view.seats.filter((s) => s.player).length;
+  const host = view.seats.find((s) => s.player?.isHost)?.player?.nickname ?? "the host";
+  const link = invite ? location.origin + invite : "";
+  const you = <YouBlock avatar={<Avatar name={view.you.nickname} size={phone ? 48 : 72} variant="you" />} who={view.you.canManage ? `You · ${view.you.isHost ? "host" : "co-host"}` : "You"} stack={stackOf(view)} seat={`Seat ${view.you.seat}`} />;
+  if (view.you.canManage) {
+    const linkField = invite ? (
+      <Field
+        label="Invite link"
+        hideLabel
+        icon="link"
+        readOnly
+        value={link.replace(/^https?:\/\//, "")}
+        trailing={
+          <Button icon="copy" onClick={() => void copyText(link).then(setCopied)}>
+            {copied ? "Copied" : "Copy"}
+          </Button>
+        }
+      />
+    ) : null;
+    const start = (
+      <Button size={phone ? "xl" : "hero96"} variant="primary" block disabled={!view.canStart} onClick={() => void send({ type: "START" })}>
+        <span className="t-stack-center">
+          <Icon name="play" size={18} />
+          Start game
+        </span>
+      </Button>
+    );
+    const extra = (
+      <div className="t-two">
+        <Button icon="shuffle" disabled={!view.canShuffle} onClick={() => void send({ type: "SHUFFLE_SEATS" })}>
+          Shuffle seats
+        </Button>
+        <Button icon="settings" onClick={p.onSettings}>
+          Settings
+        </Button>
+      </div>
+    );
+    const foot = `${seated} seated · ${view.canStart ? "ready to start" : "needs 2 to start"}`;
+    if (phone)
+      return (
+        <Shell p={p}
+          cols={{
+            phone: (
+              <>
+                <div className="t-phone-top">{you}</div>
+                <div className="t-phone-status">
+                  <span className="c-status__title">Invite your table</span>
+                  {linkField}
+                </div>
+                <div className="t-phone-action">
+                  {start}
+                  <ConsoleFootnote>{foot}</ConsoleFootnote>
+                </div>
+              </>
+            ),
+          }}
+        />
+      );
+    return (
+      <Shell p={p}
+        cols={{
+          left: you,
+          mid: (
+            <div className="c-status">
+              <span className="c-status__title">Invite your table</span>
+              {linkField}
+              <span className="c-status__line">Anyone with the link can watch and request a seat. You approve each one.</span>
+            </div>
+          ),
+          right: (
+            <div className="t-col-pad t-gap8">
+              {start}
+              {extra}
+              <ConsoleFootnote>{foot}</ConsoleFootnote>
+            </div>
+          ),
+        }}
+      />
+    );
+  }
+  return (
+    <Simple
+      {...p}
+      left={you}
+      title={`Waiting for ${host} to start`}
+      line="You're seated. The game starts when the host is ready."
+      action={
+        <div className="t-gap8">
+          <Button size="l" block onClick={p.onAddChips}>
+            Change buy-in
+          </Button>
+          <Button size="l" variant="ghost" block icon="door" onClick={() => void send({ type: "LEAVE_SEAT" })}>
+            Stand up
+          </Button>
+        </div>
+      }
+    />
+  );
+}
+
+function ViewingConsole(p: StateProps) {
+  const { view, send } = p;
+  const anchor = anchorSeat(view);
+  const seated = view.seats.filter((s) => s.player).length;
+  if (view.you.request) {
+    return (
+      <Simple
+        {...p}
+        left={<YouBlock avatar={<Avatar name={view.you.nickname} size={p.frame === "phone" ? 48 : 72} variant="pending" />} who={`Seat ${view.you.request.seat}`} note="Requested" tone="accent" />}
+        title="Waiting for the host"
+        line={`You asked for seat ${view.you.request.seat} with ${view.you.request.stack}. The host approves every seat.`}
+        action={
+          <Button size="l" block onClick={() => void send({ type: "CANCEL_SEAT_REQUEST" })}>
+            Cancel request
+          </Button>
+        }
+      />
+    );
+  }
+  return (
+    <Simple
+      {...p}
+      left={<YouBlock avatar={<Avatar size={p.frame === "phone" ? 48 : 72} variant="empty" />} who={`Seat ${anchor}`} note="Open" tone="accent" />}
+      title="You're watching"
+      line={
+        <>
+          Pick an open seat to join. The host approves every seat. Hole cards stay hidden until you're dealt in.
+          <br />
+          <span className="num">
+            {seated} of {view.config.maxSeats} seated · min {view.config.minBuyIn}
+          </span>
+        </>
+      }
+      action={
+        <Button size="xl" variant="primary" block onClick={() => p.onSit(anchor)}>
+          Sit in seat {anchor}
+        </Button>
+      }
+      // Sign-in prompts are DEFERRED (NEW-FUNCTIONALITY.md): the guest line shows without a sign-in link.
+      foot="You're playing as a guest."
+    />
+  );
+}
+

@@ -1,11 +1,10 @@
 // Step 2 (game features): the session ledger, live for everyone from the Menu; final ledger and settlement after End session.
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { actionPanel, actor, createTable, joinAndSit, newPlayer, startGame } from "./helpers";
+import { actionPanel, actor, createTable, joinAndSit, newPlayer, startGame, handNumber } from "./helpers";
 
 async function openLedger(page: Page) {
-  await page.getByRole("button", { name: "Menu" }).click();
-  await page.getByRole("menuitem", { name: "Ledger" }).click();
+  await page.getByRole("button", { name: "Ledger", exact: true }).click();
   return page.getByRole("dialog", { name: /Ledger/ });
 }
 
@@ -37,10 +36,11 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
   await startGame(ana);
   const first = await actor([ana, ben]);
   await actionPanel(first).getByRole("button", { name: /^Fold/ }).click();
-  await expect(ana.page.locator(".table-title")).toContainText("Hand 2", { timeout: 20_000 });
+  await expect.poll(() => handNumber(ana), { timeout: 20_000 }).toBe(2);
   // Hand 2: the new small blind min-raises and the big blind folds. The host ends the session during it.
   const second = await actor([ana, ben]);
-  await ana.page.getByRole("button", { name: "End session" }).click();
+  await ana.page.getByRole("button", { name: "Menu" }).click();
+  await ana.page.getByRole("menuitem", { name: "End session" }).click();
   await ana.page.getByRole("alertdialog").getByRole("button", { name: "End session" }).click();
   await second.page.keyboard.press("r");
   await second.page.keyboard.press("Enter");

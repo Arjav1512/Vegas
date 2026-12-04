@@ -1,0 +1,115 @@
+// The Counter table: header, rail and felt, seats, bets, pot and board, and your console, drawn on the fixed design
+// stage (desktop 1440x900, phone 390x844) and scaled to the window (foundations §3). Presentation only: everything
+// comes from the TableView and the models in game/, and every action goes out through the callbacks.
+import type { TableView } from "@vegas/protocol";
+import type { CSSProperties, ReactNode } from "react";
+import { anchorSeat, betCenter, seatSlots, slotCenter, type Frame } from "../../game/seating";
+import { bets, boardModel, potModel, seatModel } from "../../game/tableModel";
+import { LAYOUT } from "../../styles/tokens";
+import { BetChip, Board } from "../../ui/cards";
+import { Pot, Seat, SeatPlate, TableFelt } from "../../ui/table";
+import { TableConsole, type TableConsoleProps } from "./TableConsole";
+import { TableHeader, type TableHeaderProps } from "./TableHeader";
+import type { StageFit } from "./useStage";
+import "./counter.css";
+
+export interface CounterTableProps {
+  readonly view: TableView;
+  readonly fit: StageFit;
+  readonly now: number;
+  readonly header: Omit<TableHeaderProps, "view" | "frame" | "now">;
+  readonly console: Omit<TableConsoleProps, "view" | "frame" | "now">;
+  /** Seat buttons for watchers: pick an open seat. Null when seats cannot be picked. */
+  readonly onPickSeat: ((seat: number) => void) | null;
+  /** Animation and reaction layers, positioned in % of the stage. */
+  readonly effects?: ReactNode;
+  /** Popovers anchored in stage coordinates (reactions tray, seat request). */
+  readonly overlay?: ReactNode;
+}
+
+function at(x: number, y: number, extra?: CSSProperties): CSSProperties {
+  return { position: "absolute", left: x, top: y, ...extra };
+}
+
+export function CounterTable({ view, fit, now, header, console: consoleProps, onPickSeat, effects, overlay }: CounterTableProps) {
+  const frame: Frame = fit.frame;
+  const phone = frame === "phone";
+  const anchor = anchorSeat(view);
+  const slots = seatSlots(view.config.maxSeats, anchor);
+  const pot = potModel(view);
+  const rows = boardModel(view);
+  const double = rows.length > 1;
+  const L = phone ? LAYOUT.phone : LAYOUT.desktop;
+  const boardPos = double ? (phone ? { x: L.doubleBoard.left - 34, y: L.doubleBoard.rows[0] } : { x: LAYOUT.desktop.doubleBoard.labelLeft, y: L.doubleBoard.rows[0] }) : { x: L.board.left, y: L.board.top };
+  const result = pot && pot.tone !== "pot";
+  return (
+    <div className={`t-app t-app--${frame}`} data-testid="table" data-hand={view.handNumber}>
+      <div
+        className="t-stage"
+        style={{ left: fit.left, top: fit.top, width: phone ? LAYOUT.frame.phone[0] : LAYOUT.frame.desktop[0], height: phone ? LAYOUT.frame.phone[1] : LAYOUT.frame.desktop[1], transform: `scale(${fit.scale})` }}
+      >
+        <TableFelt phone={phone} />
+        {pot && (
+          <div data-testid="pot" className="t-pot" style={result ? at(L.pot.centerX, phone ? 262 : 290, { transform: "translateX(-50%)" }) : at(L.pot.centerX, L.pot.centerY, { transform: "translate(-50%, -50%)" })}>
+            <Pot phone={phone} label={pot.label} amount={pot.amount} tone={pot.tone} hand={pot.hand} />
+          </div>
+        )}
+        {(view.hand || view.started) && (
+          <div data-testid="board" className="t-board" style={at(boardPos.x, boardPos.y)}>
+            <Board phone={phone} rows={rows.map((r) => ({ cards: r.cards, states: r.states, label: r.label, tag: r.tag, winner: r.winner }))} rabbit={Boolean(view.hand?.rabbit)} />
+          </div>
+        )}
+        {bets(view)
+          .filter((b) => b.seat !== anchor)
+          .map((b) => {
+            const slot = slots.get(b.seat);
+            if (!slot) return null;
+            const c = betCenter(frame, slot);
+            return (
+              <div key={b.seat} data-testid={`bet-${b.seat}`} className="t-bet" style={at(c.x, c.y, { transform: "translate(-50%, -50%)" })}>
+                <BetChip amount={b.amount} phone={phone} />
+              </div>
+            );
+          })}
+        {[...slots].map(([seat, slot]) => {
+          const m = seatModel(view, seat, now);
+          const c = slotCenter(frame, slot);
+          const pick = m.state === "empty" && onPickSeat ? () => onPickSeat(seat) : undefined;
+          const common = {
+            state: m.state,
+            name: m.name,
+            stack: m.stack,
+            seatNumber: seat,
+            backs: m.backs,
+            secondsLeft: m.secondsLeft,
+            totalSeconds: m.totalSeconds,
+            paused: view.paused && view.status !== "RUNNING",
+            dealer: m.dealer,
+            cards: m.cards,
+            result: m.result,
+            used: m.used,
+            pill: m.pill,
+            onClick: pick,
+          } as const;
+          return phone ? (
+            <div key={seat} data-testid={`seat-${seat}`} className="t-seat" style={at(c.x - LAYOUT.phone.plate.width / 2, c.y - LAYOUT.phone.plate.height / 2)}>
+              <SeatPlate {...common} />
+            </div>
+          ) : (
+            <div key={seat} data-testid={`seat-${seat}`} className="t-seat" style={at(c.x + LAYOUT.desktop.seatBox.offsetX, c.y + LAYOUT.desktop.seatBox.offsetY)}>
+              <Seat {...common} />
+            </div>
+          );
+        })}
+        {effects && <div className="t-fx">{effects}</div>}
+        <div className="t-console" data-testid={view.you.seat !== null ? "hero" : "console"} style={at(L.console.left, L.console.top)}>
+          <TableConsole {...consoleProps} view={view} frame={frame} now={now} />
+        </div>
+        <div className="t-header-slot">
+          <TableHeader {...header} view={view} frame={frame} now={now} />
+        </div>
+        {overlay}
+      </div>
+    </div>
+  );
+}

@@ -1,10 +1,31 @@
 // Counter cards and chips: Playing card, Card backs, Board, Dealer button, Bet chip, Chips to winner.
 // Specs: docs/design-system/components/{playing-card,card-back,board,dealer-button,bet-chip,chip-trail}.md.
 import type { CSSProperties, ReactNode } from "react";
-import { cardLabel, cardsLabel, rankText, suitSymbol } from "../lib/cards";
+import { cardLabel, cardsLabel, rankText } from "../lib/cards";
 import { cx } from "./controls";
 import { Icon } from "./Icon";
 import "./cards.css";
+
+// ---------------------------------------------------------------- Suit glyphs
+
+/**
+ * Original suit shapes (24x24), drawn as SVG so cards look the same on every platform: the text glyphs ♠♥♦♣ fall back to
+ * different system fonts on macOS and Linux. Each fills about 72% of the em, like the reference cards.
+ */
+const SUIT_PATHS: Record<string, string> = {
+  h: "M12 21s-7.5-4.6-9.6-9.2C.9 8.4 2.9 4.5 6.6 4.5c2.2 0 3.7 1.3 5.4 3.3 1.7-2 3.2-3.3 5.4-3.3 3.7 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z",
+  d: "M12 2.5l7.2 9.5-7.2 9.5-7.2-9.5z",
+  s: "M12 2.5c-2.6 3.4-8.5 7-8.5 11 0 2.6 2 4.4 4.3 4.4 1.4 0 2.6-.6 3.3-1.6-.2 1.9-1 3.4-2.4 4.7h6.6c-1.4-1.3-2.2-2.8-2.4-4.7.7 1 1.9 1.6 3.3 1.6 2.3 0 4.3-1.8 4.3-4.4 0-4-5.9-7.6-8.5-11z",
+  c: "M12 3a3.6 3.6 0 0 0-3.4 4.8 3.6 3.6 0 1 0 1.3 6.8c.6-.2 1.2-.5 1.6-1-.2 2.1-1 3.9-2.5 5.4h6c-1.5-1.5-2.3-3.3-2.5-5.4.4.5 1 .8 1.6 1a3.6 3.6 0 1 0 1.3-6.8A3.6 3.6 0 0 0 12 3z",
+};
+
+export function SuitGlyph({ suit, className }: { readonly suit: string; readonly className?: string | undefined }) {
+  return (
+    <svg className={cx("c-suit", className)} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d={SUIT_PATHS[suit] ?? SUIT_PATHS.s} fill="currentColor" />
+    </svg>
+  );
+}
 
 // ---------------------------------------------------------------- Playing card
 
@@ -55,7 +76,7 @@ export function PlayingCard({ card, size = "board-desktop", mini, state, lift, l
     return (
       <div className={cx("c-card", "c-card--double-phone", state && `is-${state}`, className)} data-suit={suit} role="img" aria-label={label} style={style}>
         <span className="c-card__rank">{rankText(card)}</span>
-        <span className="c-card__suit">{suitSymbol(card)}</span>
+        <SuitGlyph suit={suit} className="c-card__suit" />
       </div>
     );
   }
@@ -70,7 +91,7 @@ export function PlayingCard({ card, size = "board-desktop", mini, state, lift, l
         style={{ "--w": `${m.w}px`, "--h": `${m.h}px`, "--font": `${m.font}px`, "--r": `${m.r}px`, ...(lift ? { "--lift": `${lift}px` } : {}), ...style } as CSSProperties}
       >
         <span className="c-card__rank">{rankText(card)}</span>
-        <span className="c-card__suit">{suitSymbol(card)}</span>
+        <SuitGlyph suit={suit} className="c-card__suit" />
       </div>
     );
   }
@@ -99,11 +120,9 @@ export function PlayingCard({ card, size = "board-desktop", mini, state, lift, l
     >
       <span className="c-card__index">
         <span className="c-card__rank">{rankText(card)}</span>
-        <span className="c-card__suit">{suitSymbol(card)}</span>
+        <SuitGlyph suit={suit} className="c-card__suit" />
       </span>
-      <span className="c-card__pip" aria-hidden="true">
-        {suitSymbol(card)}
-      </span>
+      <SuitGlyph suit={suit} className="c-card__pip" />
       {state === "discard" && (
         <span className="c-card__discard" aria-hidden="true">
           ✕ Discard
@@ -165,7 +184,7 @@ export function CardBacks({ count, phone }: { readonly count: number; readonly p
   return (
     <span className={cx("c-backs", phone && "c-backs--phone")} aria-hidden="true">
       {fan.map(([right, top, rot], i) => (
-        <span key={i} className="c-back" style={{ right, top, transform: `rotate(${rot}deg)` }} />
+        <span key={i} className="c-back" data-testid="card-back" style={{ right, top, transform: `rotate(${rot}deg)` }} />
       ))}
     </span>
   );
@@ -199,11 +218,15 @@ export function Board({ rows, phone, rabbit, className }: BoardProps) {
     <div className={cx("c-board", double && "c-board--double", phone && "c-board--phone", className)} role="group" aria-label={`Board: ${all.length ? cardsLabel(all) : "no cards yet"}`}>
       {rabbit && !phone && <RabbitLabel />}
       {rows.map((row, ri) => (
-        <div className="c-board__row" key={ri}>
+        <div className="c-board__row" key={ri} role={double ? "group" : undefined} aria-label={double ? `${row.label}: ${row.cards.length ? cardsLabel(row.cards) : "no cards yet"}` : undefined}>
           {double && !phone && (
             <span className="c-board__label">
               <span className="c-board__overline">{row.label}</span>
-              {row.winner && <span className="c-board__winner">{row.winner}</span>}
+              {row.winner && (
+                <span className="c-board__winner" data-testid="board-winner">
+                  {row.winner}
+                </span>
+              )}
             </span>
           )}
           {double && phone && <span className="c-board__tag">{row.tag}</span>}
@@ -229,7 +252,7 @@ export function Board({ rows, phone, rabbit, className }: BoardProps) {
 
 function RabbitLabel() {
   return (
-    <span className="c-board__rabbit">
+    <span className="c-board__rabbit" data-testid="rabbit-label">
       <Icon name="eye" size={14} />
       Rabbit
     </span>
