@@ -4,17 +4,18 @@
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { anchorSeat, type Frame } from "../../game/seating";
-import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, heroRunHands, resultText, ritSummary, ritVotes, runRows, runSummary, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
+import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, heroRunHands, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
 import { clampAmount } from "../../lib/amount";
 import { copyText } from "../../lib/clipboard";
 import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor, type PreAction } from "../../lib/preActions";
 import { usePrefs } from "../../lib/prefs";
 import { invitePath } from "../../lib/session";
-import { Button, Field, IconButton, Kbd } from "../../ui/controls";
+import { Button, Field, IconButton, Kbd, cx } from "../../ui/controls";
 import { ActionSlot, Console, ConsoleFootnote, ConsoleStatus, HandPanel, PreActions, RaiseSizing, TimeBankButton, TurnActions, YouBlock, type ActionPanelProps } from "../../ui/console";
 import { Avatar, VoteRing } from "../../ui/table";
+import { SuitGlyph } from "../../ui/cards";
+import { cardLabel } from "../../lib/cards";
 import { Icon } from "../../ui/Icon";
-import { PostHandActions } from "../HomeRules";
 import type { useTableSocket } from "../useTableSocket";
 
 type Send = ReturnType<typeof useTableSocket>["send"];
@@ -237,6 +238,20 @@ function usePreAction(view: TableView, initial?: PreAction) {
 
 function statusFor(view: TableView, now: number, phone: boolean) {
   const clock = turnClock(view, now);
+  // H7: the first flop decision of a bomb pot explains the hand instead of naming who is deciding.
+  const bomb = bombIntro(view);
+  if (bomb) {
+    const first = nameOf(view, view.turn?.seat);
+    return {
+      kicker: phone ? undefined : "Bomb pot",
+      title: phone ? `Bomb pot · everyone's in for ${bomb.ante}` : `Everyone's in for ${bomb.ante}`,
+      time: undefined,
+      progress: undefined,
+      line: phone
+        ? `No preflop betting.${bomb.double ? " Each board wins half." : ""}`
+        : `No preflop betting.${bomb.double ? " Two boards; each board wins half the pot." : ""}${first ? ` ${first === view.you.nickname ? "You act" : `${first} acts`} first.` : ""}`,
+    };
+  }
   const actor = nameOf(view, view.turn?.seat);
   const pot = potModel(view);
   const words = [facingLine(view), orderLine(view)].filter(Boolean).join(" ");
@@ -464,13 +479,127 @@ function AfterHandConsole(p: StateProps) {
   const phone = frame === "phone";
   const text = resultText(view);
   const left = useCountdown(view.nextHandAt, now);
+  const handNumber = view.handNumber;
+  // Show cards (H6) is the default answer when your cards can be shown and there is no rabbit to ask about; in the
+  // rabbit state (H5) "Show cards" opens it. Muck closes it for this hand.
+  const [picker, setPicker] = useState<{ hand: number; open: boolean } | null>(null);
+  const mine = view.hand?.seats.find((s) => s.seat === view.you.seat);
+  const hidden = (mine?.cards ?? []).filter((c) => !mine?.shownCards.includes(c));
+  const rabbitState = view.you.canRabbit || Boolean(view.hand?.rabbit);
+  const canShow = view.you.canShow && hidden.length > 0;
+  const chosen = picker?.hand === handNumber ? picker.open : null;
+  // Opens by itself only when everyone folded (H6); after a showdown the result stays and "Show cards" opens it.
+  const showPicker = canShow && (chosen ?? (!rabbitState && view.hand?.result?.endedBy === "FOLD"));
+  const show = (cards: string[]) => {
+    if (cards.length) void send({ type: "SHOW_CARDS", handNumber, cards });
+  };
   // H4: hand run twice: your hand per run (desktop), or "Ran it twice / You split the pot" and a row per run (phone).
   const runs = view.hand?.result && view.hand.result.runs > 1 && view.hand.boards.length === 1 ? runRows(view) : [];
-  const hand = runs.length ? heroHand(view, phone, undefined, phone ? { label: "Ran it twice", sub: runSummary(view) } : { runs: heroRunHands(view) }) : p.hand;
-  const me = view.seats.find((s) => s.seat === view.you.seat)?.player;
-  const sitOut = me ? (
-    <Button size="l" block onClick={() => void send({ type: me.status === "SITTING_OUT" ? "SIT_IN" : "SIT_OUT" })}>
-      {me.status === "SITTING_OUT" ? "Deal me in next hand" : "Sit out next hand"}
+  const label = view.you.handLabel ?? "";
+  const hand = runs.length
+    ? heroHand(view, phone, undefined, phone ? { label: "Ran it twice", sub: runSummary(view) } : { runs: heroRunHands(view) })
+    : showPicker && phone && label && view.hand?.result?.endedBy === "FOLD"
+      ? heroHand(view, phone, undefined, { label, sub: "Uncontested" })
+      : p.hand;
+  const meSeat = view.seats.find((s) => s.seat === view.you.seat)?.player;
+  const sitOut = meSeat ? (
+    <Button size="l" block onClick={() => void send({ type: meSeat.status === "SITTING_OUT" ? "SIT_IN" : "SIT_OUT" })}>
+      {meSeat.status === "SITTING_OUT" ? "Deal me in next hand" : "Sit out next hand"}
+    </Button>
+  ) : null;
+  const time = left !== null ? <span className="t-next__time num">{mmss(left)}</span> : null;
+  const next = time ? (
+    <div className={phone || rabbitState ? "t-next t-next--phone" : "t-next"}>
+      <span className="c-status__kicker">Next hand</span>
+      {time}
+    </div>
+  ) : null;
+
+  // ---- H6: show your cards?
+  if (showPicker) {
+    const others = shownByOthers(view);
+    const won = heroWon(view);
+    const title = "Show your cards?";
+    const line = phone ? ["Hidden unless you show.", others].filter(Boolean).join(" ") : [view.hand?.result?.endedBy === "FOLD" ? "Everyone folded, so your cards stay hidden unless you show." : "Your cards stay hidden unless you show.", others].filter(Boolean).join(" ");
+    const muck = (
+      <Button variant="ghost" block className="t-muck" onClick={() => setPicker({ hand: handNumber, open: false })}>
+        Muck ·{left !== null && <span className="num">{mmss(left)}</span>}
+      </Button>
+    );
+    // SPEC-GAP: three or four cards (PLO) are not drawn: one button per card, then "Show all".
+    const group = (
+      <div role="group" aria-label="Show cards" className={cx("t-show", phone && "t-show--phone", hidden.length > 2 && "t-show--many")}>
+        {hidden.map((c) => (
+          <Button key={c} size="l" aria-label={`Show ${cardLabel(c)}`} onClick={() => show([c])}>
+            {phone ? "" : "Show "}
+            {c[0]} <SuitGlyph suit={c[1]!} className={`t-show__suit t-show__suit--${c[1]}`} />
+          </Button>
+        ))}
+        {hidden.length > 1 && (
+          <Button variant="primary" size={phone ? "l" : "xl"} className="t-show__all" onClick={() => show(hidden)}>
+            {phone ? (hidden.length === 2 ? "Both" : "All") : hidden.length === 2 ? "Show both" : "Show all"}
+          </Button>
+        )}
+      </div>
+    );
+    if (phone) {
+      return (
+        <Shell
+          p={p}
+          cols={{
+            phone: (
+              <>
+                {hand}
+                <div className="t-phone-status t-phone-status--result" data-testid="result">
+                  <ConsoleStatus compact title={title} line={line} />
+                </div>
+                <div className="t-phone-show">
+                  {group}
+                  {muck}
+                </div>
+              </>
+            ),
+          }}
+        />
+      );
+    }
+    return (
+      <Shell
+        p={p}
+        cols={{
+          left: hand,
+          mid: (
+            <div data-testid="result" className="t-fill">
+              <ConsoleStatus kicker={won > 0 ? `You win ${won}` : text?.title} title={title} line={line} />
+            </div>
+          ),
+          right: (
+            <div className="t-col-pad t-after">
+              {group}
+              {muck}
+            </div>
+          ),
+        }}
+      />
+    );
+  }
+
+  // ---- H5: rabbit hunt (asked or shown) and Show cards; or plain H1 / H2 / H4: Next hand and Sit out.
+  const rabbit = rabbitState ? (
+    view.you.canRabbit ? (
+      // SPEC-GAP: the enabled state before anyone asks is not drawn: same button, "Rabbit hunt".
+      <Button size="l" block icon="eye" onClick={() => void send({ type: "RABBIT_HUNT", handNumber })}>
+        Rabbit hunt
+      </Button>
+    ) : (
+      <Button size="l" block icon="check" disabled>
+        Rabbit shown
+      </Button>
+    )
+  ) : null;
+  const showBtn = canShow ? (
+    <Button size="l" block icon="eye" onClick={() => setPicker({ hand: handNumber, open: true })}>
+      Show cards
     </Button>
   ) : null;
   const status = (
@@ -478,16 +607,6 @@ function AfterHandConsole(p: StateProps) {
       <ConsoleStatus compact={phone} kicker={phone ? undefined : text?.kicker} title={text?.title ?? "Hand over"} line={(phone ? text?.line : (text?.longLine ?? text?.line)) || undefined} />
     </div>
   );
-  // H1: "NEXT HAND" and the countdown in large mono (phone: one row, kicker left and time right).
-  const next =
-    left !== null ? (
-      <div className={phone ? "t-next t-next--phone" : "t-next"}>
-        <span className="c-status__kicker">Next hand</span>
-        <span className="t-next__time num">{mmss(left)}</span>
-      </div>
-    ) : null;
-  // Show cards and rabbit hunt keep their pre-Counter controls until H5 and H6.
-  const post = <PostHandActions view={view} send={send} />;
   if (phone) {
     return (
       <Shell
@@ -510,17 +629,28 @@ function AfterHandConsole(p: StateProps) {
               </ul>
               <div className="t-phone-after t-phone-after--runs">
                 {next}
-                {post}
                 {sitOut}
+              </div>
+            </>
+          ) : rabbitState ? (
+            <>
+              {hand}
+              <div className="t-phone-status t-phone-status--result">{status}</div>
+              <div className="t-phone-rabbit">
+                <div className="t-phone-rabbit__row">
+                  {rabbit}
+                  {showBtn}
+                </div>
+                {next}
               </div>
             </>
           ) : (
             <>
-              {p.hand}
+              {hand}
               <div className="t-phone-status t-phone-status--result">{status}</div>
               <div className="t-phone-after">
                 {next}
-                {post}
+                {showBtn}
                 {sitOut}
               </div>
             </>
@@ -535,10 +665,17 @@ function AfterHandConsole(p: StateProps) {
       cols={{
         left: hand,
         mid: status,
-        right: (
+        right: rabbitState ? (
+          <div className="t-col-pad t-after t-after--rabbit">
+            {rabbit}
+            {showBtn}
+            {next}
+          </div>
+        ) : (
+          // SPEC-GAP: "Show cards" after a showdown (cards mucked) is not drawn; the H5 button sits above Sit out.
           <div className="t-col-pad t-after">
             {next}
-            {post}
+            {showBtn}
             {sitOut}
           </div>
         ),

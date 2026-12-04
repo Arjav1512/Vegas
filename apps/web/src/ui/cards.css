@@ -242,6 +242,22 @@
   letter-spacing: 0.06em;
   color: var(--pot-label);
 }
+.c-board__rabbit-group {
+  position: relative;
+  display: flex;
+  gap: inherit;
+}
+.c-board__rabbit-group .c-board__rabbit {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 10px);
+  justify-content: center;
+}
+.c-board__rabbit-group--phone .c-board__rabbit {
+  bottom: auto;
+  top: calc(100% + 8px);
+}
 .c-board__rabbit {
   display: inline-flex;
   align-items: center;

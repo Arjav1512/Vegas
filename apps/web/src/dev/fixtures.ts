@@ -325,6 +325,43 @@ function ritResult(): TableView {
   return { ...v, seats, hand, rit: null, nextHandAt: NOW + 5_000, you: { ...v.you, ritPending: false, handLabel: null } };
 }
 
+/** H5 / H6: everyone folded to you; you win uncontested and may show your cards (and see the rabbit). */
+function uncontested(o: { board: string[]; pot: number; stack: number; rabbit?: string[]; shownBy?: { seat: number; cards: string[] } }): TableView {
+  const base = baseView();
+  const inHand = [1, 2, 3, 5, 6, 7, 8, 9];
+  const result: NonNullable<Hand["result"]> = {
+    endedBy: "FOLD",
+    runs: 1,
+    jackpotDrop: 0,
+    mucks: [],
+    reveals: [],
+    pots: [{ index: 0, amount: o.pot, portions: [{ run: 1, board: 1, amount: o.pot, winners: [1], shares: [{ seat: 1, amount: o.pot }], handName: null }] }],
+  };
+  const hand: Hand = {
+    variant: "NLHE",
+    street: o.board.length === 3 ? "FLOP" : o.board.length === 4 ? "TURN" : "RIVER",
+    status: "POST_HAND",
+    button: 9,
+    sbSeat: 1,
+    bbSeat: 2,
+    boards: [o.board],
+    currentBet: 0,
+    potTotal: o.pot,
+    pots: [{ amount: o.pot, eligible: [1] }],
+    toAct: null,
+    seats: inHand.map((x) =>
+      x === 1 ? handSeat(1, { stack: o.stack, cards: ["Ah", "Kc"] }) : x === o.shownBy?.seat ? handSeat(x, { folded: true, shownCards: o.shownBy.cards }) : handSeat(x, { folded: true }),
+    ),
+    result,
+    secondRun: null,
+    rabbit: o.rabbit ? [o.rabbit] : null,
+    bombPot: false,
+    bounty: null,
+  };
+  const seats = base.seats.map((x) => (x.seat === 4 ? { ...x, player: player(4, { status: "SITTING_OUT", inHand: false }) } : x.seat === 1 ? { ...x, player: player(1, { stack: o.stack }) } : x));
+  return { ...base, config: { ...base.config, rabbitHunt: Boolean(o.rabbit) }, seats, hand, turn: null, legal: null, nextHandAt: NOW + 5_000, you: { ...base.you, handLabel: "Top pair, kings", canShow: true, canRabbit: false } };
+}
+
 export interface ScreenFixture {
   readonly view: TableView;
   /** The pre-action already chosen in the reference. */
@@ -371,6 +408,8 @@ export const SCREENS: Record<string, ScreenFixture> = {
   },
   H3RunItTwiceVote: { view: ritVote() },
   H4RunItTwiceResult: { view: ritResult() },
+  H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },
+  H6ShowCards: { view: uncontested({ board: ["Kh", "9s", "4d", "7c"], pot: 52, stack: 464, shownBy: { seat: 8, cards: ["Qc", "Qs"] } }) },
   // H2: you and Raj split with a queen-high straight.
   H2SplitPot: {
     view: showdown({

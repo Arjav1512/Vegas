@@ -216,7 +216,6 @@ export function Board({ rows, phone, rabbit, className }: BoardProps) {
   const all = rows.flatMap((r) => r.cards);
   return (
     <div className={cx("c-board", double && "c-board--double", phone && "c-board--phone", className)} role="group" aria-label={`Board: ${all.length ? cardsLabel(all) : "no cards yet"}`}>
-      {rabbit && !phone && <RabbitLabel />}
       {rows.map((row, ri) => (
         <div className="c-board__row" key={ri} role={double ? "group" : undefined} aria-label={double ? `${row.label}: ${row.cards.length ? cardsLabel(row.cards) : "no cards yet"}` : undefined}>
           {double && !phone && (
@@ -231,21 +230,35 @@ export function Board({ rows, phone, rabbit, className }: BoardProps) {
           )}
           {double && phone && <span className="c-board__tag">{row.tag}</span>}
           <span className="c-board__cards">
-            {Array.from({ length: 5 }, (_, i) => {
-              const c = row.cards[i];
-              const st = row.states?.[i];
-              if (!c) return <CardSlot key={i} size={double && phone ? "board-double-phone" : size} />;
-              const s = double && st === "lifted" ? "used" : st;
-              return double && phone ? (
-                <PlayingCard key={i} card={c} mini="board-double-phone" state={s} />
-              ) : (
-                <PlayingCard key={i} card={c} size={size} state={s} lift={phone ? -8 : -12} />
+            {(() => {
+              const cell = (i: number) => {
+                const c = row.cards[i];
+                const st = row.states?.[i];
+                if (!c) return <CardSlot key={i} size={double && phone ? "board-double-phone" : size} />;
+                const s = double && st === "lifted" ? "used" : st;
+                return double && phone ? (
+                  <PlayingCard key={i} card={c} mini="board-double-phone" state={s} />
+                ) : (
+                  <PlayingCard key={i} card={c} size={size} state={s} lift={phone ? -8 : -12} />
+                );
+              };
+              const idx = [0, 1, 2, 3, 4];
+              const first = rabbit && !double ? idx.find((i) => row.states?.[i] === "rabbit") : undefined;
+              if (first === undefined) return idx.map(cell);
+              // H5: the Rabbit label is centred over (desktop) or under (phone) the rabbit cards.
+              return (
+                <>
+                  {idx.slice(0, first).map(cell)}
+                  <span className={cx("c-board__rabbit-group", phone && "c-board__rabbit-group--phone")}>
+                    {idx.slice(first).map(cell)}
+                    <RabbitLabel />
+                  </span>
+                </>
               );
-            })}
+            })()}
           </span>
         </div>
       ))}
-      {rabbit && phone && <RabbitLabel />}
     </div>
   );
 }

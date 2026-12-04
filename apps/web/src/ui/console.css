@@ -107,6 +107,11 @@
   font: 400 13px/18px var(--font-sans);
   color: var(--color-text2);
 }
+/* H7 phone: "B1 · Pair of eights", the whole line in the label style. */
+.c-hand--phone .c-hand__board-name {
+  font: inherit;
+  color: inherit;
+}
 .c-hand--phone .c-hand__cards {
   left: 12px;
   top: 13px;

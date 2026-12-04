@@ -107,10 +107,13 @@ test("after the hand: show cards and rabbit hunt; bomb pot called by the host", 
   const other = first === ana ? ben : ana;
   await actionPanel(first).getByRole("button", { name: /^Fold/ }).click();
   // The post-hand window is short (5 s): hunt the rabbit and show a card straight away.
-  await other.page.getByRole("group", { name: "After the hand" }).getByRole("button", { name: "Rabbit hunt" }).click();
-  await first.page.getByRole("group", { name: "After the hand" }).getByRole("button", { name: "Show some…" }).click();
-  await first.page.locator(".pick-card").first().click();
-  await first.page.getByRole("button", { name: "Show 1" }).click();
+  // H5: Rabbit hunt, then Rabbit shown; Show cards opens H6's per-card buttons.
+  await other.page.getByTestId("hero").getByRole("button", { name: "Rabbit hunt", exact: true }).click();
+  await expect(other.page.getByTestId("hero").getByRole("button", { name: "Rabbit shown" })).toBeDisabled();
+  await first.page.getByTestId("hero").getByRole("button", { name: "Show cards", exact: true }).click();
+  const pick = first.page.getByRole("group", { name: "Show cards" });
+  await expect(pick.getByRole("button", { name: "Show both" })).toBeVisible();
+  await pick.getByRole("button", { name: /^Show (Ace|King|Queen|Jack|Ten|Two|Three|Four|Five|Six|Seven|Eight|Nine) of / }).first().click();
   await expect(first.page.getByTestId("rabbit-label")).toBeVisible();
   await expect(first.page.getByTestId("board").getByRole("img", { name: /rabbit card$/ })).toHaveCount(5);
   await expect(other.page.getByRole("group", { name: new RegExp(`^${first.name}, \\d+, shown`) })).toBeVisible();

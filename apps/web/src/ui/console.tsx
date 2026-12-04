@@ -97,6 +97,14 @@ export function HandPanel({ cards, stack, phone, label, sub, boards, runs, pill,
               <span className="c-hand__label">{r.hand}</span>
             </span>
           ))
+        ) : boards && !phone ? (
+          // H7 desktop: "Board 1" over "Pair of eights", per board (as runs in H4).
+          boards.map((b, i) => (
+            <span className="c-hand__run" key={i}>
+              <span className="c-hand__run-name">{`Board ${i + 1}`}</span>
+              <span className="c-hand__label">{b}</span>
+            </span>
+          ))
         ) : boards ? (
           boards.map((b, i) => (
             <span className="c-hand__board" key={i}>

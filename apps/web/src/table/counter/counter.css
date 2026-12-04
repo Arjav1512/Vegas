@@ -535,3 +535,75 @@ p.t-felt-note {
 .t-phone-after--runs {
   top: 214px;
 }
+
+/* H5: rabbit shown / Show cards, then NEXT HAND and the time on one row. */
+.t-after--rabbit {
+  gap: 10px; /* 52 + 10 + 52 */
+}
+.t-after--rabbit .t-next {
+  margin-top: var(--space-6);
+}
+.t-phone-rabbit {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 231px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+.t-phone-rabbit__row {
+  display: flex;
+  gap: var(--space-4);
+}
+.t-phone-rabbit__row > * {
+  flex: 1;
+}
+
+/* H6: Show A♥ / Show K♣, Show both, Muck · 0:05. */
+.t-show {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4) var(--space-4);
+}
+.t-show__all {
+  grid-column: 1 / -1;
+}
+.t-show--many {
+  grid-template-columns: repeat(4, 1fr);
+}
+.t-show--phone {
+  grid-template-columns: repeat(3, 1fr);
+}
+.t-show--phone .t-show__all {
+  grid-column: auto;
+}
+.t-show__suit {
+  width: 12px;
+  height: 12px;
+  margin-left: var(--space-2);
+}
+.t-show__suit--h {
+  color: var(--suit-hearts);
+}
+.t-show__suit--d {
+  color: var(--suit-diamonds);
+}
+.t-show__suit--s {
+  color: var(--color-text1);
+}
+.t-show__suit--c {
+  color: var(--color-text1);
+}
+.t-muck .num {
+  margin-left: var(--space-2);
+}
+.t-phone-show {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 197px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}

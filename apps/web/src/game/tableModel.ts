@@ -111,7 +111,8 @@ export function potModel(view: TableView): PotModel | null {
     const winners = [...won.keys()];
     const n = names(view);
     const main = r.pots[0]?.portions[0];
-    const handName = r.endedBy === "SHOWDOWN" ? (main?.handName ?? undefined) : undefined;
+    // H5, H6: a pot won without a showdown reads "Uncontested".
+    const handName = r.endedBy === "SHOWDOWN" ? (main?.handName ?? undefined) : "Uncontested";
     if (runs > 1 || boards > 1) {
       const per = Math.floor(r.pots.reduce((a, p) => a + p.amount, 0) / (runs * boards));
       return { label: `Pot · ${per} per ${runs > 1 ? "run" : "board"}`, amount: String(r.pots.reduce((a, p) => a + p.amount, 0)), tone: "pot", hand: undefined };
@@ -283,7 +284,7 @@ export function resultText(view: TableView): ResultText | null {
   const showdown = r.endedBy === "SHOWDOWN";
   const main = r.pots[0]?.portions[0];
   const handName = showdown ? (main?.handName ?? "") : "";
-  const kicker = showdown ? "Showdown" : "Hand over";
+  const kicker = showdown ? "Showdown" : "Uncontested";
   if (r.runs > 1 && r.pots.length === 1 && hand.boards.length === 1) return runResultText(view);
   if (r.runs > 1 || hand.boards.length > 1 || r.pots.length > 1) {
     const total = r.pots.reduce((a, p) => a + p.amount, 0);
@@ -309,9 +310,14 @@ export function resultText(view: TableView): ResultText | null {
   const w = winners[0];
   if (w === undefined) return { kicker, title: "Hand over", line: "" };
   const amount = won.get(w) ?? 0;
-  if (w === me) return { kicker, title: `You win ${amount}`, line: showdown ? `${handName}.` : "Everyone else folded." };
+  const folded = `Everyone ${w === me ? "" : "else "}folded${foldStreet(view)}.`;
+  const rabbit = rabbitWords(view);
+  // H5 phone has room for less: "Everyone folded. The rabbit is shown for fun; it doesn't change the result."
+  const short = rabbit ? { line: `Everyone ${w === me ? "" : "else "}folded. The rabbit is shown for fun; it doesn't change the result.`, longLine: [folded, rabbit].join(" ") } : null;
+  if (w === me) return { kicker, title: `You win ${amount}`, ...(showdown ? { line: `${handName}.` } : (short ?? { line: folded })) };
   const mine = view.you.handLabel && showdown && hand.seats.find((x) => x.seat === me && !x.folded) ? view.you.handLabel : null;
-  const line = !showdown ? "Everyone else folded." : mine ? `${handName} beats your ${mine.charAt(0).toLowerCase()}${mine.slice(1)}.` : `${handName}.`;
+  if (!showdown && short) return { kicker, title: `${name(w)} wins ${amount}`, ...short };
+  const line = !showdown ? folded : mine ? `${handName} beats your ${mine.charAt(0).toLowerCase()}${mine.slice(1)}.` : `${handName}.`;
   return { kicker, title: `${name(w)} wins ${amount}`, line };
 }
 
@@ -483,4 +489,45 @@ export function heroRunHands(view: TableView): { name: string; hand: string }[] 
   if (!mine) return [];
   const B = hand.boards.length;
   return Array.from({ length: r.runs }, (_, i) => ({ name: `Run ${i + 1}`, hand: (mine.handNames[i * B] ?? "").split(", ")[0]! }));
+}
+
+/** " on the flop" / " before the flop": where a hand won without a showdown ended (H5). */
+function foldStreet(view: TableView): string {
+  const n = view.hand?.boards[0]?.length ?? 0;
+  return n === 0 ? " before the flop" : n === 3 ? " on the flop" : n === 4 ? " on the turn" : " on the river";
+}
+
+/**
+ * H5: "The rabbit: turn and river, shown for fun. They don't change the result." SPEC-GAP: the design names who asked
+ * for it ("Theo asked for the rabbit"); the server does not send that, so the sentence leaves it out.
+ */
+export function rabbitWords(view: TableView): string {
+  const rabbit = view.hand?.rabbit?.[0];
+  if (!rabbit || rabbit.length === 0) return "";
+  const what = rabbit.length >= 5 ? "the flop, turn and river" : rabbit.length === 2 ? "turn and river" : rabbit.length === 1 && (view.hand?.boards[0]?.length ?? 0) === 4 ? "the river" : "the next cards";
+  const they = rabbit.length === 1 ? "It doesn't" : "They don't";
+  return `The rabbit: ${what}, shown for fun. ${they} change the result.`;
+}
+
+/** H6: "Leo showed Q♣ Q♠.": other players who chose to show after the hand. */
+export function shownByOthers(view: TableView): string {
+  const hand = view.hand;
+  if (!hand) return "";
+  const n = names(view);
+  return hand.seats
+    .filter((s) => s.seat !== view.you.seat && s.shownCards.length > 0 && !s.cards)
+    .map((s) => `${n.get(s.seat) ?? `Seat ${s.seat}`} showed ${s.shownCards.map(cardText).join(" ")}.`)
+    .join(" ");
+}
+
+function cardText(c: string): string {
+  return `${c[0]}${({ s: "♠", h: "♥", d: "♦", c: "♣" } as Record<string, string>)[c[1]!] ?? ""}`;
+}
+
+/** H7: a bomb pot's flop before anyone has bet: everyone's ante ("Everyone's in for 10") and whether there are two boards. */
+export function bombIntro(view: TableView): { ante: number; double: boolean } | null {
+  const hand = view.hand;
+  if (!hand || !hand.bombPot || hand.street !== "FLOP" || hand.status !== "BETTING" || hand.currentBet > 0) return null;
+  if (hand.seats.some((s) => s.lastAction !== null || s.streetContribution > 0)) return null;
+  return { ante: Math.round(hand.potTotal / Math.max(1, hand.seats.length)), double: hand.boards.length > 1 };
 }

@@ -2,7 +2,7 @@
 // screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
 import { describe, expect, it } from "vitest";
 import { anchorSeat, betCenter, seatSlots, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
-import { bets, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
+import { bets, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
 
 const s6 = SCREENS.S6PreActions!.view;
@@ -156,5 +156,26 @@ describe("run it twice result (H4)", () => {
     expect(rows[1]!.states).toEqual({ 0: "lifted", 1: "lifted", 2: "unused", 3: "unused", 4: "lifted" });
     expect([...heroCards(v).lifted]).toEqual([]);
     expect(potModel(v)).toMatchObject({ label: "Pot · 356 per run", amount: "712" });
+  });
+});
+
+describe("rabbit hunt and show cards (H5, H6)", () => {
+  it("H5: uncontested win with the rabbit shown", () => {
+    const v = SCREENS.H5RabbitHunt!.view;
+    expect(potModel(v)).toMatchObject({ label: "You win", amount: "36", hand: "Uncontested" });
+    expect(rabbitWords(v)).toBe("The rabbit: turn and river, shown for fun. They don't change the result.");
+    expect(resultText(v)).toEqual({
+      kicker: "Uncontested",
+      title: "You win 36",
+      line: "Everyone folded. The rabbit is shown for fun; it doesn't change the result.",
+      longLine: "Everyone folded on the flop. The rabbit: turn and river, shown for fun. They don't change the result.",
+    });
+    expect(boardModel(v)[0]!.states).toEqual({ 3: "rabbit", 4: "rabbit" });
+  });
+
+  it("H6: another player's shown cards, in words without pronouns", () => {
+    const v = SCREENS.H6ShowCards!.view;
+    expect(shownByOthers(v)).toBe("Leo showed Q♣ Q♠.");
+    expect(resultText(v)).toEqual({ kicker: "Uncontested", title: "You win 52", line: "Everyone folded on the turn." });
   });
 });
