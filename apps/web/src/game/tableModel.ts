@@ -57,16 +57,19 @@ export function seatModel(view: TableView, seat: number, now: number): SeatModel
   const base = { seat, name: p?.nickname ?? (pending ? (view.requests.find((r) => r.seat === seat)?.nickname ?? view.you.nickname) : ""), stack: p?.stack ?? 0, backs: 0, secondsLeft: 0, totalSeconds: view.config.actionTimeoutSec, dealer: Boolean(hand && hand.status !== "CLOSED" && hand.button === seat), cards: undefined, result: undefined, used: [], pill: undefined } as const;
   if (!p) return { ...base, state: pending ? "pending" : "empty" };
   const win = winningCards(view);
-  const won = winnings(view).get(seat) ?? 0;
+  const won = totalWon(view, seat);
+  // H8: everyone who pays the 7-2 bounty shows "−5" (phone: only seats showing cards; see CounterTable).
+  const bounty = bountyModel(view);
+  const pays = bounty && bounty.payers.includes(seat) ? { text: `−${bounty.each}`, variant: "neutral" as const } : undefined;
   if (hs && hand) {
     const visible = hs.cards && (hs.shown || hand.result) ? hs.cards : hs.shownCards.length > 0 ? hs.shownCards : null;
     if (visible && (hand.result || hs.shown || hs.shownCards.length > 0) && seat !== view.you.seat) {
       const result: SeatModel["result"] = win.winners.has(seat) ? "win" : win.losers.has(seat) ? "lose" : "show";
       const used = visible.map((c, i) => (win.cards.has(c) ? i : -1)).filter((i) => i >= 0);
-      const pill = won > 0 ? { text: `+${won}`, variant: "win" as const } : hs.allIn && !hand.result ? { text: "All in", variant: "label" as const } : result === "show" ? { text: "Shown", variant: "label" as const } : undefined;
+      const pill = won > 0 ? { text: `+${won}`, variant: "win" as const } : pays ? pays : hs.allIn && !hand.result ? { text: "All in", variant: "label" as const } : result === "show" ? { text: "Shown", variant: "label" as const } : undefined;
       return { ...base, state: "showdown", cards: visible, result, used, pill };
     }
-    if (hs.folded) return { ...base, state: "folded" };
+    if (hs.folded) return { ...base, state: "folded", pill: pays };
     const acting = view.turn?.seat === seat;
     const clock = acting ? turnClock(view, now) : null;
     let pill: SeatModel["pill"];
@@ -309,6 +312,18 @@ export function resultText(view: TableView): ResultText | null {
   }
   const w = winners[0];
   if (w === undefined) return { kicker, title: "Hand over", line: "" };
+  const bounty = bountyModel(view);
+  if (bounty && bounty.winner === w) {
+    // H8: "You win 155 / Pot 120, plus the 7-2 bounty: everyone dealt in pays 5 when 7-2 wins at showdown."
+    const pot = won.get(w) ?? 0;
+    const rule = `everyone dealt in pays ${bounty.each} when 7-2 wins at showdown.`;
+    return {
+      kicker: "7-2 bounty",
+      title: `${name(w)} ${w === me ? "win" : "wins"} ${pot + bounty.total}`,
+      line: `Pot ${pot} + bounty ${bounty.total}. ${rule.charAt(0).toUpperCase()}${rule.slice(1)}`,
+      longLine: `Pot ${pot}, plus the 7-2 bounty: ${rule}`,
+    };
+  }
   const amount = won.get(w) ?? 0;
   const folded = `Everyone ${w === me ? "" : "else "}folded${foldStreet(view)}.`;
   const rabbit = rabbitWords(view);
@@ -328,7 +343,22 @@ function lines(view: TableView): string[] {
 
 /** What you won in the hand just played (0 when nothing). */
 export function heroWon(view: TableView): number {
-  return view.you.seat === null ? 0 : (winnings(view).get(view.you.seat) ?? 0);
+  return view.you.seat === null ? 0 : totalWon(view, view.you.seat);
+}
+
+/** What a seat won in the hand: its pot shares plus the 7-2 bounty when it collected it (H8: 120 + 35 = +155). */
+export function totalWon(view: TableView, seat: number): number {
+  const b = view.hand?.bounty;
+  return (winnings(view).get(seat) ?? 0) + (b && b.winner === seat ? b.total : 0);
+}
+
+/** H8: the 7-2 bounty just paid: who collected it, who paid and how much each. */
+export function bountyModel(view: TableView): { winner: number; total: number; each: number; payers: number[] } | null {
+  const hand = view.hand;
+  const b = hand?.bounty;
+  if (!hand || !b || !hand.result) return null;
+  const payers = hand.seats.map((s) => s.seat).filter((s) => s !== b.winner);
+  return { winner: b.winner, total: b.total, each: payers.length ? Math.floor(b.total / payers.length) : 0, payers };
 }
 
 /**
@@ -530,4 +560,11 @@ export function bombIntro(view: TableView): { ante: number; double: boolean } | 
   if (!hand || !hand.bombPot || hand.street !== "FLOP" || hand.status !== "BETTING" || hand.currentBet > 0) return null;
   if (hand.seats.some((s) => s.lastAction !== null || s.streetContribution > 0)) return null;
   return { ante: Math.round(hand.potTotal / Math.max(1, hand.seats.length)), double: hand.boards.length > 1 };
+}
+
+const RANK_WORDS: Record<string, string> = { twos: "2s", threes: "3s", fours: "4s", fives: "5s", sixes: "6s", sevens: "7s", eights: "8s", nines: "9s", tens: "10s", jacks: "Js", queens: "Qs", kings: "Ks", aces: "As" };
+
+/** Phone pot: "Two pair, sevens and twos" -> "Two pair, 7s and 2s" (H8 phone). */
+export function shortHandName(name: string): string {
+  return name.replace(/\b(twos|threes|fours|fives|sixes|sevens|eights|nines|tens|jacks|queens|kings|aces)\b/g, (w) => RANK_WORDS[w] ?? w);
 }

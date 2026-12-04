@@ -276,7 +276,8 @@
   z-index: var(--z-reaction);
 }
 /* Folded: the seat dims to .38; the dealer button stays readable (S6: Ollie folded, dealer button bright). */
-.c-seat--folded > :not(.c-seat__dealer) {
+/* H8: the "−5" bounty pill under a folded seat stays bright. */
+.c-seat--folded > :not(.c-seat__dealer):not(.c-seat__under) {
   opacity: 0.38;
 }
 .c-seat--away .c-seat__name,
@@ -310,9 +311,7 @@
   display: flex;
   gap: var(--space-2);
 }
-.c-seat.is-lose .c-seat__cards {
-  opacity: 0.6;
-}
+/* Lost at showdown: the cards are drawn as unused (H8: Theo's K♣ Q♦). */
 
 /* Reaction bubble (reactions.md): 48 (phone 38). */
 .c-bubble {

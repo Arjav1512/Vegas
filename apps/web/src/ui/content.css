@@ -628,6 +628,7 @@
 }
 .c-bounty {
   display: inline-flex;
+  white-space: nowrap;
   align-items: center;
   gap: var(--space-4);
   height: 40px;
@@ -654,6 +655,30 @@
 .c-bounty__total {
   font: 600 17px/22px var(--font-mono);
   color: var(--color-prize);
+}
+
+/* Phone (H8): 30 high, scaled sizes. */
+.c-bounty--phone {
+  height: 30px;
+  gap: var(--space-3);
+  padding: 0 var(--space-5) 0 var(--space-2);
+}
+.c-bounty--phone .c-bounty__chip {
+  padding: 1px 6px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.c-bounty--phone .c-bounty__title {
+  font-size: 13px;
+  line-height: 18px;
+}
+.c-bounty--phone .c-bounty__line {
+  font-size: 12px;
+  line-height: 16px;
+}
+.c-bounty--phone .c-bounty__total {
+  font-size: 14px;
+  line-height: 18px;
 }
 
 /* ------------------------------------------------------------------ Verify */

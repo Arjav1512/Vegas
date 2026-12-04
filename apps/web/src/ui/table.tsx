@@ -166,7 +166,7 @@ export function Seat(props: SeatProps) {
                 key={i}
                 card={c}
                 mini={cards.length > 2 ? "seat-show-4-desktop" : "seat-show-desktop"}
-                state={result === "win" && used?.includes(i) ? "lifted" : undefined}
+                state={result === "win" && used?.includes(i) ? "lifted" : result === "lose" ? "unused" : undefined}
                 lift={-8}
               />
             ))}
@@ -249,7 +249,7 @@ export function SeatPlate(props: SeatPlateProps) {
       {state === "showdown" && cards && (
         <span className="c-plate__cards">
           {cards.map((c, i) => (
-            <PlayingCard key={i} card={c} mini={cards.length > 2 ? "seat-show-4-phone" : "seat-show-phone"} state={result === "win" && used?.includes(i) ? "lifted" : undefined} lift={-8} />
+            <PlayingCard key={i} card={c} mini={cards.length > 2 ? "seat-show-4-phone" : "seat-show-phone"} state={result === "win" && used?.includes(i) ? "lifted" : result === "lose" ? "unused" : undefined} lift={-8} />
           ))}
         </span>
       )}

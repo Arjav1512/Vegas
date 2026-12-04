@@ -4,10 +4,11 @@
 import type { TableView } from "@vegas/protocol";
 import type { CSSProperties, ReactNode } from "react";
 import { anchorSeat, betCenter, consoleCenter, seatSlots, slotCenter, type Frame } from "../../game/seating";
-import { bets, boardModel, gameLabel, potModel, seatModel, winnings } from "../../game/tableModel";
+import { bets, boardModel, bountyModel, gameLabel, potModel, seatModel, shortHandName, winnings } from "../../game/tableModel";
 import { LAYOUT } from "../../styles/tokens";
 import { BetChip, Board, ChipTrail } from "../../ui/cards";
 import { Pot, Seat, SeatPlate, TableFelt } from "../../ui/table";
+import { BountyPill } from "../../ui/content";
 import { PausedCard, ReconnectingBanner } from "../../ui/panels";
 import { TableConsole, type TableConsoleProps } from "./TableConsole";
 import { TableHeader, type TableHeaderProps } from "./TableHeader";
@@ -70,6 +71,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
   const L = phone ? LAYOUT.phone : LAYOUT.desktop;
   const boardPos = double ? (phone ? { x: L.doubleBoard.left - 34, y: L.doubleBoard.rows[0] } : { x: LAYOUT.desktop.doubleBoard.labelLeft, y: L.doubleBoard.rows[0] }) : { x: L.board.left, y: L.board.top };
   const result = pot && pot.tone !== "pot";
+  const bounty = bountyModel(view);
   const paused = view.paused && view.status !== "RUNNING" && !view.ended;
   return (
     <div className={`t-app t-app--${frame}`} data-testid="table" data-hand={view.handNumber}>
@@ -79,9 +81,9 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
       >
         <TableFelt phone={phone} />
         {pot && (
-          <div data-testid="pot" className="t-pot" style={result || (phone && double) ? at(L.pot.centerX, phone ? (double ? 216 : 229) : 252, { transform: "translateX(-50%)" }) : at(L.pot.centerX, L.pot.centerY, { transform: "translate(-50%, -50%)" })}>
+          <div data-testid="pot" className="t-pot" style={result || (phone && double) ? at(L.pot.centerX, phone ? (double ? 216 : bounty ? 221 : 229) : 252, { transform: "translateX(-50%)" }) : at(L.pot.centerX, L.pot.centerY, { transform: "translate(-50%, -50%)" })}>
             {/* H4, H7 phone: with two rows or in a bomb pot the pot label is in the accent colour. */}
-            <Pot phone={phone} label={pot.label} amount={pot.amount} tone={phone && pot.tone === "pot" && (double || view.hand?.bombPot) ? "win" : pot.tone} hand={pot.hand} />
+            <Pot phone={phone} label={pot.label} amount={pot.amount} tone={phone && pot.tone === "pot" && (double || view.hand?.bombPot) ? "win" : pot.tone} hand={phone && bounty && pot.hand ? shortHandName(pot.hand) : pot.hand} />
           </div>
         )}
         {!view.started && !view.ended &&
@@ -131,7 +133,8 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
             cards: m.cards,
             result: m.result,
             used: m.used,
-            pill: m.pill,
+            // H8: the phone shows the bounty total only, so folded seats drop their "−5".
+            pill: phone && m.state === "folded" ? undefined : m.pill,
             onClick: pick,
             selected: selectedSeat === seat,
           } as const;
@@ -145,6 +148,12 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
             </div>
           );
         })}
+        {/* H8: the 7-2 bounty under the board (phone: between the pot and the board). */}
+        {bounty && (
+          <div className="t-bounty" style={at(L.pot.centerX, phone ? 302 : 500, { transform: "translateX(-50%)" })}>
+            <BountyPill phone={phone} payers={bounty.payers.length} each={bounty.each} total={bounty.total} />
+          </div>
+        )}
         {/* Chips to winner (chip-trail.md): from the pot to each winning seat, once per hand. Hidden with motion off. */}
         {view.hand?.result &&
           [...winnings(view).keys()].map((seat) => {

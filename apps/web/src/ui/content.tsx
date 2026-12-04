@@ -391,13 +391,13 @@ export function JackpotContent({ amount, rows, countdown, onContinue }: { readon
   );
 }
 
-export function BountyPill({ payers, each, total }: { readonly payers: number; readonly each: number; readonly total: number }) {
+export function BountyPill({ payers, each, total, phone }: { readonly payers: number; readonly each: number; readonly total: number; readonly phone?: boolean | undefined }) {
   return (
-    <span className="c-bounty" role="status">
+    <span className={cx("c-bounty", phone && "c-bounty--phone")} role="status">
       <span className="c-bounty__chip num">7-2</span>
       <span className="c-bounty__title">Bounty</span>
       <span className="c-bounty__line">
-        {payers} players pay <span className="num">{each}</span>
+        {payers} {phone ? "" : "players "}pay <span className="num">{each}</span>
       </span>
       <span className="c-bounty__total num">+{total}</span>
     </span>

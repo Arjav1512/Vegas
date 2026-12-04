@@ -2,7 +2,7 @@
 // screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
 import { describe, expect, it } from "vitest";
 import { anchorSeat, betCenter, seatSlots, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
-import { bets, bombIntro, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
+import { bets, bombIntro, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shortHandName, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
 
 const s6 = SCREENS.S6PreActions!.view;
@@ -189,5 +189,23 @@ describe("bomb pot (H7)", () => {
     expect(boardModel(v).map((r) => r.label)).toEqual(["Board 1", "Board 2"]);
     const bet = { ...v, hand: { ...v.hand!, currentBet: 20, seats: v.hand!.seats.map((x) => (x.seat === 2 ? { ...x, streetContribution: 20, lastAction: "BET" as const } : x)) } };
     expect(bombIntro(bet)).toBeNull();
+  });
+});
+
+describe("7-2 bounty (H8)", () => {
+  const v = SCREENS.H8Bounty!.view;
+  it("the winner collects pot plus bounty; everyone else dealt in pays", () => {
+    expect(bountyModel(v)).toEqual({ winner: 1, total: 35, each: 5, payers: [2, 3, 5, 6, 7, 8, 9] });
+    expect(heroWon(v)).toBe(155);
+    expect(potModel(v)).toMatchObject({ label: "You win", amount: "120" });
+    expect(resultText(v)).toEqual({
+      kicker: "7-2 bounty",
+      title: "You win 155",
+      line: "Pot 120 + bounty 35. Everyone dealt in pays 5 when 7-2 wins at showdown.",
+      longLine: "Pot 120, plus the 7-2 bounty: everyone dealt in pays 5 when 7-2 wins at showdown.",
+    });
+    expect(seatModel(v, 5, NOW).pill).toEqual({ text: "−5", variant: "neutral" });
+    expect(seatModel(v, 3, NOW)).toMatchObject({ result: "lose", pill: { text: "−5" } });
+    expect(shortHandName("Two pair, sevens and twos")).toBe("Two pair, 7s and 2s");
   });
 });
