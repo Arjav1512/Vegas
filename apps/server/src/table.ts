@@ -183,6 +183,8 @@ export class Table {
   private started = false;
   private paused = false;
   private pausePending = false;
+  /** Server time the pause took effect (null while not paused), so every client can show "paused 2:14 ago". */
+  private pausedAt: number | null = null;
   private ended = false;
   private endPending = false;
   private turnDeadline: number | null = null;
@@ -482,6 +484,7 @@ export class Table {
     if (this.eligible().length < 2) return no("NOT_ENOUGH_PLAYERS", "At least two seated players with chips are needed.");
     this.started = true;
     this.paused = false;
+    this.pausedAt = null;
     this.runLevelClock(true);
     this.cancelNextHand();
     this.startHand();
@@ -496,6 +499,7 @@ export class Table {
       this.pausePending = true; // applied when the hand closes (also during the post-hand pause)
     } else {
       this.paused = true;
+      this.pausedAt = this.deps.clock.now();
       this.runLevelClock(false);
       this.cancelNextHand();
     }
@@ -508,6 +512,7 @@ export class Table {
     if (this.ended) return no("SESSION_ENDED", "This session has ended.");
     this.paused = false;
     this.pausePending = false;
+    this.pausedAt = null;
     if (this.started) this.runLevelClock(true);
     this.record(this.sessionStream, [{ type: "TABLE_RESUMED", visibility: "PUBLIC", payload: {} }]);
     this.maybeResume();
@@ -1214,6 +1219,7 @@ export class Table {
     if (this.pausePending) {
       this.paused = true;
       this.pausePending = false;
+      this.pausedAt = this.deps.clock.now();
       this.runLevelClock(false);
       this.broadcast();
       return;
@@ -1330,6 +1336,7 @@ export class Table {
       players: manages(p) ? this.playerList(seats) : [],
       requests,
       paused: this.paused,
+      pausedAt: this.paused ? this.pausedAt : null,
       pausePending: this.pausePending,
       ended: this.ended,
       canShuffle: manages(p) && !this.started && idle && this.seats.filter((s) => s !== null).length >= 2,

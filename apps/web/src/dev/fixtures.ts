@@ -107,6 +107,7 @@ export function baseView(over: Partial<TableView> = {}): TableView {
     players: [],
     requests: [],
     paused: false,
+    pausedAt: null,
     pausePending: false,
     ended: false,
     canShuffle: false,
@@ -221,8 +222,6 @@ export interface ScreenFixture {
   readonly seatRequest?: number;
   /** Phone: the host's request card is collapsed to the header badge (S3b). */
   readonly approvalCollapsed?: boolean;
-  /** S7: seconds since the pause began. */
-  readonly pausedFor?: number;
   /** S8: the connection dropped. */
   readonly reconnecting?: boolean;
 }
@@ -245,7 +244,7 @@ export const SCREENS: Record<string, ScreenFixture> = {
   S4WaitingHost: { view: waiting(true) },
   S5WaitingGuest: { view: waiting(false) },
   S6PreActions: { view: s6(false), preAction: "checkFold" },
-  S7Paused: { view: { ...s6(false), paused: true, status: "WAITING" }, preAction: "checkFold", pausedFor: 134 },
+  S7Paused: { view: { ...s6(false), paused: true, pausedAt: NOW - 134_000, status: "WAITING" }, preAction: "checkFold" },
   S8Reconnecting: { view: s6(false), preAction: "checkFold", reconnecting: true },
   S6bPreActionsBet: { view: s6(true), preAction: "call" },
 };

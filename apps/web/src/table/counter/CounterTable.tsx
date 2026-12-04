@@ -31,8 +31,6 @@ export interface CounterTableProps {
   /** S8: the connection dropped; the banner offers Retry and the console dims. */
   readonly reconnecting?: boolean | undefined;
   readonly onRetry?: (() => void) | undefined;
-  /** S7: when this browser saw the pause begin (server time), for "paused it 2:14 ago"; null when unknown. */
-  readonly pausedSince?: number | null | undefined;
   readonly onResume?: (() => void) | undefined;
   /** The seat a request is open for (S2): ringed on desktop, selected plate on phone. */
   readonly selectedSeat?: number | null | undefined;
@@ -61,7 +59,7 @@ function at(x: number, y: number, extra?: CSSProperties): CSSProperties {
   return { position: "absolute", left: x, top: y, ...extra };
 }
 
-export function CounterTable({ view, fit, now, header, console: consoleProps, onPickSeat, effects, overlay, notices, selectedSeat, reconnecting, onRetry, pausedSince, onResume }: CounterTableProps) {
+export function CounterTable({ view, fit, now, header, console: consoleProps, onPickSeat, effects, overlay, notices, selectedSeat, reconnecting, onRetry, onResume }: CounterTableProps) {
   const frame: Frame = fit.frame;
   const phone = frame === "phone";
   const anchor = anchorSeat(view);
@@ -162,7 +160,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
           <div className="t-paused" data-testid="paused">
             <div className="c-scrim" aria-hidden="true" />
             <div className="t-paused__card" style={phone ? { left: 32, top: 220 } : { left: 530, top: 230 }}>
-              <PausedCard phone={phone} ago={pausedSince ? clockText(now - pausedSince) : undefined} byYou={view.you.isHost} canResume={view.you.canManage} onResume={onResume} />
+              <PausedCard phone={phone} ago={view.pausedAt ? clockText(now - view.pausedAt) : undefined} byYou={view.you.isHost} canResume={view.you.canManage} onResume={onResume} />
             </div>
           </div>
         )}

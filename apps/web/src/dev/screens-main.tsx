@@ -34,7 +34,6 @@ createRoot(root).render(
         selectedSeat={fx.seatRequest ?? null}
         reconnecting={fx.reconnecting ?? false}
         onRetry={noop}
-        pausedSince={fx.pausedFor ? NOW - fx.pausedFor * 1000 : null}
         onResume={noop}
         overlay={fx.seatRequest ? <SeatRequest view={fx.view} seat={fx.seatRequest} frame={frame} onClose={noop} send={send} /> : undefined}
         header={{ send, unread: 0, open: null, onPanel: noop, onAddChips: noop, onReactions: noop, reactionsOpen: false, onEndSession: noop, requestsCollapsed: fx.approvalCollapsed ?? false, onRequests: noop }}

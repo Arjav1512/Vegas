@@ -446,6 +446,8 @@ export interface TableView {
   /** Seat requests waiting for approval: only sent to the host and co-hosts. */
   readonly requests: readonly SeatRequestView[];
   readonly paused: boolean;
+  /** Server epoch ms when the current pause took effect; null when not paused. */
+  readonly pausedAt: number | null;
   /** The host asked to pause during a hand; it takes effect when the hand ends. */
   readonly pausePending: boolean;
   readonly ended: boolean;

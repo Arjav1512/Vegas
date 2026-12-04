@@ -46,12 +46,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
   }, [cooling]);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [approvalCollapsed, setApprovalCollapsed] = useState(false);
-  // S7 "You paused it 2:14 ago": the server sends no pause time, so this browser notes when it saw the pause begin.
-  const isPaused = Boolean(view?.paused && view.status !== "RUNNING");
-  const [pausedSince, setPausedSince] = useState<number | null>(null);
-  useEffect(() => {
-    setPausedSince(isPaused ? serverNow() : null);
-  }, [isPaused, serverNow]);
+
   const yourTurn = Boolean(view?.legal);
   // S3: on phone the request card collapses to the header badge by itself when it is your turn.
   useEffect(() => {
@@ -108,7 +103,6 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
         selectedSeat={sitSeat}
         reconnecting={status === "reconnecting"}
         onRetry={retry}
-        pausedSince={pausedSince}
         onResume={() => void send({ type: "RESUME" })}
         header={{
           send,
