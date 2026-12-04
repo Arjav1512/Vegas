@@ -240,7 +240,8 @@ export interface SeatPlateProps extends Omit<SeatProps, "state"> {
 export function SeatPlate(props: SeatPlateProps) {
   const { state, name = "", stack, seatNumber, backs, secondsLeft = 0, paused, dealer, cards, result, used, pill, reaction, selected, onClick, className, style } = props;
   const label = seatLabel(props);
-  const avatarVariant: AvatarVariant = state === "acting" || state === "in" ? "in" : state === "away" ? "away" : state === "pending" ? "pending" : "plain";
+  // S3: the requested plate is dashed in the accent; its avatar stays plain.
+  const avatarVariant: AvatarVariant = state === "acting" || state === "in" ? "in" : state === "away" ? "away" : "plain";
   const cls = cx("c-plate", `c-plate--${state}`, result && `is-${result}`, selected && "is-selected", className);
   const inner = (
     <>

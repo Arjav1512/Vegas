@@ -47,9 +47,9 @@ export async function joinAndSit(guest: Player, host: Player, invite: string, se
   await guest.page.goto(invite);
   await expect(guest.page).toHaveURL(/\/t\/tbl_/);
   await requestSeat(guest, seat);
-  const ask = host.page.getByRole("alertdialog");
-  await expect(ask).toContainText(guest.name);
-  await ask.getByRole("button", { name: "Accept" }).click();
+  const ask = host.page.getByRole("alertdialog", { name: `Seat request from ${guest.name}` });
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "Approve" }).click();
   await expect(guest.page.getByTestId("hero")).toBeVisible();
 }
 

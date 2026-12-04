@@ -100,7 +100,9 @@ export function Header({ phone, tableName, game, pills = [], tools, menu, sub, b
           <button type="button" className="c-header__center c-header__center--button" onClick={badge.onClick}>
             <span className="c-header__title">{tableName}</span>
             <span className="c-header__badge">
-              {badge.text} <Icon name="chevdown" size={13} />
+              <Icon name="user" size={12} stroke={2} />
+              {badge.text}
+              <Icon name="chevdown" size={13} stroke={2} />
             </span>
           </button>
         ) : (
@@ -440,63 +442,71 @@ export function LiveLogNote({ children }: { readonly children: ReactNode }) {
 
 // ---------------------------------------------------------------- Notice cards
 
-export function ApprovalCard({
-  name,
-  seat,
-  buyIn,
-  more,
-  phone,
-  collapsible,
-  onApprove,
-  onDeny,
-  onEdit,
-  onCollapse,
-  kind = "seat",
-}: {
+export interface ApprovalCardProps {
   readonly name: string;
   readonly seat?: number | undefined;
   readonly buyIn: number;
+  /** "guest" until accounts exist. */
+  readonly who?: string | undefined;
   readonly more?: number | undefined;
   readonly phone?: boolean | undefined;
-  readonly collapsible?: boolean | undefined;
+  readonly busy?: boolean | undefined;
+  readonly canApprove?: boolean | undefined;
   readonly onApprove?: (() => void) | undefined;
   readonly onDeny?: (() => void) | undefined;
   readonly onEdit?: (() => void) | undefined;
   readonly onCollapse?: (() => void) | undefined;
-  /** seat request (S3) or added chips (RQ-69). */
+  /** Seat request (S3) or added chips (RQ-69, SPEC-GAP: reuses this card). */
   readonly kind?: "seat" | "chips" | undefined;
-}) {
+  /** Inline edit field shown under the title while editing (SPEC-GAP: the edit state is not drawn). */
+  readonly editor?: ReactNode;
+  readonly style?: CSSProperties | undefined;
+}
+
+/**
+ * Host approval (notice-card.md, S3): desktop card 274 wide in the top-right slot with Deny / Approve and a footer
+ * (Edit buy-in, "N more"); phone card docked over the console bottom with a collapse chevron and Edit / Deny / Approve.
+ */
+export function ApprovalCard({ name, seat, buyIn, who = "guest", more, phone, busy, canApprove = true, onApprove, onDeny, onEdit, onCollapse, kind = "seat", editor, style }: ApprovalCardProps) {
   const title = kind === "seat" ? `${name} wants seat ${seat}` : `${name} wants to add chips`;
   return (
-    <div className={cx("c-notice", "c-notice--approval", phone && "c-notice--phone")} role="alertdialog" aria-label={title}>
+    <div className={cx("c-notice", "c-notice--approval", phone && "c-notice--phone")} style={style} role="alertdialog" aria-label={kind === "seat" ? `Seat request from ${name}` : `Chips request from ${name}`}>
       <div className="c-notice__top">
-        <Avatar name={name} size={36} />
+        <Avatar name={name} size={phone ? 36 : 40} variant="you" />
         <div className="c-notice__text">
           <span className="c-notice__title">{title}</span>
           <span className="c-notice__sub">
-            {kind === "seat" ? "Buy-in" : "Add"} <span className="num">{buyIn}</span>
+            {kind === "seat" ? "Buy-in" : "Add"} <span className="num">{buyIn}</span> · {who}
           </span>
         </div>
-        {collapsible && <IconButton icon="chevdown" label="Collapse" compact onClick={onCollapse} />}
+        {phone && onCollapse && <IconButton icon="chevdown" label="Hide request" onClick={onCollapse} />}
       </div>
+      {editor}
       <div className="c-notice__actions">
-        <Button size="s" variant="secondary" onClick={onDeny}>
+        {phone && (
+          <Button variant="ghost" onClick={onEdit}>
+            Edit
+          </Button>
+        )}
+        <Button variant="secondary" onClick={onDeny} disabled={busy}>
           Deny
         </Button>
-        <Button size="s" variant="primary" onClick={onApprove}>
+        <Button variant="primary" onClick={onApprove} disabled={busy || !canApprove}>
           Approve
         </Button>
       </div>
-      {(onEdit || more) && (
+      {!phone && (onEdit || more) ? (
         <div className="c-notice__foot">
-          {onEdit && (
-            <button type="button" className="c-link" onClick={onEdit}>
+          {onEdit ? (
+            <button type="button" className="c-link c-link--quiet" onClick={onEdit}>
               Edit {kind === "seat" ? "buy-in" : "amount"}
             </button>
+          ) : (
+            <span />
           )}
           {more ? <span className="c-notice__more">{more} more</span> : null}
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -63,9 +63,12 @@ export interface TableHeaderProps {
   readonly toast?: ReactNode;
   /** Server time, for the level countdown. */
   readonly now: number;
+  /** Phone: the host's request card is collapsed, so the header shows the request badge that reopens it (S3b). */
+  readonly requestsCollapsed?: boolean | undefined;
+  readonly onRequests?: (() => void) | undefined;
 }
 
-export function TableHeader({ view, frame, send, unread, open, onPanel, onAddChips, onReactions, reactionsOpen, onEndSession, toast, now }: TableHeaderProps) {
+export function TableHeader({ view, frame, send, unread, open, onPanel, onAddChips, onReactions, reactionsOpen, onEndSession, toast, now, requestsCollapsed, onRequests }: TableHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const phone = frame === "phone";
   const tools: HeaderTool[] = phone
@@ -101,7 +104,7 @@ export function TableHeader({ view, frame, send, unread, open, onPanel, onAddChi
             )}
           </>
         }
-        badge={phone && view.you.canManage && view.requests.length > 0 ? { text: view.requests.length === 1 ? "1 seat request" : `${view.requests.length} seat requests` } : undefined}
+        badge={phone && requestsCollapsed && view.you.canManage && view.requests.length > 0 ? { text: view.requests.length === 1 ? "1 seat request" : `${view.requests.length} seat requests`, onClick: onRequests } : undefined}
         toast={toast}
       />
       {menuOpen && <TableMenu view={view} frame={frame} send={send} onPanel={onPanel} onAddChips={onAddChips} onEndSession={onEndSession} onClose={() => setMenuOpen(false)} />}

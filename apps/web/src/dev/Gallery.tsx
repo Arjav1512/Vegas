@@ -1679,7 +1679,7 @@ const SECTIONS: Section[] = [
     ),
     phone: () => (
       <div style={{ display: "grid", gap: 12 }}>
-        <ApprovalCard phone collapsible name="Kabir" seat={4} buyIn={200} />
+        <ApprovalCard phone name="Kabir" seat={4} buyIn={200} onCollapse={() => {}} onEdit={() => {}} />
         <PausedCard phone minutesAgo="2:14" byYou canResume />
         <HighHandCard phone holder="Theo" hand="Four nines" />
       </div>

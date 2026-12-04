@@ -225,3 +225,15 @@
 .t-sheet-at .c-seatreq--phone {
   height: 100%;
 }
+
+/* Host approval card (S3): desktop top-right slot at 1146,72; phone docked over the console bottom at 8,690. */
+.t-approval {
+  position: absolute;
+  left: 1146px;
+  top: 72px;
+  z-index: var(--z-popover);
+}
+.t-approval--phone {
+  left: 8px;
+  top: 690px;
+}

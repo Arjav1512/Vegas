@@ -25,6 +25,8 @@ export interface CounterTableProps {
   readonly effects?: ReactNode;
   /** Popovers anchored in stage coordinates (reactions tray, seat request). */
   readonly overlay?: ReactNode;
+  /** Notice cards in stage coordinates (host approval). */
+  readonly notices?: ReactNode;
   /** The seat a request is open for (S2): ringed on desktop, selected plate on phone. */
   readonly selectedSeat?: number | null | undefined;
 }
@@ -33,7 +35,7 @@ function at(x: number, y: number, extra?: CSSProperties): CSSProperties {
   return { position: "absolute", left: x, top: y, ...extra };
 }
 
-export function CounterTable({ view, fit, now, header, console: consoleProps, onPickSeat, effects, overlay, selectedSeat }: CounterTableProps) {
+export function CounterTable({ view, fit, now, header, console: consoleProps, onPickSeat, effects, overlay, notices, selectedSeat }: CounterTableProps) {
   const frame: Frame = fit.frame;
   const phone = frame === "phone";
   const anchor = anchorSeat(view);
@@ -111,6 +113,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
         <div className="t-header-slot">
           <TableHeader {...header} view={view} frame={frame} now={now} />
         </div>
+        {notices}
         {overlay}
       </div>
     </div>

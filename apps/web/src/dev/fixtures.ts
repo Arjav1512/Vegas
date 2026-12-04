@@ -199,11 +199,25 @@ export interface ScreenFixture {
   readonly preAction?: "checkFold" | "check" | "callAny" | "fold" | "call";
   /** A seat request open for this seat (S2). */
   readonly seatRequest?: number;
+  /** Phone: the host's request card is collapsed to the header badge (S3b). */
+  readonly approvalCollapsed?: boolean;
+}
+
+/** S3: Kabir asks for seat 4 (Sam's seat is open) while Maya decides; one more request waits. */
+function s3(requests: number): TableView {
+  const v = s6(false);
+  const reqs = [
+    { alias: "sp_k", nickname: "Kabir", seat: 4, stack: 200, away: false },
+    { alias: "sp_z", nickname: "Zoe", seat: 4, stack: 300, away: false },
+  ].slice(0, requests);
+  return { ...v, seats: v.seats.map((x) => (x.seat === 4 ? { ...x, player: null } : x)), requests: reqs };
 }
 
 export const SCREENS: Record<string, ScreenFixture> = {
   S1Viewing: { view: s1() },
   S2SeatRequest: { view: { ...s1(), you: { ...s1().you, nickname: "Kabir" } }, seatRequest: 4 },
+  S3HostApproval: { view: s3(2), preAction: "checkFold" },
+  S3bHostApprovalCollapsed: { view: s3(1), preAction: "checkFold", approvalCollapsed: true },
   S6PreActions: { view: s6(false), preAction: "checkFold" },
   S6bPreActionsBet: { view: s6(true), preAction: "call" },
 };
