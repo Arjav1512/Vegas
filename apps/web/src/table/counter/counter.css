@@ -38,9 +38,45 @@
   right: var(--space-10);
   top: 56px;
 }
+/* P1 phone: a sheet from y 196 to the bottom, over a scrim; the header slot rises above the notices while it is open. */
+.t-header-slot:has(.t-menu) {
+  z-index: var(--z-sheet);
+}
 .t-menu--phone {
-  left: var(--space-4);
-  top: 52px;
+  left: 0;
+  right: 0;
+  top: 196px;
+  height: 648px;
+  padding-top: var(--space-4);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  border-bottom: 0;
+  background: var(--color-panel);
+}
+.t-menu--phone {
+  display: flex;
+  flex-direction: column;
+}
+.t-menu--phone > .c-sheet__handle {
+  margin: 0 0 var(--space-2);
+}
+.t-menu--phone .c-menu__name {
+  font-size: 17px;
+  line-height: 22px;
+}
+.t-menu--phone .c-menu {
+  padding: 0 var(--space-6) var(--space-4);
+  width: 100%;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.t-menu-scrim {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 390px;
+  height: 844px;
+  background: var(--color-scrim);
 }
 .t-seat {
   z-index: var(--z-seat);

@@ -57,7 +57,7 @@ export interface HeaderPill {
 export interface HeaderTool {
   readonly icon: IconName;
   readonly label: string;
-  readonly onClick?: (() => void) | undefined;
+  readonly onClick?: ((e: { detail: number }) => void) | undefined;
   readonly selected?: boolean | undefined;
   readonly badge?: number | undefined;
 }

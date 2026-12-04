@@ -565,6 +565,8 @@ export interface ScreenFixture {
   readonly approvalCollapsed?: boolean;
   /** S8: the connection dropped. */
   readonly reconnecting?: boolean;
+  /** P1: the menu is open. */
+  readonly menu?: boolean;
   /** Your turn: the raise amount already picked in the reference (V1: ½ pot 70). */
   readonly raise?: number;
 }
@@ -611,6 +613,8 @@ export const SCREENS: Record<string, ScreenFixture> = {
   V2PLOShowdown: { view: ploShowdown() },
   V3PineappleDiscard: { view: pineappleDiscard() },
   V4DoubleBoardOmaha: { view: doubleBoard() },
+  // P1: the host's menu with one seat request waiting (the request card sits under the menu).
+  P1Menu: { view: { ...s6(false), requests: [{ alias: "sp_k", nickname: "Kabir", seat: 4, stack: 200, away: false }] }, preAction: "checkFold", menu: true },
   H10HighHand: { view: highHand() },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },
   H6ShowCards: { view: uncontested({ board: ["Kh", "9s", "4d", "7c"], pot: 52, stack: 464, shownBy: { seat: 8, cards: ["Qc", "Qs"] } }) },

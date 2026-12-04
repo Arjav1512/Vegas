@@ -116,6 +116,8 @@ export interface TableHeaderProps {
   /** Phone: the host's request card is collapsed, so the header shows the request badge that reopens it (S3b). */
   readonly requestsCollapsed?: boolean | undefined;
   readonly onRequests?: (() => void) | undefined;
+  /** Dev harness and visual tests only: the menu starts open (P1). */
+  readonly initialMenuOpen?: boolean | undefined;
 }
 
 export function TableHeader({
@@ -133,8 +135,10 @@ export function TableHeader({
   now,
   requestsCollapsed,
   onRequests,
+  initialMenuOpen,
 }: TableHeaderProps) {
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(initialMenuOpen ?? false);
+  const [menuKeyboard, setMenuKeyboard] = useState(false);
   const phone = frame === "phone";
   const tools: HeaderTool[] = phone
     ? [
@@ -182,7 +186,11 @@ export function TableHeader({
   const menu: HeaderTool = {
     icon: phone ? "menu" : "more",
     label: "Menu",
-    onClick: () => setMenuOpen((o) => !o),
+    onClick: (e?: { detail?: number }) => {
+      // Opened from the keyboard (Enter / Space: detail 0): focus the first item; from a click, no focus ring.
+      setMenuKeyboard(e?.detail === 0);
+      setMenuOpen((o) => !o);
+    },
     selected: menuOpen,
   };
   const next =
@@ -202,7 +210,9 @@ export function TableHeader({
         phone={phone}
         tableName={view.name}
         game={gameLabel(view)}
-        pills={headerPills(view, now)}
+        pills={headerPills(view, now).filter(
+          (p) => !(menuOpen && p.kind === "requests"),
+        )}
         tools={tools}
         menu={menu}
         sub={
@@ -258,6 +268,7 @@ export function TableHeader({
           onAddChips={onAddChips}
           onEndSession={onEndSession}
           onClose={() => setMenuOpen(false)}
+          focusFirst={menuKeyboard}
         />
       )}
     </div>
@@ -272,7 +283,9 @@ function TableMenu({
   onAddChips,
   onEndSession,
   onClose,
+  focusFirst,
 }: {
+  focusFirst: boolean;
   view: TableView;
   frame: Frame;
   send: Send;
@@ -298,12 +311,14 @@ function TableMenu({
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("mousedown", onDown);
-    ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    if (focusFirst)
+      ref.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    else ref.current?.querySelector<HTMLElement>('[role="menu"]')?.focus();
     return () => {
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("mousedown", onDown);
     };
-  }, [onClose]);
+  }, [onClose, focusFirst]);
   const run = (fn: () => void) => () => {
     fn();
     onClose();
@@ -349,13 +364,6 @@ function TableMenu({
           },
         ]
       : []),
-    // SPEC-GAP: Preferences is a tab of the settings window in the design; kept as a direct menu item until P4.
-    {
-      id: "prefs",
-      label: "Preferences",
-      icon: "eye",
-      onSelect: run(() => onPanel("prefs")),
-    },
     ...(me
       ? [
           {
@@ -441,12 +449,21 @@ function TableMenu({
         ? "player"
         : "watching";
   return (
-    <div ref={ref} className={`t-menu t-menu--${frame}`}>
-      <Menu
-        label="Menu"
-        head={{ name: view.name, sub: `You · ${role}` }}
-        items={items}
-      />
-    </div>
+    <>
+      {/* P1 phone: a sheet over a scrim. */}
+      {frame === "phone" && <div className="t-menu-scrim" aria-hidden="true" />}
+      <div ref={ref} className={`t-menu t-menu--${frame}`}>
+        {frame === "phone" && (
+          <span className="c-sheet__handle" aria-hidden="true" />
+        )}
+        <Menu
+          label="Menu"
+          // SPEC-GAP: the design adds the session's length ("You · host · 2h 14m"); the server does not send when the
+          // session started, so it is left out.
+          head={{ name: view.name, sub: `You · ${role}` }}
+          items={items}
+        />
+      </div>
+    </>
   );
 }
