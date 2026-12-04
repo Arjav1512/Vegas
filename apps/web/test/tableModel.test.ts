@@ -2,7 +2,7 @@
 // screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
 import { describe, expect, it } from "vitest";
 import { anchorSeat, betCenter, seatSlots, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
-import { bets, bombIntro, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shortHandName, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
+import { bets, bombIntro, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shortHandName, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
 
 const s6 = SCREENS.S6PreActions!.view;
@@ -207,5 +207,19 @@ describe("7-2 bounty (H8)", () => {
     expect(seatModel(v, 5, NOW).pill).toEqual({ text: "−5", variant: "neutral" });
     expect(seatModel(v, 3, NOW)).toMatchObject({ result: "lose", pill: { text: "−5" } });
     expect(shortHandName("Two pair, sevens and twos")).toBe("Two pair, 7s and 2s");
+  });
+});
+
+describe("high hand (H10)", () => {
+  it("names the new high hand for the hand it was made in only", () => {
+    const v = SCREENS.H10HighHand!.view;
+    expect(newHighHand(v)).toEqual({ holder: "Theo", hand: "Four nines" });
+    expect(resultText(v)).toEqual({
+      kicker: "High hand",
+      title: "Theo wins 180",
+      line: "Four nines. New high hand of the session.",
+      longLine: "Four nines is the new high hand of the session. It shows in the header until someone beats it.",
+    });
+    expect(newHighHand({ ...v, handNumber: v.handNumber + 1 })).toBeNull();
   });
 });

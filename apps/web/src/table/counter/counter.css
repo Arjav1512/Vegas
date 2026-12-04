@@ -239,6 +239,12 @@
   top: auto;
   bottom: 24px;
 }
+/* H10 phone: the high-hand notice at 16,714 (358 x 117). */
+.t-approval--phone-high {
+  left: 16px;
+  top: auto;
+  bottom: 13px;
+}
 
 /* Waiting room (S4, S5) */
 .t-mid {
@@ -606,4 +612,12 @@ p.t-felt-note {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* H10 phone: result at 118, NEXT HAND at 188, above the high-hand notice. */
+.t-phone-status--high {
+  top: 118px;
+}
+.t-phone-after--high {
+  top: 186px;
 }

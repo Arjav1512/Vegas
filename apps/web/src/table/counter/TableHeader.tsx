@@ -2,7 +2,7 @@
 // table actions. Presentation plus local open/closed state only; every change goes out through `send` or callbacks.
 import { blindsAtLevel, type TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { gameLabel } from "../../game/tableModel";
+import { gameLabel, newHighHand } from "../../game/tableModel";
 import { copyText } from "../../lib/clipboard";
 import { invitePath } from "../../lib/session";
 import {
@@ -203,7 +203,10 @@ export function TableHeader({
         menu={menu}
         sub={
           // H7 phone: during a bomb pot the game line reads "Bomb pot · double board" (the desktop pill's words).
-          phone && view.hand?.bombPot && view.hand.status !== "CLOSED" ? (
+          // H10 phone: for the hand it was made in, the game line names the new high hand.
+          phone && newHighHand(view) ? (
+            `High hand: ${view.highHand!.nickname} · ${view.highHand!.handName}`
+          ) : phone && view.hand?.bombPot && view.hand.status !== "CLOSED" ? (
             view.hand.boards.length > 1 ? (
               "Bomb pot · double board"
             ) : (

@@ -398,6 +398,20 @@ function bounty72(): TableView {
   return { ...v, nextHandAt: NOW + 5_000, hand: { ...v.hand!, bounty: { winner: 1, total: 35 } } };
 }
 
+/** H10: Theo's four nines win 180 and become the high hand of the session; you folded. */
+function highHand(): TableView {
+  const v = showdown({
+    board: ["9c", "9d", "Ks", "2h", "9h"],
+    shown: [{ seat: 3, cards: ["9s", "Ac"], hand: "Four nines", best: ["9c", "9d", "9h", "9s", "Ks"] }],
+    winners: [{ seat: 3, amount: 180 }],
+    handName: "Four nines",
+    stacks: { 1: 412 },
+    heroLabel: "Pair of kings",
+  });
+  const hand = { ...v.hand!, seats: v.hand!.seats.map((x) => (x.seat === 1 ? { ...x, folded: true, cards: ["Ah", "Kc"] } : x)) };
+  return { ...v, hand, highHand: { nickname: "Theo", handName: "Four nines", cards: ["9s", "Ac"], handNumber: v.handNumber }, you: { ...v.you, handLabel: null } };
+}
+
 export interface ScreenFixture {
   readonly view: TableView;
   /** The pre-action already chosen in the reference. */
@@ -446,6 +460,7 @@ export const SCREENS: Record<string, ScreenFixture> = {
   H4RunItTwiceResult: { view: ritResult() },
   H7BombPot: { view: bombPot(), preAction: "check" },
   H8Bounty: { view: bounty72() },
+  H10HighHand: { view: highHand() },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },
   H6ShowCards: { view: uncontested({ board: ["Kh", "9s", "4d", "7c"], pot: 52, stack: 464, shownBy: { seat: 8, cards: ["Qc", "Qs"] } }) },
   // H2: you and Raj split with a queen-high straight.

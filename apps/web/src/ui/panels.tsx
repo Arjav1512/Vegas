@@ -551,20 +551,23 @@ export function PausedCard({ ago, byYou, canResume, onResume, phone }: { readonl
   );
 }
 
-export function HighHandCard({ holder, hand, phone }: { readonly holder: string; readonly hand: string; readonly phone?: boolean | undefined }) {
+/** H10: "NEW HIGH HAND / Theo · Four nines" with a close button, then the rule. Recognition only. */
+export function HighHandCard({ holder, hand, phone, onClose, style }: { readonly holder: string; readonly hand: string; readonly phone?: boolean | undefined; readonly onClose?: (() => void) | undefined; readonly style?: CSSProperties | undefined }) {
   return (
-    <div className={cx("c-notice", "c-notice--prize", phone && "c-notice--phone")} role="status">
+    <div className={cx("c-notice", "c-notice--prize", phone && "c-notice--phone")} role="status" style={style}>
       <div className="c-notice__top">
         <span className="c-notice__trophy">
           <Icon name="trophy" size={20} />
         </span>
         <div className="c-notice__text">
+          <span className="c-notice__overline">New high hand</span>
           <span className="c-notice__title">
-            High hand: {holder} · {hand}
+            {holder} · {hand}
           </span>
-          <span className="c-notice__sub">Stays until beaten or the session ends.</span>
         </div>
+        {onClose && <IconButton icon="x" label="Close" compact iconSize={18} onClick={onClose} className="c-notice__close" />}
       </div>
+      <p className="c-notice__foot c-notice__foot--text">{phone ? "Stays until beaten or the session ends." : "Best hand of the session. Stays up until it's beaten or the session ends."}</p>
     </div>
   );
 }

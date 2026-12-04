@@ -312,6 +312,18 @@ export function resultText(view: TableView): ResultText | null {
   }
   const w = winners[0];
   if (w === undefined) return { kicker, title: "Hand over", line: "" };
+  const high = newHighHand(view);
+  if (high && showdown && view.highHand?.nickname === (n.get(w) ?? "")) {
+    // H10: "High hand / Theo wins 180 / Four nines is the new high hand of the session. It shows in the header until
+    // someone beats it." (phone: "Four nines. New high hand of the session.")
+    const amount = won.get(w) ?? 0;
+    return {
+      kicker: "High hand",
+      title: `${name(w)} ${w === me ? "win" : "wins"} ${amount}`,
+      line: `${high.hand}. New high hand of the session.`,
+      longLine: `${high.hand} is the new high hand of the session. It shows in the header until someone beats it.`,
+    };
+  }
   const bounty = bountyModel(view);
   if (bounty && bounty.winner === w) {
     // H8: "You win 155 / Pot 120, plus the 7-2 bounty: everyone dealt in pays 5 when 7-2 wins at showdown."
@@ -567,4 +579,11 @@ const RANK_WORDS: Record<string, string> = { twos: "2s", threes: "3s", fours: "4
 /** Phone pot: "Two pair, sevens and twos" -> "Two pair, 7s and 2s" (H8 phone). */
 export function shortHandName(name: string): string {
   return name.replace(/\b(twos|threes|fours|fives|sixes|sevens|eights|nines|tens|jacks|queens|kings|aces)\b/g, (w) => RANK_WORDS[w] ?? w);
+}
+
+/** H10: the high hand of the session was made in the hand just played. */
+export function newHighHand(view: TableView): { holder: string; hand: string } | null {
+  const h = view.highHand;
+  if (!h || !view.hand?.result || h.handNumber !== view.handNumber) return null;
+  return { holder: h.nickname, hand: h.handName };
 }

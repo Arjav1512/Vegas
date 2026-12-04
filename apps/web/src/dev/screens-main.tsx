@@ -9,6 +9,7 @@ import "../styles.css";
 import { CounterTable } from "../table/counter/CounterTable";
 import { SeatRequest } from "../table/counter/SeatRequest";
 import { HostApproval } from "../table/counter/HostApproval";
+import { HighHand } from "../table/counter/HighHand";
 import { frameSize, type Frame } from "../game/seating";
 import { NOW, SCREENS } from "./fixtures";
 
@@ -37,7 +38,7 @@ createRoot(root).render(
         onResume={noop}
         overlay={fx.seatRequest ? <SeatRequest view={fx.view} seat={fx.seatRequest} frame={frame} onClose={noop} send={send} /> : undefined}
         header={{ send, unread: 0, open: null, onPanel: noop, onAddChips: noop, onReactions: noop, reactionsOpen: false, onEndSession: noop, requestsCollapsed: fx.approvalCollapsed ?? false, onRequests: noop }}
-        notices={<HostApproval view={fx.view} frame={frame} send={send} collapsed={fx.approvalCollapsed ?? false} onCollapse={noop} />}
+        notices={fx.view.requests.length > 0 ? <HostApproval view={fx.view} frame={frame} send={send} collapsed={fx.approvalCollapsed ?? false} onCollapse={noop} /> : <HighHand view={fx.view} frame={frame} />}
         console={{ send, pending: false, onAct: noop, onSit: noop, onAddChips: noop, onChat: noop, onSettings: noop, initialPreAction: fx.preAction }}
       />
     ) : (

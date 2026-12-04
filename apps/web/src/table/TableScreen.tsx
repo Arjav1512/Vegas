@@ -15,6 +15,7 @@ import { navigate } from "../lib/router";
 import { buyInError } from "../lib/validate";
 import { CenterCard } from "./CenterCard";
 import { HostApproval } from "./counter/HostApproval";
+import { HighHand } from "./counter/HighHand";
 import { SeatRequest } from "./counter/SeatRequest";
 import { FlightLayer, ReactionLayer } from "./Effects";
 import { REACTION_CHARS, ReactionTray as NewReactionTray } from "../ui/content";
@@ -116,7 +117,12 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
           requestsCollapsed: approvalCollapsed,
           onRequests: () => setApprovalCollapsed(false),
         }}
-        notices={<HostApproval view={view} frame={fit.frame} send={send} collapsed={approvalCollapsed} onCollapse={() => setApprovalCollapsed(true)} />}
+        notices={
+          <>
+            {/* SPEC-GAP: a seat request and a new high hand at once are not drawn; the request wins the slot. */}
+            {view.requests.length > 0 ? <HostApproval view={view} frame={fit.frame} send={send} collapsed={approvalCollapsed} onCollapse={() => setApprovalCollapsed(true)} /> : <HighHand view={view} frame={fit.frame} />}
+          </>
+        }
         console={{ send, pending, onAct: act, onSit: setSitSeat, onAddChips: () => setChipsOpen(true), onChat: () => setPanel("chat"), onSettings: () => setPanel("game") }}
         effects={
           <>

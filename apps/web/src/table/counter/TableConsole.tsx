@@ -4,7 +4,7 @@
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { anchorSeat, type Frame } from "../../game/seating";
-import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, heroRunHands, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
+import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, heroRunHands, newHighHand, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
 import { clampAmount } from "../../lib/amount";
 import { copyText } from "../../lib/clipboard";
 import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor, type PreAction } from "../../lib/preActions";
@@ -480,6 +480,7 @@ function AfterHandConsole(p: StateProps) {
   const text = resultText(view);
   const left = useCountdown(view.nextHandAt, now);
   const handNumber = view.handNumber;
+  const high = phone && view.requests.length === 0 && newHighHand(view) !== null;
   // Show cards (H6) is the default answer when your cards can be shown and there is no rabbit to ask about; in the
   // rabbit state (H5) "Show cards" opens it. Muck closes it for this hand.
   const [picker, setPicker] = useState<{ hand: number; open: boolean } | null>(null);
@@ -647,11 +648,12 @@ function AfterHandConsole(p: StateProps) {
           ) : (
             <>
               {hand}
-              <div className="t-phone-status t-phone-status--result">{status}</div>
-              <div className="t-phone-after">
+              {/* H10 phone: the high-hand notice covers the console bottom, so the result moves up and Sit out gives way. */}
+              <div className={cx("t-phone-status t-phone-status--result", high && "t-phone-status--high")}>{status}</div>
+              <div className={cx("t-phone-after", high && "t-phone-after--high")}>
                 {next}
                 {showBtn}
-                {sitOut}
+                {!high && sitOut}
               </div>
             </>
           ),

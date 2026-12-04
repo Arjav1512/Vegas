@@ -732,6 +732,31 @@
 .c-notice--prize .c-notice__sub {
   color: var(--color-prize-text2);
 }
+.c-notice__overline {
+  font: var(--type-overline);
+  letter-spacing: var(--type-overline-tracking);
+  text-transform: uppercase;
+  color: var(--color-prize);
+}
+.c-notice--prize .c-notice__foot {
+  color: var(--color-prize-text2);
+}
+.c-notice__foot--text {
+  display: block;
+  margin: 0;
+  font: var(--type-body-s);
+  letter-spacing: var(--type-body-s-tracking);
+}
+.c-notice--prize .c-notice__close {
+  align-self: flex-start;
+  color: var(--color-prize-text2);
+}
+.c-notice--prize.c-notice--phone {
+  width: 358px;
+}
+.c-notice--prize .c-notice__title {
+  font: 600 16px/22px var(--font-sans);
+}
 .c-notice__trophy {
   flex: none;
   display: grid;
