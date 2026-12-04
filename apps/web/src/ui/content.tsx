@@ -352,9 +352,9 @@ export interface JackpotRow {
 }
 
 /** Jackpot dialog content (wrap in Dialog variant="prize"). */
-export function JackpotContent({ amount, rows, countdown, onContinue }: { readonly amount: number; readonly rows: readonly JackpotRow[]; readonly countdown: string; readonly onContinue?: (() => void) | undefined }) {
+export function JackpotContent({ amount, rows, countdown, onContinue, phone }: { readonly amount: number; readonly rows: readonly JackpotRow[]; readonly countdown: string; readonly onContinue?: (() => void) | undefined; readonly phone?: boolean | undefined }) {
   return (
-    <div className="c-jackpot">
+    <div className={cx("c-jackpot", phone && "c-jackpot--phone")}>
       <div className="c-jackpot__head">
         <span className="c-jackpot__trophy">
           <Icon name="trophy" size={26} />
@@ -369,7 +369,7 @@ export function JackpotContent({ amount, rows, countdown, onContinue }: { readon
           <li key={r.name} className="c-jackpot__row">
             <span className="c-jackpot__cards">
               {r.cards ? (
-                r.cards.map((c) => <PlayingCard key={c} card={c} mini="seat-show-phone" />)
+                r.cards.map((c) => <PlayingCard key={c} card={c} mini={phone ? "jackpot-phone" : "seat-show-desktop"} />)
               ) : (
                 <span className="c-jackpot__share-icon">
                   <Icon name="user" size={15} />
@@ -384,7 +384,7 @@ export function JackpotContent({ amount, rows, countdown, onContinue }: { readon
           </li>
         ))}
       </ul>
-      <Button variant="secondary" size="default" block onClick={onContinue}>
+      <Button variant="secondary" size="l" block onClick={onContinue} className="c-jackpot__continue">
         Continue · <span className="num">{countdown}</span>
       </Button>
     </div>

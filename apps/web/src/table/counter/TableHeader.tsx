@@ -73,7 +73,11 @@ export function headerPills(view: TableView, now: number): HeaderPill[] {
         <>
           Jackpot{" "}
           <span className="num">
-            {view.jackpot.balance.toLocaleString("en-US")}
+            {/* H9: the pill drops to what is left as soon as the jackpot is hit (it is paid when the hand closes). */}
+            {Math.max(
+              0,
+              view.jackpot.balance - (view.jackpotHit?.total ?? 0),
+            ).toLocaleString("en-US")}
           </span>
         </>
       ),
@@ -204,7 +208,9 @@ export function TableHeader({
         sub={
           // H7 phone: during a bomb pot the game line reads "Bomb pot · double board" (the desktop pill's words).
           // H10 phone: for the hand it was made in, the game line names the new high hand.
-          phone && newHighHand(view) ? (
+          phone && view.jackpotHit ? (
+            "Jackpot hit"
+          ) : phone && newHighHand(view) ? (
             `High hand: ${view.highHand!.nickname} · ${view.highHand!.handName}`
           ) : phone && view.hand?.bombPot && view.hand.status !== "CLOSED" ? (
             view.hand.boards.length > 1 ? (

@@ -413,6 +413,30 @@ function highHand(): TableView {
   return { ...v, hand, highHand: { nickname: "Theo", handName: "Four nines", cards: ["9s", "Ac"], handNumber: v.handNumber }, you: { ...v.you, handLabel: null } };
 }
 
+/** H9: Maya's straight flush beats Theo's four fours; the 1,200 jackpot is shared 600 / 300 / 6 x 50. You folded. */
+function jackpotHit(): TableView {
+  const v = showdown({
+    board: ["9h", "Th", "Jh", "4s", "4d"],
+    shown: [
+      { seat: 6, cards: ["Qh", "Kh"], hand: "Straight flush", best: ["Kh", "Qh", "Jh", "Th", "9h"] },
+      { seat: 3, cards: ["4c", "4h"], hand: "Four fours", best: ["4c", "4h", "4s", "4d", "Jh"] },
+    ],
+    winners: [{ seat: 6, amount: 380 }],
+    handName: "Straight flush",
+    stacks: { 1: 474 },
+    heroLabel: "",
+  });
+  const hand = { ...v.hand!, seats: v.hand!.seats.map((x) => (x.seat === 1 ? { ...x, folded: true, cards: ["8c", "3d"] } : x)) };
+  return {
+    ...v,
+    hand,
+    nextHandAt: NOW + 8_000,
+    jackpot: { balance: 1200 },
+    jackpotHit: { handNumber: v.handNumber, total: 1200, loser: { seat: 3, amount: 600 }, winner: { seat: 6, amount: 300 }, table: { seats: [1, 2, 5, 7, 8, 9], each: 50, amount: 300 } },
+    you: { ...v.you, handLabel: null },
+  };
+}
+
 export interface ScreenFixture {
   readonly view: TableView;
   /** The pre-action already chosen in the reference. */
@@ -461,6 +485,7 @@ export const SCREENS: Record<string, ScreenFixture> = {
   H4RunItTwiceResult: { view: ritResult() },
   H7BombPot: { view: bombPot(), preAction: "check" },
   H8Bounty: { view: bounty72() },
+  H9Jackpot: { view: jackpotHit() },
   H10HighHand: { view: highHand() },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },
   H6ShowCards: { view: uncontested({ board: ["Kh", "9s", "4d", "7c"], pot: 52, stack: 464, shownBy: { seat: 8, cards: ["Qc", "Qs"] } }) },

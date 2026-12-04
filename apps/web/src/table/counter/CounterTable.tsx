@@ -9,6 +9,7 @@ import { LAYOUT } from "../../styles/tokens";
 import { BetChip, Board, ChipTrail } from "../../ui/cards";
 import { Pot, Seat, SeatPlate, TableFelt } from "../../ui/table";
 import { BountyPill } from "../../ui/content";
+import { Jackpot } from "./Jackpot";
 import { PausedCard, ReconnectingBanner } from "../../ui/panels";
 import { TableConsole, type TableConsoleProps } from "./TableConsole";
 import { TableHeader, type TableHeaderProps } from "./TableHeader";
@@ -186,6 +187,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
           </div>
         )}
         {notices}
+        <Jackpot view={view} frame={frame} now={now} />
         {overlay}
       </div>
     </div>

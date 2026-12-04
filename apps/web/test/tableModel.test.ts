@@ -2,7 +2,7 @@
 // screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
 import { describe, expect, it } from "vitest";
 import { anchorSeat, betCenter, seatSlots, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
-import { bets, bombIntro, seatKicker, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shortHandName, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
+import { bets, bombIntro, jackpotRows, jackpotShare, seatKicker, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shortHandName, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
 
 const s6 = SCREENS.S6PreActions!.view;
@@ -246,5 +246,22 @@ describe("kickers after a showdown (owner request)", () => {
     expect(resultText(v)!.line).toBe("Pair of kings, ace kicker beats your pair of kings, queen kicker.");
     expect(seatKicker(SCREENS.H1Showdown!.view, 1)).toBe("Ace kicker");
     expect(seatKicker(SCREENS.H4RunItTwiceResult!.view, 1)).toBeNull(); // two runs: per-run hands instead
+  });
+});
+
+describe("bad beat jackpot (H9)", () => {
+  it("rows from the server's jackpotHit; your table share joins your +N", () => {
+    const v = SCREENS.H9Jackpot!.view;
+    expect(jackpotRows(v)).toEqual({
+      total: 1200,
+      rows: [
+        { name: "Theo · Four fours", role: "Lost the hand · 50%", amount: 600, cards: ["4c", "4h"] },
+        { name: "Maya · Straight flush", role: "Won the hand · 25%", amount: 300, cards: ["Qh", "Kh"] },
+        { name: "Table share", role: "6 players dealt in · 50 each", amount: 300 },
+      ],
+    });
+    expect(jackpotShare(v, 1)).toEqual({ amount: 50, as: "table" });
+    expect(heroWon(v)).toBe(50);
+    expect(jackpotRows({ ...v, jackpotHit: null })).toBeNull();
   });
 });

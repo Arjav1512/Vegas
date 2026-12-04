@@ -43,6 +43,8 @@ export const MATCHED: ReadonlyArray<readonly [screen: string, frame: "desktop" |
   ["H7BombPot", "phone"],
   ["H8Bounty", "desktop"],
   ["H8Bounty", "phone"],
+  ["H9Jackpot", "desktop"],
+  ["H9Jackpot", "phone"],
   ["H10HighHand", "desktop"],
   ["H10HighHand", "phone"],
 ];

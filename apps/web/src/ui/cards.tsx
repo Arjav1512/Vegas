@@ -50,6 +50,8 @@ const MINI_SIZES = {
   // SPEC-GAP: font sizes and radii for the verify-grid minis are not given; scaled from the seat minis.
   "verify-desktop": { w: 40, h: 54, font: 18, r: 5 },
   "verify-phone": { w: 24, h: 34, font: 13, r: 4 },
+  // H9 phone jackpot rows draw the cards at 32 x 48 (scaled size; font and radius scaled from the seat minis).
+  "jackpot-phone": { w: 32, h: 48, font: 17, r: 5 },
 } as const;
 
 export type CardSize = keyof typeof CARD_SIZES;

@@ -366,7 +366,45 @@ function lines(view: TableView): string[] {
 
 /** What you won in the hand just played (0 when nothing). */
 export function heroWon(view: TableView): number {
-  return view.you.seat === null ? 0 : totalWon(view, view.you.seat);
+  return view.you.seat === null ? 0 : totalWon(view, view.you.seat) + jackpotShare(view, view.you.seat).amount;
+}
+
+/** H9: what a seat gets from the bad beat jackpot paid on this hand, and as what. */
+export function jackpotShare(view: TableView, seat: number): { amount: number; as: "loser" | "winner" | "table" | null } {
+  const j = view.jackpotHit;
+  if (!j) return { amount: 0, as: null };
+  if (j.loser.seat === seat) return { amount: j.loser.amount, as: "loser" };
+  if (j.winner.seat === seat) return { amount: j.winner.amount, as: "winner" };
+  if (j.table.seats.includes(seat)) return { amount: j.table.each, as: "table" };
+  return { amount: 0, as: null };
+}
+
+export interface JackpotRowModel {
+  readonly name: string;
+  readonly role: string;
+  readonly amount: number;
+  readonly cards?: readonly string[];
+}
+
+/**
+ * H9 rows: "Theo · Four fours / Lost the hand · 50%", "Maya · Straight flush / Won the hand · 25%", "Table share /
+ * 6 players dealt in · 50 each".
+ */
+export function jackpotRows(view: TableView): { total: number; rows: JackpotRowModel[] } | null {
+  const j = view.jackpotHit;
+  if (!j) return null;
+  const n = names(view);
+  const reveals = view.hand?.result?.reveals ?? [];
+  const pct = (x: number) => `${Math.round((x / j.total) * 100)}%`;
+  const who = (seat: number) => (seat === view.you.seat ? "You" : (n.get(seat) ?? `Seat ${seat}`));
+  const person = (seat: number, amount: number, role: string): JackpotRowModel => {
+    const rev = reveals.find((x) => x.seat === seat);
+    const hand = rev?.handNames[0];
+    return { name: hand ? `${who(seat)} · ${hand}` : who(seat), role: `${role} · ${pct(amount)}`, amount, ...(rev ? { cards: rev.cards } : {}) };
+  };
+  const rows = [person(j.loser.seat, j.loser.amount, "Lost the hand"), person(j.winner.seat, j.winner.amount, "Won the hand")];
+  if (j.table.amount > 0) rows.push({ name: "Table share", role: `${j.table.seats.length} players dealt in · ${j.table.each} each`, amount: j.table.amount });
+  return { total: j.total, rows };
 }
 
 /** What a seat won in the hand: its pot shares plus the 7-2 bounty when it collected it (H8: 120 + 35 = +155). */

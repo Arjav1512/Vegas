@@ -621,3 +621,26 @@ p.t-felt-note {
 .t-phone-after--high {
   top: 186px;
 }
+
+/* H9: the jackpot alert inside the stage: desktop 460,130 (520 wide); phone 16,132 (358 wide). */
+.t-jackpot {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-dialog);
+}
+.t-jackpot .c-overlay--center {
+  place-items: start center;
+  padding: 130px 0 0;
+}
+.t-jackpot--phone .c-overlay--center {
+  padding-top: 132px;
+}
+.t-jackpot .c-dialog__body {
+  padding: 34px 28px 28px;
+}
+.t-jackpot--phone .c-dialog__body {
+  padding: 20px 20px 20px;
+}
+.t-jackpot--phone .c-jackpot__row {
+  min-height: 75px;
+}

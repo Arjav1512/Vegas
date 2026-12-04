@@ -88,7 +88,10 @@ export function HandPanel({ cards, stack, phone, label, sub, boards, runs, pill,
           </span>
         )}
         {folded ? (
-          <span className="c-hand__label">Folded</span>
+          <>
+            <span className="c-hand__label">Folded</span>
+            {sub && <span className="c-hand__sub">{sub}</span>}
+          </>
         ) : runs ? (
           // H4 desktop: your hand on each run, the run name above it.
           runs.map((r) => (
