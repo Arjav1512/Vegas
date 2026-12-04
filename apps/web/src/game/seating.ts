@@ -112,3 +112,19 @@ export function stagePercentPositions(frame: Frame, maxSeats: number, anchor: nu
   out.set(anchor, { x: (me.x / w) * 100, y: (me.y / h) * 100 });
   return out;
 }
+
+/**
+ * Where the desktop seat-request popover (340x384) sits for a seat: S2 shows it right of the seat box at the seat's
+ * top, its arrow pointing at the avatar. SPEC-GAP: seats on the right half open it to the left (arrow on its right
+ * edge); it is kept above the console; the console's own seat opens it above the console's right column.
+ */
+export function requestPopover(slot: SlotKey | null): { left: number; top: number; arrow: { side: "left" | "right"; top: number } | undefined } {
+  const W = 340;
+  const H = 384;
+  if (slot === null) return { left: 957, top: 628 - H - 12, arrow: undefined };
+  const c = slotCenter("desktop", slot);
+  const right = c.x > 720;
+  const top = Math.max(72, Math.min(c.y - 63, 628 - 12 - H));
+  const left = right ? c.x - 64 - 1 - W : c.x + 64 + 1;
+  return { left, top, arrow: { side: right ? "right" : "left", top: c.y - top - 7 } };
+}

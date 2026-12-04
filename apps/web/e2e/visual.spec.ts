@@ -8,6 +8,10 @@ import { expect, test } from "@playwright/test";
 
 /** Screens whose comparison with the reference has been reviewed (Counter build, step 3). */
 export const MATCHED: ReadonlyArray<readonly [screen: string, frame: "desktop" | "phone"]> = [
+  ["S1Viewing", "desktop"],
+  ["S1Viewing", "phone"],
+  ["S2SeatRequest", "desktop"],
+  ["S2SeatRequest", "phone"],
   ["S6PreActions", "desktop"],
   ["S6PreActions", "phone"],
   ["S6bPreActionsBet", "desktop"],

@@ -172,3 +172,56 @@
   inset: 0;
   pointer-events: none;
 }
+
+/* Phone watcher console (S1): status from the top, the call to action near the bottom. */
+.t-phone-intro {
+  position: absolute;
+  left: 17px;
+  right: 17px;
+  top: 20px;
+}
+.t-phone-intro .c-status {
+  position: static;
+}
+.t-phone-intro .c-status--compact .c-status__meta {
+  margin-top: var(--space-3);
+}
+.t-phone-intro .c-status--compact .c-status__title {
+  font: var(--type-title-s);
+  letter-spacing: var(--type-title-s-tracking);
+}
+.t-phone-cta {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 197px;
+}
+.t-phone-foot {
+  margin: var(--space-7) 0 0;
+  text-align: center;
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-col-pad {
+  padding-top: 29px;
+}
+
+/* Popovers and sheets placed in stage coordinates (S2 seat request). */
+.t-popover-at {
+  position: absolute;
+  z-index: var(--z-popover);
+}
+.t-sheet-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-sheet);
+}
+.t-sheet-at {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+.t-sheet-at .c-seatreq--phone {
+  height: 100%;
+}

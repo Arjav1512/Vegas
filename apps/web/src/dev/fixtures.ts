@@ -158,13 +158,52 @@ function s6(facingBet: boolean): TableView {
   };
 }
 
+/** A watcher's view (no seat, not host): you see public information only. */
+function watcher(base: TableView): TableView["you"] {
+  return { ...base.you, alias: "sp_w", nickname: "", isHost: false, seat: null, handLabel: null, canManage: false, canChat: false };
+}
+
+/** S1: watching before sitting. Seats 1, 4 and 7 are open; Maya has bet 24 on the flop; no hole cards anywhere. */
+function s1(): TableView {
+  const base = baseView();
+  const open = [1, 4, 7];
+  const inHand = [2, 3, 5, 6, 8, 9];
+  const folded = [3, 5, 9];
+  const hand: Hand = {
+    variant: "NLHE",
+    street: "FLOP",
+    status: "BETTING",
+    button: 9,
+    sbSeat: 2,
+    bbSeat: 3,
+    boards: [["Kh", "9s", "4d"]],
+    currentBet: 24,
+    potTotal: 108,
+    pots: [{ amount: 84, eligible: [2, 6, 8] }],
+    toAct: 8,
+    seats: inHand.map((x) => handSeat(x, { folded: folded.includes(x), ...(x === 6 ? { streetContribution: 24, lastAction: "BET" as const } : {}) })),
+    result: null,
+    secondRun: null,
+    rabbit: null,
+    bombPot: false,
+    bounty: null,
+  };
+  // Maya is the host in the watcher screens (S1, S2: "Maya, the host, approves seats").
+  const seats = base.seats.map((x) => (open.includes(x.seat) ? { ...x, player: null } : x.seat === 6 ? { ...x, player: { ...x.player!, isHost: true } } : x));
+  return { ...base, you: watcher(base), seats, hand, turn: null };
+}
+
 export interface ScreenFixture {
   readonly view: TableView;
   /** The pre-action already chosen in the reference. */
   readonly preAction?: "checkFold" | "check" | "callAny" | "fold" | "call";
+  /** A seat request open for this seat (S2). */
+  readonly seatRequest?: number;
 }
 
 export const SCREENS: Record<string, ScreenFixture> = {
+  S1Viewing: { view: s1() },
+  S2SeatRequest: { view: { ...s1(), you: { ...s1().you, nickname: "Kabir" } }, seatRequest: 4 },
   S6PreActions: { view: s6(false), preAction: "checkFold" },
   S6bPreActionsBet: { view: s6(true), preAction: "call" },
 };

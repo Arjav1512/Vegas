@@ -354,7 +354,7 @@ export function PreActions({ options, selected, onSelect, phone, disabled, force
 /** Between hands / waiting room / sitting out / viewing: the 72 avatar block at the top of the left column. */
 export function YouBlock({ avatar, who, stack, seat, note, tone }: { readonly avatar: ReactNode; readonly who?: string | undefined; readonly stack?: number | undefined; readonly seat?: string | undefined; readonly note?: string | undefined; readonly tone?: "warning" | "accent" | undefined }) {
   return (
-    <div className="c-you">
+    <div className={cx("c-you", stack === undefined && "c-you--label")}>
       {avatar}
       <div className="c-you__text">
         {who && <span className="c-you__who">{who}</span>}
@@ -372,7 +372,7 @@ export function ConsoleFootnote({ children }: { readonly children: ReactNode }) 
 }
 
 /** Mid-column status: kicker, title, the countdown bar with its time beside it, and a line under it (S6). */
-export function ConsoleStatus({ kicker, title, time, progress, line, compact }: { readonly kicker?: string | undefined; readonly title: ReactNode; readonly time?: string | undefined; readonly progress?: number | undefined; readonly line?: ReactNode; readonly compact?: boolean | undefined }) {
+export function ConsoleStatus({ kicker, title, time, progress, line, compact, body, meta }: { readonly kicker?: string | undefined; readonly title: ReactNode; readonly time?: string | undefined; readonly progress?: number | undefined; readonly line?: ReactNode; readonly compact?: boolean | undefined; readonly body?: ReactNode; readonly meta?: ReactNode }) {
   // Phone (compact): the time sits on the title row and the bar runs full width under it (S6 phone).
   const bar =
     progress !== undefined ? (
@@ -403,6 +403,8 @@ export function ConsoleStatus({ kicker, title, time, progress, line, compact }: 
         </>
       )}
       {line && <span className="c-status__line">{line}</span>}
+      {body && <p className="c-status__body">{body}</p>}
+      {meta && <span className="c-status__meta num">{meta}</span>}
     </div>
   );
 }

@@ -727,23 +727,33 @@
   text-decoration: underline;
 }
 
-/* ------------------------------------------------------------------ Seat request */
+/* ------------------------------------------------------------------ Seat request (seat-request.md, S2) */
 .c-seatreq {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-8);
   width: 340px;
-  padding: var(--space-10);
+  padding: 11px 20px 20px;
   border-radius: var(--radius-card-l);
   background: var(--color-panel);
   border: var(--border-hairline) solid var(--color-line-strong);
   box-shadow: var(--shadow-popover);
+  outline: none;
+  z-index: var(--z-popover);
+  animation: c-pop-in var(--t-s) var(--ease-enter) both;
+}
+.c-seatreq__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -9px 5px 0;
+}
+.c-seatreq .c-field + .c-field {
+  margin-top: var(--space-8);
 }
 .c-seatreq__arrow {
   position: absolute;
   left: -8px;
-  top: 40px;
   width: 14px;
   height: 14px;
   transform: rotate(45deg);
@@ -751,24 +761,55 @@
   border-left: var(--border-hairline) solid var(--color-line-strong);
   border-bottom: var(--border-hairline) solid var(--color-line-strong);
 }
+.c-seatreq__arrow.is-right {
+  left: auto;
+  right: -8px;
+  transform: rotate(-135deg);
+}
+.c-seatreq__presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: var(--space-4);
+}
+.c-seatreq__presets .c-btn {
+  font-family: var(--font-mono);
+  font-weight: var(--font-weight-medium);
+}
 .c-seatreq__note {
-  margin: 0;
-  font: var(--type-caption);
+  margin: var(--space-8) 0 0;
+  font: var(--type-body-s);
   color: var(--color-text2);
 }
 .c-seatreq__actions {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-4);
+  margin-top: var(--space-8);
 }
 .c-seatreq--phone {
   width: 390px;
+  padding: 8px 20px 28px;
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  border-width: var(--border-hairline) 0 0;
   box-shadow: var(--shadow-sheet);
+  animation: c-sheet-in var(--t-l) var(--ease-enter) both;
 }
-.c-seatreq__presets {
+.c-seatreq--phone .c-sheet__handle {
+  margin: 0 auto 8px;
+}
+.c-seatreq--phone .c-seatreq__actions {
+  margin-top: var(--space-12);
+}
+/* Field label row with a right-aligned hint (Buy-in · Min 100 · no maximum). */
+.c-field__label-row {
   display: flex;
-  gap: var(--space-4);
+  justify-content: space-between;
+  align-items: baseline;
+}
+.c-field__label-meta {
+  font: var(--type-caption);
+  color: var(--color-text3);
 }
 
 /* ------------------------------------------------------------------ Shortcut sheet (SPEC-GAP: not designed) */

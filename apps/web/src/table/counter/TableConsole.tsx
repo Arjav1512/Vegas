@@ -639,14 +639,15 @@ function WaitingRoomConsole(p: StateProps) {
 }
 
 function ViewingConsole(p: StateProps) {
-  const { view, send } = p;
+  const { view, send, frame } = p;
+  const phone = frame === "phone";
   const anchor = anchorSeat(view);
   const seated = view.seats.filter((s) => s.player).length;
   if (view.you.request) {
     return (
       <Simple
         {...p}
-        left={<YouBlock avatar={<Avatar name={view.you.nickname} size={p.frame === "phone" ? 48 : 72} variant="pending" />} who={`Seat ${view.you.request.seat}`} note="Requested" tone="accent" />}
+        left={<YouBlock avatar={<Avatar name={view.you.nickname} size={phone ? 48 : 72} variant="pending" />} who={`Seat ${view.you.request.seat}`} note="Requested" tone="accent" />}
         title="Waiting for the host"
         line={`You asked for seat ${view.you.request.seat} with ${view.you.request.stack}. The host approves every seat.`}
         action={
@@ -657,28 +658,47 @@ function ViewingConsole(p: StateProps) {
       />
     );
   }
+  // S1: the open seat the console stands for, how to join, and the seat count with the minimum buy-in (RQ-80).
+  const meta = `${seated} of ${view.config.maxSeats} seated · min ${view.config.minBuyIn}`;
+  const sit = (
+    <Button size="xl" variant="primary" block onClick={() => p.onSit(anchor)}>
+      Sit in seat {anchor}
+    </Button>
+  );
+  // Sign-in prompts are DEFERRED (NEW-FUNCTIONALITY.md): the guest line shows without the sign-in link.
+  if (phone) {
+    return (
+      <Shell
+        p={p}
+        cols={{
+          phone: (
+            <>
+              <div className="t-phone-intro">
+                <ConsoleStatus compact title="You're watching" body="Tap an open seat to join. The host approves every seat." meta={meta} />
+              </div>
+              <div className="t-phone-cta">
+                {sit}
+                <p className="t-phone-foot">Playing as a guest.</p>
+              </div>
+            </>
+          ),
+        }}
+      />
+    );
+  }
   return (
-    <Simple
-      {...p}
-      left={<YouBlock avatar={<Avatar size={p.frame === "phone" ? 48 : 72} variant="empty" />} who={`Seat ${anchor}`} note="Open" tone="accent" />}
-      title="You're watching"
-      line={
-        <>
-          Pick an open seat to join. The host approves every seat. Hole cards stay hidden until you're dealt in.
-          <br />
-          <span className="num">
-            {seated} of {view.config.maxSeats} seated · min {view.config.minBuyIn}
-          </span>
-        </>
-      }
-      action={
-        <Button size="xl" variant="primary" block onClick={() => p.onSit(anchor)}>
-          Sit in seat {anchor}
-        </Button>
-      }
-      // Sign-in prompts are DEFERRED (NEW-FUNCTIONALITY.md): the guest line shows without a sign-in link.
-      foot="You're playing as a guest."
+    <Shell
+      p={p}
+      cols={{
+        left: <YouBlock avatar={<Avatar size={72} variant="empty" />} who={`Seat ${anchor}`} note="Open" tone="accent" />,
+        mid: <ConsoleStatus title="You're watching" body="Pick an open seat to join. The host approves every seat. Hole cards stay hidden until you're dealt in." meta={meta} />,
+        right: (
+          <div className="t-col-pad">
+            {sit}
+            <ConsoleFootnote>You're playing as a guest.</ConsoleFootnote>
+          </div>
+        ),
+      }}
     />
   );
 }
-

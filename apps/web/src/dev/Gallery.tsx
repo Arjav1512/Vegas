@@ -1889,9 +1889,9 @@ function SeatRequestDemo({ phone }: { readonly phone?: boolean }) {
   const err = buyIn !== "" && (!Number.isInteger(n) || n < 100) ? "Minimum buy-in is 100" : null;
   return (
     <div style={{ paddingLeft: phone ? 0 : 12 }}>
-      <SeatRequestFrame seat={4} host="Maya" minBuyIn={100} name={name} buyIn={buyIn} phone={phone}>
+      <SeatRequestFrame contained seat={4} note="Maya, the host, approves seats." onClose={() => {}} phone={phone} arrow={phone ? undefined : { side: "left", top: 56 }}>
         <Field label="Your name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Kabir" />
-        <Field label="Buy-in" size="large" numeric value={buyIn} onChange={(e) => setBuyIn(e.target.value)} error={err} hint="Min 100 · no maximum" />
+        <Field label="Buy-in" labelMeta="Min 100 · no maximum" size="large" numeric value={buyIn} onChange={(e) => setBuyIn(e.target.value)} error={err} />
         <div className="c-seatreq__presets">
           {["100", "200", "500"].map((v) => (
             <Button key={v} size="m" selected={buyIn === v} onClick={() => setBuyIn(v)}>

@@ -14,7 +14,8 @@ import { Dialog } from "../ui/panels";
 import { navigate } from "../lib/router";
 import { buyInError } from "../lib/validate";
 import { CenterCard } from "./CenterCard";
-import { HostRequestModal, SeatPopover } from "./SeatRequest";
+import { HostRequestModal } from "./SeatRequest";
+import { SeatRequest } from "./counter/SeatRequest";
 import { FlightLayer, ReactionLayer } from "./Effects";
 import { REACTION_CHARS, ReactionTray as NewReactionTray } from "../ui/content";
 import { LedgerPanel } from "./LedgerPanel";
@@ -92,6 +93,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
         fit={fit}
         now={now}
         onPickSeat={canPick ? setSitSeat : null}
+        selectedSeat={sitSeat}
         header={{
           send,
           unread,
@@ -110,7 +112,9 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
           </>
         }
         overlay={
-          reactOpen && view.you.seat !== null ? (
+          sitSeat !== null ? (
+            <SeatRequest view={view} seat={sitSeat} frame={fit.frame} onClose={() => setSitSeat(null)} send={send} />
+          ) : reactOpen && view.you.seat !== null ? (
             // Quick phrases come with P12 (they need a new message); the tray shows the eight Fluent emoji.
             <div className={`t-react t-react--${fit.frame}`}>
               <NewReactionTray
@@ -137,7 +141,6 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
       <Announcer view={view} />
       {view.rit && <RitPrompt view={view} send={send} serverNow={serverNow} />}
       {view.discard && view.you.seat !== null && <DiscardPrompt key={view.handNumber} view={view} send={send} serverNow={serverNow} />}
-      {sitSeat !== null && <SeatPopover view={view} seat={sitSeat} onClose={() => setSitSeat(null)} send={send} />}
       {view.you.canManage && <HostRequestModal view={view} send={send} />}
       {(panel === "players" || panel === "game" || panel === "prefs") && <SettingsWindow view={view} send={send} tab={panel} onTab={setPanel} onClose={() => setPanel(null)} />}
       {panel === "chat" && (

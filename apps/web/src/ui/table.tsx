@@ -133,6 +133,8 @@ export interface SeatProps {
   readonly pill?: { readonly text: string; readonly variant: PillVariant } | undefined;
   readonly reaction?: EmojiName | undefined;
   readonly onClick?: (() => void) | undefined;
+  /** Seat request open for this seat: accent ring 64 + 6px tint halo (seat-request.md). */
+  readonly selected?: boolean | undefined;
   readonly className?: string | undefined;
   readonly style?: CSSProperties | undefined;
 }
@@ -151,7 +153,7 @@ function seatLabel(p: SeatProps): string {
 }
 
 export function Seat(props: SeatProps) {
-  const { state, name = "", stack, seatNumber, backs, secondsLeft = 0, totalSeconds = 30, paused, dealer, cards, result, used, pill, reaction, onClick, className, style } = props;
+  const { state, name = "", stack, seatNumber, backs, secondsLeft = 0, totalSeconds = 30, paused, dealer, cards, result, used, pill, reaction, onClick, selected, className, style } = props;
   const label = seatLabel(props);
   const avatarVariant: AvatarVariant = state === "acting" ? "acting" : state === "in" ? "in" : state === "away" ? "away" : state === "pending" ? "pending" : state === "empty" ? "empty" : state === "wait" ? "wait" : "plain";
   const body = (
@@ -206,7 +208,7 @@ export function Seat(props: SeatProps) {
       )}
     </>
   );
-  const cls = cx("c-seat", `c-seat--${state}`, result && `is-${result}`, className);
+  const cls = cx("c-seat", `c-seat--${state}`, result && `is-${result}`, selected && "is-selected", className);
   if (state === "empty") {
     return (
       <button type="button" className={cls} style={style} aria-label={label} onClick={onClick}>
@@ -233,8 +235,6 @@ export function ReactionBubble({ emoji, phone }: { readonly emoji: EmojiName; re
 
 export interface SeatPlateProps extends Omit<SeatProps, "state"> {
   readonly state: SeatState;
-  /** Seat request: 2px accent ring + 5px tint halo, 84x76. */
-  readonly selected?: boolean | undefined;
 }
 
 export function SeatPlate(props: SeatPlateProps) {

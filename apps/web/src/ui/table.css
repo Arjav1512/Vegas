@@ -292,6 +292,17 @@
 .c-seat--empty {
   cursor: pointer;
 }
+.c-seat.is-selected .c-seat__avatar::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 64px;
+  height: 64px;
+  border-radius: var(--radius-pill);
+  border: var(--border-strong) solid var(--accent);
+  box-shadow: 0 0 0 6px var(--accent-tint-18);
+}
 .c-seat--empty:hover .c-avatar--empty {
   border-color: var(--color-text2);
 }

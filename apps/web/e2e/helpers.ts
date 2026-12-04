@@ -35,9 +35,9 @@ export async function createTable(host: Player, opts: { seat?: number; tableName
 /** Open the seat popover for an empty seat (the console's "Sit in seat N", or the seat itself) and request it. */
 export async function requestSeat(p: Player, seat: number, stack?: number): Promise<void> {
   await p.page.getByRole("button", { name: new RegExp(`^(Sit in seat ${seat}|Seat ${seat}, open\\. Sit here)$`) }).first().click();
-  const dialog = p.page.getByRole("dialog");
-  await dialog.getByLabel("Your nickname").fill(p.name);
-  if (stack !== undefined) await dialog.getByLabel(/Intended stack/).fill(String(stack));
+  const dialog = p.page.getByRole("dialog", { name: `Take seat ${seat}` });
+  await dialog.getByLabel("Your name").fill(p.name);
+  if (stack !== undefined) await dialog.getByLabel("Buy-in").fill(String(stack));
   await dialog.getByRole("button", { name: "Request seat" }).click();
   await expect(dialog).toBeHidden();
 }

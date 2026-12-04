@@ -245,6 +245,8 @@ export type FieldSize = "default" | "compact" | "large" | "hero";
 
 export interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
   readonly label?: string | undefined;
+  /** Right-aligned hint on the label row ("Min 100 · no maximum"). */
+  readonly labelMeta?: ReactNode;
   /** Hide the label visually but keep it as the accessible name. */
   readonly hideLabel?: boolean | undefined;
   readonly size?: FieldSize | undefined;
@@ -260,18 +262,26 @@ export interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   readonly width?: number | undefined;
 }
 
-export function Field({ label, hideLabel, size = "default", icon, suffix, hint, error, numeric, trailing, force, width, className, id, ...rest }: FieldProps) {
+export function Field({ label, labelMeta, hideLabel, size = "default", icon, suffix, hint, error, numeric, trailing, force, width, className, id, ...rest }: FieldProps) {
   const auto = useId();
   const inputId = id ?? auto;
   const msgId = `${inputId}-msg`;
   const msg = error ?? hint;
   return (
     <div className={cx("c-field", `c-field--${size}`, error && "is-error", rest.disabled && "is-disabled", className)} style={width ? { width } : undefined}>
-      {label && (
-        <label htmlFor={inputId} className={cx("c-field__label", hideLabel && "sr-only")}>
-          {label}
-        </label>
-      )}
+      {label &&
+        (labelMeta ? (
+          <div className="c-field__label-row">
+            <label htmlFor={inputId} className="c-field__label">
+              {label}
+            </label>
+            <span className="c-field__label-meta">{labelMeta}</span>
+          </div>
+        ) : (
+          <label htmlFor={inputId} className={cx("c-field__label", hideLabel && "sr-only")}>
+            {label}
+          </label>
+        ))}
       <div className="c-field__row">
         <div className="c-field__box" data-force={force}>
           {icon && <Icon name={icon} size={18} className="c-field__icon" />}

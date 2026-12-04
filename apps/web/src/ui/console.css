@@ -457,11 +457,18 @@
 }
 
 /* ------------------------------------------------------------------ You block and status */
+/* The 72 avatar sits 29 from the console top with its text centred beside it (S1, S4, E4). */
 .c-you {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-8);
-  padding-top: 26px;
+  padding-top: 29px;
+}
+.c-you--label .c-you__who {
+  font: 600 17px/22px var(--font-sans);
+}
+.c-you--label .c-you__note {
+  font: 500 15px/20px var(--font-sans);
 }
 .c-you__text {
   display: flex;
@@ -576,4 +583,23 @@
 }
 .c-pre--phone .c-pre__group {
   pointer-events: auto;
+}
+
+.c-status__body {
+  margin: var(--space-5) 0 0;
+  font: var(--type-body);
+  color: var(--color-text2);
+}
+.c-status__meta {
+  margin-top: var(--space-10);
+  font: 400 14px/20px var(--font-mono);
+  letter-spacing: 0.04em;
+  color: var(--color-text3);
+}
+.c-status--compact .c-status__body {
+  margin-top: var(--space-4);
+}
+.c-status--compact .c-status__meta {
+  margin-top: var(--space-6);
+  font-size: 13px;
 }

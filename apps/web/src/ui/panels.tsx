@@ -10,14 +10,16 @@ import "./panels.css";
 // ---------------------------------------------------------------- Modal behaviour
 
 /** Esc closes, focus moves inside and is trapped, and returns to the opener on close (drawer.md, dialog.md, sheet.md). */
-export function useModal(active: boolean, onClose: (() => void) | undefined) {
-  const ref = useRef<HTMLDivElement>(null);
+export function useModal<T extends HTMLElement = HTMLDivElement>(active: boolean, onClose: (() => void) | undefined) {
+  const ref = useRef<T>(null);
   useEffect(() => {
     if (!active) return;
     const opener = document.activeElement as HTMLElement | null;
     const root = ref.current;
     const focusables = () => Array.from(root?.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select, textarea, [tabindex]:not([tabindex="-1"])') ?? []);
-    (focusables()[0] ?? root)?.focus();
+    // The first text field when there is one (name, amount), else the first control.
+    const field = root?.querySelector<HTMLElement>('input:not([type="hidden"]):not(:disabled):not([readonly]), textarea:not(:disabled)');
+    (field ?? focusables()[0] ?? root)?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
@@ -541,40 +543,60 @@ export function HighHandCard({ holder, hand, phone }: { readonly holder: string;
 
 export interface SeatRequestProps {
   readonly seat: number;
-  readonly host: string;
-  readonly minBuyIn: number;
-  readonly name: string;
-  readonly buyIn: string;
-  readonly onName?: ((v: string) => void) | undefined;
-  readonly onBuyIn?: ((v: string) => void) | undefined;
-  readonly error?: string | null | undefined;
-  readonly onCancel?: (() => void) | undefined;
+  /** "Maya, the host, approves seats." or the line for an auto-approved seat. */
+  readonly note: ReactNode;
+  readonly onClose?: (() => void) | undefined;
   readonly onRequest?: (() => void) | undefined;
+  readonly busy?: boolean | undefined;
+  readonly canRequest?: boolean | undefined;
   readonly phone?: boolean | undefined;
-  /** Children slot for the fields, built from Field in the screen. */
+  /** Desktop: the arrow on the popover's left (or right) edge points at the seat; its top in px. */
+  readonly arrow?: { readonly side: "left" | "right"; readonly top: number } | undefined;
+  /** The fields, built from Field in the screen. */
   readonly children?: ReactNode;
   readonly style?: CSSProperties | undefined;
+  /** Gallery: no focus trap or Esc handling. */
+  readonly contained?: boolean | undefined;
 }
 
-/** The popover frame (desktop, arrow on its left edge) or dialog sheet body (phone). Fields come in as children. */
-export function SeatRequestFrame({ seat, host, onCancel, onRequest, phone, children, style }: SeatRequestProps) {
+/**
+ * Seat request (seat-request.md, S2): desktop popover 340 wide anchored to the seat, arrow on its edge, Cancel + Request
+ * seat; phone dialog sheet with a full-width Request seat. A form, so Enter requests.
+ */
+export function SeatRequestFrame({ seat, note, onClose, onRequest, busy, canRequest = true, phone, arrow, children, style, contained }: SeatRequestProps) {
+  const ref = useModal<HTMLFormElement>(!contained, onClose);
   return (
-    <div className={cx("c-seatreq", phone && "c-seatreq--phone")} style={style} role="dialog" aria-label={`Take seat ${seat}`}>
-      {!phone && <span className="c-seatreq__arrow" aria-hidden="true" />}
-      <h2 className="c-panel-head__title">Take seat {seat}</h2>
+    <form
+      ref={ref}
+      className={cx("c-seatreq", phone && "c-seatreq--phone")}
+      style={style}
+      role="dialog"
+      aria-label={`Take seat ${seat}`}
+      tabIndex={-1}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (canRequest && !busy) onRequest?.();
+      }}
+    >
+      {phone && <span className="c-sheet__handle" aria-hidden="true" />}
+      {arrow && !phone && <span className={cx("c-seatreq__arrow", arrow.side === "right" && "is-right")} style={{ top: arrow.top }} aria-hidden="true" />}
+      <div className="c-seatreq__head">
+        <h2 className="c-panel-head__title">Take seat {seat}</h2>
+        {onClose && <IconButton icon="x" label="Close" onClick={onClose} />}
+      </div>
       {children}
-      <p className="c-seatreq__note">{host}, the host, approves seats.</p>
+      <p className="c-seatreq__note">{note}</p>
       <div className="c-seatreq__actions">
         {!phone && (
-          <Button variant="secondary" onClick={onCancel}>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
         )}
-        <Button variant="primary" size={phone ? "l" : "default"} block={phone} onClick={onRequest}>
+        <Button type="submit" variant="primary" size={phone ? "l" : "default"} block={phone} disabled={!canRequest} loading={busy}>
           Request seat
         </Button>
       </div>
-    </div>
+    </form>
   );
 }
 
