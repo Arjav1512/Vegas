@@ -4,7 +4,7 @@
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { anchorSeat, type Frame } from "../../game/seating";
-import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, heroRunHands, jackpotShare, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
+import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, discardProgress, heroRunHands, jackpotShare, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
 import { clampAmount } from "../../lib/amount";
 import { copyText } from "../../lib/clipboard";
 import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor, type PreAction } from "../../lib/preActions";
@@ -13,7 +13,7 @@ import { invitePath } from "../../lib/session";
 import { Button, Field, IconButton, Kbd, cx } from "../../ui/controls";
 import { ActionSlot, Console, ConsoleFootnote, ConsoleStatus, HandPanel, PreActions, RaiseSizing, TimeBankButton, TurnActions, YouBlock, type ActionPanelProps } from "../../ui/console";
 import { Avatar, VoteRing } from "../../ui/table";
-import { SuitGlyph } from "../../ui/cards";
+import { PlayingCard, SuitGlyph } from "../../ui/cards";
 import { cardLabel } from "../../lib/cards";
 import { Icon } from "../../ui/Icon";
 import type { useTableSocket } from "../useTableSocket";
@@ -36,6 +36,8 @@ export interface TableConsoleProps {
   readonly dimmed?: boolean | undefined;
   /** Dev harness and visual tests only: a pre-action already chosen when the console first renders. */
   readonly initialPreAction?: PreAction | undefined;
+  /** Dev harness and visual tests only: the raise amount already picked on the first turn shown. */
+  readonly initialRaise?: number | undefined;
 }
 
 function nameOf(view: TableView, seat: number | null | undefined): string {
@@ -93,7 +95,7 @@ function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label:
   const share = view.you.seat !== null && jackpotShare(view, view.you.seat).as === "table" ? "Table share" : undefined;
   return (
     <div data-testid="hero-cards" className="t-hand">
-      <HandPanel phone={phone} cards={cards} stack={stack} {...(over ? over : folded && share ? { sub: share } : boards || !label ? {} : sub !== undefined ? { label, sub } : kicker && !label.includes(", ") ? { label, sub: kicker } : phone ? { label } : splitHandLabel(label))} boards={boards} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
+      <HandPanel phone={phone} cards={cards} stack={stack} {...(over ? over : folded && share ? { sub: share } : boards || !label ? {} : sub !== undefined ? { label, sub } : kicker && !label.includes(", ") ? { label, sub: kicker } : phone || cards.length > 3 ? { label } : splitHandLabel(label))} boards={boards} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
     </div>
   );
 }
@@ -113,6 +115,8 @@ function ConsoleContent(p: StateProps & { mode: ReturnType<typeof consoleMode> }
       return <AfterHandConsole {...p} />;
     case "rit-vote":
       return <RitVoteConsole {...p} />;
+    case "discard":
+      return <DiscardConsole {...p} />;
     case "waiting-room":
       return <WaitingRoomConsole {...p} />;
     case "sitting-out":
@@ -349,7 +353,7 @@ function TurnConsole(p: StateProps) {
   const legal = view.legal!;
   const raise = legal.raise;
   const prefs = usePrefs();
-  const [amount, setAmount] = useState(raise?.min ?? 0);
+  const [amount, setAmount] = useState(p.initialRaise ?? raise?.min ?? 0);
   const [foldConfirm, setFoldConfirm] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const pre = p.pre;
@@ -357,13 +361,15 @@ function TurnConsole(p: StateProps) {
   // Your turn arrives: run the pre-action if it still applies, and reset the raise amount. Once per turn: React may
   // run a mount effect twice (StrictMode), and a second send would land as your action on the next street.
   const firedFor = useRef<string | null>(null);
+  const firedOnce = useRef(false);
   useEffect(() => {
     const turnKey = `${view.handNumber}:${view.hand?.street}:${view.hand?.currentBet}`;
     if (firedFor.current === turnKey) return;
     firedFor.current = turnKey;
     const intent = resolvePreAction(pre.pre, legal);
     pre.clear();
-    if (raise) setAmount(raise.min);
+    if (raise) setAmount(firedOnce.current ? raise.min : (p.initialRaise ?? raise.min));
+    firedOnce.current = true;
     if (intent) onAct(intent);
     // only when a new turn arrives
   }, [view.handNumber, view.hand?.street, view.hand?.currentBet]);
@@ -405,7 +411,8 @@ function TurnConsole(p: StateProps) {
   });
 
   const plo = view.hand?.variant === "PLO4" || view.hand?.variant === "DBO";
-  const presets = legal.presets.map((x) => ({ label: presetLabel(x.label, plo), amount: x.amount }));
+  // Phone presets drop "pot" ("½", "¾": V1 phone).
+  const presets = legal.presets.map((x) => ({ label: phone ? presetLabel(x.label, plo).replace(/ pot$/, "") : presetLabel(x.label, plo), amount: x.amount }));
   const raiseLabel = plo && raise ? `Raise to · Pot limit · Max ${raise.max}` : raise?.kind === "BET" ? "Bet" : "Raise to";
   const raiseText = !raise ? "" : allIn ? `All-in ${raiseTo}` : raise.kind === "BET" ? `Bet ${raiseTo}` : `Raise ${raiseTo}`;
   const props: ActionPanelProps = {
@@ -413,6 +420,7 @@ function TurnConsole(p: StateProps) {
     raiseLabel,
     amount: raiseTo,
     bigBlind: view.blinds.bigBlind,
+    allIn,
     min: raise?.min ?? 0,
     max: raise?.max ?? 0,
     presets,
@@ -796,6 +804,144 @@ function RitVoteConsole(p: StateProps) {
           </div>
         ),
         right: <div className="t-col-pad">{buttons}</div>,
+      }}
+    />
+  );
+}
+
+// ---------------------------------------------------------------- Pineapple discard (V3)
+
+function DiscardConsole(p: StateProps) {
+  const { view, frame, now, send } = p;
+  const phone = frame === "phone";
+  const d = view.discard!;
+  const mine = handSeatOf(view);
+  const cards = mine?.cards ?? [];
+  // The third card is the one discarded when time runs out, so it starts picked; tap or 1-3 picks another.
+  const [pick, setPick] = useState<{ hand: number; card: string } | null>(null);
+  const picked = pick?.hand === view.handNumber ? pick.card : (cards[2] ?? null);
+  const pending = view.you.discardPending;
+  const prefs = usePrefs();
+  const discard = () => {
+    if (pending && picked) void send({ type: "DISCARD", handNumber: view.handNumber, card: picked });
+  };
+  useEffect(() => {
+    if (!prefs.shortcuts || !pending) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const i = ["1", "2", "3"].indexOf(e.key);
+      if (i >= 0 && cards[i]) {
+        e.preventDefault();
+        setPick({ hand: view.handNumber, card: cards[i]! });
+      } else if (e.key === "d" || e.key === "D") {
+        e.preventDefault();
+        discard();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  const total = view.config.actionTimeoutSec;
+  const seconds = Math.max(0, (d.deadline - now) / 1000);
+  const prog = discardProgress(view);
+  const done = prog ? (
+    <>
+      {" "}
+      <strong className="t-strong">
+        {prog.done} of {prog.total} done.
+      </strong>
+    </>
+  ) : null;
+  const stack = stackOf(view);
+  const pickCards = (
+    <div role="group" aria-label="Pick a card to discard" className={cx("t-discard__cards", phone && "t-discard__cards--phone")}>
+      {cards.map((c, i) => (
+        <button
+          key={c}
+          type="button"
+          className="t-discard__pick"
+          aria-pressed={pending ? picked === c : undefined}
+          aria-keyshortcuts={String(i + 1)}
+          disabled={!pending}
+          onClick={() => setPick({ hand: view.handNumber, card: c })}
+        >
+          <PlayingCard card={c} size={phone ? "you-phone" : "you-desktop"} state={pending && picked === c ? "discard" : undefined} />
+        </button>
+      ))}
+    </div>
+  );
+  const label = picked ? (
+    <>
+      Discard {picked[0]}
+      <SuitGlyph suit={picked[1]!} className={`t-show__suit t-show__suit--${picked[1]}`} />
+    </>
+  ) : (
+    "Discard"
+  );
+  // SPEC-GAP: after you discard and others are still choosing is not drawn: the button is replaced by the status.
+  const button = pending ? (
+    <Button variant="primary" size={phone ? "xl" : "hero120"} block onClick={discard} disabled={!picked} aria-label={picked ? `Discard ${cardLabel(picked)}` : "Discard"} aria-keyshortcuts="D" className="t-discard__go">
+      <span className="t-discard__label">{label}</span>
+      {!phone && <Kbd decorative>D</Kbd>}
+    </Button>
+  ) : null;
+  const title = pending ? "Discard one card" : "Waiting for the others to discard";
+  if (phone) {
+    return (
+      <Shell
+        p={p}
+        cols={{
+          phone: (
+            <>
+              <div className="t-discard t-discard--phone">
+                {pickCards}
+                <div className="t-discard__info">
+                  <span className="c-hand__stack num" data-testid="hero-stack">
+                    {stack}
+                  </span>
+                  <span className="c-hand__sub">Keep two</span>
+                </div>
+              </div>
+              <div className="t-phone-status t-phone-status--discard">
+                <ConsoleStatus compact title={title} time={mmss(seconds)} progress={seconds / total} line={<>If time runs out, your third card is discarded.{done}</>} />
+              </div>
+              {button && <div className="t-phone-discard">{button}</div>}
+            </>
+          ),
+        }}
+      />
+    );
+  }
+  return (
+    <Shell
+      p={p}
+      cols={{
+        left: <div className="t-discard">{pickCards}</div>,
+        mid: (
+          <ConsoleStatus
+            kicker="Pineapple · before the flop"
+            title={title}
+            time={mmss(seconds)}
+            progress={seconds / total}
+            line={
+              <>
+                Everyone discards at once, on the table&apos;s action timer ({total}s). If time runs out, your third card is discarded.{done}
+              </>
+            }
+          />
+        ),
+        right: (
+          <div className="t-col-pad">
+            {button}
+            {pending && (
+              <ConsoleFootnote>
+                Keys <Kbd decorative>1</Kbd>
+                <Kbd decorative>2</Kbd>
+                <Kbd decorative>3</Kbd> pick a card. You keep the other two.
+              </ConsoleFootnote>
+            )}
+          </div>
+        ),
       }}
     />
   );

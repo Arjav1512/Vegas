@@ -644,3 +644,69 @@ p.t-felt-note {
 .t-jackpot--phone .c-jackpot__row {
   min-height: 75px;
 }
+
+/* Pineapple discard (V3): three cards, the picked one lifted with its "✕ Discard" badge. */
+.t-discard {
+  padding-top: 41px; /* V3: cards at y 669, the lifted one at 659 with its badge above */
+}
+.t-discard__cards {
+  display: flex;
+  gap: 10px;
+}
+.t-discard__cards--phone {
+  gap: var(--space-4);
+}
+.t-discard__pick {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.t-discard__pick:disabled {
+  cursor: default;
+}
+.t-discard__pick .c-card__discard {
+  z-index: 1;
+}
+.t-discard--phone {
+  position: absolute;
+  left: 21px;
+  top: 41px;
+  display: flex;
+  gap: 14px;
+  padding-top: 0;
+}
+.t-discard__info {
+  display: flex;
+  flex-direction: column;
+  padding-top: 12px;
+}
+.t-discard__go .c-btn__content {
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.t-discard__go .t-show__suit {
+  color: currentColor;
+}
+.t-discard--phone .c-hand__stack {
+  font: var(--type-num-stack-phone);
+  letter-spacing: var(--type-num-stack-phone-tracking);
+}
+.t-discard__label {
+  display: inline-flex;
+  align-items: center;
+}
+.t-phone-status--discard {
+  top: 152px;
+}
+.t-phone-discard {
+  position: absolute;
+  left: 13px;
+  right: 11px;
+  top: 265px;
+}
+.t-strong {
+  font-weight: 600;
+  color: var(--color-text1);
+}

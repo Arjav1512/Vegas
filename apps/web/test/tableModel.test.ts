@@ -2,7 +2,7 @@
 // screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
 import { describe, expect, it } from "vitest";
 import { anchorSeat, betCenter, seatSlots, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
-import { bets, bombIntro, jackpotRows, jackpotShare, seatKicker, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shortHandName, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
+import { bets, bombIntro, discardProgress, phoneGameLine, jackpotRows, jackpotShare, seatKicker, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shortHandName, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
 
 const s6 = SCREENS.S6PreActions!.view;
@@ -263,5 +263,30 @@ describe("bad beat jackpot (H9)", () => {
     expect(jackpotShare(v, 1)).toEqual({ amount: 50, as: "table" });
     expect(heroWon(v)).toBe(50);
     expect(jackpotRows({ ...v, jackpotHit: null })).toBeNull();
+  });
+});
+
+describe("variants (V1-V3)", () => {
+  it("PLO: pot-limit presets; the phone header names the game", () => {
+    const v = SCREENS.V1PLOTurn!.view;
+    expect(consoleMode(v)).toBe("turn");
+    expect(presetLabel("Max", true)).toBe("Pot");
+    expect(phoneGameLine(v)).toBe("PLO 1/2 · pot limit");
+    expect(phoneGameLine(SCREENS.S6PreActions!.view)).toBeNull();
+  });
+  it("PLO showdown reminds that exactly two hole cards play", () => {
+    expect(resultText(SCREENS.V2PLOShowdown!.view)).toMatchObject({
+      title: "Maya wins 240",
+      line: "Three kings beats your pair of aces. Exactly two hole cards play.",
+      longLine: "Three kings beats your pair of aces. Omaha hands use exactly two hole cards and three from the board.",
+    });
+  });
+  it("Pineapple discard: its own console, others' progress, Choosing / Done on seats", () => {
+    const v = SCREENS.V3PineappleDiscard!.view;
+    expect(consoleMode(v)).toBe("discard");
+    expect(discardProgress(v)).toEqual({ done: 4, total: 6 });
+    expect(phoneGameLine(v)).toBe("Pineapple 1/2 · discard");
+    expect(seatModel(v, 5, NOW).pill).toEqual({ text: "Choosing", variant: "label" });
+    expect(seatModel(v, 6, NOW).pill).toEqual({ text: "Done", variant: "label" });
   });
 });

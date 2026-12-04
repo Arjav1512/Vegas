@@ -437,6 +437,89 @@ function jackpotHit(): TableView {
   };
 }
 
+/** V1 / V1b: PLO on the flop; Maya bet 20, Leo called... you to act with A♥ K♣ Q♥ J♦ (stack 436, or 96 all in). */
+function ploTurn(stack: number): TableView {
+  const base = s6(false);
+  const inHand = [1, 6, 8];
+  const max = Math.min(120, stack);
+  const hand: Hand = {
+    ...base.hand!,
+    variant: "PLO4",
+    currentBet: 20,
+    potTotal: 80,
+    pots: [{ amount: 60, eligible: inHand }],
+    toAct: 1,
+    seats: [1, 2, 3, 5, 6, 7, 8, 9].map((x) =>
+      handSeat(x, {
+        folded: !inHand.includes(x),
+        cardCount: 4,
+        cards: x === 1 ? ["Ah", "Kc", "Qh", "Jd"] : null,
+        stack: x === 1 ? stack : NAMES[x]!.stack,
+        ...(x === 6 ? { streetContribution: 20, lastAction: "BET" as const } : {}),
+      }),
+    ),
+  };
+  const seats = base.seats.map((x) => (x.seat === 1 ? { ...x, player: player(1, { stack }) } : x));
+  const presets = [
+    { label: "Min", amount: 40 },
+    { label: "½ Pot", amount: 70 },
+    { label: "¾ Pot", amount: 95 },
+    stack < 120 ? { label: "All-in", amount: stack } : { label: "Max", amount: 120 },
+  ];
+  return {
+    ...base,
+    config: { ...base.config, variant: "PLO4" },
+    seats,
+    hand,
+    turn: { seat: 1, deadline: NOW + 18_000, timeBank: false },
+    legal: { canCheck: false, callAmount: 20, raise: { kind: "RAISE", min: 40, max }, allInTo: stack, presets },
+    you: { ...base.you, handLabel: "Top pair, kings" },
+  };
+}
+
+/** V2: PLO showdown: Maya's K♠ K♦ make three kings and beat your pair of aces. */
+function ploShowdown(): TableView {
+  const v = showdown({
+    board: ["Kh", "9s", "4d", "7h", "2c"],
+    shown: [
+      { seat: 6, cards: ["Ks", "Kd", "Qc", "Jc"], hand: "Three kings", best: ["Kh", "Ks", "Kd", "9s", "7h"] },
+      { seat: 1, cards: ["Ah", "Ac", "9d", "8s"], hand: "Pair of aces", best: ["Ah", "Ac", "Kh", "9s", "7h"] },
+    ],
+    winners: [{ seat: 6, amount: 240 }],
+    handName: "Three kings",
+    stacks: { 1: 412 },
+    heroLabel: "Pair of aces",
+  });
+  const hand = { ...v.hand!, variant: "PLO4" as const, seats: v.hand!.seats.map((x) => ({ ...x, cardCount: 4 })) };
+  return { ...v, config: { ...v.config, variant: "PLO4" }, hand };
+}
+
+/** V3: Pineapple, before the flop: everyone discards at once; you, Priya and Leo are still choosing (12 s left). */
+function pineappleDiscard(): TableView {
+  const base = s6(false);
+  const inHand = [1, 2, 3, 5, 6, 8, 9];
+  const hand: Hand = {
+    ...base.hand!,
+    variant: "PIN",
+    street: "PREFLOP",
+    status: "DISCARD",
+    boards: [[]],
+    currentBet: 0,
+    potTotal: 60,
+    pots: [{ amount: 60, eligible: inHand }],
+    toAct: null,
+    seats: [1, 2, 3, 5, 6, 7, 8, 9].map((x) => handSeat(x, { folded: !inHand.includes(x), cardCount: 3, cards: x === 1 ? ["As", "Qs", "7c"] : null })),
+  };
+  return {
+    ...base,
+    config: { ...base.config, variant: "PIN", actionTimeoutSec: 20 },
+    hand,
+    turn: null,
+    discard: { waiting: [1, 5, 8], deadline: NOW + 12_000 },
+    you: { ...base.you, handLabel: null, discardPending: true },
+  };
+}
+
 export interface ScreenFixture {
   readonly view: TableView;
   /** The pre-action already chosen in the reference. */
@@ -447,6 +530,8 @@ export interface ScreenFixture {
   readonly approvalCollapsed?: boolean;
   /** S8: the connection dropped. */
   readonly reconnecting?: boolean;
+  /** Your turn: the raise amount already picked in the reference (V1: ½ pot 70). */
+  readonly raise?: number;
 }
 
 /** S3: Kabir asks for seat 4 (Sam's seat is open) while Maya decides; one more request waits. */
@@ -486,6 +571,10 @@ export const SCREENS: Record<string, ScreenFixture> = {
   H7BombPot: { view: bombPot(), preAction: "check" },
   H8Bounty: { view: bounty72() },
   H9Jackpot: { view: jackpotHit() },
+  V1PLOTurn: { view: ploTurn(436), raise: 70 },
+  V1bPLOAllIn: { view: ploTurn(96), raise: 96 },
+  V2PLOShowdown: { view: ploShowdown() },
+  V3PineappleDiscard: { view: pineappleDiscard() },
   H10HighHand: { view: highHand() },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },
   H6ShowCards: { view: uncontested({ board: ["Kh", "9s", "4d", "7c"], pot: 52, stack: 464, shownBy: { seat: 8, cards: ["Qc", "Qs"] } }) },

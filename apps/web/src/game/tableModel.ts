@@ -172,7 +172,7 @@ export function boardModel(view: TableView): BoardRowModel[] {
   return rows;
 }
 
-export type ConsoleMode = "viewing" | "full" | "waiting-room" | "turn" | "pre-actions" | "folded" | "after-hand" | "between" | "sitting-out" | "busted" | "all-in" | "rit-vote";
+export type ConsoleMode = "viewing" | "full" | "waiting-room" | "turn" | "pre-actions" | "folded" | "after-hand" | "between" | "sitting-out" | "busted" | "all-in" | "rit-vote" | "discard";
 
 export function consoleMode(view: TableView): ConsoleMode {
   const mine = view.seats.find((s) => s.seat === view.you.seat)?.player;
@@ -185,6 +185,7 @@ export function consoleMode(view: TableView): ConsoleMode {
   const hs = handSeat(view, view.you.seat);
   if (hand && hand.result) return "after-hand";
   if (view.rit && hand && hand.status !== "CLOSED") return "rit-vote";
+  if (view.discard && hand && hs && !hs.folded) return "discard";
   if (hand && hand.status !== "CLOSED" && hs) {
     if (hs.folded) return "folded";
     if (hs.allIn) return "all-in";
@@ -349,13 +350,17 @@ export function resultText(view: TableView): ResultText | null {
   const wk = seatKicker(view, w);
   const yk = seatKicker(view, me);
   const lower = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
-  const line = !showdown
+  const omaha = showdown && (hand.variant === "PLO4" || hand.variant === "DBO");
+  const base = !showdown
     ? folded
     : mine && wk && yk && mine === handName && wk !== yk
       ? `${handName}, ${lower(wk)} beats your ${lower(mine)}, ${lower(yk)}.`
       : mine
         ? `${handName} beats your ${lower(mine)}.`
         : `${handName}.`;
+  // V2: Omaha reminds everyone that exactly two hole cards play.
+  if (omaha) return { kicker, title: `${name(w)} wins ${amount}`, line: `${base} Exactly two hole cards play.`, longLine: `${base} Omaha hands use exactly two hole cards and three from the board.` };
+  const line = base;
   return { kicker, title: `${name(w)} wins ${amount}`, line };
 }
 
@@ -644,4 +649,25 @@ export function seatKicker(view: TableView, seat: number | null): string | null 
   if (seat === null || !hand || !r || r.endedBy !== "SHOWDOWN" || r.runs > 1 || hand.boards.length > 1) return null;
   const rev = r.reveals.find((x) => x.seat === seat);
   return rev ? kickerText(rev.handNames[0], rev.bestCards[0]) : null;
+}
+
+/**
+ * The phone header's game line for the variants (V1-V4): "PLO 1/2 · pot limit", "Pineapple 1/2 · discard" (during the
+ * discard step), "Double board PLO 1/2". Null for Hold'em, which keeps the blinds and level line.
+ * SPEC-GAP: with rising blinds the variant line replaces the level countdown on the phone, as drawn.
+ */
+export function phoneGameLine(view: TableView): string | null {
+  const v = view.hand?.variant ?? view.config.variant;
+  const blinds = `${view.blinds.smallBlind}/${view.blinds.bigBlind}`;
+  if (v === "PLO4") return `PLO ${blinds} · pot limit`;
+  if (v === "DBO") return `Double board PLO ${blinds}`;
+  if (v === "PIN" && view.discard) return `Pineapple ${blinds} · discard`;
+  return null;
+}
+
+/** V3: how many of the other players have discarded ("4 of 6 done"). */
+export function discardProgress(view: TableView): { done: number; total: number } | null {
+  if (!view.discard || !view.hand) return null;
+  const others = view.hand.seats.filter((s) => !s.folded && s.seat !== view.you.seat).map((s) => s.seat);
+  return { done: others.filter((s) => !view.discard!.waiting.includes(s)).length, total: others.length };
 }

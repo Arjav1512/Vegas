@@ -33,16 +33,18 @@ test("Pineapple: three cards, discard one in private with a timer, then two-card
   const second = await actor([ana, ben]);
   await actionPanel(second).getByRole("button", { name: /^Check/ }).click();
 
-  const prompt = ana.page.getByRole("dialog", { name: "Discard one card" });
-  await expect(prompt).toBeVisible();
-  await expect(prompt).toContainText(/\d+s/);
+  // V3: the discard takes over the console; the third card starts picked; seats say Choosing / Done.
+  const pick = (p: typeof ana) => p.page.getByRole("group", { name: "Pick a card to discard" });
+  await expect(pick(ana)).toBeVisible();
+  await expect(ana.page.getByTestId("hero")).toContainText(/Discard one card.*\d:\d\d/s);
+  await expect(pick(ana).getByRole("button").nth(2)).toHaveAttribute("aria-pressed", "true");
   await ana.page.screenshot({ path: test.info().outputPath("discard.png") });
-  await prompt.locator(".pick-card").nth(2).click();
-  await prompt.getByRole("button", { name: /^Discard / }).click();
-  await expect(ana.page.getByRole("status").filter({ hasText: "Discarding: Ben" })).toBeVisible();
-  const benPrompt = ben.page.getByRole("dialog", { name: "Discard one card" });
-  await benPrompt.locator(".pick-card").first().click();
-  await benPrompt.getByRole("button", { name: /^Discard / }).click();
+  await ana.page.getByTestId("hero").getByRole("button", { name: /^Discard / }).click();
+  await expect(ana.page.getByTestId("hero")).toContainText("Waiting for the others to discard");
+  await expect(ana.page.getByTestId(/^seat-\d+$/).filter({ hasText: "Ben" })).toContainText("Choosing");
+  await pick(ben).getByRole("button").first().click();
+  await expect(pick(ben).getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
+  await ben.page.getByTestId("hero").getByRole("button", { name: /^Discard / }).click();
   await expect.poll(() => boardCount(ana)).toBe(3);
   for (const p of [ana, ben]) await expect(heroCards(p)).toHaveCount(2);
   await expect(ben.page.getByTestId(/^seat-\d+$/).getByTestId("card-back")).toHaveCount(2);

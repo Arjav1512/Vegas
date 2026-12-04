@@ -90,6 +90,10 @@
 .c-hand--four .c-hand__stack {
   font: 500 28px/32px var(--font-mono);
 }
+/* V1: four cards leave no room for an empty pill row; the label sits right under the stack. */
+.c-hand--four .c-hand__pill:empty {
+  display: none;
+}
 .c-hand__pill {
   height: 22px;
 }

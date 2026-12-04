@@ -2663,43 +2663,14 @@ input[type="range"] {
   color: var(--text-secondary, #e9d8c8);
 }
 
-.rit-prompt {
-  position: fixed;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 55;
-  width: min(380px, 92vw);
-  display: grid;
-  gap: 10px;
-  padding: 18px 20px;
-  border-radius: 18px;
-  background: var(--panel-bg, #1a1210);
-  border: 1px solid var(--accent, #e0a53a);
-  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
-  text-align: center;
-}
-
-.rit-prompt h2 {
-  margin: 0;
-}
 
 
 
 
 
 
-.pick-card {
-  padding: 2px;
-  border: 2px solid transparent;
-  border-radius: 10px;
-  background: none;
-  cursor: pointer;
-}
 
-.pick-card.on {
-  border-color: var(--accent, #e0a53a);
-}
+
 
 .title-pills {
   display: flex;
@@ -2762,23 +2733,7 @@ input[type="range"] {
   }
 }
 
-.show-cards-row {
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-}
 
-.discard-wait {
-  position: fixed;
-  left: 50%;
-  bottom: 56px;
-  transform: translateX(-50%);
-  z-index: 40;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.7);
-  font-weight: 700;
-}
 
 .variant-pick {
   border: 0;

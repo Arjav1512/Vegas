@@ -194,6 +194,8 @@ export interface ActionPanelProps {
   readonly raiseLabel: string;
   readonly amount: number;
   readonly bigBlind: number;
+  /** The amount is your whole stack (V1b): "all in" replaces the big-blind count. */
+  readonly allIn?: boolean | undefined;
   readonly min: number;
   readonly max: number;
   readonly presets: readonly RaisePreset[];
@@ -239,7 +241,7 @@ export function RaiseSizing(p: ActionPanelProps) {
             <span className="c-raise__label">{p.raiseLabel}</span>
             <div className="c-raise__amount-row">
               <span className="c-raise__amount num">{p.amount}</span>
-              <span className="c-raise__bb">{bb} BB</span>
+              <span className="c-raise__bb">{p.allIn ? "all in" : `${bb} BB`}</span>
               <span className="c-raise__steps">{steps}</span>
             </div>
           </div>
