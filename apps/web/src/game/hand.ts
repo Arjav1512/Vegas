@@ -47,16 +47,6 @@ export function resultLines(view: TableView): string[] {
   return lines;
 }
 
-/** Run-it-twice votes in words, as they arrive (RQ-45). */
-export function ritVoteLines(view: TableView): { name: string; text: string }[] {
-  if (!view.rit) return [];
-  const names = new Map(view.seats.filter((s) => s.player).map((s) => [s.seat, s.player!.nickname]));
-  return view.rit.votes.map((v) => ({
-    name: names.get(v.seat) ?? `Seat ${v.seat}`,
-    text: v.vote === null ? "deciding…" : v.vote ? "wants to run it twice" : "wants one run",
-  }));
-}
-
 /** The cards an opponent seat shows: all when shown at showdown, else the ones chosen after the hand (null = backs). */
 export function visibleCards(seat: Hand["seats"][number]): (string | null)[] | null {
   if (seat.cards) return [...seat.cards];

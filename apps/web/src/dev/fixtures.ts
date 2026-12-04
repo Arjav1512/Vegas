@@ -267,6 +267,35 @@ function showdown(sd: Showdown): TableView {
   return { ...base, seats, hand, turn: null, nextHandAt: NOW + 4_000, you: { ...base.you, handLabel: sd.heroLabel } };
 }
 
+/** H3: you and Maya are all in on the turn; Maya has voted to run it twice, 7 s left. */
+function ritVote(): TableView {
+  const base = baseView();
+  const inHand = [1, 2, 3, 5, 6, 7, 8, 9];
+  const hand: Hand = {
+    variant: "NLHE",
+    street: "TURN",
+    status: "RIT_DECISION",
+    button: 9,
+    sbSeat: 1,
+    bbSeat: 2,
+    boards: [["Kh", "9s", "4d", "2c"]],
+    currentBet: 0,
+    potTotal: 712,
+    pots: [{ amount: 712, eligible: [1, 6] }],
+    toAct: null,
+    seats: inHand.map((x) =>
+      x === 1 ? handSeat(1, { allIn: true, stack: 0, cards: ["Js", "Th"] }) : x === 6 ? handSeat(6, { allIn: true, stack: 0, cards: ["Ah", "Ks"], shown: true }) : handSeat(x, { folded: true }),
+    ),
+    result: null,
+    secondRun: null,
+    rabbit: null,
+    bombPot: false,
+    bounty: null,
+  };
+  const seats = base.seats.map((x) => (x.seat === 4 ? { ...x, player: player(4, { status: "SITTING_OUT", inHand: false }) } : x.seat === 1 || x.seat === 6 ? { ...x, player: player(x.seat, { stack: 0 }) } : x));
+  return { ...base, seats, hand, turn: null, legal: null, rit: { votes: [{ seat: 6, vote: true }, { seat: 1, vote: null }], deadline: NOW + 7_000 }, you: { ...base.you, handLabel: "King high", ritPending: true } };
+}
+
 export interface ScreenFixture {
   readonly view: TableView;
   /** The pre-action already chosen in the reference. */
@@ -311,6 +340,7 @@ export const SCREENS: Record<string, ScreenFixture> = {
       heroLabel: "Pair of kings",
     }),
   },
+  H3RunItTwiceVote: { view: ritVote() },
   // H2: you and Raj split with a queen-high straight.
   H2SplitPot: {
     view: showdown({

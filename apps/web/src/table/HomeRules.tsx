@@ -1,7 +1,7 @@
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useState } from "react";
 import { cardLabel } from "../lib/cards";
-import { ritVoteLines, secondsLeft } from "../game/hand";
+import { secondsLeft } from "../game/hand";
 import { Card } from "./Card";
 import type { useTableSocket } from "./useTableSocket";
 
@@ -47,38 +47,6 @@ export function DiscardPrompt({ view, send, serverNow }: { view: TableView; send
         Discard {pick ? cardLabel(pick) : ""}
       </button>
       <p className="hint">{secs}s · If time runs out, your third card is discarded. Nobody else sees which card.</p>
-    </div>
-  );
-}
-
-/** Run it twice (RQ-45): everyone sees the votes as they come in; players in the pot answer Yes or No within 10 s. */
-export function RitPrompt({ view, send, serverNow }: { view: TableView; send: Send; serverNow: () => number }) {
-  const rit = view.rit!;
-  const secs = useSecondsLeft(rit.deadline, serverNow);
-  const vote = (v: boolean) => void send({ type: "RIT_VOTE", handNumber: view.handNumber, vote: v });
-  return (
-    <div className="rit-prompt" role="dialog" aria-label="Run it twice?">
-      <h2>Run it twice?</h2>
-      <ul className="rit-votes" aria-label="Votes">
-        {ritVoteLines(view).map((l) => (
-          <li key={l.name}>
-            <strong>{l.name}</strong> {l.text}
-          </li>
-        ))}
-      </ul>
-      {view.you.ritPending ? (
-        <div className="rit-buttons">
-          <button className="btn btn-fold" onClick={() => vote(false)}>
-            Once
-          </button>
-          <button className="btn btn-primary" onClick={() => vote(true)}>
-            Twice
-          </button>
-        </div>
-      ) : null}
-      <p className="hint">
-        {secs}s · Everyone must agree; no answer counts as once.
-      </p>
     </div>
   );
 }

@@ -4,15 +4,15 @@
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { anchorSeat, type Frame } from "../../game/seating";
-import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, resultText, splitHandLabel, toCall, turnClock } from "../../game/tableModel";
+import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, resultText, ritSummary, ritVotes, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
 import { clampAmount } from "../../lib/amount";
 import { copyText } from "../../lib/clipboard";
 import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor, type PreAction } from "../../lib/preActions";
 import { usePrefs } from "../../lib/prefs";
 import { invitePath } from "../../lib/session";
 import { Button, Field, IconButton, Kbd } from "../../ui/controls";
-import { Console, ConsoleFootnote, ConsoleStatus, HandPanel, PreActions, RaiseSizing, TimeBankButton, TurnActions, YouBlock, type ActionPanelProps } from "../../ui/console";
-import { Avatar } from "../../ui/table";
+import { ActionSlot, Console, ConsoleFootnote, ConsoleStatus, HandPanel, PreActions, RaiseSizing, TimeBankButton, TurnActions, YouBlock, type ActionPanelProps } from "../../ui/console";
+import { Avatar, VoteRing } from "../../ui/table";
 import { Icon } from "../../ui/Icon";
 import { PostHandActions } from "../HomeRules";
 import type { useTableSocket } from "../useTableSocket";
@@ -77,7 +77,7 @@ function Shell({ p, cols, timer }: { p: TableConsoleProps; cols: Columns; timer?
   );
 }
 
-function heroHand(view: TableView, phone: boolean): ReactNode {
+function heroHand(view: TableView, phone: boolean, sub?: string): ReactNode {
   const { cards, folded, lifted } = heroCards(view);
   const stack = view.seats.find((s) => s.seat === view.you.seat)?.player?.stack ?? 0;
   if (cards.length === 0) return null;
@@ -88,7 +88,7 @@ function heroHand(view: TableView, phone: boolean): ReactNode {
   const won = heroWon(view);
   return (
     <div data-testid="hero-cards" className="t-hand">
-      <HandPanel phone={phone} cards={cards} stack={stack} {...(boards || !label ? {} : phone ? { label } : splitHandLabel(label))} boards={boards} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
+      <HandPanel phone={phone} cards={cards} stack={stack} {...(boards || !label ? {} : sub !== undefined ? { label, sub } : phone ? { label } : splitHandLabel(label))} boards={boards} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
     </div>
   );
 }
@@ -106,6 +106,8 @@ function ConsoleContent(p: StateProps & { mode: ReturnType<typeof consoleMode> }
       return <WaitingConsole {...p} kicker={mode === "folded" ? "Folded" : "All in"} />;
     case "after-hand":
       return <AfterHandConsole {...p} />;
+    case "rit-vote":
+      return <RitVoteConsole {...p} />;
     case "waiting-room":
       return <WaitingRoomConsole {...p} />;
     case "sitting-out":
@@ -519,6 +521,121 @@ function AfterHandConsole(p: StateProps) {
       }}
     />
   );
+}
+
+// ---------------------------------------------------------------- run it twice vote (H3)
+
+function RitVoteConsole(p: StateProps) {
+  const { view, frame, now, send } = p;
+  const phone = frame === "phone";
+  const rit = view.rit!;
+  const rows = ritVotes(view);
+  const mine = rows.find((r) => r.you);
+  const canVote = view.you.ritPending;
+  const seconds = Math.max(0, (rit.deadline - now) / 1000);
+  const prefs = usePrefs();
+  const vote = (v: boolean) => {
+    if (canVote) void send({ type: "RIT_VOTE", handNumber: view.handNumber, vote: v });
+  };
+  // Keys 2 (twice) and 1 (once), as drawn on the buttons.
+  useEffect(() => {
+    if (!prefs.shortcuts || !canVote) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === "2" || e.key === "1") {
+        e.preventDefault();
+        void send({ type: "RIT_VOTE", handNumber: view.handNumber, vote: e.key === "2" });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+  const come = toCome(view);
+  const allIn = handSeatOf(view)?.allIn ?? false;
+  const hand = heroHand(view, phone, allIn ? (phone && come ? `All in · ${come.toLowerCase()}` : "All in") : undefined);
+  const rule = rows.length > 2 ? "Everyone must agree." : "Both must agree.";
+  const ring = <VoteRing seconds={seconds} total={10} />;
+  // SPEC-GAP: after you vote (or if you are not in the pot) the buttons are not drawn: they stay, disabled, with your
+  // vote in the list; players not in the pot get no buttons.
+  const buttons = mine ? (
+    <div role="group" aria-label="Run it twice vote" className={phone ? "t-rit-buttons t-rit-buttons--phone" : "t-rit-buttons"}>
+      {phone ? (
+        <>
+          <ActionSlot variant="secondary" label="Once" hint="1" phone onClick={() => vote(false)} disabled={!canVote} />
+          <ActionSlot variant="primary" label="Twice" hint="2" phone onClick={() => vote(true)} disabled={!canVote} />
+        </>
+      ) : (
+        <>
+          <ActionSlot variant="primary" label="Run it twice" hint="2" onClick={() => vote(true)} disabled={!canVote} />
+          <ActionSlot variant="secondary" label="Run it once" hint="1" onClick={() => vote(false)} disabled={!canVote} />
+        </>
+      )}
+    </div>
+  ) : null;
+  if (phone) {
+    const someTwice = rows.some((r) => !r.you && r.vote === true);
+    return (
+      <Shell
+        p={p}
+        cols={{
+          phone: (
+            <>
+              {p.hand && hand}
+              <div className="t-rit t-rit--phone">
+                <div className="t-rit__head">
+                  <span className="c-status__title">Run it twice?</span>
+                  {ring}
+                </div>
+                <p className="t-rit__summary">
+                  {someTwice && <Icon name="check" size={14} className="t-rit__check" />}
+                  {ritSummary(view)}
+                </p>
+              </div>
+              {buttons}
+              <p className="t-rit__foot">No answer in 10 seconds counts as once</p>
+            </>
+          ),
+        }}
+      />
+    );
+  }
+  return (
+    <Shell
+      p={p}
+      cols={{
+        left: hand,
+        mid: (
+          <div className="t-rit t-fill">
+            <span className="c-status__kicker">{come ? `All in · ${come.toLowerCase()}` : "All in"}</span>
+            <div className="t-rit__head">
+              <span className="c-status__title">Run it twice?</span>
+              {ring}
+            </div>
+            <ul className="t-rit__votes" aria-label="Votes">
+              {rows.map((r) => (
+                <li key={r.seat} className="t-rit__vote">
+                  <span>{r.name}</span>
+                  {r.vote === true ? (
+                    <span className="t-rit__twice">
+                      <Icon name="check" size={14} /> Twice
+                    </span>
+                  ) : (
+                    <span className="t-rit__status">{r.vote === false ? "Once" : "Deciding"}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p className="t-rit__note">{rule} No answer in 10 seconds counts as once.</p>
+          </div>
+        ),
+        right: <div className="t-col-pad">{buttons}</div>,
+      }}
+    />
+  );
+}
+
+function handSeatOf(view: TableView) {
+  return view.hand?.seats.find((s) => s.seat === view.you.seat);
 }
 
 function BetweenConsole(p: StateProps) {

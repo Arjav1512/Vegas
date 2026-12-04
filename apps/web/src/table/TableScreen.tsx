@@ -23,7 +23,7 @@ import { SettingsWindow } from "./SettingsWindow";
 import { ChatPanel } from "./ChatPanel";
 import { LiveLogBanner, LiveLogPanel } from "./LiveLog";
 import { unreadCount } from "../game/feed";
-import { DiscardPrompt, RitPrompt } from "./HomeRules";
+import { DiscardPrompt } from "./HomeRules";
 import { useTableSocket } from "./useTableSocket";
 
 export function TableScreen({ tableId, guestToken }: { tableId: string; guestToken: string }) {
@@ -147,7 +147,6 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
       {view.config.liveLog && panel !== "log" && <LiveLogBanner onOpen={() => setPanel("log")} />}
       <CenterOverlay view={view} send={send} onLedger={() => setPanel("ledger")} />
       <Announcer view={view} />
-      {view.rit && <RitPrompt view={view} send={send} serverNow={serverNow} />}
       {view.discard && view.you.seat !== null && <DiscardPrompt key={view.handNumber} view={view} send={send} serverNow={serverNow} />}
       {(panel === "players" || panel === "game" || panel === "prefs") && <SettingsWindow view={view} send={send} tab={panel} onTab={setPanel} onClose={() => setPanel(null)} />}
       {panel === "chat" && (

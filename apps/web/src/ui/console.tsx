@@ -269,7 +269,7 @@ export function ActionPanel(p: ActionPanelProps) {
   );
 }
 
-function ActionSlot({ variant, label, hint, phone, onClick, disabled }: { variant: "primary" | "secondary"; label: string; hint: string; phone?: boolean | undefined; onClick?: (() => void) | undefined; disabled?: boolean | undefined }) {
+export function ActionSlot({ variant, label, hint, phone, onClick, disabled }: { variant: "primary" | "secondary"; label: string; hint: string; phone?: boolean | undefined; onClick?: (() => void) | undefined; disabled?: boolean | undefined }) {
   return (
     <button type="button" className={cx("c-slot-btn", `c-btn--${variant}`, "c-btn", phone && "c-slot-btn--phone")} onClick={onClick} disabled={disabled} aria-keyshortcuts={hint}>
       <span className="c-slot-btn__label">{label}</span>

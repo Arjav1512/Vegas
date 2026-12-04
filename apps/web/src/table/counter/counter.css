@@ -388,3 +388,109 @@ p.t-felt-note {
   pointer-events: none;
   z-index: var(--z-chip-flight);
 }
+
+/* Run it twice vote (H3). SPEC-GAP: the vote list is not a specified component; built from body text, the
+   secondary text colour and the accent for "Twice". */
+.t-rit {
+  display: flex;
+  flex-direction: column;
+  padding-top: 26px; /* where the console status starts (.c-status top) */
+}
+.t-rit .c-status__kicker {
+  margin: 0;
+}
+.t-rit__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-6);
+}
+.t-rit--phone .t-rit__head {
+  margin-top: 0;
+}
+.t-rit--phone .c-status__title {
+  font: 600 18px/24px var(--font-sans);
+}
+/* H3 phone draws the 44 vote ring at about 36 (scaled size, as approved for other phone parts). */
+.t-rit--phone .c-vote-ring {
+  transform: scale(0.8);
+  margin: -4px -4px -4px 0;
+}
+.t-rit__votes {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+}
+.t-rit__vote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 38px;
+  font: var(--type-body);
+  letter-spacing: var(--type-body-tracking);
+  color: var(--color-text1);
+}
+.t-rit__status {
+  color: var(--color-text2);
+}
+.t-rit__twice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--accent);
+  font-weight: 600;
+}
+.t-rit__note,
+.t-rit__summary,
+.t-rit__foot {
+  margin: var(--space-3) 0 0;
+  font: var(--type-body-s);
+  letter-spacing: var(--type-body-s-tracking);
+  color: var(--color-text2);
+}
+.t-rit__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.t-rit__check {
+  color: var(--accent);
+  flex: none;
+}
+.t-rit-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px; /* H3: 64 + 10 + 64 */
+}
+/* Desktop: label left, key right, 64 high (H3), unlike the turn slots' stacked key. */
+.t-rit-buttons:not(.t-rit-buttons--phone) .c-slot-btn {
+  height: var(--size-control-hero);
+  flex-direction: row;
+  justify-content: space-between;
+  padding: 0 var(--space-7);
+}
+.t-rit--phone {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 120px;
+  padding-top: 0;
+}
+.t-rit-buttons--phone {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 208px;
+  flex-direction: row;
+}
+.t-rit-buttons--phone > * {
+  flex: 1;
+}
+.t-rit__foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 275px;
+  text-align: center;
+}

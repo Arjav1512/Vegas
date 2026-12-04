@@ -63,7 +63,7 @@ export function seatModel(view: TableView, seat: number, now: number): SeatModel
     if (visible && (hand.result || hs.shown || hs.shownCards.length > 0) && seat !== view.you.seat) {
       const result: SeatModel["result"] = win.winners.has(seat) ? "win" : win.losers.has(seat) ? "lose" : "show";
       const used = visible.map((c, i) => (win.cards.has(c) ? i : -1)).filter((i) => i >= 0);
-      const pill = won > 0 ? { text: `+${won}`, variant: "win" as const } : result === "show" ? { text: "Shown", variant: "label" as const } : undefined;
+      const pill = won > 0 ? { text: `+${won}`, variant: "win" as const } : hs.allIn && !hand.result ? { text: "All in", variant: "label" as const } : result === "show" ? { text: "Shown", variant: "label" as const } : undefined;
       return { ...base, state: "showdown", cards: visible, result, used, pill };
     }
     if (hs.folded) return { ...base, state: "folded" };
@@ -164,7 +164,7 @@ export function boardModel(view: TableView): BoardRowModel[] {
   return rows;
 }
 
-export type ConsoleMode = "viewing" | "full" | "waiting-room" | "turn" | "pre-actions" | "folded" | "after-hand" | "between" | "sitting-out" | "busted" | "all-in";
+export type ConsoleMode = "viewing" | "full" | "waiting-room" | "turn" | "pre-actions" | "folded" | "after-hand" | "between" | "sitting-out" | "busted" | "all-in" | "rit-vote";
 
 export function consoleMode(view: TableView): ConsoleMode {
   const mine = view.seats.find((s) => s.seat === view.you.seat)?.player;
@@ -176,6 +176,7 @@ export function consoleMode(view: TableView): ConsoleMode {
   const hand = view.hand;
   const hs = handSeat(view, view.you.seat);
   if (hand && hand.result) return "after-hand";
+  if (view.rit && hand && hand.status !== "CLOSED") return "rit-vote";
   if (hand && hand.status !== "CLOSED" && hs) {
     if (hs.folded) return "folded";
     if (hs.allIn) return "all-in";
@@ -335,4 +336,36 @@ export function handPhrase(handName: string): string | null {
   if (!m) return null;
   const words = `${m[2]!.toLowerCase()}-high ${m[1]!.toLowerCase()}`;
   return `${/^[aeiou8]/.test(words) ? "an" : "a"} ${words}`;
+}
+
+/** "River to come" / "Turn and river to come": the cards still to deal on the (first) board, for H3. */
+export function toCome(view: TableView): string {
+  const n = view.hand?.boards[0]?.length ?? 0;
+  if (n >= 5) return "";
+  if (n === 4) return "River to come";
+  if (n === 3) return "Turn and river to come";
+  return "Five cards to come";
+}
+
+export interface RitVoteRow {
+  readonly seat: number;
+  readonly name: string;
+  readonly you: boolean;
+  readonly vote: boolean | null;
+}
+
+/** H3: one row per player in the pot, you last ("Maya ✓ Twice", "You · Deciding"). */
+export function ritVotes(view: TableView): RitVoteRow[] {
+  if (!view.rit) return [];
+  const n = names(view);
+  const rows = view.rit.votes.map((v) => ({ seat: v.seat, name: v.seat === view.you.seat ? "You" : (n.get(v.seat) ?? `Seat ${v.seat}`), you: v.seat === view.you.seat, vote: v.vote }));
+  return [...rows.filter((r) => !r.you), ...rows.filter((r) => r.you)];
+}
+
+/** H3 phone: "Maya voted twice. Both must agree." (everyone else's votes so far, then the rule). */
+export function ritSummary(view: TableView): string {
+  const rows = ritVotes(view);
+  const voted = rows.filter((r) => !r.you && r.vote !== null).map((r) => `${r.name} voted ${r.vote ? "twice" : "once"}.`);
+  const rule = rows.length > 2 ? "Everyone must agree." : "Both must agree.";
+  return [...voted, rule].join(" ");
 }

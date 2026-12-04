@@ -1,6 +1,6 @@
 import type { TableView } from "@vegas/protocol";
 import { describe, expect, it } from "vitest";
-import { boardRows, boardWinner, resultLines, ritVoteLines, secondsLeft, visibleCards } from "../src/game/hand";
+import { boardRows, boardWinner, resultLines, secondsLeft, visibleCards } from "../src/game/hand";
 
 type Hand = NonNullable<TableView["hand"]>;
 const seat = (n: number, o: Partial<Hand["seats"][number]> = {}) => ({ seat: n, stack: 100, streetContribution: 0, folded: false, allIn: false, lastAction: null, cardCount: 2, cards: null, shown: false, mucked: false, shownCards: [], hasDiscarded: false, discarded: null, ...o });
@@ -39,13 +39,6 @@ describe("hand display", () => {
     expect([boardWinner(view(h), 0, 0), boardWinner(view(h), 0, 1)]).toEqual(["Ana wins", "Ana and Ben split"]);
     expect(boardWinner(view(hand({})), 0, 0)).toBeNull();
     expect(secondsLeft(10_500, 1_000)).toBe(10);
-  });
-  it("run-it-twice votes in words", () => {
-    const v = view(hand({}), { rit: { deadline: 0, votes: [{ seat: 1, vote: true }, { seat: 2, vote: null }] } });
-    expect(ritVoteLines(v)).toEqual([
-      { name: "Ana", text: "wants to run it twice" },
-      { name: "Ben", text: "deciding…" },
-    ]);
   });
   it("shown cards: some face up, the rest face down", () => {
     expect(visibleCards(seat(2, { shownCards: ["Ah"] }))).toEqual(["Ah", null]);

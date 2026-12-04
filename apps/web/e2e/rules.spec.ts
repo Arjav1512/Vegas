@@ -76,11 +76,16 @@ test("run it twice: both players asked, votes shown live, two runs dealt", async
   const second = await actor([ana, ben]);
   await actionPanel(second).getByRole("button", { name: /^Call/ }).click();
 
-  for (const p of [ana, ben]) await expect(p.page.getByRole("dialog", { name: "Run it twice?" })).toBeVisible();
-  await ana.page.getByRole("dialog", { name: "Run it twice?" }).getByRole("button", { name: "Twice" }).click();
-  await expect(ben.page.getByRole("list", { name: "Votes" })).toContainText("Ana wants to run it twice");
+  // H3: the vote takes over the console; keys 2 and 1 vote too.
+  const vote = (p: typeof ana) => p.page.getByRole("group", { name: "Run it twice vote" });
+  for (const p of [ana, ben]) await expect(vote(p)).toBeVisible();
+  const row = (p: typeof ana, name: string) => p.page.getByRole("list", { name: "Votes" }).getByRole("listitem").filter({ hasText: name });
+  await expect(row(ben, "Ana")).toContainText("Deciding");
+  await vote(ana).getByRole("button", { name: "Run it twice" }).click();
+  await expect(row(ben, "Ana")).toContainText("Twice");
+  await expect(vote(ana).getByRole("button", { name: "Run it twice" })).toBeDisabled();
   await ben.page.screenshot({ path: test.info().outputPath("rit-prompt.png") });
-  await ben.page.getByRole("dialog", { name: "Run it twice?" }).getByRole("button", { name: "Twice" }).click();
+  await ben.page.keyboard.press("2");
   await expect(ana.page.getByLabel(/^Run 2: /)).toBeVisible({ timeout: 10_000 });
   await expect(ana.page.getByLabel(/^Run 1: /)).toBeVisible();
   await expect(ana.page.getByTestId("result")).toContainText("run 2");

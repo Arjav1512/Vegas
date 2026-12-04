@@ -2,7 +2,7 @@
 // screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
 import { describe, expect, it } from "vitest";
 import { anchorSeat, betCenter, seatSlots, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
-import { bets, boardModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, presetLabel, resultText, seatModel, splitHandLabel, toCall } from "../src/game/tableModel";
+import { bets, boardModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, presetLabel, resultText, ritSummary, ritVotes, seatModel, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
 
 const s6 = SCREENS.S6PreActions!.view;
@@ -103,5 +103,28 @@ describe("after the hand (H1, H2)", () => {
     expect(handPhrase("Straight, queen high")).toBe("a queen-high straight");
     expect(handPhrase("Flush, ace high")).toBe("an ace-high flush");
     expect(handPhrase("Full house, kings full of nines")).toBeNull();
+  });
+});
+
+describe("run it twice vote (H3)", () => {
+  it("takes over the console; votes listed with you last; the phone summary", () => {
+    const v = SCREENS.H3RunItTwiceVote!.view;
+    expect(consoleMode(v)).toBe("rit-vote");
+    expect(toCome(v)).toBe("River to come");
+    expect(ritVotes(v).map((r) => [r.name, r.vote])).toEqual([
+      ["Maya", true],
+      ["You", null],
+    ]);
+    expect(ritSummary(v)).toBe("Maya voted twice. Both must agree.");
+    // Maya's seat is tagged All in (not Shown) while the vote runs.
+    expect(seatModel(v, 6, NOW).pill).toEqual({ text: "All in", variant: "label" });
+  });
+
+  it("three players: everyone must agree; a folded player still sees the vote", () => {
+    const base = SCREENS.H3RunItTwiceVote!.view;
+    const v = { ...base, rit: { ...base.rit!, votes: [{ seat: 6, vote: false }, { seat: 3, vote: null }, { seat: 1, vote: true }] } };
+    expect(ritSummary(v)).toBe("Maya voted once. Everyone must agree.");
+    const folded = { ...base, you: { ...base.you, seat: 2, ritPending: false } };
+    expect(consoleMode(folded)).toBe("rit-vote");
   });
 });
