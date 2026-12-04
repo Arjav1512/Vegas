@@ -494,3 +494,44 @@ p.t-felt-note {
   top: 275px;
   text-align: center;
 }
+
+/* H4 phone: a row per run under your hand (R1 Maya · Pair of kings 356). SPEC-GAP: rows built from body text and
+   the divider colour; not a specified component. */
+.t-runs {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 116px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.t-runs__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 36px;
+  border-bottom: var(--border-hairline) solid var(--color-line);
+  font: var(--type-body-s);
+  letter-spacing: var(--type-body-s-tracking);
+  color: var(--color-text2);
+}
+.t-runs__tag {
+  width: 20px;
+  font: var(--type-micro);
+  letter-spacing: var(--type-micro-tracking);
+}
+.t-runs__who {
+  flex: 1;
+}
+.t-runs__who strong {
+  font-weight: 600;
+  color: var(--color-text1);
+}
+.t-runs__amount {
+  color: var(--color-text1);
+  font-weight: 600;
+}
+.t-phone-after--runs {
+  top: 214px;
+}

@@ -54,20 +54,6 @@ export function visibleCards(seat: Hand["seats"][number]): (string | null)[] | n
   return [...seat.shownCards, ...Array.from({ length: Math.max(0, seat.cardCount - seat.shownCards.length) }, () => null)];
 }
 
-/**
- * Who won the main pot on one board of one run ("Ana wins", "Ana and Ben split"), for the label beside each board
- * when there is more than one. Null before the result or when the hand was won without a showdown.
- */
-export function boardWinner(view: TableView, run: number, board: number): string | null {
-  const r = view.hand?.result;
-  if (!r || r.endedBy !== "SHOWDOWN") return null;
-  const portion = r.pots[0]?.portions.find((q) => q.run === run + 1 && q.board === board + 1);
-  if (!portion) return null;
-  const names = new Map(view.seats.filter((s) => s.player).map((s) => [s.seat, s.player!.nickname]));
-  const who = portion.winners.map((w) => names.get(w) ?? `Seat ${w}`);
-  return who.length > 1 ? `${who.join(" and ")} split` : `${who[0]} wins`;
-}
-
 /** Seconds left until a server deadline. */
 export function secondsLeft(deadline: number, now: number): number {
   return Math.max(0, Math.ceil((deadline - now) / 1000));

@@ -2,7 +2,7 @@
 // screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
 import { describe, expect, it } from "vitest";
 import { anchorSeat, betCenter, seatSlots, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
-import { bets, boardModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, presetLabel, resultText, ritSummary, ritVotes, seatModel, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
+import { bets, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
 
 const s6 = SCREENS.S6PreActions!.view;
@@ -126,5 +126,35 @@ describe("run it twice vote (H3)", () => {
     expect(ritSummary(v)).toBe("Maya voted once. Everyone must agree.");
     const folded = { ...base, you: { ...base.you, seat: 2, ritPending: false } };
     expect(consoleMode(folded)).toBe("rit-vote");
+  });
+});
+
+describe("run it twice result (H4)", () => {
+  const v = SCREENS.H4RunItTwiceResult!.view;
+  it("a row per run: who, short hand, amount", () => {
+    expect(runRows(v).map((r) => [r.tag, r.who, r.hand, r.amount, r.youWon])).toEqual([
+      ["R1", "Maya", "Pair of kings", 356, false],
+      ["R2", "You", "Straight", 356, true],
+    ]);
+    expect(runSummary(v)).toBe("You split the pot");
+    expect(heroRunHands(v)).toEqual([
+      { name: "Run 1", hand: "King high" },
+      { name: "Run 2", hand: "Straight" },
+    ]);
+  });
+
+  it("console words, board labels and per-run winning cards; your cards do not lift", () => {
+    expect(resultText(v)).toEqual({
+      kicker: "Ran it twice",
+      title: "Pot split by run",
+      line: "Run 1 goes to Maya with a pair of kings. Run 2 goes to you with a king-high straight. 356 each.",
+    });
+    const rows = boardModel(v);
+    expect(rows.map((r) => r.winner)).toEqual(["Maya · Pair of kings", "You · Straight"]);
+    // Run 1: K 9 7 used (Maya), 4 2 not; run 2: K 9 Q used (you), 4 2 not.
+    expect(rows[0]!.states).toEqual({ 0: "lifted", 1: "lifted", 2: "unused", 3: "unused", 4: "lifted" });
+    expect(rows[1]!.states).toEqual({ 0: "lifted", 1: "lifted", 2: "unused", 3: "unused", 4: "lifted" });
+    expect([...heroCards(v).lifted]).toEqual([]);
+    expect(potModel(v)).toMatchObject({ label: "Pot · 356 per run", amount: "712" });
   });
 });

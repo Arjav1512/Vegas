@@ -214,6 +214,10 @@
 .c-board--double.c-board--phone .c-board__cards {
   gap: 5px;
 }
+/* H4 phone: rows at 348 and 412, 60 high. */
+.c-board--double.c-board--phone {
+  gap: 4px;
+}
 .c-board__label {
   width: 136px;
   margin-right: 16px;

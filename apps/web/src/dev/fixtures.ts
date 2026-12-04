@@ -296,6 +296,35 @@ function ritVote(): TableView {
   return { ...base, seats, hand, turn: null, legal: null, rit: { votes: [{ seat: 6, vote: true }, { seat: 1, vote: null }], deadline: NOW + 7_000 }, you: { ...base.you, handLabel: "King high", ritPending: true } };
 }
 
+/** H4: run twice; Maya takes run 1 with a pair of kings, you take run 2 with a king-high straight. */
+function ritResult(): TableView {
+  const v = ritVote();
+  const h = v.hand!;
+  const result: NonNullable<Hand["result"]> = {
+    endedBy: "SHOWDOWN",
+    runs: 2,
+    jackpotDrop: 0,
+    mucks: [],
+    pots: [
+      {
+        index: 0,
+        amount: 712,
+        portions: [
+          { run: 1, board: 1, amount: 356, winners: [6], shares: [{ seat: 6, amount: 356 }], handName: "Pair of kings" },
+          { run: 2, board: 1, amount: 356, winners: [1], shares: [{ seat: 1, amount: 356 }], handName: "Straight, king high" },
+        ],
+      },
+    ],
+    reveals: [
+      { seat: 6, cards: ["Ah", "Ks"], handNames: ["Pair of kings", "Pair of kings"], bestCards: [["Ks", "Kh", "Ah", "9s", "7c"], ["Ks", "Kh", "Ah", "Qd", "9s"]] },
+      { seat: 1, cards: ["Js", "Th"], handNames: ["King high", "Straight, king high"], bestCards: [["Kh", "Js", "Th", "9s", "7c"], ["Kh", "Qd", "Js", "Th", "9s"]] },
+    ],
+  };
+  const hand: Hand = { ...h, street: "RIVER", status: "POST_HAND", boards: [["Kh", "9s", "4d", "2c", "7c"]], secondRun: [["Kh", "9s", "4d", "2c", "Qd"]], result, seats: h.seats.map((x) => (x.seat === 1 || x.seat === 6 ? { ...x, stack: 356 } : x)) };
+  const seats = v.seats.map((x) => (x.seat === 1 ? { ...x, player: player(1, { stack: 356 }) } : x));
+  return { ...v, seats, hand, rit: null, nextHandAt: NOW + 5_000, you: { ...v.you, ritPending: false, handLabel: null } };
+}
+
 export interface ScreenFixture {
   readonly view: TableView;
   /** The pre-action already chosen in the reference. */
@@ -341,6 +370,7 @@ export const SCREENS: Record<string, ScreenFixture> = {
     }),
   },
   H3RunItTwiceVote: { view: ritVote() },
+  H4RunItTwiceResult: { view: ritResult() },
   // H2: you and Raj split with a queen-high straight.
   H2SplitPot: {
     view: showdown({

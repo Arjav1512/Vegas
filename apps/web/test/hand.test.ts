@@ -1,6 +1,6 @@
 import type { TableView } from "@vegas/protocol";
 import { describe, expect, it } from "vitest";
-import { boardRows, boardWinner, resultLines, secondsLeft, visibleCards } from "../src/game/hand";
+import { boardRows, resultLines, secondsLeft, visibleCards } from "../src/game/hand";
 
 type Hand = NonNullable<TableView["hand"]>;
 const seat = (n: number, o: Partial<Hand["seats"][number]> = {}) => ({ seat: n, stack: 100, streetContribution: 0, folded: false, allIn: false, lastAction: null, cardCount: 2, cards: null, shown: false, mucked: false, shownCards: [], hasDiscarded: false, discarded: null, ...o });
@@ -31,13 +31,7 @@ describe("hand display", () => {
     });
     expect(resultLines(view(h))).toEqual(["Ana wins the pot (board 1): 10 with flush, ace high", "Ana and Ben split the pot (board 2): 10 with pair of kings", "7-2 bounty: Ben collects 40", "2 to the bad beat jackpot"]);
   });
-  it("each board's winner, for two boards", () => {
-    const h = hand({
-      boards: [["As"], ["Kd"]],
-      result: { endedBy: "SHOWDOWN", runs: 1, jackpotDrop: 0, reveals: [], mucks: [], pots: [{ index: 0, amount: 20, portions: [{ run: 1, board: 1, amount: 10, winners: [1], shares: [], handName: null }, { run: 1, board: 2, amount: 10, winners: [1, 2], shares: [], handName: null }] }] },
-    });
-    expect([boardWinner(view(h), 0, 0), boardWinner(view(h), 0, 1)]).toEqual(["Ana wins", "Ana and Ben split"]);
-    expect(boardWinner(view(hand({})), 0, 0)).toBeNull();
+  it("seconds left until a deadline", () => {
     expect(secondsLeft(10_500, 1_000)).toBe(10);
   });
   it("shown cards: some face up, the rest face down", () => {

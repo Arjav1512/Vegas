@@ -2,7 +2,7 @@
 // Pure: no React, no DOM, no clocks (callers pass `now`). The screen components render these models.
 import type { TableView } from "@vegas/protocol";
 import { winningCards } from "../lib/cuePlan";
-import { boardWinner, resultLines as resultLinesFor } from "./hand";
+import { resultLines as resultLinesFor } from "./hand";
 
 type Hand = NonNullable<TableView["hand"]>;
 type HandSeat = Hand["seats"][number];
@@ -150,15 +150,18 @@ export function boardModel(view: TableView): BoardRowModel[] {
     run.forEach((cards, b) => {
       const rabbit = r === 0 ? (hand.rabbit?.[b] ?? []) : [];
       const all = [...cards, ...rabbit];
+      const multi = runs.length > 1 || run.length > 1;
+      // With more than one board or run, each row outlines the cards its own winners used (H4).
+      const used = multi ? rowWinningCards(view, r, b) : win.cards;
       const states: Record<number, CardState> = {};
       all.forEach((c, i) => {
         if (i >= cards.length) states[i] = "rabbit";
-        else if (showdown) states[i] = win.cards.has(c) ? "lifted" : "unused";
+        else if (showdown) states[i] = used.has(c) ? "lifted" : "unused";
       });
-      const multi = runs.length > 1 || run.length > 1;
       const label = multi ? (runs.length > 1 ? `Run ${r + 1}` : `Board ${b + 1}`) : undefined;
       const tag = multi ? (runs.length > 1 ? `R${r + 1}` : `B${b + 1}`) : undefined;
-      rows.push({ cards: all, states, label, tag, winner: multi ? (boardWinner(view, r, b) ?? undefined) : undefined });
+      const rr = multi ? runRows(view).find((x) => x.run === r + 1 && x.board === b + 1) : undefined;
+      rows.push({ cards: all, states, label, tag, winner: rr ? (rr.hand ? `${rr.who} · ${rr.hand}` : rr.who) : undefined });
     }),
   );
   return rows;
@@ -232,7 +235,9 @@ export function heroCards(view: TableView): { cards: readonly string[]; folded: 
   const mine = view.you.seat === null ? undefined : handSeat(view, view.you.seat);
   const cards = mine?.cards ?? [];
   const win = winningCards(view);
-  const lifted = new Set(cards.map((c, i) => (win.winners.has(view.you.seat ?? -1) && win.cards.has(c) ? i : -1)).filter((i) => i >= 0));
+  // No lift with two runs or boards (H4: "no lift in double rows").
+  const double = Boolean(view.hand?.secondRun) || (view.hand?.boards.length ?? 0) > 1;
+  const lifted = new Set(double ? [] : cards.map((c, i) => (win.winners.has(view.you.seat ?? -1) && win.cards.has(c) ? i : -1)).filter((i) => i >= 0));
   return { cards, folded: Boolean(mine?.folded), lifted };
 }
 
@@ -279,6 +284,7 @@ export function resultText(view: TableView): ResultText | null {
   const main = r.pots[0]?.portions[0];
   const handName = showdown ? (main?.handName ?? "") : "";
   const kicker = showdown ? "Showdown" : "Hand over";
+  if (r.runs > 1 && r.pots.length === 1 && hand.boards.length === 1) return runResultText(view);
   if (r.runs > 1 || hand.boards.length > 1 || r.pots.length > 1) {
     const total = r.pots.reduce((a, p) => a + p.amount, 0);
     return { kicker, title: `Pot ${total}`, line: lines(view).join(" ") };
@@ -368,4 +374,113 @@ export function ritSummary(view: TableView): string {
   const voted = rows.filter((r) => !r.you && r.vote !== null).map((r) => `${r.name} voted ${r.vote ? "twice" : "once"}.`);
   const rule = rows.length > 2 ? "Everyone must agree." : "Both must agree.";
   return [...voted, rule].join(" ");
+}
+
+export interface RunRow {
+  readonly run: number;
+  readonly board: number;
+  /** "R1" / "B1" (phone), as on the board rows. */
+  readonly tag: string;
+  /** "Maya", "You", "Maya and Raj". */
+  readonly who: string;
+  /** Short hand name: "Pair of kings", "Straight" (the part before the comma). */
+  readonly hand: string;
+  readonly fullHand: string;
+  readonly amount: number;
+  readonly youWon: boolean;
+}
+
+/** One row per run (and board) after a hand run twice or on two boards: who won it, with what, for how much (H4). */
+export function runRows(view: TableView): RunRow[] {
+  const hand = view.hand;
+  const r = hand?.result;
+  if (!hand || !r) return [];
+  const n = names(view);
+  const runs = r.runs;
+  const boards = hand.boards.length;
+  if (runs < 2 && boards < 2) return [];
+  const showdown = r.endedBy === "SHOWDOWN";
+  const out: RunRow[] = [];
+  for (let run = 1; run <= runs; run++) {
+    for (let board = 1; board <= boards; board++) {
+      const portions = r.pots.flatMap((p) => p.portions.filter((q) => q.run === run && q.board === board));
+      const main = portions[0];
+      if (!main) continue;
+      const who = main.winners.map((w) => (w === view.you.seat ? "You" : (n.get(w) ?? `Seat ${w}`)));
+      const full = showdown ? (main.handName ?? "") : "";
+      out.push({
+        run,
+        board,
+        tag: runs > 1 ? `R${run}` : `B${board}`,
+        who: who.length > 1 ? `${who.slice(0, -1).join(", ")} and ${who.at(-1)}` : (who[0] ?? ""),
+        hand: full.split(", ")[0]!,
+        fullHand: full,
+        amount: portions.reduce((a, q) => a + q.amount, 0),
+        youWon: view.you.seat !== null && main.winners.includes(view.you.seat),
+      });
+    }
+  }
+  return out;
+}
+
+/** The cards the winners of one run and board used (reveals list best fives per run, then board). */
+export function rowWinningCards(view: TableView, run: number, board: number): Set<string> {
+  const out = new Set<string>();
+  const hand = view.hand;
+  const r = hand?.result;
+  if (!hand || !r) return out;
+  const idx = run * hand.boards.length + board;
+  for (const p of r.pots) {
+    for (const q of p.portions) {
+      if (q.run !== run + 1 || q.board !== board + 1) continue;
+      for (const w of q.winners) for (const c of r.reveals.find((x) => x.seat === w)?.bestCards[idx] ?? []) out.add(c);
+    }
+  }
+  return out;
+}
+
+/** "a pair of kings", "a king-high straight": a hand name inside a sentence. */
+function inSentence(handName: string): string {
+  const phrase = handPhrase(handName);
+  if (phrase) return phrase;
+  const lower = handName.charAt(0).toLowerCase() + handName.slice(1);
+  return /^(pair|straight|flush|full house|set|trips)/.test(lower) ? `a ${lower}` : lower;
+}
+
+/**
+ * H4: "Ran it twice / Pot split by run / Run 1 goes to Maya with a pair of kings. Run 2 goes to you with a king-high
+ * straight. 356 each." SPEC-GAP: one player winning every run is not drawn ("Maya wins both runs").
+ */
+function runResultText(view: TableView): ResultText {
+  const rows = runRows(view);
+  const who = new Set(rows.map((x) => x.who));
+  const sentences = rows.map((x) => `Run ${x.run} goes to ${x.who === "You" ? "you" : x.who}${x.fullHand ? ` with ${inSentence(x.fullHand)}` : ""}.`);
+  const same = rows.every((x) => x.amount === rows[0]!.amount);
+  const tail = same && rows.length ? `${rows[0]!.amount} each.` : "";
+  if (who.size === 1) {
+    const w = rows[0]!.who;
+    return { kicker: "Ran it twice", title: `${w} ${w === "You" ? "win" : "wins"} both runs`, line: [...sentences, tail].filter(Boolean).join(" ") };
+  }
+  return { kicker: "Ran it twice", title: "Pot split by run", line: [...sentences, tail].filter(Boolean).join(" ") };
+}
+
+/** H4 phone hand panel: "Ran it twice / You split the pot". */
+export function runSummary(view: TableView): string {
+  const rows = runRows(view);
+  const mine = rows.filter((x) => x.youWon).length;
+  if (mine === rows.length) return rows.length === 2 ? "You won both runs" : "You won every run";
+  if (mine > 0) return "You split the pot";
+  const w = new Set(rows.map((x) => x.who));
+  return w.size === 1 ? `${[...w][0]} won ${rows.length === 2 ? "both runs" : "every run"}` : "You lost both runs";
+}
+
+/** H4 desktop hand panel: your hand on each run ("Run 1 · King high", "Run 2 · Straight"). */
+export function heroRunHands(view: TableView): { name: string; hand: string }[] {
+  const hand = view.hand;
+  const r = hand?.result;
+  if (!hand || !r || r.runs < 2 || view.you.seat === null) return [];
+  const mine = r.reveals.find((x) => x.seat === view.you.seat);
+  if (!mine) return [];
+  const B = hand.boards.length;
+  return Array.from({ length: r.runs }, (_, i) => ({ name: `Run ${i + 1}`, hand: (mine.handNames[i * B] ?? "").split(", ")[0]! }));
 }

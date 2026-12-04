@@ -88,7 +88,7 @@ test("run it twice: both players asked, votes shown live, two runs dealt", async
   await ben.page.keyboard.press("2");
   await expect(ana.page.getByLabel(/^Run 2: /)).toBeVisible({ timeout: 10_000 });
   await expect(ana.page.getByLabel(/^Run 1: /)).toBeVisible();
-  await expect(ana.page.getByTestId("result")).toContainText("run 2");
+  await expect(ana.page.getByTestId("result")).toContainText(/Run 2 goes to (you|Ana|Ben)/);
   await ana.page.screenshot({ path: test.info().outputPath("run-twice.png") });
 });
 

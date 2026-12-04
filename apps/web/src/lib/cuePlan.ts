@@ -187,7 +187,9 @@ export function winningCards(view: TableView): { cards: Set<string>; winners: Se
       for (const w of portion.winners) {
         winners.add(w);
         const reveal = r.reveals.find((x) => x.seat === w);
-        for (const c of reveal?.bestCards[portion.board - 1] ?? []) cards.add(c);
+        // Best fives are listed per run, then per board.
+        const boards = view.hand?.boards.length ?? 1;
+        for (const c of reveal?.bestCards[(portion.run - 1) * boards + portion.board - 1] ?? []) cards.add(c);
       }
     }
   }

@@ -52,6 +52,8 @@ export interface HandPanelProps {
   readonly phone?: boolean | undefined;
   /** Your own made hand only ("Pair of kings"); null before cards or when the host setting is off. */
   readonly label?: string | null | undefined;
+  /** After a hand run twice (H4 desktop): your hand on each run. */
+  readonly runs?: readonly { readonly name: string; readonly hand: string }[] | undefined;
   readonly sub?: string | undefined;
   /** Double board: one line per board. */
   readonly boards?: readonly string[] | undefined;
@@ -61,7 +63,7 @@ export interface HandPanelProps {
   readonly className?: string | undefined;
 }
 
-export function HandPanel({ cards, stack, phone, label, sub, boards, pill, folded, cardStates, className }: HandPanelProps) {
+export function HandPanel({ cards, stack, phone, label, sub, boards, runs, pill, folded, cardStates, className }: HandPanelProps) {
   const four = cards.length > 3;
   const size = phone ? (four ? "plo-you-phone" : "you-phone") : four ? "plo-you-desktop" : "you-desktop";
   return (
@@ -87,6 +89,14 @@ export function HandPanel({ cards, stack, phone, label, sub, boards, pill, folde
         )}
         {folded ? (
           <span className="c-hand__label">Folded</span>
+        ) : runs ? (
+          // H4 desktop: your hand on each run, the run name above it.
+          runs.map((r) => (
+            <span className="c-hand__run" key={r.name}>
+              <span className="c-hand__run-name">{r.name}</span>
+              <span className="c-hand__label">{r.hand}</span>
+            </span>
+          ))
         ) : boards ? (
           boards.map((b, i) => (
             <span className="c-hand__board" key={i}>

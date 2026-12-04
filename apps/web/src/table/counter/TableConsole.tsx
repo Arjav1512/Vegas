@@ -4,7 +4,7 @@
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { anchorSeat, type Frame } from "../../game/seating";
-import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, resultText, ritSummary, ritVotes, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
+import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, heroRunHands, resultText, ritSummary, ritVotes, runRows, runSummary, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
 import { clampAmount } from "../../lib/amount";
 import { copyText } from "../../lib/clipboard";
 import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor, type PreAction } from "../../lib/preActions";
@@ -77,7 +77,7 @@ function Shell({ p, cols, timer }: { p: TableConsoleProps; cols: Columns; timer?
   );
 }
 
-function heroHand(view: TableView, phone: boolean, sub?: string): ReactNode {
+function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label: string; sub: string } | { runs: { name: string; hand: string }[] }): ReactNode {
   const { cards, folded, lifted } = heroCards(view);
   const stack = view.seats.find((s) => s.seat === view.you.seat)?.player?.stack ?? 0;
   if (cards.length === 0) return null;
@@ -88,7 +88,7 @@ function heroHand(view: TableView, phone: boolean, sub?: string): ReactNode {
   const won = heroWon(view);
   return (
     <div data-testid="hero-cards" className="t-hand">
-      <HandPanel phone={phone} cards={cards} stack={stack} {...(boards || !label ? {} : sub !== undefined ? { label, sub } : phone ? { label } : splitHandLabel(label))} boards={boards} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
+      <HandPanel phone={phone} cards={cards} stack={stack} {...(over ? over : boards || !label ? {} : sub !== undefined ? { label, sub } : phone ? { label } : splitHandLabel(label))} boards={boards} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
     </div>
   );
 }
@@ -464,6 +464,9 @@ function AfterHandConsole(p: StateProps) {
   const phone = frame === "phone";
   const text = resultText(view);
   const left = useCountdown(view.nextHandAt, now);
+  // H4: hand run twice: your hand per run (desktop), or "Ran it twice / You split the pot" and a row per run (phone).
+  const runs = view.hand?.result && view.hand.result.runs > 1 && view.hand.boards.length === 1 ? runRows(view) : [];
+  const hand = runs.length ? heroHand(view, phone, undefined, phone ? { label: "Ran it twice", sub: runSummary(view) } : { runs: heroRunHands(view) }) : p.hand;
   const me = view.seats.find((s) => s.seat === view.you.seat)?.player;
   const sitOut = me ? (
     <Button size="l" block onClick={() => void send({ type: me.status === "SITTING_OUT" ? "SIT_IN" : "SIT_OUT" })}>
@@ -490,7 +493,28 @@ function AfterHandConsole(p: StateProps) {
       <Shell
         p={p}
         cols={{
-          phone: (
+          phone: runs.length ? (
+            <>
+              {hand}
+              <ul className="t-runs" data-testid="result" aria-label="Result by run">
+                {runs.map((r) => (
+                  <li key={r.tag} className="t-runs__row">
+                    <span className="t-runs__tag">{r.tag}</span>
+                    <span className="t-runs__who">
+                      <strong>{r.who}</strong>
+                      {r.hand && <> · {r.hand}</>}
+                    </span>
+                    <span className="t-runs__amount num">{r.amount}</span>
+                  </li>
+                ))}
+              </ul>
+              <div className="t-phone-after t-phone-after--runs">
+                {next}
+                {post}
+                {sitOut}
+              </div>
+            </>
+          ) : (
             <>
               {p.hand}
               <div className="t-phone-status t-phone-status--result">{status}</div>
@@ -509,7 +533,7 @@ function AfterHandConsole(p: StateProps) {
     <Shell
       p={p}
       cols={{
-        left: p.hand,
+        left: hand,
         mid: status,
         right: (
           <div className="t-col-pad t-after">

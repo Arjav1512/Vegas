@@ -59,7 +59,7 @@ test("Double Board Omaha: two labelled boards and each board's winner", async ({
   await expect(ana.page.getByLabel(/^Board 1: /)).toBeVisible({ timeout: 15_000 });
   await expect(ana.page.getByLabel(/^Board 2: /)).toBeVisible();
   await expect(ana.page.getByTestId("board-winner")).toHaveCount(2, { timeout: 15_000 });
-  await expect(ana.page.getByTestId("board-winner").first()).toHaveText(/(wins|split)$/);
+  await expect(ana.page.getByTestId("board-winner").first()).toHaveText(/\S/); // "Ana · Two pair" (H4 shape: who · hand)
   await expect(ana.page.getByTestId("result")).toContainText("board 2");
   await ana.page.screenshot({ path: test.info().outputPath("dbo.png") });
 });
