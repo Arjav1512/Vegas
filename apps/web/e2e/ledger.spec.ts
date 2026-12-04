@@ -1,7 +1,10 @@
 // Step 2 (game features): the session ledger, live for everyone from the Menu; final ledger and settlement after End session.
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { actionPanel, actor, createTable, joinAndSit, newPlayer, startGame, handNumber } from "./helpers";
+import { actionPanel, actor, createTable, joinAndSit, newPlayer, startGame, handNumber, closePlayers } from "./helpers";
+
+// Close every player opened by the test, so stale table pages never slow the next one.
+test.afterEach(closePlayers);
 
 async function openLedger(page: Page) {
   await page.getByRole("button", { name: "Ledger", exact: true }).click();

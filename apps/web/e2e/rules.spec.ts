@@ -1,6 +1,9 @@
 // Step 3 (game features): the settings window and the home-game rules at the table.
 import { expect, test, type Page } from "@playwright/test";
-import { actionPanel, actor, boardCount, createTable, joinAndSit, newPlayer, startGame, handNumber } from "./helpers";
+import { actionPanel, actor, boardCount, createTable, joinAndSit, newPlayer, startGame, handNumber, closePlayers } from "./helpers";
+
+// Close every player opened by the test, so stale table pages never slow the next one.
+test.afterEach(closePlayers);
 
 async function gameSettings(page: Page) {
   await page.getByRole("button", { name: "Menu" }).click();

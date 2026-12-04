@@ -7,8 +7,17 @@ export interface Player {
   readonly page: Page;
 }
 
+/** Every player context opened by a test, closed after it (closePlayers) so pages never pile up in a worker. */
+const openContexts = new Set<BrowserContext>();
+
+export async function closePlayers(): Promise<void> {
+  await Promise.all([...openContexts].map((c) => c.close().catch(() => undefined)));
+  openContexts.clear();
+}
+
 export async function newPlayer(browser: Browser, name: string, viewport = { width: 1440, height: 900 }, options: { baseURL?: string } = {}): Promise<Player> {
   const context = await browser.newContext({ viewport, ...options });
+  openContexts.add(context);
   const page = await context.newPage();
   return { name, context, page };
 }
@@ -95,18 +104,22 @@ export async function insideWindow(page: Page, locator: Locator): Promise<boolea
   return Boolean(box && box.x >= -1 && box.y >= -1 && box.x + box.width <= vp.width + 1 && box.y + box.height <= vp.height + 1);
 }
 
-/** Checks or calls with whoever is to act until no action panel shows up (the hand reached showdown or ended). */
+/** Checks or calls with whoever is to act until the current hand ends (showdown, or no one left to act). */
 export async function checkDown(players: readonly Player[], maxActions = 12): Promise<void> {
+  const hand = await handNumber(players[0]!);
   for (let i = 0; i < maxActions; i++) {
     let p: Player;
     try {
-      p = await actor(players, 6000);
+      p = await actor(players, 10_000);
     } catch {
       return;
     }
+    // The pause between hands is shorter than the wait above: never act in the next hand.
+    if ((await handNumber(players[0]!)) !== hand) return;
     const panel = actionPanel(p);
     await panel.getByRole("button", { name: /^(Check|Call)/ }).click();
     // The same player may act again on the next street (heads-up), so the panel can reappear at once.
     await panel.waitFor({ state: "hidden", timeout: 1500 }).catch(() => undefined);
+    if (await players[0]!.page.getByTestId("result").isVisible()) return;
   }
 }

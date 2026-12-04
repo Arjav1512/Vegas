@@ -1,6 +1,9 @@
 // Step 2 (game features): Players tab, co-hosts, removal, chat, live log, reactions.
 import { expect, test, type Page } from "@playwright/test";
-import { createTable, joinAndSit, newPlayer, startGame } from "./helpers";
+import { createTable, joinAndSit, newPlayer, startGame, closePlayers } from "./helpers";
+
+// Close every player opened by the test, so stale table pages never slow the next one.
+test.afterEach(closePlayers);
 
 async function menu(page: Page, item: string) {
   await page.getByRole("button", { name: "Menu" }).click();

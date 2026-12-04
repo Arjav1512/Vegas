@@ -1,7 +1,10 @@
 // The decision controls and the table layout (docs/design-system/components/action-panel.md, pre-action-toggle.md,
 // foundations §3 stage scaling, §7.3 keyboard).
 import { expect, test } from "@playwright/test";
-import { actionPanel, actor, boardCount, createTable, insideWindow, joinAndSit, newPlayer, prePanel, startGame } from "./helpers";
+import { actionPanel, actor, boardCount, createTable, insideWindow, joinAndSit, newPlayer, prePanel, startGame, closePlayers } from "./helpers";
+
+// Close every player opened by the test, so stale table pages never slow the next one.
+test.afterEach(closePlayers);
 
 test("action panel: amounts, key hints, pre-actions, raise sizing and keyboard", async ({ browser }) => {
   const ana = await newPlayer(browser, "Ana");

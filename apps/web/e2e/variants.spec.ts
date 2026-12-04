@@ -1,6 +1,9 @@
 // Step 4 (game features): PLO4, Pineapple and Double Board Omaha at the table.
 import { expect, test } from "@playwright/test";
-import { actionPanel, actor, boardCount, checkDown, createTable, heroCards, joinAndSit, newPlayer, startGame } from "./helpers";
+import { actionPanel, actor, boardCount, checkDown, createTable, heroCards, joinAndSit, newPlayer, startGame, closePlayers } from "./helpers";
+
+// Close every player opened by the test, so stale table pages never slow the next one.
+test.afterEach(closePlayers);
 
 test("Pot-Limit Omaha chosen at creation: four hole cards, pot-limit raise", async ({ browser }) => {
   const ana = await newPlayer(browser, "Ana");

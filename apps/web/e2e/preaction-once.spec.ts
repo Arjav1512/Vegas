@@ -2,7 +2,10 @@
 // and in a production build (vite build + vite preview). Counts the ACTION messages the browser actually sends.
 import { expect, test, type Page } from "@playwright/test";
 import { PROD_WEB_PORT } from "../playwright.config";
-import { actionPanel, actor, boardCount, createTable, joinAndSit, newPlayer, prePanel, startGame } from "./helpers";
+import { actionPanel, actor, boardCount, createTable, joinAndSit, newPlayer, prePanel, startGame, closePlayers } from "./helpers";
+
+// Close every player opened by the test, so stale table pages never slow the next one.
+test.afterEach(closePlayers);
 
 /** Records every ACTION intent this page sends over its WebSocket. */
 function countActions(page: Page): { readonly sent: Array<{ action: string; handNumber: number }> } {
