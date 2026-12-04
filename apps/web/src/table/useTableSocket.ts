@@ -26,6 +26,8 @@ export function useTableSocket(tableId: string, guestToken: string) {
   const offsetRef = useRef(0);
   const wsRef = useRef<WebSocket | null>(null);
   const waiters = useRef(new Map<string, (r: Reply) => void>());
+  /** Reconnect now instead of waiting for the back-off (the Reconnecting banner's Retry, S8). */
+  const retryNow = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     let stopped = false;
@@ -103,6 +105,11 @@ export function useTableSocket(tableId: string, guestToken: string) {
         retry = setTimeout(connect, Math.min(30_000, 1000 * 2 ** attempt++));
       };
     };
+    retryNow.current = () => {
+      if (stopped || wsRef.current?.readyState === WebSocket.OPEN || wsRef.current?.readyState === WebSocket.CONNECTING) return;
+      clearTimeout(retry);
+      connect();
+    };
     connect();
     const ping = setInterval(() => sendRaw({ type: "PING", t: Date.now() }), 15_000);
     return () => {
@@ -138,5 +145,5 @@ export function useTableSocket(tableId: string, guestToken: string) {
   /** Server time now, corrected by the measured clock offset (UI-003). */
   const serverNow = useCallback(() => Date.now() + offsetRef.current, []);
 
-  return { view, status, notice, clearNotice: () => setNotice(null), send, pending, serverNow, reactions, react, ledger, chat, log };
+  return { view, status, notice, clearNotice: () => setNotice(null), send, pending, serverNow, reactions, react, ledger, chat, log, retry: () => retryNow.current() };
 }

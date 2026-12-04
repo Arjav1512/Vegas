@@ -511,22 +511,33 @@ export function ApprovalCard({ name, seat, buyIn, who = "guest", more, phone, bu
   );
 }
 
-export function PausedCard({ minutesAgo, byYou, canResume, onResume, phone }: { readonly minutesAgo: string; readonly byYou: boolean; readonly canResume: boolean; readonly onResume?: (() => void) | undefined; readonly phone?: boolean | undefined }) {
+/**
+ * Paused card (notice-card.md, S7): over a scrim, timers frozen. `ago` is how long the game has been paused ("2:14"),
+ * when known. Resume shows for the host and co-hosts only.
+ */
+export function PausedCard({ ago, byYou, canResume, onResume, phone }: { readonly ago?: string | undefined; readonly byYou: boolean; readonly canResume: boolean; readonly onResume?: (() => void) | undefined; readonly phone?: boolean | undefined }) {
   return (
     <div className={cx("c-notice", "c-notice--paused", phone && "c-notice--phone")} role="status">
       <span className="c-notice__disc">
-        <Icon name="pause" size={22} stroke={2.4} />
+        <Icon name="pause" size={20} stroke={2.2} />
       </span>
       <span className="c-notice__big">Game paused</span>
       <span className="c-notice__body">
-        {byYou ? "You" : "The host"} paused it <span className="num">{minutesAgo}</span> ago. Chat stays open.
+        {ago ? (
+          <>
+            {byYou ? "You" : "The host"} paused it <span className="num">{ago}</span> ago.
+          </>
+        ) : (
+          <>{byYou ? "You paused the game." : "The host paused the game."}</>
+        )}{" "}
+        Chat stays open.
       </span>
       {canResume && (
         <Button variant="primary" size="l" block onClick={onResume} icon="play">
           Resume
         </Button>
       )}
-      <span className="c-notice__fine">Only {canResume ? "you" : "the host"} and co-hosts can resume</span>
+      <span className="c-notice__fine">{canResume ? "Only you and co-hosts can resume" : "Only the host and co-hosts can resume"}</span>
     </div>
   );
 }

@@ -27,7 +27,7 @@ import { DiscardPrompt, RitPrompt } from "./HomeRules";
 import { useTableSocket } from "./useTableSocket";
 
 export function TableScreen({ tableId, guestToken }: { tableId: string; guestToken: string }) {
-  const { view, status, notice, clearNotice, send, pending, serverNow, reactions, react, ledger, chat, log } = useTableSocket(tableId, guestToken);
+  const { view, status, notice, clearNotice, send, pending, serverNow, reactions, react, ledger, chat, log, retry } = useTableSocket(tableId, guestToken);
   const [seenChat, setSeenChat] = useState<string | null>(null);
   const prefs = usePrefs();
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -46,6 +46,12 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
   }, [cooling]);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [approvalCollapsed, setApprovalCollapsed] = useState(false);
+  // S7 "You paused it 2:14 ago": the server sends no pause time, so this browser notes when it saw the pause begin.
+  const isPaused = Boolean(view?.paused && view.status !== "RUNNING");
+  const [pausedSince, setPausedSince] = useState<number | null>(null);
+  useEffect(() => {
+    setPausedSince(isPaused ? serverNow() : null);
+  }, [isPaused, serverNow]);
   const yourTurn = Boolean(view?.legal);
   // S3: on phone the request card collapses to the header badge by itself when it is your turn.
   useEffect(() => {
@@ -100,6 +106,10 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
         now={now}
         onPickSeat={canPick ? setSitSeat : null}
         selectedSeat={sitSeat}
+        reconnecting={status === "reconnecting"}
+        onRetry={retry}
+        pausedSince={pausedSince}
+        onResume={() => void send({ type: "RESUME" })}
         header={{
           send,
           unread,
@@ -141,11 +151,6 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
         }
       />
       {view.config.liveLog && panel !== "log" && <LiveLogBanner onOpen={() => setPanel("log")} />}
-      {status === "reconnecting" && (
-        <div className="banner" role="status">
-          Reconnecting… your seat is kept.
-        </div>
-      )}
       <CenterOverlay view={view} send={send} onLedger={() => setPanel("ledger")} />
       <Announcer view={view} />
       {view.rit && <RitPrompt view={view} send={send} serverNow={serverNow} />}
@@ -210,8 +215,8 @@ function useClock(serverNow: () => number, ms: number): number {
 
 /** Ready / waiting / paused / ended card over the middle of the felt. */
 function CenterOverlay({ view, send, onLedger }: { view: TableView; send: Send; onLedger: () => void }) {
-  // The waiting room is the console now (S4, S5); the ended and paused cards stay until E7 and S7 are rebuilt.
-  const showing = view.ended || (view.paused && view.status !== "RUNNING");
+  // The waiting room (S4, S5) and the paused card (S7) are on the table now; the ended card stays until E7.
+  const showing = view.ended;
   if (!showing) return null;
   return (
     <div className="center-overlay">

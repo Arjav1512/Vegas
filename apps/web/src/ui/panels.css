@@ -871,3 +871,23 @@
   font: var(--type-body-s);
   color: var(--color-text2);
 }
+
+/* Paused card spacing (S7): disc, title, body (15/22), Resume, fine print. */
+.c-notice--paused .c-notice__big {
+  margin-top: var(--space-2);
+}
+.c-notice--paused .c-notice__body {
+  font: var(--type-body);
+  margin-bottom: var(--space-4);
+}
+.c-notice--paused .c-notice__body .num {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text1);
+}
+.c-notice--paused .c-notice__fine {
+  margin-top: var(--space-1);
+}
+.c-notice--paused .c-notice__disc {
+  background: var(--color-surface2);
+  border: var(--border-hairline) solid var(--color-line-strong);
+}

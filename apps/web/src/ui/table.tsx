@@ -155,7 +155,7 @@ function seatLabel(p: SeatProps): string {
 export function Seat(props: SeatProps) {
   const { state, name = "", stack, seatNumber, backs, secondsLeft = 0, totalSeconds = 30, paused, dealer, cards, result, used, pill, reaction, onClick, selected, className, style } = props;
   const label = seatLabel(props);
-  const avatarVariant: AvatarVariant = state === "acting" ? "acting" : state === "in" ? "in" : state === "away" ? "away" : state === "pending" ? "pending" : state === "empty" ? "empty" : state === "wait" ? "wait" : "plain";
+  const avatarVariant: AvatarVariant = state === "acting" ? (paused ? "in" : "acting") : state === "in" ? "in" : state === "away" ? "away" : state === "pending" ? "pending" : state === "empty" ? "empty" : state === "wait" ? "wait" : "plain";
   const body = (
     <>
       <span className="c-seat__avatar">
@@ -173,7 +173,8 @@ export function Seat(props: SeatProps) {
           </span>
         ) : (
           <>
-            {state === "acting" && <TimerRing seconds={secondsLeft} total={totalSeconds} paused={paused} />}
+            {/* Paused: timers are frozen and not shown (timer.md). */}
+            {state === "acting" && !paused && <TimerRing seconds={secondsLeft} total={totalSeconds} paused={paused} />}
             <Avatar name={name} size={56} variant={avatarVariant} />
             {backs && (state === "in" || state === "acting") ? <CardBacks count={backs} /> : null}
           </>

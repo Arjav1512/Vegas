@@ -8,6 +8,7 @@ import { bets, boardModel, gameLabel, potModel, seatModel } from "../../game/tab
 import { LAYOUT } from "../../styles/tokens";
 import { BetChip, Board } from "../../ui/cards";
 import { Pot, Seat, SeatPlate, TableFelt } from "../../ui/table";
+import { PausedCard, ReconnectingBanner } from "../../ui/panels";
 import { TableConsole, type TableConsoleProps } from "./TableConsole";
 import { TableHeader, type TableHeaderProps } from "./TableHeader";
 import type { StageFit } from "./useStage";
@@ -27,6 +28,12 @@ export interface CounterTableProps {
   readonly overlay?: ReactNode;
   /** Notice cards in stage coordinates (host approval). */
   readonly notices?: ReactNode;
+  /** S8: the connection dropped; the banner offers Retry and the console dims. */
+  readonly reconnecting?: boolean | undefined;
+  readonly onRetry?: (() => void) | undefined;
+  /** S7: when this browser saw the pause begin (server time), for "paused it 2:14 ago"; null when unknown. */
+  readonly pausedSince?: number | null | undefined;
+  readonly onResume?: (() => void) | undefined;
   /** The seat a request is open for (S2): ringed on desktop, selected plate on phone. */
   readonly selectedSeat?: number | null | undefined;
 }
@@ -45,11 +52,16 @@ function feltTitle(view: TableView): string {
   return host ? `Waiting for ${host}` : "Waiting for the host";
 }
 
+function clockText(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
 function at(x: number, y: number, extra?: CSSProperties): CSSProperties {
   return { position: "absolute", left: x, top: y, ...extra };
 }
 
-export function CounterTable({ view, fit, now, header, console: consoleProps, onPickSeat, effects, overlay, notices, selectedSeat }: CounterTableProps) {
+export function CounterTable({ view, fit, now, header, console: consoleProps, onPickSeat, effects, overlay, notices, selectedSeat, reconnecting, onRetry, pausedSince, onResume }: CounterTableProps) {
   const frame: Frame = fit.frame;
   const phone = frame === "phone";
   const anchor = anchorSeat(view);
@@ -60,6 +72,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
   const L = phone ? LAYOUT.phone : LAYOUT.desktop;
   const boardPos = double ? (phone ? { x: L.doubleBoard.left - 34, y: L.doubleBoard.rows[0] } : { x: LAYOUT.desktop.doubleBoard.labelLeft, y: L.doubleBoard.rows[0] }) : { x: L.board.left, y: L.board.top };
   const result = pot && pot.tone !== "pot";
+  const paused = view.paused && view.status !== "RUNNING" && !view.ended;
   return (
     <div className={`t-app t-app--${frame}`} data-testid="table" data-hand={view.handNumber}>
       <div
@@ -114,7 +127,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
             backs: m.backs,
             secondsLeft: m.secondsLeft,
             totalSeconds: m.totalSeconds,
-            paused: view.paused && view.status !== "RUNNING",
+            paused,
             dealer: m.dealer,
             cards: m.cards,
             result: m.result,
@@ -135,11 +148,24 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
         })}
         {effects && <div className="t-fx">{effects}</div>}
         <div className="t-console" data-testid={view.you.seat !== null ? "hero" : "console"} style={at(L.console.left, L.console.top)}>
-          <TableConsole {...consoleProps} view={view} frame={frame} now={now} />
+          <TableConsole {...consoleProps} view={view} frame={frame} now={now} dimmed={paused || reconnecting} />
         </div>
         <div className="t-header-slot">
-          <TableHeader {...header} view={view} frame={frame} now={now} />
+          <TableHeader {...header} view={view} frame={frame} now={now} toast={phone && reconnecting ? <ReconnectingBanner phone onRetry={onRetry} /> : header.toast} />
         </div>
+        {reconnecting && !phone && (
+          <div className="t-reconnect">
+            <ReconnectingBanner onRetry={onRetry} />
+          </div>
+        )}
+        {paused && (
+          <div className="t-paused" data-testid="paused">
+            <div className="c-scrim" aria-hidden="true" />
+            <div className="t-paused__card" style={phone ? { left: 32, top: 220 } : { left: 530, top: 230 }}>
+              <PausedCard phone={phone} ago={pausedSince ? clockText(now - pausedSince) : undefined} byYou={view.you.isHost} canResume={view.you.canManage} onResume={onResume} />
+            </div>
+          </div>
+        )}
         {notices}
         {overlay}
       </div>

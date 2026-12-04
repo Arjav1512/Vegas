@@ -32,6 +32,8 @@ export interface TableConsoleProps {
   readonly onAddChips: () => void;
   readonly onChat: () => void;
   readonly onSettings: () => void;
+  /** Paused (S7) or reconnecting (S8): the console's content dims to .4. */
+  readonly dimmed?: boolean | undefined;
   /** Dev harness and visual tests only: a pre-action already chosen when the console first renders. */
   readonly initialPreAction?: PreAction | undefined;
 }
@@ -69,9 +71,8 @@ interface Columns {
 /** The console frame for one state: three columns on desktop, one positioned column on phone. */
 function Shell({ p, cols, timer }: { p: TableConsoleProps; cols: Columns; timer?: { seconds: number; total: number } | null }) {
   const phone = p.frame === "phone";
-  const paused = p.view.paused && p.view.status !== "RUNNING";
   return (
-    <Console phone={phone} dimmed={paused} timer={timer ?? undefined} left={cols.left} mid={cols.mid} right={cols.right}>
+    <Console phone={phone} dimmed={p.dimmed} timer={timer ?? undefined} left={cols.left} mid={cols.mid} right={cols.right}>
       {cols.phone}
     </Console>
   );

@@ -221,6 +221,10 @@ export interface ScreenFixture {
   readonly seatRequest?: number;
   /** Phone: the host's request card is collapsed to the header badge (S3b). */
   readonly approvalCollapsed?: boolean;
+  /** S7: seconds since the pause began. */
+  readonly pausedFor?: number;
+  /** S8: the connection dropped. */
+  readonly reconnecting?: boolean;
 }
 
 /** S3: Kabir asks for seat 4 (Sam's seat is open) while Maya decides; one more request waits. */
@@ -241,5 +245,7 @@ export const SCREENS: Record<string, ScreenFixture> = {
   S4WaitingHost: { view: waiting(true) },
   S5WaitingGuest: { view: waiting(false) },
   S6PreActions: { view: s6(false), preAction: "checkFold" },
+  S7Paused: { view: { ...s6(false), paused: true, status: "WAITING" }, preAction: "checkFold", pausedFor: 134 },
+  S8Reconnecting: { view: s6(false), preAction: "checkFold", reconnecting: true },
   S6bPreActionsBet: { view: s6(true), preAction: "call" },
 };

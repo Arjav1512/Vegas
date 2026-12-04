@@ -318,3 +318,19 @@ p.t-felt-note {
 .t-phone-stack .c-field + .t-phone-text {
   margin-top: var(--space-2);
 }
+
+/* S8 reconnecting banner (desktop top-left 28,72) and S7 paused card over a scrim. */
+.t-reconnect {
+  position: absolute;
+  left: 28px;
+  top: 72px;
+  z-index: var(--z-banner);
+}
+.t-paused {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-scrim);
+}
+.t-paused__card {
+  position: absolute;
+}

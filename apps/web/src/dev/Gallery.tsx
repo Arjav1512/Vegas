@@ -1672,15 +1672,15 @@ const SECTIONS: Section[] = [
           <ApprovalCard kind="chips" name="Leo" buyIn={200} />
           <span className="g-gap">SPEC-GAP</span>
         </div>
-        <PausedCard minutesAgo="2:14" byYou canResume />
-        <PausedCard minutesAgo="2:14" byYou={false} canResume={false} />
+        <PausedCard ago="2:14" byYou canResume />
+        <PausedCard ago="2:14" byYou={false} canResume={false} />
         <HighHandCard holder="Theo" hand="Four nines" />
       </div>
     ),
     phone: () => (
       <div style={{ display: "grid", gap: 12 }}>
         <ApprovalCard phone name="Kabir" seat={4} buyIn={200} onCollapse={() => {}} onEdit={() => {}} />
-        <PausedCard phone minutesAgo="2:14" byYou canResume />
+        <PausedCard phone ago="2:14" byYou canResume />
         <HighHandCard phone holder="Theo" hand="Four nines" />
       </div>
     ),
