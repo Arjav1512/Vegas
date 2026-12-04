@@ -891,3 +891,10 @@
   background: var(--color-surface2);
   border: var(--border-hairline) solid var(--color-line-strong);
 }
+
+.c-notice__dontask {
+  align-self: flex-start;
+}
+.c-notice--phone .c-notice__dontask {
+  height: var(--size-control-xs);
+}

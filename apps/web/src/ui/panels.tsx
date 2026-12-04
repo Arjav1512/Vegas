@@ -2,7 +2,7 @@
 // Banners, Notice cards, Seat request. Specs: docs/design-system/components/{header,drawer,sheet,dialog,float-panel,
 // menu,toast,banner,notice-card,seat-request}.md.
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { Button, IconButton, Kbd, Segmented, Spinner, cx, type SegmentOption } from "./controls";
+import { Button, Chip, IconButton, Kbd, Segmented, Spinner, cx, type SegmentOption } from "./controls";
 import { Icon, type IconName } from "./Icon";
 import { Avatar } from "./table";
 import "./panels.css";
@@ -460,6 +460,9 @@ export interface ApprovalCardProps {
   readonly kind?: "seat" | "chips" | undefined;
   /** Inline edit field shown under the title while editing (SPEC-GAP: the edit state is not drawn). */
   readonly editor?: ReactNode;
+  /** "Don't ask again": the answer also turns on auto-approve (owner request; SPEC-GAP: not in the design). */
+  readonly dontAsk?: boolean | undefined;
+  readonly onDontAsk?: ((on: boolean) => void) | undefined;
   readonly style?: CSSProperties | undefined;
 }
 
@@ -467,7 +470,7 @@ export interface ApprovalCardProps {
  * Host approval (notice-card.md, S3): desktop card 274 wide in the top-right slot with Deny / Approve and a footer
  * (Edit buy-in, "N more"); phone card docked over the console bottom with a collapse chevron and Edit / Deny / Approve.
  */
-export function ApprovalCard({ name, seat, buyIn, who = "guest", more, phone, busy, canApprove = true, onApprove, onDeny, onEdit, onCollapse, kind = "seat", editor, style }: ApprovalCardProps) {
+export function ApprovalCard({ name, seat, buyIn, who = "guest", more, phone, busy, canApprove = true, onApprove, onDeny, onEdit, onCollapse, kind = "seat", editor, dontAsk, onDontAsk, style }: ApprovalCardProps) {
   const title = kind === "seat" ? `${name} wants seat ${seat}` : `${name} wants to add chips`;
   return (
     <div className={cx("c-notice", "c-notice--approval", phone && "c-notice--phone")} style={style} role="alertdialog" aria-label={kind === "seat" ? `Seat request from ${name}` : `Chips request from ${name}`}>
@@ -495,6 +498,12 @@ export function ApprovalCard({ name, seat, buyIn, who = "guest", more, phone, bu
           Approve
         </Button>
       </div>
+      {/* SPEC-GAP: "Don't ask again" is not in the design (owner request); built from the house-rule chip. */}
+      {onDontAsk && (
+        <Chip rule on={dontAsk} onClick={() => onDontAsk(!dontAsk)} className="c-notice__dontask" title="Approve every seat request automatically from now on">
+          Don't ask again
+        </Chip>
+      )}
       {!phone && (onEdit || more) ? (
         <div className="c-notice__foot">
           {onEdit ? (
