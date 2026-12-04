@@ -100,7 +100,7 @@ export async function checkDown(players: readonly Player[], maxActions = 12): Pr
   for (let i = 0; i < maxActions; i++) {
     let p: Player;
     try {
-      p = await actor(players, 3000);
+      p = await actor(players, 6000);
     } catch {
       return;
     }

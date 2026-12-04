@@ -30,7 +30,7 @@ export default defineConfig({
   webServer: [
     {
       command: `pnpm --filter @vegas/server start`,
-      env: { PORT: String(SERVER_PORT), WEB_PORT: String(WEB_PORT), VEGAS_E2E_RATE_LIMIT: "500" },
+      env: { PORT: String(SERVER_PORT), WEB_PORT: String(WEB_PORT), VEGAS_E2E_RATE_LIMIT: "500", VEGAS_E2E_BETWEEN_HANDS_SEC: "9" },
       url: `http://127.0.0.1:${SERVER_PORT}/api/health`,
       reuseExistingServer: false,
       cwd: "../..",

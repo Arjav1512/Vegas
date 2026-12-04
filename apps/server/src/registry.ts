@@ -30,14 +30,18 @@ export class Registry {
   private readonly invites = new Map<string, InviteRecord>();
   private readonly guests = new Map<string, GuestRecord>();
 
-  constructor(private readonly deps: TableDeps) {}
+  /** betweenHandsSec: the pause after each hand; only the end-to-end test server changes it (main.ts). */
+  constructor(
+    private readonly deps: TableDeps,
+    private readonly betweenHandsSec: number = BETWEEN_HANDS_SEC,
+  ) {}
 
   createTable(req: CreateTableRequest): { table: Table; guestToken: string; inviteToken: string } {
     const id = newId("tbl", 12);
     const table = new Table(
       id,
       req.tableName,
-      { maxSeats: req.maxSeats, betweenHandsSec: BETWEEN_HANDS_SEC },
+      { maxSeats: req.maxSeats, betweenHandsSec: this.betweenHandsSec },
       this.deps,
       {
         variant: req.variant ?? "NLHE",

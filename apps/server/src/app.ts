@@ -32,6 +32,8 @@ export interface AppDeps {
   readonly logger?: (line: string) => void;
   /** Per-IP limits per minute for creating tables and following invites. Defaults follow security.md §6. */
   readonly limits?: { readonly createPerMinute?: number; readonly joinPerMinute?: number };
+  /** Seconds between hands (default 5). Only the end-to-end test server sets it, for slow CI machines. */
+  readonly betweenHandsSec?: number;
 }
 
 export interface App {
@@ -95,7 +97,7 @@ export function createApp(deps: AppDeps): App {
   const clock = deps.clock ?? realClock;
   const timers = deps.timers ?? realTimers;
   const logger = deps.logger ?? (() => {});
-  const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger });
+  const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger }, deps.betweenHandsSec);
   const createLimiter = new RateLimiter(deps.limits?.createPerMinute ?? 20, 60_000, clock);
   const joinLimiter = new RateLimiter(deps.limits?.joinPerMinute ?? 10, 60_000, clock); // security.md §6: invite acceptance 10/min/IP
   const previewLimiter = new RateLimiter(60, 60_000, clock);

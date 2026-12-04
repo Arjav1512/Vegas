@@ -12,7 +12,11 @@ const WEB_PORT = Number(process.env.WEB_PORT ?? 5173);
 const e2eLimit = Number(process.env.VEGAS_E2E_RATE_LIMIT ?? 0);
 const limits = e2eLimit > 0 ? { createPerMinute: e2eLimit, joinPerMinute: e2eLimit } : {};
 
-const app = createApp({ rng: cryptoRng(), logger: (line) => console.log(line), limits });
+// The end-to-end test server may also lengthen the pause between hands, so post-hand steps (show cards, rabbit hunt)
+// fit on a slow CI machine. Only an explicit environment variable does this; the default stays 5 s.
+const e2eBetween = Number(process.env.VEGAS_E2E_BETWEEN_HANDS_SEC ?? 0);
+
+const app = createApp({ rng: cryptoRng(), logger: (line) => console.log(line), limits, ...(e2eBetween > 0 ? { betweenHandsSec: e2eBetween } : {}) });
 
 app.server.listen(PORT, HOST, () => {
   console.log(`[vegas] game server on http://localhost:${PORT} (API + WebSocket)`);
