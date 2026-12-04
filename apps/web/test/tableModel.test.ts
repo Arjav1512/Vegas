@@ -2,7 +2,7 @@
 // screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
 import { describe, expect, it } from "vitest";
 import { anchorSeat, betCenter, seatSlots, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
-import { bets, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
+import { bets, bombIntro, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
 
 const s6 = SCREENS.S6PreActions!.view;
@@ -177,5 +177,17 @@ describe("rabbit hunt and show cards (H5, H6)", () => {
     const v = SCREENS.H6ShowCards!.view;
     expect(shownByOthers(v)).toBe("Leo showed Q♣ Q♠.");
     expect(resultText(v)).toEqual({ kicker: "Uncontested", title: "You win 52", line: "Everyone folded on the turn." });
+  });
+});
+
+describe("bomb pot (H7)", () => {
+  it("the first flop decision explains the bomb pot; it stops once anyone bets", () => {
+    const v = SCREENS.H7BombPot!.view;
+    expect(consoleMode(v)).toBe("pre-actions");
+    expect(bombIntro(v)).toEqual({ ante: 10, double: true });
+    expect(potModel(v)).toMatchObject({ label: "Bomb pot", amount: "80" });
+    expect(boardModel(v).map((r) => r.label)).toEqual(["Board 1", "Board 2"]);
+    const bet = { ...v, hand: { ...v.hand!, currentBet: 20, seats: v.hand!.seats.map((x) => (x.seat === 2 ? { ...x, streetContribution: 20, lastAction: "BET" as const } : x)) } };
+    expect(bombIntro(bet)).toBeNull();
   });
 });

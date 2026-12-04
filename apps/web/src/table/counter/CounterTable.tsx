@@ -80,7 +80,8 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
         <TableFelt phone={phone} />
         {pot && (
           <div data-testid="pot" className="t-pot" style={result || (phone && double) ? at(L.pot.centerX, phone ? (double ? 216 : 229) : 252, { transform: "translateX(-50%)" }) : at(L.pot.centerX, L.pot.centerY, { transform: "translate(-50%, -50%)" })}>
-            <Pot phone={phone} label={pot.label} amount={pot.amount} tone={pot.tone} hand={pot.hand} />
+            {/* H4, H7 phone: with two rows or in a bomb pot the pot label is in the accent colour. */}
+            <Pot phone={phone} label={pot.label} amount={pot.amount} tone={phone && pot.tone === "pot" && (double || view.hand?.bombPot) ? "win" : pot.tone} hand={pot.hand} />
           </div>
         )}
         {!view.started && !view.ended &&

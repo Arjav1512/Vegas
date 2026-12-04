@@ -362,6 +362,26 @@ function uncontested(o: { board: string[]; pot: number; stack: number; rabbit?: 
   return { ...base, config: { ...base.config, rabbitHunt: Boolean(o.rabbit) }, seats, hand, turn: null, legal: null, nextHandAt: NOW + 5_000, you: { ...base.you, handLabel: "Top pair, kings", canShow: true, canRabbit: false } };
 }
 
+/** H7: a double-board bomb pot on the flop; everyone put in 10, Nina acts first. */
+function bombPot(): TableView {
+  const base = s6(false);
+  const inHand = [1, 2, 3, 5, 6, 7, 8, 9];
+  const hand: Hand = {
+    ...base.hand!,
+    boards: [
+      ["8s", "8d", "3h"],
+      ["Kc", "9h", "5d"],
+    ],
+    potTotal: 80,
+    pots: [{ amount: 80, eligible: inHand }],
+    toAct: 2,
+    bombPot: true,
+    seats: inHand.map((x) => handSeat(x, { cards: x === 1 ? ["Ah", "9c"] : null, stack: x === 1 ? 430 : NAMES[x]!.stack })),
+  };
+  const seats = base.seats.map((x) => (x.seat === 1 ? { ...x, player: player(1, { stack: 430 }) } : x));
+  return { ...base, seats, hand, turn: { seat: 2, deadline: NOW + 22_000, timeBank: false }, you: { ...base.you, handLabel: "Board 1: Pair of eights · Board 2: Pair of nines" } };
+}
+
 export interface ScreenFixture {
   readonly view: TableView;
   /** The pre-action already chosen in the reference. */
@@ -408,6 +428,7 @@ export const SCREENS: Record<string, ScreenFixture> = {
   },
   H3RunItTwiceVote: { view: ritVote() },
   H4RunItTwiceResult: { view: ritResult() },
+  H7BombPot: { view: bombPot(), preAction: "check" },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },
   H6ShowCards: { view: uncontested({ board: ["Kh", "9s", "4d", "7c"], pot: 52, stack: 464, shownBy: { seat: 8, cards: ["Qc", "Qs"] } }) },
   // H2: you and Raj split with a queen-high straight.
