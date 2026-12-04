@@ -585,8 +585,8 @@ p.t-felt-note {
   grid-column: auto;
 }
 .t-show__suit {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   margin-left: var(--space-2);
 }
 .t-show__suit--h {

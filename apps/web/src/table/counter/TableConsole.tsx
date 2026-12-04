@@ -86,6 +86,10 @@ function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label:
   if (cards.length === 0) return null;
   const label = view.you.handLabel ?? undefined;
   const boards = label && label.includes(" · Board 2") ? label.split(" · ").map((x) => x.replace(/^Board \d+: /, "")) : undefined;
+  // V4: after a double-board hand, which boards you won (desktop: bold lines; phone: only those, short).
+  const dbo = boards && view.hand?.result && !view.hand.secondRun ? runRows(view) : [];
+  const won2 = dbo.length ? boards!.map((_, i) => Boolean(dbo.find((r) => r.board === i + 1)?.youWon)) : undefined;
+  const phoneWon = won2 && phone ? boards!.map((b, i) => (won2[i] ? `B${i + 1} · ${b.split(", ")[0]}` : null)).filter(Boolean).join(" · ") : "";
   const states: Record<number, "lifted"> = {};
   for (const i of lifted) states[i] = "lifted";
   const won = heroWon(view);
@@ -95,7 +99,7 @@ function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label:
   const share = view.you.seat !== null && jackpotShare(view, view.you.seat).as === "table" ? "Table share" : undefined;
   return (
     <div data-testid="hero-cards" className="t-hand">
-      <HandPanel phone={phone} cards={cards} stack={stack} {...(over ? over : folded && share ? { sub: share } : boards || !label ? {} : sub !== undefined ? { label, sub } : kicker && !label.includes(", ") ? { label, sub: kicker } : phone || cards.length > 3 ? { label } : splitHandLabel(label))} boards={boards} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
+      <HandPanel phone={phone} cards={cards} stack={stack} {...(over ? over : folded && share ? { sub: share } : phoneWon ? { label: phoneWon } : boards || !label ? {} : sub !== undefined ? { label, sub } : kicker && !label.includes(", ") ? { label, sub: kicker } : phone || cards.length > 3 ? { label } : splitHandLabel(label))} boards={phoneWon ? undefined : boards} boardsWon={won2} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
     </div>
   );
 }
@@ -508,6 +512,8 @@ function AfterHandConsole(p: StateProps) {
   };
   // H4: hand run twice: your hand per run (desktop), or "Ran it twice / You split the pot" and a row per run (phone).
   const runs = view.hand?.result && view.hand.result.runs > 1 && view.hand.boards.length === 1 ? runRows(view) : [];
+  // V4 phone: a row per board ("B1 Maya · Flush, ace high 180").
+  const boardRows = view.hand?.result && view.hand.result.runs === 1 && view.hand.boards.length > 1 && phone ? runRows(view) : [];
   const label = view.you.handLabel ?? "";
   const hand = runs.length
     ? heroHand(view, phone, undefined, phone ? { label: "Ran it twice", sub: runSummary(view) } : { runs: heroRunHands(view) })
@@ -625,16 +631,16 @@ function AfterHandConsole(p: StateProps) {
       <Shell
         p={p}
         cols={{
-          phone: runs.length ? (
+          phone: runs.length || boardRows.length ? (
             <>
               {hand}
-              <ul className="t-runs" data-testid="result" aria-label="Result by run">
-                {runs.map((r) => (
+              <ul className="t-runs" data-testid="result" aria-label={runs.length ? "Result by run" : "Result by board"}>
+                {(runs.length ? runs : boardRows).map((r) => (
                   <li key={r.tag} className="t-runs__row">
                     <span className="t-runs__tag">{r.tag}</span>
                     <span className="t-runs__who">
                       <strong>{r.who}</strong>
-                      {r.hand && <> · {r.hand}</>}
+                      {r.hand && <> · {runs.length ? r.hand : r.fullHand}</>}
                     </span>
                     <span className="t-runs__amount num">{r.amount}</span>
                   </li>

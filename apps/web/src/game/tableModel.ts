@@ -241,8 +241,8 @@ export function heroCards(view: TableView): { cards: readonly string[]; folded: 
   const mine = view.you.seat === null ? undefined : handSeat(view, view.you.seat);
   const cards = mine?.cards ?? [];
   const win = winningCards(view);
-  // No lift with two runs or boards (H4: "no lift in double rows").
-  const double = Boolean(view.hand?.secondRun) || (view.hand?.boards.length ?? 0) > 1;
+  // No lift for your cards with two runs (H4); with two boards the cards that played on a board you won lift (V4).
+  const double = Boolean(view.hand?.secondRun);
   const lifted = new Set(double ? [] : cards.map((c, i) => (win.winners.has(view.you.seat ?? -1) && win.cards.has(c) ? i : -1)).filter((i) => i >= 0));
   return { cards, folded: Boolean(mine?.folded), lifted };
 }
@@ -250,7 +250,7 @@ export function heroCards(view: TableView): { cards: readonly string[]; folded: 
 /** "NLH 1/2" for the header: the game and the blinds now in force. */
 export function gameLabel(view: TableView): string {
   const v = view.hand?.variant ?? view.config.variant;
-  const name = v === "PLO4" ? "PLO" : v === "PIN" ? "Pineapple" : v === "DBO" ? "DB PLO" : "NLH";
+  const name = v === "PLO4" ? "PLO" : v === "PIN" ? "Pineapple" : v === "DBO" ? "Double board PLO" : "NLH";
   return `${name} ${view.blinds.smallBlind}/${view.blinds.bigBlind}`;
 }
 
@@ -291,6 +291,7 @@ export function resultText(view: TableView): ResultText | null {
   const handName = showdown ? (main?.handName ?? "") : "";
   const kicker = showdown ? "Showdown" : "Uncontested";
   if (r.runs > 1 && r.pots.length === 1 && hand.boards.length === 1) return runResultText(view);
+  if (r.runs === 1 && r.pots.length === 1 && hand.boards.length > 1 && showdown) return boardResultText(view);
   if (r.runs > 1 || hand.boards.length > 1 || r.pots.length > 1) {
     const total = r.pots.reduce((a, p) => a + p.amount, 0);
     return { kicker, title: `Pot ${total}`, line: lines(view).join(" ") };
@@ -564,6 +565,24 @@ function runResultText(view: TableView): ResultText {
     return { kicker: "Ran it twice", title: `${w} ${w === "You" ? "win" : "wins"} both runs`, line: [...sentences, tail].filter(Boolean).join(" ") };
   }
   return { kicker: "Ran it twice", title: "Pot split by run", line: [...sentences, tail].filter(Boolean).join(" ") };
+}
+
+/**
+ * V4: "Double board · showdown / Boards split / Board 1 goes to Maya with an ace-high flush. Board 2 goes to you with a
+ * queen-high straight. 180 each." SPEC-GAP: one player winning both boards is not drawn ("Maya wins both boards").
+ */
+function boardResultText(view: TableView): ResultText {
+  const rows = runRows(view);
+  const who = new Set(rows.map((x) => x.who));
+  const sentences = rows.map((x) => `Board ${x.board} goes to ${x.who === "You" ? "you" : x.who}${x.fullHand ? ` with ${inSentence(x.fullHand)}` : ""}.`);
+  const same = rows.every((x) => x.amount === rows[0]!.amount);
+  const line = [...sentences, same && rows.length ? `${rows[0]!.amount} each.` : ""].filter(Boolean).join(" ");
+  const kicker = "Double board · showdown";
+  if (who.size === 1) {
+    const w = rows[0]!.who;
+    return { kicker, title: `${w} ${w === "You" ? "win" : "wins"} both boards`, line };
+  }
+  return { kicker, title: "Boards split", line };
 }
 
 /** H4 phone hand panel: "Ran it twice / You split the pot". */

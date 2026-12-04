@@ -290,3 +290,21 @@ describe("variants (V1-V3)", () => {
     expect(seatModel(v, 6, NOW).pill).toEqual({ text: "Done", variant: "label" });
   });
 });
+
+describe("Double Board Omaha (V4)", () => {
+  it("boards split in words; board labels; your cards lift for the board you won", () => {
+    const v = SCREENS.V4DoubleBoardOmaha!.view;
+    expect(resultText(v)).toEqual({
+      kicker: "Double board · showdown",
+      title: "Boards split",
+      line: "Board 1 goes to Maya with an ace-high flush. Board 2 goes to you with a queen-high straight. 180 each.",
+    });
+    expect(boardModel(v).map((r) => r.winner)).toEqual(["Maya · Flush", "You · Straight"]);
+    expect(runRows(v).map((r) => [r.tag, r.youWon])).toEqual([
+      ["B1", false],
+      ["B2", true],
+    ]);
+    expect([...heroCards(v).lifted].sort()).toEqual([2, 3]); // T♠ 9♥ played on board 2
+    expect(potModel(v)).toMatchObject({ label: "Pot · 180 per board", amount: "360" });
+  });
+});

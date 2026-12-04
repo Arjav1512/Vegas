@@ -520,6 +520,41 @@ function pineappleDiscard(): TableView {
   };
 }
 
+/** V4: Double Board Omaha: Maya's flush takes board 1, your queen-high straight takes board 2; 180 each. */
+function doubleBoard(): TableView {
+  const v = showdown({
+    board: ["Kh", "9s", "4d", "7h", "2h"],
+    shown: [
+      { seat: 6, cards: ["Ah", "6h", "Tc", "Td"], hand: "Flush, ace high", best: ["Ah", "Kh", "7h", "6h", "2h"] },
+      { seat: 1, cards: ["Ac", "Kd", "Ts", "9h"], hand: "Pair of kings", best: ["Kh", "Kd", "Ac", "9s", "7h"] },
+    ],
+    winners: [{ seat: 6, amount: 180 }],
+    handName: "Flush, ace high",
+    stacks: { 1: 592 },
+    heroLabel: "Board 1: Pair of kings · Board 2: Straight, queen high",
+  });
+  const r = v.hand!.result!;
+  const result = {
+    ...r,
+    pots: [
+      {
+        index: 0,
+        amount: 360,
+        portions: [
+          { run: 1, board: 1, amount: 180, winners: [6], shares: [{ seat: 6, amount: 180 }], handName: "Flush, ace high" },
+          { run: 1, board: 2, amount: 180, winners: [1], shares: [{ seat: 1, amount: 180 }], handName: "Straight, queen high" },
+        ],
+      },
+    ],
+    reveals: [
+      { seat: 6, cards: ["Ah", "6h", "Tc", "Td"], handNames: ["Flush, ace high", "Pair of tens"], bestCards: [["Ah", "Kh", "7h", "6h", "2h"], ["Tc", "Td", "Qc", "Jd", "8s"]] },
+      { seat: 1, cards: ["Ac", "Kd", "Ts", "9h"], handNames: ["Pair of kings", "Straight, queen high"], bestCards: [["Kh", "Kd", "Ac", "9s", "7h"], ["Qc", "Jd", "Ts", "9h", "8s"]] },
+    ],
+  };
+  const hand = { ...v.hand!, variant: "DBO" as const, boards: [["Kh", "9s", "4d", "7h", "2h"], ["Qc", "Jd", "8s", "3c", "2d"]], potTotal: 360, result, seats: v.hand!.seats.map((x) => ({ ...x, cardCount: 4 })) };
+  return { ...v, config: { ...v.config, variant: "DBO" }, hand, nextHandAt: NOW + 5_000 };
+}
+
 export interface ScreenFixture {
   readonly view: TableView;
   /** The pre-action already chosen in the reference. */
@@ -575,6 +610,7 @@ export const SCREENS: Record<string, ScreenFixture> = {
   V1bPLOAllIn: { view: ploTurn(96), raise: 96 },
   V2PLOShowdown: { view: ploShowdown() },
   V3PineappleDiscard: { view: pineappleDiscard() },
+  V4DoubleBoardOmaha: { view: doubleBoard() },
   H10HighHand: { view: highHand() },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },
   H6ShowCards: { view: uncontested({ board: ["Kh", "9s", "4d", "7c"], pot: 52, stack: 464, shownBy: { seat: 8, cards: ["Qc", "Qs"] } }) },

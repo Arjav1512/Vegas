@@ -90,6 +90,19 @@
 .c-hand--four .c-hand__stack {
   font: 500 28px/32px var(--font-mono);
 }
+/* V1, V4: four cards: the amount pill sits beside the stack (V4 "592 +180"), labels under them. */
+.c-hand--four:not(.c-hand--phone) .c-hand__info {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: var(--space-4);
+}
+.c-hand--four:not(.c-hand--phone) .c-hand__info > :not(.c-hand__stack):not(.c-hand__pill) {
+  grid-column: 1 / -1;
+}
+.c-hand--four:not(.c-hand--phone) .c-hand__pill {
+  justify-self: start;
+}
 /* V1: four cards leave no room for an empty pill row; the label sits right under the stack. */
 .c-hand--four .c-hand__pill:empty {
   display: none;
@@ -646,4 +659,15 @@
 }
 .c-hand__run .c-hand__label {
   margin-top: var(--space-1);
+}
+
+/* V4 desktop, after the hand: "Board 1 · Pair of kings" quiet, the board you won bold. */
+.c-hand__board-line {
+  font: var(--type-body);
+  letter-spacing: var(--type-body-tracking);
+  color: var(--color-text2);
+}
+.c-hand__board-line.is-won {
+  font-weight: 600;
+  color: var(--color-text1);
 }
