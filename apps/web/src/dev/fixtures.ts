@@ -108,6 +108,7 @@ export function baseView(over: Partial<TableView> = {}): TableView {
     requests: [],
     paused: false,
     pausedAt: null,
+    jackpotHit: null,
     pausePending: false,
     ended: false,
     canShuffle: false,

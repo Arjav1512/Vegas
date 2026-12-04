@@ -289,7 +289,11 @@ describe("7-2 bounty and the session bad beat jackpot (stacked decks)", () => {
     await allUntil(all, (v) => v.hand!.status === "POST_HAND", "showdown");
     expect(host.latest!.jackpot).toEqual({ balance: 10 }); // 5 BB from a main pot of 80
     await host.until(() => chatOf(host).some((m) => m.text.startsWith("Bad beat jackpot! Ben lost with four of a kind")), "announced");
+    // H9: everyone sees who gets what until the next hand starts.
+    const hit = { handNumber: 1, total: 10, loser: { seat: 2, amount: 6 }, winner: { seat: 3, amount: 2 }, table: { seats: [1, 4], each: 1, amount: 2 } };
+    for (const c of all) expect(c.latest!.jackpotHit).toEqual(hit);
     await nextHand(all, 2);
+    for (const c of all) expect(c.latest!.jackpotHit).toBeNull();
     await host.until(() => host.ledger!.jackpot?.paid === 10, "paid out");
     const l = host.ledger!;
     expect(l.timeline.filter((e) => e.kind === "JACKPOT_PAID").map((e) => [e.nickname, e.amount])).toEqual([

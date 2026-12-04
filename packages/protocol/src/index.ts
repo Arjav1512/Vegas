@@ -406,6 +406,17 @@ export interface TableView {
   readonly bombPotNext: boolean;
   /** Session bad beat jackpot balance (chips held for players), when the jackpot is on or holds chips. */
   readonly jackpot: { readonly balance: number } | null;
+  /**
+   * A bad beat jackpot paid on the hand just played (H9), sent until the next hand starts: the total, the losing and
+   * winning seats' shares, and the table share (each other seat dealt in gets `each`). Public, like the payout itself.
+   */
+  readonly jackpotHit: {
+    readonly handNumber: number;
+    readonly total: number;
+    readonly loser: { readonly seat: number; readonly amount: number };
+    readonly winner: { readonly seat: number; readonly amount: number };
+    readonly table: { readonly seats: readonly number[]; readonly each: number; readonly amount: number };
+  } | null;
   /** High hand of the session so far, when the setting is on. */
   readonly highHand: { readonly nickname: string; readonly handName: string; readonly cards: readonly string[]; readonly handNumber: number } | null;
   readonly status: "WAITING" | "RUNNING";

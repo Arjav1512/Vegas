@@ -218,6 +218,8 @@ export class Table {
   private jackpotBalance = 0;
   private readonly jackpotFrom = new Map<string, number>();
   private jackpotPayout: { alias: string; amount: number }[] | null = null;
+  /** The jackpot paid on the hand just played, shown to everyone until the next hand starts (H9). */
+  private jackpotHit: TableView["jackpotHit"] = null;
   private highHand: { nickname: string; handName: string; cards: string[]; handNumber: number; value: number } | null = null;
   /** Live log lines from public events (sent only while the setting is on). */
   private logBuffer: LogLine[] = [];
@@ -1080,7 +1082,17 @@ export class Table {
       const q = qualifiesBadBeat(state, { minDealtIn: this.settings.jackpotMinDealtIn, minLosingValue: BAD_BEAT_QUALIFIERS[this.settings.badBeatQualifier] });
       if (q) {
         const others = state.seats.map((x) => x.seat).filter((x) => x !== q.loser && x !== q.winner);
-        this.jackpotPayout = badBeatShares(this.jackpotBalance, q.loser, q.winner, others).map((x) => ({ alias: aliasAt(x.seat), amount: x.amount }));
+        const shares = badBeatShares(this.jackpotBalance, q.loser, q.winner, others);
+        this.jackpotPayout = shares.map((x) => ({ alias: aliasAt(x.seat), amount: x.amount }));
+        const at = (seat: number) => shares.find((x) => x.seat === seat)?.amount ?? 0;
+        const each = others.length ? at(others[0]!) : 0;
+        this.jackpotHit = {
+          handNumber: this.handNumber,
+          total: this.jackpotBalance,
+          loser: { seat: q.loser, amount: at(q.loser) },
+          winner: { seat: q.winner, amount: at(q.winner) },
+          table: { seats: each > 0 ? others : [], each, amount: each * others.length },
+        };
         const name = (seat: number) => this.participantAt(seat)?.nickname ?? `Seat ${seat}`;
         this.system(`Bad beat jackpot! ${name(q.loser)} lost with ${result.reveals.find((x) => x.seat === q.loser)!.handNames[0]!.toLowerCase()}: ${this.jackpotBalance} chips are shared out when the hand ends.`, true);
       }
@@ -1310,6 +1322,7 @@ export class Table {
       discard: hand && hand.status === "DISCARD" && this.discardDeadline !== null ? { waiting: pendingInputs(hand).map((x) => x.seat), deadline: this.discardDeadline } : null,
       bombPotNext: this.bombPotNext,
       jackpot: this.settings.jackpot || this.jackpotBalance > 0 ? { balance: this.jackpotBalance } : null,
+      jackpotHit: this.jackpotHit && this.jackpotHit.handNumber === this.handNumber ? this.jackpotHit : null,
       highHand: this.settings.highHand && this.highHand ? { nickname: this.highHand.nickname, handName: this.highHand.handName, cards: this.highHand.cards, handNumber: this.highHand.handNumber } : null,
       status: this.handRunning() ? "RUNNING" : "WAITING",
       started: this.started,
