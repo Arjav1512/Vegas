@@ -214,6 +214,59 @@ function waiting(host: boolean): TableView {
   };
 }
 
+type Result = NonNullable<Hand["result"]>;
+
+interface Showdown {
+  readonly board: readonly string[];
+  /** Seats that showed at showdown, with their cards, made hand and best five. */
+  readonly shown: ReadonlyArray<{ seat: number; cards: string[]; hand: string; best: string[] }>;
+  readonly winners: ReadonlyArray<{ seat: number; amount: number }>;
+  readonly handName: string;
+  /** Stacks after the hand, by seat. */
+  readonly stacks?: Readonly<Record<number, number>>;
+  readonly heroLabel: string;
+}
+
+/** A hand just won at showdown (H1, H2): everyone else folded earlier; the next hand starts in 4 s. */
+function showdown(sd: Showdown): TableView {
+  const base = baseView();
+  const pot = sd.winners.reduce((a, w) => a + w.amount, 0);
+  const shownSeats = sd.shown.map((x) => x.seat);
+  const inHand = [1, 2, 3, 5, 6, 7, 8, 9];
+  const result: Result = {
+    endedBy: "SHOWDOWN",
+    pots: [{ index: 0, amount: pot, portions: [{ run: 1, board: 1, amount: pot, winners: sd.winners.map((w) => w.seat), shares: sd.winners.map((w) => ({ seat: w.seat, amount: w.amount })), handName: sd.handName }] }],
+    reveals: sd.shown.map((x) => ({ seat: x.seat, cards: x.cards, handNames: [x.hand], bestCards: [x.best] })),
+    mucks: [],
+    runs: 1,
+    jackpotDrop: 0,
+  };
+  const hand: Hand = {
+    variant: "NLHE",
+    street: "RIVER",
+    status: "POST_HAND",
+    button: 9,
+    sbSeat: 1,
+    bbSeat: 2,
+    boards: [[...sd.board]],
+    currentBet: 0,
+    potTotal: pot,
+    pots: [{ amount: pot, eligible: shownSeats }],
+    toAct: null,
+    seats: inHand.map((x) => {
+      const sh = sd.shown.find((y) => y.seat === x);
+      return handSeat(x, { folded: !sh, cards: sh ? sh.cards : null, shown: Boolean(sh) && x !== 1, stack: sd.stacks?.[x] ?? NAMES[x]!.stack });
+    }),
+    result,
+    secondRun: null,
+    rabbit: null,
+    bombPot: false,
+    bounty: null,
+  };
+  const seats = base.seats.map((x) => (x.seat === 4 ? { ...x, player: player(4, { status: "SITTING_OUT", inHand: false }) } : sd.stacks?.[x.seat] !== undefined ? { ...x, player: player(x.seat, { stack: sd.stacks[x.seat]! }) } : x));
+  return { ...base, seats, hand, turn: null, nextHandAt: NOW + 4_000, you: { ...base.you, handLabel: sd.heroLabel } };
+}
+
 export interface ScreenFixture {
   readonly view: TableView;
   /** The pre-action already chosen in the reference. */
@@ -244,6 +297,37 @@ export const SCREENS: Record<string, ScreenFixture> = {
   S4WaitingHost: { view: waiting(true) },
   S5WaitingGuest: { view: waiting(false) },
   S6PreActions: { view: s6(false), preAction: "checkFold" },
+  // H1: Maya's flush beats your pair of kings. (The reference gives you and Maya the same ace of hearts.)
+  H1Showdown: {
+    view: showdown({
+      board: ["Kh", "9s", "4d", "7h", "2h"],
+      shown: [
+        { seat: 6, cards: ["Ah", "6h"], hand: "Flush, ace high", best: ["Ah", "Kh", "7h", "6h", "2h"] },
+        { seat: 1, cards: ["Ah", "Kc"], hand: "Pair of kings", best: ["Kh", "Kc", "Ah", "9s", "7h"] },
+      ],
+      winners: [{ seat: 6, amount: 240 }],
+      handName: "Flush, ace high",
+      stacks: { 1: 412 },
+      heroLabel: "Pair of kings",
+    }),
+  },
+  // H2: you and Raj split with a queen-high straight.
+  H2SplitPot: {
+    view: showdown({
+      board: ["8c", "9d", "Ts", "Jh", "3c"],
+      shown: [
+        { seat: 7, cards: ["Qs", "2d"], hand: "Straight, queen high", best: ["Qs", "Jh", "Ts", "9d", "8c"] },
+        { seat: 1, cards: ["Qd", "5c"], hand: "Straight, queen high", best: ["Qd", "Jh", "Ts", "9d", "8c"] },
+      ],
+      winners: [
+        { seat: 1, amount: 150 },
+        { seat: 7, amount: 150 },
+      ],
+      handName: "Straight, queen high",
+      stacks: { 1: 562 },
+      heroLabel: "Straight, queen high",
+    }),
+  },
   S7Paused: { view: { ...s6(false), paused: true, pausedAt: NOW - 134_000, status: "WAITING" }, preAction: "checkFold" },
   S8Reconnecting: { view: s6(false), preAction: "checkFold", reconnecting: true },
   S6bPreActionsBet: { view: s6(true), preAction: "call" },

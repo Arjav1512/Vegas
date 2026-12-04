@@ -4,8 +4,7 @@
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { anchorSeat, type Frame } from "../../game/seating";
-import { consoleMode, facingLine, heroCards, orderLine, potModel, presetLabel, toCall, turnClock } from "../../game/tableModel";
-import { resultLines } from "../../game/hand";
+import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, resultText, splitHandLabel, toCall, turnClock } from "../../game/tableModel";
 import { clampAmount } from "../../lib/amount";
 import { copyText } from "../../lib/clipboard";
 import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor, type PreAction } from "../../lib/preActions";
@@ -86,9 +85,10 @@ function heroHand(view: TableView, phone: boolean): ReactNode {
   const boards = label && label.includes(" · Board 2") ? label.split(" · ").map((x) => x.replace(/^Board \d+: /, "")) : undefined;
   const states: Record<number, "lifted"> = {};
   for (const i of lifted) states[i] = "lifted";
+  const won = heroWon(view);
   return (
     <div data-testid="hero-cards" className="t-hand">
-      <HandPanel phone={phone} cards={cards} stack={stack} label={boards ? undefined : label} boards={boards} folded={folded} cardStates={states} />
+      <HandPanel phone={phone} cards={cards} stack={stack} {...(boards || !label ? {} : phone ? { label } : splitHandLabel(label))} boards={boards} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
     </div>
   );
 }
@@ -460,34 +460,40 @@ function useCountdown(deadline: number | null, now: number): number | null {
 function AfterHandConsole(p: StateProps) {
   const { view, frame, now, send } = p;
   const phone = frame === "phone";
-  const pot = potModel(view);
-  const lines = resultLines(view);
+  const text = resultText(view);
   const left = useCountdown(view.nextHandAt, now);
   const me = view.seats.find((s) => s.seat === view.you.seat)?.player;
-  const title = pot && pot.tone === "win" ? `${pot.label.replace(/ wins$/, " wins")} ${pot.amount}`.replace(/^You win/, "You win") : (lines[0] ?? "Hand over");
   const sitOut = me ? (
     <Button size="l" block onClick={() => void send({ type: me.status === "SITTING_OUT" ? "SIT_IN" : "SIT_OUT" })}>
       {me.status === "SITTING_OUT" ? "Deal me in next hand" : "Sit out next hand"}
     </Button>
   ) : null;
-  // SPEC-GAP until H1-H4 and V4 are rebuilt: every result line is listed (runs and boards included).
   const status = (
-    <div data-testid="result" className="t-fill">
-      <ConsoleStatus compact={phone} title={title} line={lines.join(" ")} />
+    <div data-testid="result" className={phone ? undefined : "t-fill"}>
+      <ConsoleStatus compact={phone} kicker={phone ? undefined : text?.kicker} title={text?.title ?? "Hand over"} line={(phone ? text?.line : (text?.longLine ?? text?.line)) || undefined} />
     </div>
   );
-  const next = left !== null ? <ConsoleStatus kicker="Next hand" title="" time={mmss(left)} /> : null;
+  // H1: "NEXT HAND" and the countdown in large mono (phone: one row, kicker left and time right).
+  const next =
+    left !== null ? (
+      <div className={phone ? "t-next t-next--phone" : "t-next"}>
+        <span className="c-status__kicker">Next hand</span>
+        <span className="t-next__time num">{mmss(left)}</span>
+      </div>
+    ) : null;
+  // Show cards and rabbit hunt keep their pre-Counter controls until H5 and H6.
   const post = <PostHandActions view={view} send={send} />;
   if (phone) {
     return (
-      <Shell p={p}
+      <Shell
+        p={p}
         cols={{
           phone: (
             <>
               {p.hand}
-              <div className="t-phone-status">{status}</div>
-              <div className="t-phone-next">{next}</div>
-              <div className="t-phone-action">
+              <div className="t-phone-status t-phone-status--result">{status}</div>
+              <div className="t-phone-after">
+                {next}
                 {post}
                 {sitOut}
               </div>
@@ -498,17 +504,16 @@ function AfterHandConsole(p: StateProps) {
     );
   }
   return (
-    <Shell p={p}
+    <Shell
+      p={p}
       cols={{
         left: p.hand,
         mid: status,
         right: (
-          <div className="t-fill">
+          <div className="t-col-pad t-after">
             {next}
-            <div className="t-after-actions">
-              {post}
-              {sitOut}
-            </div>
+            {post}
+            {sitOut}
           </div>
         ),
       }}

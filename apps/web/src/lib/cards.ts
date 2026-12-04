@@ -7,8 +7,9 @@ export function cardLabel(card: string): string {
   return `${RANK_NAMES[card[0]!] ?? card[0]} of ${SUIT_NAMES[card[1]!] ?? card[1]}`;
 }
 
+/** The rank as printed on the card: the design writes ten as "T" (H2). Screen readers get "Ten" from cardLabel. */
 export function rankText(card: string): string {
-  return card[0] === "T" ? "10" : card[0]!;
+  return card[0]!;
 }
 
 /** The suit glyph with the text-presentation selector (U+FE0E), so no platform draws it as a colour emoji. */

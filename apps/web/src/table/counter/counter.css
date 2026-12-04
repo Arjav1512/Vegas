@@ -336,3 +336,55 @@ p.t-felt-note {
 .t-paused__card {
   position: absolute;
 }
+
+/* After the hand (H1, H2): next-hand countdown and Sit out next hand. */
+.t-after {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.t-next {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.t-next .c-status__kicker {
+  margin: 0;
+}
+.t-next__time {
+  font: var(--type-num-stack);
+  letter-spacing: var(--type-num-stack-tracking);
+}
+.t-next--phone {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.t-next--phone .t-next__time {
+  font: 500 20px/24px var(--font-mono);
+}
+.t-phone-status--result {
+  top: 124px;
+}
+.t-phone-status--result .c-status--compact .c-status__title {
+  font: 600 18px/24px var(--font-sans);
+}
+.t-phone-status--result .c-status--compact .c-status__line {
+  margin-top: var(--space-3);
+}
+.t-phone-after {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 214px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.t-trail {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: var(--z-chip-flight);
+}

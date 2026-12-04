@@ -2,7 +2,7 @@
 // Pure: no React, no DOM, no clocks (callers pass `now`). The screen components render these models.
 import type { TableView } from "@vegas/protocol";
 import { winningCards } from "../lib/cuePlan";
-import { boardWinner } from "./hand";
+import { boardWinner, resultLines as resultLinesFor } from "./hand";
 
 type Hand = NonNullable<TableView["hand"]>;
 type HandSeat = Hand["seats"][number];
@@ -251,4 +251,88 @@ export function presetLabel(label: string, potLimit: boolean): string {
   if (label === "¾ Pot") return "¾ pot";
   if (label === "Max") return potLimit ? "Pot" : "Max";
   return label;
+}
+
+export interface ResultText {
+  readonly kicker: string;
+  readonly title: string;
+  readonly line: string;
+  /** Desktop wording when it differs (H2). */
+  readonly longLine?: string;
+}
+
+/**
+ * The console's words after a hand (H1, H2): "Maya wins 240 · Flush, ace high beats your pair of kings.",
+ * "Split pot · You and Raj tie. 300 splits two ways, 150 each.". SPEC-GAP: runs and boards (H4, V4 later) list every
+ * result line; other cases not drawn (you win, everyone folded) follow the same shape.
+ */
+export function resultText(view: TableView): ResultText | null {
+  const hand = view.hand;
+  const r = hand?.result;
+  if (!hand || !r) return null;
+  const n = names(view);
+  const won = winnings(view);
+  const winners = [...won.keys()];
+  const me = view.you.seat;
+  const showdown = r.endedBy === "SHOWDOWN";
+  const main = r.pots[0]?.portions[0];
+  const handName = showdown ? (main?.handName ?? "") : "";
+  const kicker = showdown ? "Showdown" : "Hand over";
+  if (r.runs > 1 || hand.boards.length > 1 || r.pots.length > 1) {
+    const total = r.pots.reduce((a, p) => a + p.amount, 0);
+    return { kicker, title: `Pot ${total}`, line: lines(view).join(" ") };
+  }
+  const name = (s: number) => (s === me ? "You" : (n.get(s) ?? `Seat ${s}`));
+  if (winners.length > 1) {
+    const total = winners.reduce((a, w) => a + (won.get(w) ?? 0), 0);
+    const each = won.get(winners[0]!) ?? 0;
+    const who = winners.map(name);
+    const ways = winners.length === 2 ? "two" : String(winners.length);
+    const both = who.slice(0, -1).join(", ") + ` and ${who.at(-1)}`;
+    const split = `${total} splits ${ways} ways, ${each} each.`;
+    const phrase = showdown ? handPhrase(handName) : null;
+    return {
+      kicker,
+      title: "Split pot",
+      line: `${both} tie. ${split}`,
+      // H2 desktop has room for the hand: "You and Raj both have a queen-high straight."
+      ...(phrase ? { longLine: `${both} ${winners.length === 2 ? "both" : "all"} have ${phrase}. ${split}` } : {}),
+    };
+  }
+  const w = winners[0];
+  if (w === undefined) return { kicker, title: "Hand over", line: "" };
+  const amount = won.get(w) ?? 0;
+  if (w === me) return { kicker, title: `You win ${amount}`, line: showdown ? `${handName}.` : "Everyone else folded." };
+  const mine = view.you.handLabel && showdown && hand.seats.find((x) => x.seat === me && !x.folded) ? view.you.handLabel : null;
+  const line = !showdown ? "Everyone else folded." : mine ? `${handName} beats your ${mine.charAt(0).toLowerCase()}${mine.slice(1)}.` : `${handName}.`;
+  return { kicker, title: `${name(w)} wins ${amount}`, line };
+}
+
+function lines(view: TableView): string[] {
+  // Kept here so the console can list runs and boards until H4 and V4 are rebuilt.
+  return resultLinesFor(view);
+}
+
+/** What you won in the hand just played (0 when nothing). */
+export function heroWon(view: TableView): number {
+  return view.you.seat === null ? 0 : (winnings(view).get(view.you.seat) ?? 0);
+}
+
+/**
+ * Desktop hand label on two lines (H2: "Straight" / "Queen high"); the phone keeps one line ("Straight, queen high").
+ * SPEC-GAP: H1 shows a kicker line ("Ace kicker") the server does not send; it is left out.
+ */
+export function splitHandLabel(label: string): { label: string; sub?: string } {
+  const i = label.indexOf(", ");
+  if (i < 0) return { label };
+  const rest = label.slice(i + 2);
+  return { label: label.slice(0, i), sub: rest.charAt(0).toUpperCase() + rest.slice(1) };
+}
+
+/** "Straight, queen high" -> "a queen-high straight" (H2 desktop: "You and Raj both have a queen-high straight."). */
+export function handPhrase(handName: string): string | null {
+  const m = /^(.+), (\w+) high$/.exec(handName);
+  if (!m) return null;
+  const words = `${m[2]!.toLowerCase()}-high ${m[1]!.toLowerCase()}`;
+  return `${/^[aeiou8]/.test(words) ? "an" : "a"} ${words}`;
 }

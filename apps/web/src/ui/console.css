@@ -607,3 +607,17 @@
   margin-top: var(--space-6);
   font-size: 13px;
 }
+
+/* Phone hand info: stack and its amount pill on one line (H2 phone), the label under them. */
+.c-hand--phone .c-hand__info {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: var(--space-4);
+}
+.c-hand--phone .c-hand__info > :not(.c-hand__stack):not(.c-hand__pill) {
+  grid-column: 1 / -1;
+}
+.c-hand--phone .c-hand__pill {
+  height: auto;
+}

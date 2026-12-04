@@ -3,10 +3,10 @@
 // comes from the TableView and the models in game/, and every action goes out through the callbacks.
 import type { TableView } from "@vegas/protocol";
 import type { CSSProperties, ReactNode } from "react";
-import { anchorSeat, betCenter, seatSlots, slotCenter, type Frame } from "../../game/seating";
-import { bets, boardModel, gameLabel, potModel, seatModel } from "../../game/tableModel";
+import { anchorSeat, betCenter, consoleCenter, seatSlots, slotCenter, type Frame } from "../../game/seating";
+import { bets, boardModel, gameLabel, potModel, seatModel, winnings } from "../../game/tableModel";
 import { LAYOUT } from "../../styles/tokens";
-import { BetChip, Board } from "../../ui/cards";
+import { BetChip, Board, ChipTrail } from "../../ui/cards";
 import { Pot, Seat, SeatPlate, TableFelt } from "../../ui/table";
 import { PausedCard, ReconnectingBanner } from "../../ui/panels";
 import { TableConsole, type TableConsoleProps } from "./TableConsole";
@@ -79,7 +79,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
       >
         <TableFelt phone={phone} />
         {pot && (
-          <div data-testid="pot" className="t-pot" style={result ? at(L.pot.centerX, phone ? 262 : 290, { transform: "translateX(-50%)" }) : at(L.pot.centerX, L.pot.centerY, { transform: "translate(-50%, -50%)" })}>
+          <div data-testid="pot" className="t-pot" style={result ? at(L.pot.centerX, phone ? 229 : 252, { transform: "translateX(-50%)" }) : at(L.pot.centerX, L.pot.centerY, { transform: "translate(-50%, -50%)" })}>
             <Pot phone={phone} label={pot.label} amount={pot.amount} tone={pot.tone} hand={pot.hand} />
           </div>
         )}
@@ -144,6 +144,17 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
             </div>
           );
         })}
+        {/* Chips to winner (chip-trail.md): from the pot to each winning seat, once per hand. Hidden with motion off. */}
+        {view.hand?.result &&
+          [...winnings(view).keys()].map((seat) => {
+            const slot = slots.get(seat);
+            const to = slot ? slotCenter(frame, slot) : consoleCenter(frame);
+            return (
+              <span key={`${view.handNumber}-${seat}`} className="t-trail">
+                <ChipTrail animate phone={phone} from={[L.pot.centerX, L.pot.centerY]} to={[to.x, to.y]} />
+              </span>
+            );
+          })}
         {effects && <div className="t-fx">{effects}</div>}
         <div className="t-console" data-testid={view.you.seat !== null ? "hero" : "console"} style={at(L.console.left, L.console.top)}>
           <TableConsole {...consoleProps} view={view} frame={frame} now={now} dimmed={paused || reconnecting} />

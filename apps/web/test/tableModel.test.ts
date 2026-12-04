@@ -2,7 +2,7 @@
 // screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
 import { describe, expect, it } from "vitest";
 import { anchorSeat, betCenter, seatSlots, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
-import { bets, boardModel, consoleMode, facingLine, orderLine, potModel, presetLabel, seatModel, toCall } from "../src/game/tableModel";
+import { bets, boardModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, presetLabel, resultText, seatModel, splitHandLabel, toCall } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
 
 const s6 = SCREENS.S6PreActions!.view;
@@ -75,5 +75,33 @@ describe("raise preset labels", () => {
   it("use the design's words, and call the pot-limit ceiling Pot", () => {
     expect(["Min", "½ Pot", "¾ Pot", "Max", "All-in"].map((l) => presetLabel(l, true))).toEqual(["Min", "½ pot", "¾ pot", "Pot", "All-in"]);
     expect(presetLabel("Max", false)).toBe("Max");
+  });
+});
+
+describe("after the hand (H1, H2)", () => {
+  it("H1: someone else wins at showdown", () => {
+    const v = SCREENS.H1Showdown!.view;
+    expect(consoleMode(v)).toBe("after-hand");
+    expect(resultText(v)).toEqual({ kicker: "Showdown", title: "Maya wins 240", line: "Flush, ace high beats your pair of kings." });
+    expect(heroWon(v)).toBe(0);
+  });
+
+  it("H2: a split pot names everyone who tied; desktop adds the hand", () => {
+    const v = SCREENS.H2SplitPot!.view;
+    expect(resultText(v)).toEqual({
+      kicker: "Showdown",
+      title: "Split pot",
+      line: "You and Raj tie. 300 splits two ways, 150 each.",
+      longLine: "You and Raj both have a queen-high straight. 300 splits two ways, 150 each.",
+    });
+    expect(heroWon(v)).toBe(150);
+  });
+
+  it("hand labels split on desktop; hand phrases read naturally", () => {
+    expect(splitHandLabel("Straight, queen high")).toEqual({ label: "Straight", sub: "Queen high" });
+    expect(splitHandLabel("Pair of kings")).toEqual({ label: "Pair of kings" });
+    expect(handPhrase("Straight, queen high")).toBe("a queen-high straight");
+    expect(handPhrase("Flush, ace high")).toBe("an ace-high flush");
+    expect(handPhrase("Full house, kings full of nines")).toBeNull();
   });
 });

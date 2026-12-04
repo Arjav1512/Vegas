@@ -420,7 +420,8 @@
 .c-plate__cards {
   position: absolute;
   left: 50%;
-  top: -12px;
+  /* With the -8 lift of cards that played, they rise 12 above the plate (seat-plate.md). */
+  top: -4px;
   transform: translateX(-50%);
   z-index: 1;
   display: flex;
