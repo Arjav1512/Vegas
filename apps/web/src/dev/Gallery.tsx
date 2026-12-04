@@ -21,6 +21,7 @@ import {
   PausedCard,
   ReconnectingBanner,
   SeatRequestFrame,
+  ShortcutSheet,
   Sheet,
   Toast,
 } from "../ui/panels";
@@ -345,7 +346,7 @@ const SECTIONS: Section[] = [
       { file: SF, crop: [0, 800, 1440, 400], caption: "themes" },
       { file: SF, crop: [0, 1660, 1440, 1140], caption: "typography" },
     ],
-    gaps: ["minus icon (raise −/+ buttons) is not in foundations §5; drawn as the plus icon's horizontal stroke", "The '?' shortcut sheet is not designed (foundations §7.3): not built"],
+    gaps: ["minus icon (raise −/+ buttons) is not in foundations §5; drawn as the plus icon's horizontal stroke", "The '?' shortcut sheet is not designed (foundations §7.3): built from Dialog + key labels, desktop only (see Built but not in the design)"],
     desktop: () => (
       <>
         <h4 className="g-h4">Icons (foundations §5) · 20 px, stroke 1.7</h4>
@@ -391,7 +392,7 @@ const SECTIONS: Section[] = [
     title: "Button",
     spec: "button.md",
     refs: [{ file: SC, crop: [40, 165, 1380, 345], caption: "button states" }],
-    gaps: ["Danger hover text colour is not a token: dangerText is used", "Hero size font (17) taken from the action slots spec"],
+    gaps: ["Danger hover / pressed colours: derived token in tokens.json, pending designer confirmation", "Hero size font (17) taken from the action slots spec"],
     desktop: () => (
       <>
         <div className="g-matrix">
@@ -525,7 +526,7 @@ const SECTIONS: Section[] = [
     desktop: () => <SegmentedDemo />,
     phone: () => <SegmentedDemo phone />,
   },
-  { id: "switch", title: "Switch", spec: "switch.md", refs: [{ file: SC, crop: [500, 1100, 380, 160] }], gaps: ["Off-hover track colour is not a token: linePopover is used"], desktop: () => <SwitchDemo />, phone: "same" },
+  { id: "switch", title: "Switch", spec: "switch.md", refs: [{ file: SC, crop: [500, 1100, 380, 160] }], gaps: ["Off-hover track colour: derived token in tokens.json, pending designer confirmation"], desktop: () => <SwitchDemo />, phone: "same" },
   {
     id: "pre-action",
     title: "Pre-action toggle",
@@ -828,7 +829,7 @@ const SECTIONS: Section[] = [
       { file: SF, crop: [40, 1450, 420, 180], caption: "backs per theme" },
       { file: "S6PreActionsDesktop", crop: [1120, 250, 260, 160] },
     ],
-    gaps: ["Stripe colour (white at 6%) is not a token: text1 at 6%", "Phone fans for 3 and 4 backs are not given: scaled from desktop"],
+    gaps: ["Stripe colour: derived token in tokens.json, pending designer confirmation", "Phone fans for 3 and 4 backs are not given: scaled from desktop"],
     desktop: () => (
       <Grid>
         {[2, 3, 4].map((n) => (
@@ -914,7 +915,7 @@ const SECTIONS: Section[] = [
       { file: "S6PreActionsDesktop", caption: "desktop frame" },
       { file: "S6PreActionsPhone", caption: "phone frame" },
     ],
-    gaps: ["Front-edge shadow colours (white .2 / black .6) are not tokens: text1 20% and bg 60%"],
+    gaps: ["Front-edge highlight and shadow colours: derived token in tokens.json, pending designer confirmation"],
     desktop: () => (
       <Stage w={1440} h={640} scale={0.5}>
         <TableFelt />
@@ -1343,7 +1344,7 @@ const SECTIONS: Section[] = [
       { file: "V1bPLOAllInDesktop", crop: [120, 628, 1200, 248], caption: "PLO short stack" },
       { file: "V1PLOTurnPhone", crop: [0, 480, 390, 364], caption: "phone" },
     ],
-    gaps: ["Slider under-stroke and track colours are not tokens: bg and surface2Hover", "Slider highlight white .09 is not a token: text1 at 9%"],
+    gaps: ["Slider under-stroke, track and highlight colours: derived token in tokens.json, pending designer confirmation"],
     desktop: () => (
       <>
         <Cell label="NLH (drag the slider)" wide>
@@ -1606,7 +1607,7 @@ const SECTIONS: Section[] = [
       { file: SC, crop: [40, 1770, 1220, 104] },
       { file: "E3ToastsDesktop", crop: [0, 50, 360, 260] },
     ],
-    gaps: ["Success / warning / error disc tints (.14) are not tokens: accent, warning and danger at 14%"],
+    gaps: ["Success / warning / error disc tints: derived token in tokens.json, pending designer confirmation"],
     desktop: () => (
       <Grid>
         <Toast kind="success">Invite link copied</Toast>
@@ -1752,7 +1753,7 @@ const SECTIONS: Section[] = [
       { file: "P11ChatDesktop", crop: [1000, 60, 440, 580] },
       { file: "P11dChatWatchingDesktop", crop: [1000, 520, 440, 120], caption: "read-only" },
     ],
-    gaps: ["Mine bubble tint .12 / border .3 are not tokens: accent at 12% / 30%"],
+    gaps: ["Mine bubble tint and border: derived token in tokens.json, pending designer confirmation"],
     desktop: () => <ChatDemo />,
     phone: () => <ChatDemo />,
   },
@@ -1764,7 +1765,7 @@ const SECTIONS: Section[] = [
       { file: "P4SettingsPrefsDesktop", crop: [1000, 180, 440, 140], caption: "theme cards" },
       { file: "E2CreateTableDesktop", crop: [100, 200, 760, 300], caption: "variant cards" },
     ],
-    gaps: ["Variant card selected tint .06 is not a token: accent at 6%"],
+    gaps: ["Variant card selected tint: derived token in tokens.json, pending designer confirmation"],
     desktop: () => <ThemeCardsDemo />,
     phone: () => <ThemeCardsDemo phone />,
   },
@@ -1836,9 +1837,19 @@ const SECTIONS: Section[] = [
       "Settings the design does not draw (RQ-75): built from the closest component in the matching section",
       "Preferences 'Larger cards' and 'Keyboard shortcuts' (RQ-76)",
       "Added-chips approval card (RQ-69)",
-      "Shortcut sheet ('?'): not designed, not built",
+      "Shortcut sheet ('?'): not designed; built from Dialog and key labels, desktop only",
     ],
-    desktop: () => <NotInDesignDemo />,
+    desktop: () => (
+      <>
+        <NotInDesignDemo />
+        <h4 className="g-h4">
+          Keyboard shortcut sheet (?) <span className="g-gap">SPEC-GAP</span>
+        </h4>
+        <div className="g-frame" style={{ width: 620, height: 640 }}>
+          <ShortcutSheet contained onClose={() => {}} />
+        </div>
+      </>
+    ),
     phone: "same",
   },
 ];

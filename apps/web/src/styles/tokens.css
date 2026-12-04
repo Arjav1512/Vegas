@@ -70,6 +70,24 @@
   --color-rail-gradient-phone: linear-gradient(180deg, #2c3137 0%, #181b1f 28%, #101215 100%);
   --color-front-edge-gradient: linear-gradient(180deg, #353b42, #15181b);
   --color-felt-inner-line: rgba(255,255,255,0.055);
+  --color-danger-text-hover: #ff9c9c;
+  --color-danger-border-hover: rgba(255,107,107,0.6);
+  --color-danger-surface-pressed: rgba(255,107,107,0.24);
+  --color-danger-tint14: rgba(255,107,107,0.14);
+  --color-warning-tint10: rgba(232,180,92,0.1);
+  --color-warning-border35: rgba(232,180,92,0.35);
+  --color-warning-tint14: rgba(232,180,92,0.14);
+  --color-switch-track-off-hover: #353b42;
+  --color-segment-highlight: rgba(255,255,255,0.06);
+  --color-card-back-stripe: rgba(255,255,255,0.06);
+  --color-slider-under-stroke: #050607;
+  --color-slider-track: #1d2126;
+  --color-slider-highlight: rgba(255,255,255,0.09);
+  --color-front-edge-highlight: rgba(255,255,255,0.2);
+  --color-front-edge-shadow: rgba(0,0,0,0.6);
+  --color-seat-plate-empty-bg: rgba(10,11,13,0.7);
+  --color-action-banner-bg: rgba(16,18,21,0.92);
+  --color-prize-ring: rgba(240,200,110,0.06);
   --space-0: 0;
   --space-1: 2px;
   --space-2: 4px;
@@ -461,6 +479,10 @@
   --focus-ring: #5ee3a1;
   --felt-gradient: radial-gradient(ellipse 70% 95% at 50% 100%, #15392f 0%, #0e2a22 55%, #0a1f19 100%);
   --felt-gradient-phone: radial-gradient(ellipse 80% 90% at 50% 100%, #15392f 0%, #0e2a22 55%, #0a1f19 100%);
+  --accent-tint-06: rgba(94,227,161,0.06);
+  --accent-tint-12: rgba(94,227,161,0.12);
+  --accent-tint-14: rgba(94,227,161,0.14);
+  --accent-border-30: rgba(94,227,161,0.3);
 }
 
 [data-theme="oxblood"] {
@@ -482,6 +504,10 @@
   --focus-ring: #e8b45c;
   --felt-gradient: radial-gradient(ellipse 70% 95% at 50% 100%, #4a1a22 0%, #34111a 55%, #240b11 100%);
   --felt-gradient-phone: radial-gradient(ellipse 80% 90% at 50% 100%, #4a1a22 0%, #34111a 55%, #240b11 100%);
+  --accent-tint-06: rgba(232,180,92,0.06);
+  --accent-tint-12: rgba(232,180,92,0.12);
+  --accent-tint-14: rgba(232,180,92,0.14);
+  --accent-border-30: rgba(232,180,92,0.3);
 }
 
 [data-theme="ink"] {
@@ -503,6 +529,10 @@
   --focus-ring: #8ab4ff;
   --felt-gradient: radial-gradient(ellipse 70% 95% at 50% 100%, #1a345e 0%, #122544 55%, #0b1830 100%);
   --felt-gradient-phone: radial-gradient(ellipse 80% 90% at 50% 100%, #1a345e 0%, #122544 55%, #0b1830 100%);
+  --accent-tint-06: rgba(138,180,255,0.06);
+  --accent-tint-12: rgba(138,180,255,0.12);
+  --accent-tint-14: rgba(138,180,255,0.14);
+  --accent-border-30: rgba(138,180,255,0.3);
 }
 
 [data-theme="carbon"] {
@@ -524,6 +554,10 @@
   --focus-ring: #ededef;
   --felt-gradient: radial-gradient(ellipse 70% 95% at 50% 100%, #202227 0%, #17181c 55%, #111215 100%);
   --felt-gradient-phone: radial-gradient(ellipse 80% 90% at 50% 100%, #202227 0%, #17181c 55%, #111215 100%);
+  --accent-tint-06: rgba(237,237,239,0.06);
+  --accent-tint-12: rgba(237,237,239,0.12);
+  --accent-tint-14: rgba(237,237,239,0.14);
+  --accent-border-30: rgba(237,237,239,0.3);
 }
 
 [data-motion="off"] {

@@ -321,9 +321,9 @@
 .c-dialog--prize {
   background: var(--color-prize-surface);
   border-color: var(--color-prize-border);
-  /* Spec: ring 6px rgba(240,200,110,.06) = prize at 6%. */
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
   box-shadow:
-    0 0 0 6px color-mix(in srgb, var(--color-prize) 6%, transparent),
+    0 0 0 6px var(--color-prize-ring),
     var(--shadow-dialog);
   animation: c-prize-in calc(var(--duration-xl) * var(--motion-speed)) var(--ease-spring) both;
 }
@@ -519,8 +519,8 @@
 }
 .c-toast--success .c-toast__disc {
   color: var(--accent);
-  /* Spec: accent tint .14. SPEC-GAP: no 14% accent tint token; accent at 14% via color-mix. */
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
+  background: var(--accent-tint-14);
 }
 .c-toast--info .c-toast__disc {
   color: var(--color-info);
@@ -528,11 +528,11 @@
 }
 .c-toast--warning .c-toast__disc {
   color: var(--color-warning);
-  background: color-mix(in srgb, var(--color-warning) 14%, transparent);
+  background: var(--color-warning-tint14);
 }
 .c-toast--error .c-toast__disc {
   color: var(--color-danger-text);
-  background: color-mix(in srgb, var(--color-danger) 14%, transparent);
+  background: var(--color-danger-tint14);
 }
 .c-toast__text {
   flex: 1;
@@ -576,8 +576,8 @@
   height: 40px;
   padding: 0 var(--space-7) 0 var(--space-4);
   border-radius: var(--radius-pill);
-  /* Spec: rgba(16,18,21,.92) = panel at 92%. */
-  background: color-mix(in srgb, var(--color-panel) 92%, transparent);
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
+  background: var(--color-action-banner-bg);
   border: var(--border-hairline) solid var(--color-line-strong);
   animation: c-banner-in var(--t-m) var(--ease-enter) both;
 }
@@ -769,4 +769,37 @@
 .c-seatreq__presets {
   display: flex;
   gap: var(--space-4);
+}
+
+/* ------------------------------------------------------------------ Shortcut sheet (SPEC-GAP: not designed) */
+.c-shortcuts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 var(--space-12);
+  max-height: 520px;
+  overflow-y: auto;
+}
+.c-shortcuts__group .c-section {
+  margin-top: var(--space-8);
+}
+.c-shortcuts__list {
+  margin: 0;
+}
+.c-shortcuts__row {
+  display: grid;
+  grid-template-columns: 112px 1fr;
+  align-items: baseline;
+  gap: var(--space-4);
+  padding: var(--space-2) 0;
+}
+.c-shortcuts__row dt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--color-text1);
+}
+.c-shortcuts__row dd {
+  margin: 0;
+  font: var(--type-body-s);
+  color: var(--color-text2);
 }

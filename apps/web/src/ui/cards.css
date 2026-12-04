@@ -168,9 +168,9 @@
   height: 22px;
   border-radius: 3px;
   border: var(--border-medium) solid var(--card-back-border);
-  /* Pattern spec: rgba(255,255,255,.06) stripes. SPEC-GAP: white is not a token; text1 at 6% is used. */
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
   background:
-    repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, var(--color-text1) 6%, transparent) 6px 9px),
+    repeating-linear-gradient(45deg, transparent 0 6px, var(--color-card-back-stripe) 6px 9px),
     var(--card-back);
 }
 .c-backs--phone .c-back {

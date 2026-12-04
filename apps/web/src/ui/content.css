@@ -321,9 +321,9 @@
 }
 .c-msg.is-mine .c-msg__bubble {
   border-radius: 14px 14px 4px 14px;
-  /* Spec: accent tint .12 and border accent .3. SPEC-GAP: no 12% tint / 30% border tokens; color-mix of accent. */
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
+  background: var(--accent-tint-12);
+  border-color: var(--accent-border-30);
 }
 .c-msg__name {
   font: 600 12px/16px var(--font-sans);
@@ -459,8 +459,8 @@
 .c-variant-card.is-on {
   border: var(--border-strong) solid var(--accent);
   padding: 11px 13px;
-  /* Spec: tint .06. SPEC-GAP: no 6% accent tint token; accent at 6%. */
-  background: color-mix(in srgb, var(--accent) 6%, var(--color-surface2));
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
+  background: linear-gradient(var(--accent-tint-06), var(--accent-tint-06)), var(--color-surface2);
 }
 .c-variant-card__radio {
   flex: none;

@@ -150,18 +150,18 @@
   stroke-linecap: round;
 }
 .c-slider__under {
-  /* SPEC-GAP: under-stroke #050607 is not a token; bg is used. */
-  stroke: var(--color-bg);
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
+  stroke: var(--color-slider-under-stroke);
   stroke-width: 18;
 }
 .c-slider__track {
-  /* SPEC-GAP: track #1d2126 is not a token; surface2Hover (#1b1f24) is used. */
-  stroke: var(--color-surface2-hover);
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
+  stroke: var(--color-slider-track);
   stroke-width: 14;
 }
 .c-slider__shine {
-  /* Spec: highlight rgba(255,255,255,.09). SPEC-GAP: white is not a token; text1 at 9% is used. */
-  stroke: color-mix(in srgb, var(--color-text1) 9%, transparent);
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
+  stroke: var(--color-slider-highlight);
   stroke-width: 1.5;
 }
 .c-slider__fill {

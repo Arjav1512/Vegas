@@ -2,7 +2,7 @@
 // Banners, Notice cards, Seat request. Specs: docs/design-system/components/{header,drawer,sheet,dialog,float-panel,
 // menu,toast,banner,notice-card,seat-request}.md.
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import { Button, IconButton, Segmented, Spinner, cx, type SegmentOption } from "./controls";
+import { Button, IconButton, Kbd, Segmented, Spinner, cx, type SegmentOption } from "./controls";
 import { Icon, type IconName } from "./Icon";
 import { Avatar } from "./table";
 import "./panels.css";
@@ -575,5 +575,46 @@ export function SeatRequestFrame({ seat, host, onCancel, onRequest, phone, child
         </Button>
       </div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- Keyboard shortcut sheet
+
+// SPEC-GAP: the '?' shortcut sheet is not designed (foundations §7.3). Built from the Dialog and key labels (kbd),
+// desktop only, listing exactly the keys in foundations §7.3. Owner decision 2026-12-04.
+export const SHORTCUTS: ReadonlyArray<{ readonly context: string; readonly keys: ReadonlyArray<readonly [string, string]> }> = [
+  { context: "Your turn", keys: [["F", "Fold"], ["C", "Check or call"], ["R", "Raise (focus moves to the amount)"], ["Enter", "Confirm raise"], ["Esc", "Cancel raise"]] },
+  { context: "Raise amount", keys: [["← →  − +", "One big blind less or more"], ["PageDown PageUp", "Previous or next preset"], ["Home", "Minimum"], ["End", "Maximum (pot in PLO, all-in in NLH)"]] },
+  { context: "Pre-actions, no bet", keys: [["F", "Check / Fold"], ["K", "Check"], ["C", "Call any"]] },
+  { context: "Pre-actions, facing a bet", keys: [["F", "Fold"], ["C", "Call the amount"], ["A", "Call any"]] },
+  { context: "Run it twice vote", keys: [["2", "Twice"], ["1", "Once"]] },
+  { context: "Pineapple discard", keys: [["1 2 3", "Select a card"], ["D", "Discard"]] },
+  { context: "Sitting out", keys: [["Enter", "Sit back in"]] },
+  { context: "Anywhere", keys: [["Esc", "Close the top panel or dialog"], ["?", "This sheet"]] },
+];
+
+export function ShortcutSheet({ onClose, contained }: { readonly onClose?: (() => void) | undefined; readonly contained?: boolean | undefined }) {
+  return (
+    <Dialog title="Keyboard shortcuts" onClose={onClose} contained={contained} width={560}>
+      <div className="c-shortcuts">
+        {SHORTCUTS.map((g) => (
+          <section key={g.context} className="c-shortcuts__group">
+            <h3 className="c-section">{g.context}</h3>
+            <dl className="c-shortcuts__list">
+              {g.keys.map(([k, what]) => (
+                <div key={k + what} className="c-shortcuts__row">
+                  <dt>
+                    {k.split(/\s{2}|\s(?=\S)/).map((part) => (
+                      <Kbd key={part}>{part}</Kbd>
+                    ))}
+                  </dt>
+                  <dd>{what}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+    </Dialog>
   );
 }

@@ -118,13 +118,14 @@
 .c-btn--danger:hover:not(:disabled),
 .c-btn--danger[data-force="hover"] {
   background: var(--color-danger-surface-hover);
-  /* Spec: border rgba(255,107,107,.6) = danger at 60%. SPEC-GAP: hover text #ff9c9c is not a token; uses dangerText. */
-  border-color: color-mix(in srgb, var(--color-danger) 60%, transparent);
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
+  border-color: var(--color-danger-border-hover);
+  color: var(--color-danger-text-hover);
 }
 .c-btn--danger:active:not(:disabled),
 .c-btn--danger[data-force="pressed"] {
-  /* Spec: rgba(255,107,107,.24) = danger at 24%. */
-  background: color-mix(in srgb, var(--color-danger) 24%, transparent);
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
+  background: var(--color-danger-surface-pressed);
 }
 
 .c-btn:disabled {
@@ -254,8 +255,8 @@
   width: calc((100% - 6px - (var(--n) - 1) * 2px) / var(--n));
   border-radius: var(--radius-seg-item);
   background: var(--color-surface3);
-  /* SPEC-GAP: selected-segment highlight rgba(255,255,255,.06) is not a token; drawn with text1 at 6%. */
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-text1) 6%, transparent);
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
+  box-shadow: inset 0 1px 0 var(--color-segment-highlight);
   transform: translateX(calc(var(--i) * (100% + 2px)));
   transition: transform var(--t-s) var(--ease-standard);
 }
@@ -291,7 +292,7 @@
 }
 .c-seg--inline .c-seg__item.is-on {
   background: var(--color-surface3);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--color-text1) 6%, transparent);
+  box-shadow: inset 0 1px 0 var(--color-segment-highlight);
 }
 .c-seg__item:focus-visible {
   box-shadow: none;
@@ -355,8 +356,8 @@
 }
 .c-switch:hover:not(:disabled):not(.is-on),
 .c-switch[data-force="hover"]:not(.is-on) {
-  /* SPEC-GAP: off-hover track #353b42 is not a token; uses linePopover. */
-  background: var(--color-line-popover);
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
+  background: var(--color-switch-track-off-hover);
 }
 .c-switch.is-on:hover:not(:disabled),
 .c-switch.is-on[data-force="hover"] {
@@ -431,9 +432,9 @@
 }
 .c-tag--warning {
   color: var(--color-warning);
-  /* Spec: rgba(232,180,92,.1) and .35 = warning at 10% / 35%. */
-  background: color-mix(in srgb, var(--color-warning) 10%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-warning) 35%, transparent);
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
+  background: var(--color-warning-tint10);
+  box-shadow: inset 0 0 0 1px var(--color-warning-border35);
 }
 
 /* ------------------------------------------------------------------ Amount pill (amount-pill.md) */

@@ -67,6 +67,11 @@
 }
 .c-table__rail {
   background: var(--color-rail-gradient);
+}
+.c-table--phone .c-table__rail {
+  background: var(--color-rail-gradient-phone);
+}
+.c-table__rail {
   box-shadow: var(--shadow-rail);
 }
 .c-table__felt {
@@ -74,11 +79,10 @@
 }
 .c-table__edge {
   background: var(--color-front-edge-gradient);
-  /* Spec: inset rgba(255,255,255,.2) + 0 8px 16px rgba(0,0,0,.6). SPEC-GAP: white/black at those alphas are not
-     tokens; text1 at 20% and bg at 60% are used. */
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
   box-shadow:
-    inset 0 1px 0 color-mix(in srgb, var(--color-text1) 20%, transparent),
-    0 8px 16px color-mix(in srgb, var(--color-bg) 60%, transparent);
+    inset 0 1px 0 var(--color-front-edge-highlight),
+    0 8px 16px var(--color-front-edge-shadow);
 }
 
 /* ------------------------------------------------------------------ Avatar */
@@ -390,8 +394,8 @@
 }
 .c-plate--empty {
   border: var(--border-medium) dashed var(--color-line-dashed);
-  /* Spec: rgba(10,11,13,.7) = bg at 70%. */
-  background: color-mix(in srgb, var(--color-bg) 70%, transparent);
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
+  background: var(--color-seat-plate-empty-bg);
   box-shadow: none;
   cursor: pointer;
 }
