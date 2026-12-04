@@ -3,6 +3,7 @@
 import type { TableView } from "@vegas/protocol";
 import { winningCards } from "../lib/cuePlan";
 import { resultLines as resultLinesFor } from "./hand";
+import { kickerText } from "../lib/kicker";
 
 type Hand = NonNullable<TableView["hand"]>;
 type HandSeat = Hand["seats"][number];
@@ -344,7 +345,17 @@ export function resultText(view: TableView): ResultText | null {
   if (w === me) return { kicker, title: `You win ${amount}`, ...(showdown ? { line: `${handName}.` } : (short ?? { line: folded })) };
   const mine = view.you.handLabel && showdown && hand.seats.find((x) => x.seat === me && !x.folded) ? view.you.handLabel : null;
   if (!showdown && short) return { kicker, title: `${name(w)} wins ${amount}`, ...short };
-  const line = !showdown ? folded : mine ? `${handName} beats your ${mine.charAt(0).toLowerCase()}${mine.slice(1)}.` : `${handName}.`;
+  // Same hand, decided by the kicker: "Pair of kings, ace kicker beats your pair of kings, queen kicker."
+  const wk = seatKicker(view, w);
+  const yk = seatKicker(view, me);
+  const lower = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
+  const line = !showdown
+    ? folded
+    : mine && wk && yk && mine === handName && wk !== yk
+      ? `${handName}, ${lower(wk)} beats your ${lower(mine)}, ${lower(yk)}.`
+      : mine
+        ? `${handName} beats your ${lower(mine)}.`
+        : `${handName}.`;
   return { kicker, title: `${name(w)} wins ${amount}`, line };
 }
 
@@ -586,4 +597,13 @@ export function newHighHand(view: TableView): { holder: string; hand: string } |
   const h = view.highHand;
   if (!h || !view.hand?.result || h.handNumber !== view.handNumber) return null;
   return { holder: h.nickname, hand: h.handName };
+}
+
+/** A seat's kicker after a showdown on one board and run ("Ace kicker"), from its revealed best five. */
+export function seatKicker(view: TableView, seat: number | null): string | null {
+  const hand = view.hand;
+  const r = hand?.result;
+  if (seat === null || !hand || !r || r.endedBy !== "SHOWDOWN" || r.runs > 1 || hand.boards.length > 1) return null;
+  const rev = r.reveals.find((x) => x.seat === seat);
+  return rev ? kickerText(rev.handNames[0], rev.bestCards[0]) : null;
 }

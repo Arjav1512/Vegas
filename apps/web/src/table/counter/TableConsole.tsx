@@ -4,7 +4,7 @@
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { anchorSeat, type Frame } from "../../game/seating";
-import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, heroRunHands, newHighHand, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
+import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, heroRunHands, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
 import { clampAmount } from "../../lib/amount";
 import { copyText } from "../../lib/clipboard";
 import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor, type PreAction } from "../../lib/preActions";
@@ -87,9 +87,11 @@ function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label:
   const states: Record<number, "lifted"> = {};
   for (const i of lifted) states[i] = "lifted";
   const won = heroWon(view);
+  // After a showdown: "Pair of kings" over "Ace kicker" (H1).
+  const kicker = seatKicker(view, view.you.seat);
   return (
     <div data-testid="hero-cards" className="t-hand">
-      <HandPanel phone={phone} cards={cards} stack={stack} {...(over ? over : boards || !label ? {} : sub !== undefined ? { label, sub } : phone ? { label } : splitHandLabel(label))} boards={boards} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
+      <HandPanel phone={phone} cards={cards} stack={stack} {...(over ? over : boards || !label ? {} : sub !== undefined ? { label, sub } : kicker && !label.includes(", ") ? { label, sub: kicker } : phone ? { label } : splitHandLabel(label))} boards={boards} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
     </div>
   );
 }

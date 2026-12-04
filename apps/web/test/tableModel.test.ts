@@ -2,7 +2,7 @@
 // screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
 import { describe, expect, it } from "vitest";
 import { anchorSeat, betCenter, seatSlots, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
-import { bets, bombIntro, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shortHandName, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
+import { bets, bombIntro, seatKicker, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shortHandName, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
 
 const s6 = SCREENS.S6PreActions!.view;
@@ -221,5 +221,30 @@ describe("high hand (H10)", () => {
       longLine: "Four nines is the new high hand of the session. It shows in the header until someone beats it.",
     });
     expect(newHighHand({ ...v, handNumber: v.handNumber + 1 })).toBeNull();
+  });
+});
+
+describe("kickers after a showdown (owner request)", () => {
+  it("same pair, decided by the kicker: both kickers in the sentence; yours under your hand", () => {
+    const base = SCREENS.H1Showdown!.view;
+    const r = base.hand!.result!;
+    const v = {
+      ...base,
+      hand: {
+        ...base.hand!,
+        result: {
+          ...r,
+          pots: [{ ...r.pots[0]!, portions: [{ ...r.pots[0]!.portions[0]!, handName: "Pair of kings" }] }],
+          reveals: [
+            { seat: 6, cards: ["Kd", "As"], handNames: ["Pair of kings"], bestCards: [["Kh", "Kd", "As", "9s", "7h"]] },
+            { seat: 1, cards: ["Kc", "Qd"], handNames: ["Pair of kings"], bestCards: [["Kh", "Kc", "Qd", "9s", "7h"]] },
+          ],
+        },
+      },
+    };
+    expect(seatKicker(v, 1)).toBe("Queen kicker");
+    expect(resultText(v)!.line).toBe("Pair of kings, ace kicker beats your pair of kings, queen kicker.");
+    expect(seatKicker(SCREENS.H1Showdown!.view, 1)).toBe("Ace kicker");
+    expect(seatKicker(SCREENS.H4RunItTwiceResult!.view, 1)).toBeNull(); // two runs: per-run hands instead
   });
 });
