@@ -80,7 +80,7 @@ export default tseslint.config(
 
   // Node-side code: server, protocol, repo tooling and tests.
   {
-    files: ["apps/server/**/*.ts", "packages/protocol/**/*.ts", "tests/**/*.ts", "*.js", "*.ts", "apps/web/e2e/**/*.ts", "apps/web/playwright.config.ts"],
+    files: ["apps/server/**/*.ts", "packages/protocol/**/*.ts", "tests/**/*.ts", "scripts/**/*.mjs", "*.js", "*.ts", "apps/web/e2e/**/*.ts", "apps/web/playwright.config.ts"],
     languageOptions: { globals: { ...globals.node } },
   },
 

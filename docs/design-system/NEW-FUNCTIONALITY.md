@@ -22,6 +22,13 @@ Tags used in specs: `NEW` = needs new product or backend work. `DEFERRED` = desi
 | Chat and hand log docked on wide desktop (>= 1656 px), overlay on narrower windows, collapses to a rail when the acting seat is under it | Desktop layout | P10, P11 |
 | "Start a new table with these settings" | Session ended | E7 |
 
+## Accepted as NEW at the Step 0 review (owner, 2026-12-04; PRD RQ-62 to RQ-81)
+| Element | Where | Screens |
+|---|---|---|
+| "Approve added chips": host setting, off by default; requests, approvals and denials recorded in the ledger events | Settings > Players, Add chips | P3, P13 |
+| Reaction set changes to the Fluent emoji above (protocol update) | Reactions tray | P12 |
+| "Mark paid" is shared with the table and recorded in the ledger events | Ledger > Settle up, Session ended | P9, E7 |
+
 ## Deferred (later phase, design shown but do not build now)
 | Element | Where | Screens |
 |---|---|---|

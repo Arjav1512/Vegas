@@ -1,11 +1,20 @@
-/** Personal settings (design.md §5.10), kept in this browser's localStorage. Never sent to the server. */
+/**
+ * Personal settings (docs/design-system/screens/P4SettingsPrefs.md), kept in this browser's localStorage. Never sent to
+ * the server. The table theme is each viewer's own choice (RQ-41, RQ-39 as amended by RQ-62).
+ */
 import { useEffect, useState } from "react";
+import { DEFAULT_THEME, MOTION, THEMES, TOKENS, type ThemeName } from "../styles/tokens";
 
 export type AnimationSpeed = "off" | "normal" | "fast";
 
 export interface Prefs {
+  /** Table theme: felt, accent and (when matched) deck. */
+  readonly theme: ThemeName;
+  /** Use the theme's deck (Jade and Oxblood two-colour, Ink and Carbon four-colour) instead of `fourColour`. */
+  readonly matchDeck: boolean;
   readonly sound: boolean;
   readonly volume: number; // 0..1
+  /** Four-colour deck; used only when `matchDeck` is off. */
   readonly fourColour: boolean;
   readonly animation: AnimationSpeed;
   readonly largerCards: boolean;
@@ -26,7 +35,7 @@ function systemReducedMotion(): boolean {
  * motion (design.md §10), keyboard shortcuts on.
  */
 export function defaultPrefs(reducedMotion = systemReducedMotion()): Prefs {
-  return { sound: true, volume: 0.7, fourColour: false, animation: reducedMotion ? "off" : "normal", largerCards: false, largeIndex: false, shortcuts: true };
+  return { theme: DEFAULT_THEME, matchDeck: true, sound: true, volume: 0.7, fourColour: false, animation: reducedMotion ? "off" : "normal", largerCards: false, largeIndex: false, shortcuts: true };
 }
 
 export function parsePrefs(raw: string | null, reducedMotion = systemReducedMotion()): Prefs {
@@ -35,6 +44,8 @@ export function parsePrefs(raw: string | null, reducedMotion = systemReducedMoti
   try {
     const o = JSON.parse(raw) as Partial<Record<keyof Prefs, unknown>>;
     return {
+      theme: typeof o.theme === "string" && (THEMES as readonly string[]).includes(o.theme) ? (o.theme as ThemeName) : d.theme,
+      matchDeck: typeof o.matchDeck === "boolean" ? o.matchDeck : d.matchDeck,
       sound: typeof o.sound === "boolean" ? o.sound : d.sound,
       volume: typeof o.volume === "number" && o.volume >= 0 && o.volume <= 1 ? o.volume : d.volume,
       fourColour: typeof o.fourColour === "boolean" ? o.fourColour : d.fourColour,
@@ -48,9 +59,27 @@ export function parsePrefs(raw: string | null, reducedMotion = systemReducedMoti
   }
 }
 
-/** Multiplier applied to every animation duration and delay. 0 means no motion. */
+/** Multiplier applied to every animation duration and delay (motion.speedMultiplier). 0 means no motion. */
 export function speedFactor(speed: AnimationSpeed): number {
-  return speed === "off" ? 0 : speed === "fast" ? 0.55 : 1;
+  return MOTION.speedMultiplier[speed];
+}
+
+/** The deck actually drawn: the theme's deck when matched, otherwise the viewer's own choice. */
+export function effectiveFourColour(p: Prefs): boolean {
+  return p.matchDeck ? TOKENS.theme[p.theme].deck === "four-colour" : p.fourColour;
+}
+
+/**
+ * Puts the viewer's choices on the document root so the token CSS applies them: data-theme picks the
+ * theme block, data-motion the animation speed (the system's reduced-motion setting forces "off"),
+ * data-deck the suit colours, data-large-index and data-larger-cards the card faces.
+ */
+export function applyPrefsToRoot(p: Prefs, root: HTMLElement, reducedMotion = systemReducedMotion()): void {
+  root.dataset.theme = p.theme;
+  root.dataset.motion = reducedMotion ? "off" : p.animation;
+  root.dataset.deck = effectiveFourColour(p) ? "four-colour" : "two-colour";
+  root.dataset.largeIndex = String(p.largeIndex);
+  root.dataset.largerCards = String(p.largerCards);
 }
 
 const listeners = new Set<(p: Prefs) => void>();
@@ -64,7 +93,14 @@ export function getPrefs(): Prefs {
 export function setPrefs(patch: Partial<Prefs>): void {
   current = { ...getPrefs(), ...patch };
   localStorage.setItem(KEY, JSON.stringify(current));
+  if (typeof document !== "undefined") applyPrefsToRoot(current, document.documentElement);
   for (const l of listeners) l(current);
+}
+
+/** Applies the stored preferences once at startup, and again when the system's reduced-motion setting changes. */
+export function installPrefsOnRoot(): void {
+  applyPrefsToRoot(getPrefs(), document.documentElement);
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").addEventListener?.("change", () => applyPrefsToRoot(getPrefs(), document.documentElement));
 }
 
 export function usePrefs(): Prefs {

@@ -9,7 +9,9 @@ Load these when the task needs them (they are not imported, to keep context smal
 | `docs/PRD.md` | Requirements (IDs), user flows, data model, REST/WebSocket API, edge cases, open (`OQ-n`) and resolved (`RQ-n`) questions |
 | `docs/game-rules.md` | Any engine or rules work: variant framework, betting, pots, evaluation, home-game rules, test matrix §19 |
 | `docs/security.md` | Anything touching hidden information, identity (guests vs accounts), invites, fairness protocol, anti-HUD, logging, data protection |
-| `docs/design.md` | Any UI work: layouts, seat slots, action bar, table states, themes and tokens, accessibility |
+| `docs/design-system/` | **Any UI work.** The Counter design system is the source of truth: `README.md` (developer rules: tokens only, never invent styles, `// SPEC-GAP:`), `tokens.json`, `foundations.md`, `components/`, `screens/`, `reference/` PNGs, `icons/`, `NEW-FUNCTIONALITY.md` |
+| `docs/design.md` | Product-level UI principles and history; for visuals the design system wins |
+| `docs/asset-licenses.md` | Before adding any font, emoji, image or sound that Vegas did not create |
 | `docs/architecture.md` | Component boundaries and data flow |
 | `docs/technical-decisions.md` + `docs/adr/` | Before using any language, framework, library, database or vendor |
 | `docs/mvp-plan.md` | Choosing or scoping a task; phase exit criteria |

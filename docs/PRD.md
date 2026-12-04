@@ -706,7 +706,7 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-36 | Own stats timing | Updated only after the session ends |
 | RQ-37 | All-in EV | Allowed: a stat, not coaching |
 | RQ-38 | Export | PokerStars format for NLHE and PLO; Vegas JSON for all; best-effort text for Pineapple and DBO |
-| RQ-39 | Default theme | Classic red |
+| RQ-39 | Default theme | Classic red. *Superseded by RQ-62: Jade* |
 | RQ-40 | Layout selection | By aspect ratio |
 | RQ-41 | Host theme control | Club logo yes; theme is each viewer's choice |
 | RQ-42 | CODEOWNERS | `@Arjav1512` |
@@ -729,6 +729,26 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-59 | Provably fair shuffle (2026-12-03) | Its own branch, right after the table-experience branch |
 | RQ-61 | Age gate removed (2026-12-03) | No "I am 18 or older" checkbox anywhere: not on create table, the seat popover, guest join or sign-up; the protocol has no age field. It added friction and is not needed for a play-money game among friends (supersedes RQ-11) |
 | RQ-60 | Player chat (2026-12-03) | Now in scope (replaces RQ-48): rate limited, host can mute, guests per host setting, deleted at session end |
+| RQ-62 | Counter design system (2026-12-04) | `docs/design-system/` is the source of truth for the UI and replaces the earlier look in `design.md`. Themes Jade (default, replaces RQ-39's classic red), Oxblood, Ink and Carbon ship now, each viewer's own choice (RQ-41 unchanged) |
+| RQ-63 | Hand log during play (2026-12-04) | Finished hands appear in the hand log only while the live log is on; with it off, only the last hand's summary (INV-9 and E24 unchanged) |
+| RQ-64 | Fairness claims (2026-12-04) | The landing page's "Provably fair shuffle" point and the results page's "Shuffles are now verifiable" stay hidden until the verifiable shuffle ships |
+| RQ-65 | Own hand label wording (2026-12-04) | Made-hand names only ("Pair of kings"), never board-relative terms like "Top pair" (INV-8) |
+| RQ-66 | Rising blinds wording (2026-12-04) | Keep the ladder; level lengths 15 / 20 / 30 minutes; subtitle "Blinds rise every level" |
+| RQ-67 | Timer choices (2026-12-04) | Action timer 15 / 20 / 30 s, time bank Off / 30 / 60 s; defaults stay 30 s and 60 s; time bank refills every 10 hands (fixed) |
+| RQ-68 | Who can chat (2026-12-04) | "Everyone / Hosts only" (today's guest-chat behaviour) plus the Chat on/off switch; watchers never write |
+| RQ-69 | Approve added chips (2026-12-04) | Host setting, off by default: players add chips freely unless the host turns approval on; then the host or a co-host approves. Requests, approvals and denials are ledger events |
+| RQ-70 | Table size (2026-12-04) | Shown read-only in settings; set when the table is created |
+| RQ-71 | Reactions (2026-12-04) | Fluent emoji set 👍 😂 😮 😭 🔥 👏 🙏 🤡 plus quick phrases ("Nice hand", "GG", "Unlucky", "Ship it") |
+| RQ-72 | Mark paid (2026-12-04) | Shared with everyone at the table and recorded in the ledger events |
+| RQ-73 | Run it twice reveal (2026-12-04) | "Reveal hands at an all-in" stays a separate setting; the vote shows both hands face up only when it is on |
+| RQ-74 | Jackpot qualifier wording (2026-12-04) | "Quads or better" is wording only; the qualifier choice and OQ-6 values stay |
+| RQ-75 | Settings the design does not draw (2026-12-04) | Built from the closest specified component in the matching section, marked SPEC-GAP |
+| RQ-76 | Preferences (2026-12-04) | Keep "Larger cards" and the keyboard shortcuts toggle (SPEC-GAP); volume and the sound Test button return when sounds are approved |
+| RQ-77 | Sit with away set (2026-12-04) | Dropped from the seat request UI |
+| RQ-78 | Your-turn alert (2026-12-04) | Tab title and screen-reader message only until sounds are approved |
+| RQ-79 | Create table settings (2026-12-04) | Create table sends rising blinds and house rules through the existing settings update right after creating; no protocol change |
+| RQ-80 | Buy-in wording (2026-12-04) | Waiting room shows "min N", never a range (RQ-44) |
+| RQ-81 | Assets (2026-12-04) | Geist and Geist Mono (SIL OFL) and Microsoft Fluent Emoji Flat (MIT), self-hosted, recorded in `docs/asset-licenses.md` |
 
 ---
 

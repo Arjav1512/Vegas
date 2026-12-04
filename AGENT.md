@@ -45,6 +45,7 @@ CI runs lint, typecheck and tests on every push and PR. To run the app and test 
 
 | Need | Read |
 |---|---|
+| **Any UI work: the Counter design system (source of truth for every screen, component, token and asset)** | `docs/design-system/` (start with its `README.md`) |
 | Requirements, flows, data model, API, edge cases, open questions | `docs/PRD.md` |
 | Rules for every variant and home-game rule, test matrix | `docs/game-rules.md` |
 | Invariants, identity (guest vs account), fairness protocol, anti-HUD | `docs/security.md` |
@@ -66,6 +67,18 @@ Integer chips · cards `Ah`, `Td` · raise-to amounts · opaque type-prefixed ID
 ## Build Order
 
 Follow `docs/mvp-plan.md`: 0 Decisions → 1 Engine core + NLHE → 2 Event log + fairness → 3 Live NLHE (alpha) → 4 Full UI (beta) → 5 PLO4, Pineapple, DBO → 6 Home-game rules (**MVP**) → 7 Accounts → 8 History and stats → 9 Clubs and jackpot. Do not start a phase until the previous phase's exit criteria are met.
+
+## UI Rules (Counter design system)
+
+- `docs/design-system/` is the source of truth for the UI. Follow its `README.md` developer rules exactly.
+- **Tokens only.** Colours, sizes, radii, shadows, durations and easings come from `docs/design-system/tokens.json`
+  through the generated `apps/web/src/styles/tokens.css` / `tokens.ts` (`pnpm tokens` regenerates them). `pnpm lint`
+  fails on raw colour values and on stale token files.
+- **Never invent styles.** If a state, size or variant is not specified, use the closest specified component unchanged
+  and mark the call site `// SPEC-GAP: <what is missing>`; list every SPEC-GAP in the PR.
+- Items in `docs/design-system/NEW-FUNCTIONALITY.md` marked deferred or "ships later" are shown in the disabled or hidden
+  state their screens specify, never with fake functionality.
+- Third-party assets (fonts, emoji) are recorded in `docs/asset-licenses.md`.
 
 ## Working Rules
 
