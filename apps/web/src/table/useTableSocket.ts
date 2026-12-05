@@ -1,6 +1,5 @@
-import type { ChatMessage, ClientMessage, LedgerView, LogLine, Reaction, ServerMessage, TableView } from "@vegas/protocol";
+import type { ChatMessage, ClientMessage, LedgerView, LogLine, QuickPhrase, Reaction, ServerMessage, TableView } from "@vegas/protocol";
 import { CHAT_KEEP, LOG_KEEP, mergeFeed } from "../game/feed";
-import type { LiveReaction } from "./Effects";
 import { play } from "../lib/sound";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { messageFor } from "../lib/copy";
@@ -14,10 +13,26 @@ type Reply = Extract<ServerMessage, { type: "ACK" | "REJECT" }>;
  * Connects to the table, says HELLO with this tab's guest token, keeps the latest server snapshot, and
  * reconnects with backoff (1, 2, 4 … 30 s). The server is the only source of table state.
  */
+/** A reaction on its way over a seat (P12): one of the eight emoji, or a quick phrase. */
+export interface LiveReaction {
+  readonly id: string;
+  readonly seat: number;
+  readonly emoji?: Reaction | undefined;
+  readonly phrase?: QuickPhrase | undefined;
+}
+
+export interface Notice {
+  readonly kind: "error" | "info" | "warning";
+  readonly text: string;
+}
+
 export function useTableSocket(tableId: string, guestToken: string) {
   const [view, setView] = useState<TableView | null>(null);
   const [status, setStatus] = useState<SocketStatus>("connecting");
-  const [notice, setNotice] = useState<string | null>(null);
+  // E3: errors (rejections, failures) become persistent error toasts; server notices hide after a few seconds.
+  const [notice, setNotice] = useState<Notice | null>(null);
+  /** Intents whose rejection the sender reports itself (chat shows "Message didn't send" with Retry). */
+  const quiet = useRef(new Set<string>());
   const [pending, setPending] = useState(false);
   const [reactions, setReactions] = useState<LiveReaction[]>([]);
   const [ledger, setLedger] = useState<LedgerView | null>(null);
@@ -26,6 +41,8 @@ export function useTableSocket(tableId: string, guestToken: string) {
   const offsetRef = useRef(0);
   const wsRef = useRef<WebSocket | null>(null);
   const waiters = useRef(new Map<string, (r: Reply) => void>());
+  /** Reconnect now instead of waiting for the back-off (the Reconnecting banner's Retry, S8). */
+  const retryNow = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     let stopped = false;
@@ -59,20 +76,21 @@ export function useTableSocket(tableId: string, guestToken: string) {
           }
           case "ACK":
           case "REJECT": {
-            if (msg.type === "REJECT") setNotice(messageFor(msg.code, msg.message));
+            if (msg.type === "REJECT" && !quiet.current.delete(msg.intentId)) setNotice({ kind: "error", text: messageFor(msg.code, msg.message) });
+            quiet.current.delete(msg.intentId);
             waiters.current.get(msg.intentId)?.(msg);
             waiters.current.delete(msg.intentId);
             break;
           }
           case "REACTION": {
-            const r: LiveReaction = { id: `${msg.id}-${Date.now()}`, seat: msg.seat, emoji: msg.emoji };
+            const r: LiveReaction = { id: `${msg.id}-${Date.now()}`, seat: msg.seat, ...("phrase" in msg ? { phrase: msg.phrase } : { emoji: msg.emoji }) };
             setReactions((list) => [...list.slice(-12), r]);
             play("reaction");
             setTimeout(() => setReactions((list) => list.filter((x) => x.id !== r.id)), 2600);
             break;
           }
           case "NOTICE":
-            setNotice(msg.text);
+            setNotice({ kind: msg.tone === "warn" ? "warning" : "info", text: msg.text });
             break;
           case "LEDGER":
             setLedger(msg.ledger);
@@ -90,7 +108,7 @@ export function useTableSocket(tableId: string, guestToken: string) {
             } else if (msg.code === "REMOVED") {
               stopped = true;
               setStatus("removed");
-            } else setNotice(messageFor(msg.code, msg.message));
+            } else setNotice({ kind: "error", text: messageFor(msg.code, msg.message) });
             break;
         }
       };
@@ -103,6 +121,11 @@ export function useTableSocket(tableId: string, guestToken: string) {
         retry = setTimeout(connect, Math.min(30_000, 1000 * 2 ** attempt++));
       };
     };
+    retryNow.current = () => {
+      if (stopped || wsRef.current?.readyState === WebSocket.OPEN || wsRef.current?.readyState === WebSocket.CONNECTING) return;
+      clearTimeout(retry);
+      connect();
+    };
     connect();
     const ping = setInterval(() => sendRaw({ type: "PING", t: Date.now() }), 15_000);
     return () => {
@@ -113,13 +136,14 @@ export function useTableSocket(tableId: string, guestToken: string) {
     };
   }, [tableId, guestToken]);
 
-  const send = useCallback((msg: IntentInput): Promise<Reply> => {
+  const send = useCallback((msg: IntentInput, opts?: { quiet?: boolean }): Promise<Reply> => {
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) {
-      setNotice("Reconnecting… try again in a moment.");
+      if (!opts?.quiet) setNotice({ kind: "error", text: "Reconnecting… try again in a moment." });
       return Promise.resolve({ type: "REJECT", intentId: "", code: "INTERNAL", message: "Not connected." });
     }
     const intentId = randomId();
+    if (opts?.quiet) quiet.current.add(intentId);
     setPending(true);
     return new Promise<Reply>((resolve) => {
       waiters.current.set(intentId, (r) => {
@@ -130,13 +154,13 @@ export function useTableSocket(tableId: string, guestToken: string) {
     });
   }, []);
 
-  const react = useCallback((emoji: Reaction) => {
+  const react = useCallback((r: { emoji: Reaction } | { phrase: QuickPhrase }) => {
     const ws = wsRef.current;
-    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "REACT", emoji } satisfies ClientMessage));
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "REACT", ...r } as ClientMessage));
   }, []);
 
   /** Server time now, corrected by the measured clock offset (UI-003). */
   const serverNow = useCallback(() => Date.now() + offsetRef.current, []);
 
-  return { view, status, notice, clearNotice: () => setNotice(null), send, pending, serverNow, reactions, react, ledger, chat, log };
+  return { view, status, notice, clearNotice: () => setNotice(null), send, pending, serverNow, reactions, react, ledger, chat, log, retry: () => retryNow.current() };
 }

@@ -14,6 +14,8 @@ export interface PlayerActions {
   readonly cohost: boolean;
   readonly mute: boolean;
   readonly remove: boolean;
+  /** Mark away (P5, NEW): a seated player who is not already away. */
+  readonly markAway: boolean;
 }
 
 /** Mirrors the server's rules (HOST-005…007, HOST-011) so buttons only show when they would work. */
@@ -26,6 +28,7 @@ export function actionsFor(view: TableView, p: ParticipantView): PlayerActions {
     cohost: me.isHost && !self && !p.isHost && p.nickname !== "",
     mute: manage && !self && !p.isHost,
     remove: manage && !self && !p.isHost,
+    markAway: manage && !self && !p.isHost && p.seat !== null && p.status === "PLAYING",
   };
 }
 
@@ -41,4 +44,10 @@ export function adjustError(stackText: string, reason: string, current: number):
   if (r.length < 3) return "Give a reason (at least 3 characters).";
   if (r.length > 80) return "Keep the reason under 80 characters.";
   return null;
+}
+
+/** P5 roster order: you, then the host and co-hosts, then everyone else by stack (largest first). */
+export function rosterOrder(view: TableView): ParticipantView[] {
+  const rank = (p: ParticipantView) => (p.alias === view.you.alias ? 0 : p.isHost ? 1 : p.isCohost ? 2 : 3);
+  return view.players.filter((p) => p.seat !== null).sort((a, b) => rank(a) - rank(b) || b.stack - a.stack || a.nickname.localeCompare(b.nickname));
 }

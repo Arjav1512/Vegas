@@ -1,67 +1,185 @@
-import { VARIANT_KINDS, type VariantKind } from "@vegas/protocol";
-import { VARIANT_NAMES } from "../game/settings";
+// Create a table (docs/design-system/screens/E2CreateTable.md): name, quick presets, the game as cards, blinds, minimum
+// buy-in (no maximum), seats, action timer, rising blinds, house-rule chips and your name. Desktop: a summary card with
+// "Create table"; phone: a sticky button. House rules go to the server with the table (CreateTableRequest.settings).
+import { SETTINGS_KEYS, type SettingsPatch, type TableView, type VariantKind } from "@vegas/protocol";
 import { useState, type FormEvent } from "react";
 import { ApiError, api } from "../lib/api";
 import { navigate } from "../lib/router";
+import { useNarrow } from "../lib/useNarrow";
 import { saveInvitePath, saveSeatToken } from "../lib/session";
 import { validateTableForm, type TableField, type TableForm } from "../lib/validate";
+import { Button, Chip, Field, Segmented, Switch } from "../ui/controls";
+import { VariantCard } from "../ui/content";
+import { EntryHeader } from "./EntryHeader";
+import "./entry.css";
 
-const INITIAL: TableForm = { tableName: "Home game", hostNickname: "", smallBlind: "1", bigBlind: "2", maxSeats: "9", minBuyIn: "80", actionTimeoutSec: "30" };
+const INITIAL: TableForm = {
+  tableName: "Friday Night",
+  hostNickname: "",
+  smallBlind: "1",
+  bigBlind: "2",
+  maxSeats: "9",
+  minBuyIn: "100",
+  actionTimeoutSec: "20",
+};
 
-function Field({ id, label, value, error, onChange, onBlur, numeric = false, hint, autoFocus = false }: { id: TableField; label: string; value: string; error: string | undefined; onChange: (v: string) => void; onBlur: () => void; numeric?: boolean; hint?: string; autoFocus?: boolean }) {
-  return (
-    <label className={error ? "field field-invalid" : "field"}>
-      {label}
-      <input
-        id={id}
-        value={value}
-        inputMode={numeric ? "numeric" : undefined}
-        pattern={numeric ? "[1-9][0-9]*" : undefined}
-        autoComplete="off"
-        autoFocus={autoFocus}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
-        onChange={(e) => onChange(numeric ? e.target.value.replace(/\s/g, "") : e.target.value)}
-        onBlur={onBlur}
-      />
-      {error ? (
-        <span id={`${id}-error`} className="field-error" role="alert">
-          {error}
-        </span>
-      ) : (
-        hint && (
-          <span id={`${id}-hint`} className="field-hint">
-            {hint}
-          </span>
-        )
-      )}
-    </label>
-  );
+const VARIANTS: {
+  kind: VariantKind;
+  name: string;
+  description: string;
+  short: string;
+}[] = [
+  {
+    kind: "NLHE",
+    name: "No-limit Hold'em",
+    description: "2 cards. Bet any amount.",
+    short: "NLH",
+  },
+  {
+    kind: "PLO4",
+    name: "Pot-limit Omaha",
+    description: "4 cards, use exactly 2. Max bet is the pot.",
+    short: "PLO",
+  },
+  {
+    kind: "PIN",
+    name: "Pineapple",
+    description: "3 cards, discard 1 before the flop.",
+    short: "Pineapple",
+  },
+  {
+    kind: "DBO",
+    name: "Double board PLO",
+    description: "4 cards, two boards, each wins half.",
+    short: "Double board PLO",
+  },
+];
+
+type Rule = "runItTwice" | "rabbitHunt" | "bounty" | "bombPots" | "jackpot" | "highHand";
+const RULES: { id: Rule; label: string }[] = [
+  { id: "runItTwice", label: "Run it twice" },
+  { id: "rabbitHunt", label: "Rabbit hunt" },
+  { id: "bounty", label: "7-2 bounty" },
+  { id: "bombPots", label: "Bomb pots" },
+  { id: "jackpot", label: "Bad beat jackpot" },
+  { id: "highHand", label: "High hand" },
+];
+
+/**
+ * The house-rule chips as table settings (E2). The bounty is 2 big blinds and bomb pots come every 10 hands to start;
+ * `base` (the settings carried over from a finished session, E7) keeps its own amounts for rules left on.
+ */
+export function ruleSettings(on: ReadonlySet<Rule>, bigBlind: number, rising: boolean, base: SettingsPatch = {}): SettingsPatch {
+  return {
+    ...base,
+    runItTwice: on.has("runItTwice"),
+    rabbitHunt: on.has("rabbitHunt"),
+    bounty72: on.has("bounty") ? (base.bounty72 || bigBlind * 2) : 0,
+    bombPotEvery: on.has("bombPots") ? (base.bombPotEvery || 10) : 0,
+    jackpot: on.has("jackpot"),
+    highHand: on.has("highHand"),
+    blindLevels: rising,
+  };
 }
 
-export function CreateTable() {
-  const [form, setForm] = useState<TableForm>(INITIAL);
+/** The request's own fields win over carried-over settings, so they are left out of them. */
+function withoutRequestFields(s: SettingsPatch): SettingsPatch {
+  const { variant: _v, smallBlind: _sb, bigBlind: _bb, minBuyIn: _min, actionTimeoutSec: _t, ...rest } = s as Record<string, unknown>;
+  return rest as SettingsPatch;
+}
+
+const SEED_KEY = "vegas.newtable.v1";
+
+/** E7 "Start a new table with these settings": what the next Create table starts from (this tab only). */
+interface NewTableSeed {
+  readonly form: Omit<TableForm, "hostNickname">;
+  readonly hostNickname: string;
+  readonly variant: VariantKind;
+  readonly settings: SettingsPatch;
+}
+
+export function saveNewTableSeed(view: TableView): void {
+  const c = view.config;
+  const settings: Record<string, unknown> = {};
+  for (const k of SETTINGS_KEYS) settings[k] = c[k];
+  const seed: NewTableSeed = {
+    form: { tableName: view.name, smallBlind: String(c.smallBlind), bigBlind: String(c.bigBlind), maxSeats: String(c.maxSeats), minBuyIn: String(c.minBuyIn), actionTimeoutSec: String(c.actionTimeoutSec) },
+    hostNickname: view.you.nickname,
+    variant: c.variant,
+    settings: settings as SettingsPatch,
+  };
+  sessionStorage.setItem(SEED_KEY, JSON.stringify(seed));
+}
+
+/** The seed, once: it is removed as it is read. */
+function takeSeed(): NewTableSeed | null {
+  try {
+    const raw = sessionStorage.getItem(SEED_KEY);
+    sessionStorage.removeItem(SEED_KEY);
+    return raw ? (JSON.parse(raw) as NewTableSeed) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The chips that are on in carried-over settings. */
+function rulesOf(s: SettingsPatch): Set<Rule> {
+  const on = new Set<Rule>();
+  if (s.runItTwice) on.add("runItTwice");
+  if (s.rabbitHunt) on.add("rabbitHunt");
+  if (s.bounty72) on.add("bounty");
+  if (s.bombPotEvery) on.add("bombPots");
+  if (s.jackpot) on.add("jackpot");
+  if (s.highHand) on.add("highHand");
+  return on;
+}
+
+/** Quick presets on Create table (E2): a starting point, changed freely afterwards. */
+const PRESETS: { name: string; variant: VariantKind }[] = [
+  { name: "Classic NLH", variant: "NLHE" },
+  { name: "Omaha night", variant: "PLO4" },
+];
+
+export function CreateTable({ initialName = "" }: { initialName?: string } = {}) {
+  const narrow = useNarrow();
+  const [seed] = useState(takeSeed);
+  const [form, setForm] = useState<TableForm>(seed ? { ...seed.form, hostNickname: seed.hostNickname || initialName } : { ...INITIAL, hostNickname: initialName });
   const [touched, setTouched] = useState<Partial<Record<TableField, boolean>>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [variant, setVariant] = useState<VariantKind>("NLHE");
+  const [variant, setVariant] = useState<VariantKind>(seed?.variant ?? "NLHE");
+  const [rising, setRising] = useState(Boolean(seed?.settings.blindLevels));
+  const [rules, setRules] = useState<Set<Rule>>(() => (seed ? rulesOf(seed.settings) : new Set<Rule>(["runItTwice", "rabbitHunt", "highHand"])));
   const { value, errors } = validateTableForm(form);
   const shown = (f: TableField) => (touched[f] || form[f] !== INITIAL[f] ? errors[f] : undefined);
-  const bind = (f: TableField) => ({
-    id: f,
+  const field = (f: TableField) => ({
     value: form[f],
-    error: shown(f),
-    onChange: (v: string) => setForm({ ...form, [f]: v }),
+    error: shown(f) ?? null,
+    onChange: (e: { target: { value: string } }) => setForm({ ...form, [f]: e.target.value }),
     onBlur: () => setTouched({ ...touched, [f]: true }),
   });
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!value) return;
+  const v = VARIANTS.find((x) => x.kind === variant)!;
+  const gameLine = `${v.short} ${form.smallBlind}/${form.bigBlind}`;
+  const submit = async (e?: FormEvent) => {
+    e?.preventDefault();
+    if (!value)
+      return setTouched({
+        tableName: true,
+        hostNickname: true,
+        smallBlind: true,
+        bigBlind: true,
+        minBuyIn: true,
+        maxSeats: true,
+        actionTimeoutSec: true,
+      });
     setError(null);
     setBusy(true);
     try {
-      const r = await api.createTable({ ...value, variant });
+      const r = await api.createTable({
+        ...value,
+        variant,
+        settings: ruleSettings(rules, value.bigBlind, rising, seed ? withoutRequestFields(seed.settings) : {}),
+      });
       saveSeatToken(r.tableId, r.guestToken);
       saveInvitePath(r.tableId, r.invitePath);
       navigate(`/t/${r.tableId}`);
@@ -71,59 +189,138 @@ export function CreateTable() {
       setBusy(false);
     }
   };
-
+  const nameField = <Field label="Your name" maxLength={20} placeholder="What friends call you" {...field("hostNickname")} />;
+  const create = (label: string) => (
+    <Button variant="primary" size="xl" block type="submit" form="create-table" disabled={busy}>
+      {label}
+    </Button>
+  );
+  // Accounts come later (DEFERRED): the design's "sign in" link is left out of these lines.
+  const guestLine = form.hostNickname.trim() ? `Playing as ${form.hostNickname.trim()}, a guest` : "Playing as a guest";
   return (
-    <main className="page">
-      <form className="panel" onSubmit={(e) => void submit(e)} noValidate>
-        <h1 className="brand">VEGAS</h1>
-        <p className="lede">Private poker for your home game. Create a table, share the link, play.</p>
-        <Field label="Table name" {...bind("tableName")} />
-        <Field label="Your nickname" {...bind("hostNickname")} autoFocus />
-        <fieldset className="field variant-pick">
-          <legend>Game</legend>
-          <div className="seg-big" role="radiogroup" aria-label="Game">
-            {VARIANT_KINDS.map((v) => (
-              <button key={v} type="button" role="radio" aria-checked={variant === v} className={variant === v ? "active" : ""} onClick={() => setVariant(v)}>
-                {VARIANT_NAMES[v]}
-              </button>
+    <div className="t-entry">
+      <EntryHeader />
+      <main className="t-create">
+        <form id="create-table" className="t-create__form" onSubmit={(e) => void submit(e)} noValidate>
+          <h1 className="t-create__title">Create a table</h1>
+          <Field label="Table name" maxLength={40} {...field("tableName")} />
+          <div className="t-create__game-head">
+            <span className="t-create__label">Game</span>
+            <span className="t-create__chips" role="group" aria-label="Quick presets">
+              {PRESETS.map((p) => (
+                <Chip
+                  key={p.name}
+                  kind="radio"
+                  on={variant === p.variant && form.smallBlind === "1" && form.bigBlind === "2"}
+                  onClick={() => (setVariant(p.variant), setForm({ ...form, smallBlind: "1", bigBlind: "2" }))}
+                >
+                  {p.name}
+                </Chip>
+              ))}
+            </span>
+          </div>
+          <div className="t-create__variants" role="radiogroup" aria-label="Game">
+            {VARIANTS.map((x) => (
+              <VariantCard key={x.kind} name={x.name} description={x.description} selected={variant === x.kind} onSelect={() => setVariant(x.kind)} />
             ))}
           </div>
-        </fieldset>
-        <div className="row">
-          <Field label="Small blind" numeric {...bind("smallBlind")} />
-          <Field label="Big blind" numeric {...bind("bigBlind")} />
-          <label className="field">
-            Seats
-            <select value={form.maxSeats} onChange={(e) => setForm({ ...form, maxSeats: e.target.value })}>
-              {[2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
-                <option key={n} value={String(n)}>
-                  {n}
-                </option>
+          <div className="t-create__numbers">
+            <Field label="Small blind" numeric inputMode="numeric" {...field("smallBlind")} />
+            <Field label="Big blind" numeric inputMode="numeric" {...field("bigBlind")} />
+            <Field label="Minimum buy-in" numeric inputMode="numeric" {...field("minBuyIn")} />
+            <Field label="Seats" numeric inputMode="numeric" {...field("maxSeats")} />
+          </div>
+          <p className="t-create__note">No maximum buy-in.</p>
+          <div className="t-create__timing">
+            <div className="t-create__group">
+              <span className="t-create__label">Action timer</span>
+              <Segmented
+                label="Action timer"
+                mono
+                value={["15", "20", "30"].includes(form.actionTimeoutSec) ? form.actionTimeoutSec : null}
+                options={["15", "20", "30"].map((s) => ({
+                  value: s,
+                  label: `${s}s`,
+                }))}
+                onChange={(s) => setForm({ ...form, actionTimeoutSec: s })}
+              />
+            </div>
+            <div className="t-create__group">
+              <span className="t-create__label">Rising blinds</span>
+              <span className="t-create__switch">
+                <Switch label="Rising blinds" checked={rising} onChange={setRising} />
+                <span>{rising ? "On · every 20 min" : "Off · set levels later"}</span>
+              </span>
+            </div>
+          </div>
+          <div className="t-create__group">
+            <span className="t-create__label">House rules</span>
+            <span className="t-create__chips" role="group" aria-label="House rules">
+              {RULES.map((r) => (
+                <Chip
+                  key={r.id}
+                  rule
+                  on={rules.has(r.id)}
+                  disabled={r.id === "bounty" && variant !== "NLHE" && variant !== "PIN"}
+                  onClick={() =>
+                    setRules((cur) => {
+                      const next = new Set(cur);
+                      if (next.has(r.id)) next.delete(r.id);
+                      else next.add(r.id);
+                      return next;
+                    })
+                  }
+                >
+                  {r.label}
+                </Chip>
               ))}
-            </select>
-          </label>
-        </div>
-        <div className="row row-2">
-          <Field label="Minimum buy-in" numeric hint="No maximum. Rebuy any time between hands." {...bind("minBuyIn")} />
-          <Field label="Turn timer (seconds)" numeric hint="10–120" {...bind("actionTimeoutSec")} />
-        </div>
-        <p className="hint">
-          {VARIANT_NAMES[variant]} · change the game any time in Game settings · play chips only, settled outside the app.
-        </p>
-        {error && (
-          <p className="error" role="alert">
-            {error}
-          </p>
+            </span>
+          </div>
+          {narrow && nameField}
+          {error && (
+            <p className="t-create__error" role="alert">
+              {error}
+            </p>
+          )}
+        </form>
+        {!narrow && (
+          <aside className="t-create__summary" aria-label="Summary">
+            <p className="c-section">Summary</p>
+            <h2 className="t-create__summary-title">{form.tableName.trim() || "Your table"}</h2>
+            <dl className="t-create__rows">
+              <div>
+                <dt>Game</dt>
+                <dd className="num">{gameLine}</dd>
+              </div>
+              <div>
+                <dt>Buy-in</dt>
+                <dd className="num">{form.minBuyIn}+</dd>
+              </div>
+              <div>
+                <dt>Seats</dt>
+                <dd className="num">{form.maxSeats}</dd>
+              </div>
+              <div>
+                <dt>Action timer</dt>
+                <dd className="num">{form.actionTimeoutSec}s</dd>
+              </div>
+              <div>
+                <dt>House rules</dt>
+                <dd>{rules.size} on</dd>
+              </div>
+            </dl>
+            {nameField}
+            {create("Create table")}
+            <p className="t-create__fine">You get a link to share and approve every seat. Playing as a guest.</p>
+          </aside>
         )}
-        <button className="btn btn-primary btn-big" disabled={busy || !value} aria-describedby={!value ? "form-status" : undefined}>
-          Create table
-        </button>
-        {!value && (
-          <p id="form-status" className="field-hint">
-            Fix the highlighted fields to continue.
-          </p>
+        {narrow && (
+          <div className="t-create__sticky">
+            {create(`Create table · ${gameLine}`)}
+            <p className="t-create__fine">{guestLine}</p>
+          </div>
         )}
-      </form>
-    </main>
+      </main>
+    </div>
   );
 }

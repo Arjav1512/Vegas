@@ -17,10 +17,11 @@ export function usePath(): string {
   return path;
 }
 
-export type Route = { name: "home" } | { name: "join"; token: string } | { name: "table"; tableId: string } | { name: "notFound" };
+export type Route = { name: "home" } | { name: "new" } | { name: "join"; token: string } | { name: "table"; tableId: string } | { name: "notFound" };
 
 export function matchRoute(path: string): Route {
   if (path === "/" || path === "") return { name: "home" };
+  if (path === "/new" || path === "/new/") return { name: "new" };
   const join = /^\/join\/([A-Za-z0-9_-]{16,128})\/?$/.exec(path);
   if (join) return { name: "join", token: join[1]! };
   const table = /^\/t\/(tbl_[A-Za-z0-9_-]+)\/?$/.exec(path);

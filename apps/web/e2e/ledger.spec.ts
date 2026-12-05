@@ -1,14 +1,17 @@
 // Step 2 (game features): the session ledger, live for everyone from the Menu; final ledger and settlement after End session.
 import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
-import { actionPanel, actor, createTable, joinAndSit, newPlayer, startGame } from "./helpers";
+import { actionPanel, actor, createTable, joinAndSit, newPlayer, startGame, handNumber, closePlayers } from "./helpers";
+
+// Close every player opened by the test, so stale table pages never slow the next one.
+test.afterEach(closePlayers);
 
 async function openLedger(page: Page) {
-  await page.getByRole("button", { name: "Menu" }).click();
-  await page.getByRole("menuitem", { name: "Ledger" }).click();
+  await page.getByRole("button", { name: "Ledger", exact: true }).click();
   return page.getByRole("dialog", { name: /Ledger/ });
 }
 
+const standingsRow = (page: Page, name: string) => page.getByRole("table", { name: "Final standings" }).getByRole("row").filter({ has: page.getByRole("rowheader", { name: new RegExp(`^${name}`) }) });
 const ledgerRow = (page: Page, name: string) => page.getByRole("table", { name: "Ledger by player" }).getByRole("row").filter({ has: page.getByRole("rowheader", { name: new RegExp(`^${name}`) }) });
 
 test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and settlement", async ({ browser }) => {
@@ -29,18 +32,22 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
   // Ben adds chips from the Menu: Cat's open ledger updates live.
   await ben.page.getByRole("button", { name: "Menu" }).click();
   await ben.page.getByRole("menuitem", { name: "Add chips" }).click();
-  await ben.page.getByRole("dialog", { name: "Add chips" }).getByRole("button", { name: "Add chips" }).click();
-  await expect(ledgerRow(cat.page, "Ben")).toContainText("1 · 80");
-  await expect(ledgerRow(cat.page, "Ben").getByRole("cell").nth(4)).toHaveText("280");
+  const add = ben.page.getByRole("dialog", { name: "Add chips" });
+  await add.getByLabel("Amount", { exact: true }).fill("100");
+  await add.getByRole("button", { name: "Add 100", exact: true }).click();
+  // P7: buy-in (with chips added) and stack.
+  await expect(ledgerRow(cat.page, "Ben").getByRole("cell").nth(0)).toHaveText("300");
+  await expect(ledgerRow(cat.page, "Ben").getByRole("cell").nth(1)).toHaveText("300");
 
   // Hand 1: the button folds its small blind.
   await startGame(ana);
   const first = await actor([ana, ben]);
   await actionPanel(first).getByRole("button", { name: /^Fold/ }).click();
-  await expect(ana.page.locator(".table-title")).toContainText("Hand 2", { timeout: 20_000 });
+  await expect.poll(() => handNumber(ana), { timeout: 20_000 }).toBe(2);
   // Hand 2: the new small blind min-raises and the big blind folds. The host ends the session during it.
   const second = await actor([ana, ben]);
-  await ana.page.getByRole("button", { name: "End session" }).click();
+  await ana.page.getByRole("button", { name: "Menu" }).click();
+  await ana.page.getByRole("menuitem", { name: "End session" }).click();
   await ana.page.getByRole("alertdialog").getByRole("button", { name: "End session" }).click();
   await second.page.keyboard.press("r");
   await second.page.keyboard.press("Enter");
@@ -53,29 +60,42 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
 
   // Timeline and CSV.
   await sheet.getByRole("tab", { name: "Timeline" }).click();
-  await expect(sheet.getByRole("list", { name: "Money timeline" })).toContainText("Ben added 80");
-  await expect(sheet.getByRole("list", { name: "Money timeline" })).toContainText("Ana bought in for 200");
-  const [download] = await Promise.all([cat.page.waitForEvent("download"), sheet.getByRole("button", { name: "Download CSV" }).click()]);
+  const timeline = sheet.getByRole("list", { name: "Timeline" });
+  await expect(timeline).toContainText("Ben added chips");
+  await expect(timeline).toContainText("Ana sat in seat 1 · buy-in 200");
+  // P8 filters (NEW): Seats shows who sat; Hands shows no buy-ins.
+  await sheet.getByRole("radio", { name: "Hands" }).click();
+  await expect(timeline).not.toContainText("buy-in");
+  await sheet.getByRole("radio", { name: "All" }).click();
+  const [download] = await Promise.all([cat.page.waitForEvent("download"), sheet.getByRole("button", { name: "Export CSV" }).click()]);
   expect(download.suggestedFilename()).toMatch(/^vegas-ledger-e2e-game-\d{4}-\d{2}-\d{2}\.csv$/);
   const csv = await readFile((await download.path())!, "utf8");
   expect(csv).toContain("Player,Buy-in,Rebuys,Rebuy chips,Adjustments,Cash-out,Stack,Net");
-  expect(csv).toMatch(/\r\nTotal,400,1,80,0,\d+,\d+,0\r\n/);
+  expect(csv).toMatch(/\r\nTotal,400,1,100,0,\d+,\d+,0\r\n/);
   await sheet.getByRole("button", { name: "Close" }).click();
 
-  // After the session ends: the final ledger opens on the settlement (Ana lost 1 + 2 to Ben).
-  await expect(ana.page.getByRole("heading", { name: "The session has ended" })).toBeVisible({ timeout: 20_000 });
-  await ana.page.getByRole("button", { name: "Ledger & settle up" }).click();
-  const fin = ana.page.getByRole("dialog", { name: "Final ledger" });
-  await expect(fin.getByRole("tab", { name: "Settle up", selected: true })).toBeVisible();
-  await expect(fin.getByRole("list", { name: "Settlement" })).toHaveText(["Ana pays Ben 3"]);
-  await fin.getByRole("tab", { name: "Players" }).click();
-  await expect(ledgerRow(ana.page, "Ana").getByRole("cell").last()).toHaveText("−3");
-  await expect(ledgerRow(ana.page, "Ben").getByRole("cell").last()).toHaveText("+3");
-  await expect(ana.page.getByTestId("ledger-total-net")).toHaveText("0");
+  // After the session ends (E7): the results page with final standings and the settle-up (Ana lost 1 + 2 to Ben).
+  await expect(ana.page.getByRole("heading", { name: "E2E game is over" })).toBeVisible({ timeout: 20_000 });
+  const settle = ana.page.getByRole("list", { name: "Settle up" });
+  await expect(settle.getByRole("listitem")).toHaveCount(1);
+  await expect(settle).toContainText("You pay Ben3");
+  // Mark paid (NEW): shared with everyone.
+  await settle.getByRole("button", { name: /^Mark paid/ }).click();
+  await expect(settle.getByRole("button", { name: /^Paid/ })).toBeVisible();
+  await expect(standingsRow(ana.page, "You").getByRole("cell").last()).toHaveText("−3");
+  await expect(standingsRow(ana.page, "Ben").getByRole("cell").last()).toHaveText("+3");
+  // Verify a hand ships later with the provably fair shuffle: disabled.
+  await expect(ana.page.getByRole("button", { name: "Verify a hand" })).toBeDisabled();
   await ana.page.screenshot({ path: test.info().outputPath("final-ledger.png") });
 
   // Everyone else sees the same final ledger.
-  await expect(cat.page.getByRole("button", { name: "Ledger & settle up" })).toBeVisible();
-  await cat.page.getByRole("button", { name: "Ledger & settle up" }).click();
-  await expect(cat.page.getByRole("list", { name: "Settlement" })).toHaveText(["Ana pays Ben 3"]);
+  const catSettle = cat.page.getByRole("list", { name: "Settle up" });
+  await expect(catSettle).toContainText("Ana pays Ben3", { timeout: 20_000 });
+  await expect(catSettle.getByRole("button", { name: /^Paid/ })).toBeVisible(); // marked by Ana, seen by Cat
+
+  // Start a new table with these settings (NEW): Create table starts from this table's settings.
+  await ana.page.getByRole("button", { name: "Start a new table with these settings" }).click();
+  await expect(ana.page).toHaveURL(/\/new$/);
+  await expect(ana.page.getByLabel("Table name")).toHaveValue("E2E game");
+  await expect(ana.page.getByLabel("Your name")).toHaveValue("Ana");
 });

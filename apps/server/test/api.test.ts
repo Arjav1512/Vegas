@@ -1,7 +1,7 @@
 // REST API: create table, invite preview, guest join (PRD §11.2; security.md §6–§7).
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { INVITE_TTL_MS } from "../src/registry";
-import { createTable, get, joinTable, post, startServer, TABLE, type TestServer } from "./helpers";
+import { createTable, get, joinTable, post, startServer, TABLE, TestClient, type TestServer } from "./helpers";
 
 let srv: TestServer;
 beforeEach(async () => (srv = await startServer()));
@@ -19,6 +19,15 @@ describe("REST API", () => {
     expect(r.body.tableId).toMatch(/^tbl_/);
     expect(r.body.guestToken).toMatch(/^[A-Za-z0-9_-]{22}$/);
     expect(r.body.invitePath).toMatch(/^\/join\/[A-Za-z0-9_-]{22}$/);
+  });
+
+  it("Create table (E2) can set house rules up front; the blinds and timer in the request win", async () => {
+    const t = await createTable(srv.base, { settings: { runItTwice: true, rabbitHunt: true, highHand: true, bigBlind: 50 } });
+    const host = await TestClient.connect(srv.port, t.tableId, t.hostToken);
+    await host.until(() => host.latest !== null, "snapshot");
+    expect(host.latest!.config).toMatchObject({ runItTwice: true, rabbitHunt: true, highHand: true, bigBlind: TABLE.bigBlind });
+    expect(host.latest!.pendingSettings).toBeNull();
+    await host.close();
   });
 
   it("validates the create body with the error envelope", async () => {

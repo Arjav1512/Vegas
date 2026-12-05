@@ -1,0 +1,34 @@
+# Console
+
+Your seat: cards, stack, status and actions.
+
+## Anatomy
+
+- Desktop: left 120 top 628, 1200x248, radius 20, bg `surface1`, border 1px `line`, `shadow.console`; three columns: left 28-364 (hand), mid 420-780 (status / raise), right 836-1172 (actions); dividers 1x192 `lineDivider` at x 392 and 808, top 28
+- Phone: left 8 top 490, 374x330, radius 20; hand top 12-14, status from 112-120, action row top 264 (h56), rule line top 226
+- Turn timer bar (your turn): top 0, height 3, accent, width = remaining fraction
+
+## Variants
+
+| Variant | Spec |
+|---|---|
+| waiting (pre-actions) | S6 |
+| your turn (action panel) | V1 |
+| between hands | d_you_seat avatar 72 + stack 28 mono + 'Seat 1' |
+| viewing | dashed Seat 1 + 'You're watching' + Sit in seat 1 |
+| waiting room | host: invite link, Start game 96; guest: Change buy-in, Stand up |
+| after hand | result text + Next hand 0:0N + Sit out next hand (52) |
+| sitting out | dashed avatar + warning 'Sitting out' + Sit back in (120) |
+| dimmed | content opacity .4 when paused or reconnecting |
+
+## Behaviour
+
+- Never covered by chat, log, toasts or the reactions tray.
+
+## Accessibility
+
+- `section aria-label='Your console'`.
+
+## Used in
+
+All table screens.

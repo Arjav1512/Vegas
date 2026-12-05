@@ -1,0 +1,1341 @@
+/* Counter table screen: the scaled stage and the placement of its parts (foundations §3). Tokens only. */
+
+.t-app {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--color-bg);
+  color: var(--color-text1);
+  font: var(--type-body);
+  font-feature-settings: var(--font-feature-settings);
+}
+/* The pre-Counter stylesheet draws an outline on focus; the Counter focus ring is the box-shadow from base.css. */
+.t-app :focus-visible {
+  outline: none;
+}
+.t-stage {
+  position: absolute;
+  transform-origin: 0 0;
+}
+.t-header-slot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  z-index: var(--z-banner);
+}
+.t-header {
+  position: relative;
+}
+.t-menu {
+  position: absolute;
+  z-index: var(--z-popover);
+  border: var(--border-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-card-l);
+  box-shadow: var(--shadow-popover);
+}
+.t-menu--desktop {
+  right: var(--space-10);
+  top: 56px;
+}
+/* P1 phone: a sheet from y 196 to the bottom, over a scrim; the header slot rises above the notices while it is open. */
+.t-header-slot:has(.t-menu) {
+  z-index: var(--z-sheet);
+}
+.t-menu--phone {
+  left: 0;
+  right: 0;
+  top: 196px;
+  height: 648px;
+  padding-top: var(--space-4);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  border-bottom: 0;
+  background: var(--color-panel);
+}
+.t-menu--phone {
+  display: flex;
+  flex-direction: column;
+}
+.t-menu--phone > .c-sheet__handle {
+  margin: 0 0 var(--space-2);
+}
+.t-menu--phone .c-menu__name {
+  font-size: 17px;
+  line-height: 22px;
+}
+.t-menu--phone .c-menu {
+  padding: 0 var(--space-6) var(--space-4);
+  width: 100%;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.t-menu-scrim {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 390px;
+  height: 844px;
+  background: var(--color-scrim);
+}
+.t-seat {
+  z-index: var(--z-seat);
+}
+.t-bet {
+  z-index: var(--z-bet);
+}
+.t-pot,
+.t-board {
+  z-index: var(--z-board);
+}
+.t-console {
+  z-index: var(--z-console);
+}
+.t-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: var(--z-reaction);
+}
+.t-fx > * {
+  pointer-events: auto;
+}
+
+/* Console layout helpers */
+.t-col-pad {
+  padding-top: 26px;
+}
+.t-gap8 {
+  display: grid;
+  gap: var(--space-4);
+}
+.t-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+.t-stack-center {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+}
+.t-fill {
+  position: relative;
+  height: 100%;
+}
+.t-hand {
+  position: relative;
+  height: 100%;
+}
+.t-bank {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.t-bank > * {
+  pointer-events: auto;
+}
+.t-after-actions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 96px;
+  display: grid;
+  gap: var(--space-4);
+}
+.t-turn {
+  position: absolute;
+  inset: 0;
+}
+
+/* Phone console: hand at the top (12-14), status from 112-120, action row at 264 (console.md). */
+.t-phone-top {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+}
+/* E4 phone: the footnote centred above the action. */
+.t-phone-footnote {
+  margin: 0 0 var(--space-8);
+  font: var(--type-body-s);
+  text-align: center;
+}
+/* E6 phone: no You block, so the status starts at the top; the footnote goes under the action. */
+.t-phone-status.t-phone-status--top {
+  top: 12px;
+}
+.t-phone-status--top .c-status__line {
+  font: var(--type-body);
+}
+.t-phone-status--top .c-status__meta {
+  margin-top: var(--space-6);
+}
+.t-phone-action.t-phone-action--raised {
+  bottom: 42px;
+}
+.t-phone-footnote.t-phone-footnote--below {
+  margin: var(--space-6) 0 0;
+}
+/* E4 phone: the one-line You block leaves the status higher (title at 96 from the console top). */
+.t-phone-status.t-phone-status--away {
+  top: 78px;
+}
+.t-phone-top .c-you {
+  padding-top: 0;
+}
+.t-phone-status {
+  position: absolute;
+  left: 13px;
+  right: 13px;
+  top: 116px;
+}
+.t-phone-status .c-status {
+  position: static;
+}
+.t-phone-next {
+  position: absolute;
+  left: 13px;
+  right: 13px;
+  top: 214px;
+}
+.t-phone-next .c-status {
+  position: static;
+}
+.t-phone-action {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  display: grid;
+  gap: var(--space-4);
+}
+
+.t-react {
+  position: absolute;
+  z-index: var(--z-popover);
+}
+.t-react--desktop {
+  left: 900px;
+  top: 62px;
+}
+/* P12 phone: the tray is a bottom sheet from y 590 with a handle. */
+.t-react--phone {
+  left: 0;
+  right: 0;
+  top: 590px;
+  bottom: 0;
+}
+.t-react--phone .c-tray {
+  width: auto;
+  height: 100%;
+  padding: var(--space-10) var(--space-8) var(--space-8);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  border-bottom: 0;
+  position: relative;
+}
+.t-react--phone .c-tray::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: var(--radius-pill);
+  background: var(--color-handle-bar);
+}
+.t-dialog-text {
+  margin: 0;
+  font: var(--type-body);
+  color: var(--color-text2);
+}
+
+.t-app--phone .t-hand {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* Phone watcher console (S1): status from the top, the call to action near the bottom. */
+.t-phone-intro {
+  position: absolute;
+  left: 17px;
+  right: 17px;
+  top: 20px;
+}
+.t-phone-intro .c-status {
+  position: static;
+}
+.t-phone-intro .c-status--compact .c-status__meta {
+  margin-top: var(--space-3);
+}
+.t-phone-intro .c-status--compact .c-status__title {
+  font: var(--type-title-s);
+  letter-spacing: var(--type-title-s-tracking);
+}
+.t-phone-cta {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 197px;
+}
+.t-phone-foot {
+  margin: var(--space-7) 0 0;
+  text-align: center;
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-col-pad {
+  padding-top: 29px;
+}
+
+/* Popovers and sheets placed in stage coordinates (S2 seat request). */
+.t-popover-at {
+  position: absolute;
+  z-index: var(--z-popover);
+}
+.t-sheet-layer {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-sheet);
+}
+.t-sheet-at {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+.t-sheet-at .c-seatreq--phone {
+  height: 100%;
+}
+
+/* Host approval card (S3): desktop top-right slot at 1146,72; phone docked over the console bottom at 8,690. */
+.t-approval {
+  position: absolute;
+  left: 1146px;
+  top: 72px;
+  z-index: var(--z-popover);
+}
+/* Phone: bottom-aligned with the console (S3: 8,690, 130 high), so a taller card (Don't ask again, Edit) grows up. */
+.t-approval--phone {
+  left: 8px;
+  top: auto;
+  bottom: 24px;
+}
+/* H10 phone: the high-hand notice at 16,714 (358 x 117). */
+.t-approval--phone-high {
+  left: 16px;
+  top: auto;
+  bottom: 13px;
+}
+
+/* Waiting room (S4, S5) */
+.t-mid {
+  gap: 0;
+}
+.t-mid .c-field {
+  margin-top: var(--space-6);
+}
+.t-mid > .c-status__line {
+  margin-top: var(--space-6);
+}
+.t-line-tight {
+  margin-top: var(--space-4);
+}
+.t-row-center {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.t-btn-48 {
+  height: var(--size-control-l);
+}
+.t-copy-ib {
+  border: var(--border-hairline) solid var(--color-line-strong);
+  background: var(--color-surface2);
+  width: 46px;
+}
+.t-phone-stack {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.t-phone-stack .c-you {
+  padding-top: 0;
+  margin-bottom: var(--space-4);
+}
+.t-phone-text {
+  margin: var(--space-4) 0 var(--space-8);
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-phone-foot--tight {
+  margin-top: var(--space-1);
+}
+/* Felt note before the game starts (S4, S5). */
+.t-felt-note {
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: var(--type-body-s);
+  color: var(--pot-label);
+  z-index: var(--z-board);
+}
+.t-felt-note--phone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+}
+.t-felt-note__title {
+  font: var(--type-title-xs);
+  color: var(--color-text1);
+}
+p.t-felt-note {
+  margin: 0;
+}
+.t-phone-stack .c-you__stack {
+  font: 500 22px/26px var(--font-mono);
+}
+.t-gap8 .c-footnote {
+  margin-top: var(--space-1);
+}
+.t-phone-stack .c-field + .c-btn,
+.t-phone-stack .c-field + .t-phone-text {
+  margin-top: var(--space-2);
+}
+
+/* S8 reconnecting banner (desktop top-left 28,72) and S7 paused card over a scrim. */
+.t-reconnect {
+  position: absolute;
+  left: 28px;
+  top: 72px;
+  z-index: var(--z-banner);
+}
+.t-paused {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-scrim);
+}
+.t-paused__card {
+  position: absolute;
+}
+
+/* After the hand (H1, H2): next-hand countdown and Sit out next hand. */
+.t-after {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.t-next {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.t-next .c-status__kicker {
+  margin: 0;
+}
+.t-next__time {
+  font: var(--type-num-stack);
+  letter-spacing: var(--type-num-stack-tracking);
+}
+.t-next--phone {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.t-next--phone .t-next__time {
+  font: 500 20px/24px var(--font-mono);
+}
+.t-phone-status--result {
+  top: 124px;
+}
+.t-phone-status--result .c-status--compact .c-status__title {
+  font: 600 18px/24px var(--font-sans);
+}
+.t-phone-status--result .c-status--compact .c-status__line {
+  margin-top: var(--space-3);
+}
+.t-phone-after {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 214px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.t-trail {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: var(--z-chip-flight);
+}
+
+/* Run it twice vote (H3). SPEC-GAP: the vote list is not a specified component; built from body text, the
+   secondary text colour and the accent for "Twice". */
+.t-rit {
+  display: flex;
+  flex-direction: column;
+  padding-top: 26px; /* where the console status starts (.c-status top) */
+}
+.t-rit .c-status__kicker {
+  margin: 0;
+}
+.t-rit__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-6);
+}
+.t-rit--phone .t-rit__head {
+  margin-top: 0;
+}
+.t-rit--phone .c-status__title {
+  font: 600 18px/24px var(--font-sans);
+}
+/* H3 phone draws the 44 vote ring at about 36 (scaled size, as approved for other phone parts). */
+.t-rit--phone .c-vote-ring {
+  transform: scale(0.8);
+  margin: -4px -4px -4px 0;
+}
+.t-rit__votes {
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+}
+.t-rit__vote {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 38px;
+  font: var(--type-body);
+  letter-spacing: var(--type-body-tracking);
+  color: var(--color-text1);
+}
+.t-rit__status {
+  color: var(--color-text2);
+}
+.t-rit__twice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--accent);
+  font-weight: 600;
+}
+.t-rit__note,
+.t-rit__summary,
+.t-rit__foot {
+  margin: var(--space-3) 0 0;
+  font: var(--type-body-s);
+  letter-spacing: var(--type-body-s-tracking);
+  color: var(--color-text2);
+}
+.t-rit__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+.t-rit__check {
+  color: var(--accent);
+  flex: none;
+}
+.t-rit-buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px; /* H3: 64 + 10 + 64 */
+}
+/* Desktop: label left, key right, 64 high (H3), unlike the turn slots' stacked key. */
+.t-rit-buttons:not(.t-rit-buttons--phone) .c-slot-btn {
+  height: var(--size-control-hero);
+  flex-direction: row;
+  justify-content: space-between;
+  padding: 0 var(--space-7);
+}
+.t-rit--phone {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 120px;
+  padding-top: 0;
+}
+.t-rit-buttons--phone {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 208px;
+  flex-direction: row;
+}
+.t-rit-buttons--phone > * {
+  flex: 1;
+}
+.t-rit__foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 275px;
+  text-align: center;
+}
+
+/* H4 phone: a row per run under your hand (R1 Maya · Pair of kings 356). SPEC-GAP: rows built from body text and
+   the divider colour; not a specified component. */
+.t-runs {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 116px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.t-runs__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 36px;
+  border-bottom: var(--border-hairline) solid var(--color-line);
+  font: var(--type-body-s);
+  letter-spacing: var(--type-body-s-tracking);
+  color: var(--color-text2);
+}
+.t-runs__tag {
+  width: 20px;
+  font: var(--type-micro);
+  letter-spacing: var(--type-micro-tracking);
+}
+.t-runs__who {
+  flex: 1;
+}
+.t-runs__who strong {
+  font-weight: 600;
+  color: var(--color-text1);
+}
+.t-runs__amount {
+  color: var(--color-text1);
+  font-weight: 600;
+}
+.t-phone-after--runs {
+  top: 214px;
+}
+
+/* H5: rabbit shown / Show cards, then NEXT HAND and the time on one row. */
+.t-after--rabbit {
+  gap: 10px; /* 52 + 10 + 52 */
+}
+.t-after--rabbit .t-next {
+  margin-top: var(--space-6);
+}
+.t-phone-rabbit {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 231px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+.t-phone-rabbit__row {
+  display: flex;
+  gap: var(--space-4);
+}
+.t-phone-rabbit__row > * {
+  flex: 1;
+}
+
+/* H6: Show A♥ / Show K♣, Show both, Muck · 0:05. */
+.t-show {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4) var(--space-4);
+}
+.t-show__all {
+  grid-column: 1 / -1;
+}
+.t-show--many {
+  grid-template-columns: repeat(4, 1fr);
+}
+.t-show--phone {
+  grid-template-columns: repeat(3, 1fr);
+}
+.t-show--phone .t-show__all {
+  grid-column: auto;
+}
+.t-show__suit {
+  width: 14px;
+  height: 14px;
+  margin-left: var(--space-2);
+}
+.t-show__suit--h {
+  color: var(--suit-hearts);
+}
+.t-show__suit--d {
+  color: var(--suit-diamonds);
+}
+.t-show__suit--s {
+  color: var(--color-text1);
+}
+.t-show__suit--c {
+  color: var(--color-text1);
+}
+.t-muck .num {
+  margin-left: var(--space-2);
+}
+.t-phone-show {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 197px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* H10 phone: result at 118, NEXT HAND at 188, above the high-hand notice. */
+.t-phone-status--high {
+  top: 118px;
+}
+.t-phone-after--high {
+  top: 186px;
+}
+
+/* H9: the jackpot alert inside the stage: desktop 460,130 (520 wide); phone 16,132 (358 wide). */
+.t-jackpot {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-dialog);
+}
+.t-jackpot .c-overlay--center {
+  place-items: start center;
+  padding: 130px 0 0;
+}
+.t-jackpot--phone .c-overlay--center {
+  padding-top: 132px;
+}
+.t-jackpot .c-dialog__body {
+  padding: 34px 28px 28px;
+}
+.t-jackpot--phone .c-dialog__body {
+  padding: 20px 20px 20px;
+}
+.t-jackpot--phone .c-jackpot__row {
+  min-height: 75px;
+}
+
+/* Pineapple discard (V3): three cards, the picked one lifted with its "✕ Discard" badge. */
+.t-discard {
+  padding-top: 41px; /* V3: cards at y 669, the lifted one at 659 with its badge above */
+}
+.t-discard__cards {
+  display: flex;
+  gap: 10px;
+}
+.t-discard__cards--phone {
+  gap: var(--space-4);
+}
+.t-discard__pick {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.t-discard__pick:disabled {
+  cursor: default;
+}
+.t-discard__pick .c-card__discard {
+  z-index: 1;
+}
+.t-discard--phone {
+  position: absolute;
+  left: 21px;
+  top: 41px;
+  display: flex;
+  gap: 14px;
+  padding-top: 0;
+}
+.t-discard__info {
+  display: flex;
+  flex-direction: column;
+  padding-top: 12px;
+}
+.t-discard__go .c-btn__content {
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.t-discard__go .t-show__suit {
+  color: currentColor;
+}
+.t-discard--phone .c-hand__stack {
+  font: var(--type-num-stack-phone);
+  letter-spacing: var(--type-num-stack-phone-tracking);
+}
+.t-discard__label {
+  display: inline-flex;
+  align-items: center;
+}
+.t-phone-status--discard {
+  top: 152px;
+}
+.t-phone-discard {
+  position: absolute;
+  left: 13px;
+  right: 11px;
+  top: 265px;
+}
+.t-strong {
+  font-weight: 600;
+  color: var(--color-text1);
+}
+
+/* Settings window (P2-P4): rows from the design system; extras for the drawer layout. */
+.t-settings {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--space-8);
+}
+.t-settings .c-section {
+  margin-top: var(--space-8);
+}
+.t-settings .c-section:first-child {
+  margin-top: var(--space-2);
+}
+.t-settings__wide {
+  width: 100%;
+  margin: 0 0 var(--space-2);
+}
+/* Timing labels: "Action timer", "Time bank" in the small secondary style (P2). */
+.t-settings__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font: var(--type-body-s);
+  letter-spacing: var(--type-body-s-tracking);
+  color: var(--color-text2);
+}
+/* P2 phone footer: Discard and Update only. */
+.c-sheet .t-settings__changes {
+  display: none;
+}
+.c-sheet .t-settings-window__save {
+  flex: 1;
+}
+.c-sheet .t-settings-window__discard {
+  width: 128px;
+  flex: none;
+}
+.t-settings__pair {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+.t-settings__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+.t-settings__name {
+  display: inline-flex;
+  gap: var(--space-3);
+}
+.t-settings__timing {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-6);
+}
+.t-settings__timing > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.c-sheet .t-settings__timing {
+  grid-template-columns: 1fr;
+}
+.t-settings__note {
+  margin: var(--space-4) 0 0;
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-settings__changes {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+
+/* P3 co-hosts: avatar, name, Remove; "+ Add co-host" in the accent colour. */
+.t-cohost {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 52px;
+  border-bottom: var(--border-hairline) solid var(--color-line);
+}
+.t-cohost__name {
+  flex: 1;
+  font: var(--type-body);
+  letter-spacing: var(--type-body-tracking);
+  color: var(--color-text1);
+  text-align: left;
+}
+.t-cohost--pick {
+  width: 100%;
+  padding: 0;
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  background: none;
+  cursor: pointer;
+}
+.t-cohost__action {
+  font: var(--type-body-s);
+  color: var(--accent);
+}
+.t-cohost__add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: 600 15px/20px var(--font-sans);
+  cursor: pointer;
+}
+
+/* P4 Preferences. */
+.t-settings__info {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-2);
+  padding: var(--space-5) var(--space-7);
+  border-radius: var(--radius-panel-s);
+  background: var(--color-surface2);
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-themes {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-4);
+}
+.t-deck {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+}
+.t-deck__preview {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* P5 players: requests with Deny / Approve, the roster with tags, stack and the row menu. */
+.t-roster {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: var(--space-8);
+}
+.t-roster .c-section:first-child {
+  margin-top: var(--space-2);
+}
+.t-request {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-6);
+  border: var(--border-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-panel-s);
+}
+.t-request + .t-request {
+  margin-top: var(--space-4);
+}
+.t-request__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.t-request__title {
+  font: 600 15px/20px var(--font-sans);
+  color: var(--color-text1);
+}
+.t-request__line {
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-roster__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.t-roster__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 52px;
+  border-bottom: var(--border-hairline) solid var(--color-line);
+}
+.t-roster__name {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  font: var(--type-body);
+  letter-spacing: var(--type-body-tracking);
+  color: var(--color-text1);
+}
+.t-roster__stack {
+  font: 500 15px/20px var(--font-mono);
+  color: var(--color-text1);
+}
+.t-roster__more {
+  width: 44px;
+  display: flex;
+  justify-content: center;
+}
+.t-rowmenu {
+  position: relative;
+}
+.t-rowmenu__menu {
+  position: absolute;
+  right: -24px; /* P5: the menu's right edge meets the drawer's */
+  top: 100%;
+  z-index: var(--z-popover);
+  box-shadow: var(--shadow-popover);
+  border: var(--border-hairline) solid var(--color-line-strong);
+}
+.t-dialog__text {
+  margin: 0;
+  font: var(--type-body);
+  color: var(--color-text2);
+}
+
+/* P6 edit stack. */
+.t-editstack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+.t-editstack__who {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+}
+.t-editstack__who > span {
+  display: flex;
+  flex-direction: column;
+}
+.t-editstack__name {
+  font: 600 15px/20px var(--font-sans);
+  color: var(--color-text1);
+}
+.t-editstack__current {
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-editstack__amount {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-5);
+}
+.t-editstack__amount .c-field {
+  flex: 1;
+}
+.t-editstack__amount .c-pill {
+  margin-bottom: var(--space-6);
+}
+.t-editstack__reason {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.t-editstack__label {
+  font: var(--type-body-s);
+  color: var(--color-text1);
+}
+.t-editstack__req {
+  color: var(--color-text2);
+}
+.t-editstack__fine {
+  display: flex;
+  gap: var(--space-4);
+  margin: 0;
+  font: var(--type-caption);
+  color: var(--color-text2);
+}
+
+/* P7-P9 ledger. */
+.t-ledger__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding-bottom: var(--space-8);
+}
+.t-ledger .c-drawer__footer > .c-btn,
+.t-ledger .c-sheet__footer > .c-btn {
+  flex: 1;
+}
+.t-ledger__warn {
+  margin: 0;
+  font: var(--type-body-s);
+  color: var(--color-warning-text);
+}
+.t-ledger__timeline,
+.t-ledger__settle {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.t-ledger__lead {
+  margin: 0;
+  font: var(--type-body);
+  color: var(--color-text2);
+}
+.t-ledger__count {
+  margin: calc(-1 * var(--space-4)) 0 0;
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+/* P9: settle-up rows are flat with dividers in the drawer (the gallery's card style is for E7). */
+.t-ledger__settle .c-settle {
+  padding: 0;
+  border: 0;
+  border-bottom: var(--border-hairline) solid var(--color-line);
+  border-radius: 0;
+  background: none;
+}
+.t-ledger__settle .c-settle + .c-settle {
+  margin-top: 0;
+}
+
+/* P10b action banner (NEW): desktop at 88,162; phone centred under the header at y 62. */
+.t-banner {
+  position: absolute;
+  z-index: var(--z-banner);
+  pointer-events: none;
+}
+.t-banner--desktop {
+  left: 88px;
+  top: 162px;
+}
+.t-banner--phone {
+  left: 50%;
+  top: 62px;
+  transform: translateX(-50%);
+}
+
+/* P10 hand log. */
+.t-log-panel.c-float--float {
+  position: fixed;
+  right: 20px;
+  top: 72px;
+}
+.t-log-panel.c-float--docked {
+  position: fixed;
+  right: 0;
+  top: 0;
+  height: 100vh;
+}
+.t-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding-bottom: var(--space-8);
+}
+.t-log .c-section {
+  margin: var(--space-6) 0 0;
+}
+.t-log__hand {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-7);
+  border: var(--border-hairline) solid var(--color-line);
+  border-radius: var(--radius-panel-s);
+  background: var(--color-surface1);
+}
+.t-log__hand--row {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+.t-log__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.t-log__title {
+  font: 600 15px/20px var(--font-sans);
+  color: var(--color-text1);
+}
+.t-log__meta {
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-log__summary,
+.t-log__line {
+  font: var(--type-body);
+  color: var(--color-text1);
+}
+.t-log__line--quiet {
+  color: var(--color-text2);
+}
+.t-log__street {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.t-log__street-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-3);
+  font: var(--type-overline);
+  letter-spacing: var(--type-overline-tracking);
+  text-transform: uppercase;
+  color: var(--color-text3);
+}
+.t-log__cards {
+  display: inline-flex;
+  gap: var(--space-2);
+  text-transform: none;
+}
+.t-log__line--live {
+  display: flex;
+  justify-content: space-between;
+}
+.t-log__live {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--type-overline);
+  color: var(--accent);
+}
+.t-log__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+.t-log__foot {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-5);
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-log__board {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.t-log__verify {
+  display: inline-flex;
+  gap: var(--space-2);
+  max-width: 180px;
+}
+
+/* P11 chat. */
+.t-chat-panel.c-float--float {
+  position: fixed;
+  right: 20px;
+  top: 72px;
+}
+.t-chat-panel.c-float--docked {
+  position: fixed;
+  right: 0;
+  top: 0;
+  height: 100vh;
+}
+.t-chat {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--space-5);
+  min-height: 100%;
+  margin: 0;
+  padding: var(--space-6) 0;
+  list-style: none;
+}
+.t-chat__why {
+  margin: 0;
+  padding: var(--space-5) 0;
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+
+/* P13 add chips. */
+.t-addchips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.t-addchips__row {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font: var(--type-body);
+  color: var(--color-text1);
+}
+.t-addchips__row--new {
+  align-items: baseline;
+  padding-bottom: var(--space-4);
+  border-bottom: var(--border-hairline) solid var(--color-line);
+}
+.t-addchips__new {
+  font: 500 20px/24px var(--font-mono);
+}
+
+/* P14 end session: four tiles in two rows. */
+.t-endsession {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7);
+}
+.t-endsession .c-tiles {
+  grid-template-columns: 1fr 1fr;
+}
+.t-endsession__text {
+  color: var(--color-text1);
+}
+
+/* E3 toasts: desktop stack at the table's top left (left 28, top 72), gap 8, newest on top. */
+.t-toasts {
+  position: absolute;
+  left: 28px;
+  top: 72px;
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* Chips and cards in flight (Flights.tsx). */
+.t-flights {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.t-flights > .t-flight {
+  position: absolute;
+  opacity: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.t-flight__card {
+  position: static;
+  display: block;
+}

@@ -1,0 +1,680 @@
+/* Console, hand panel, action panel, pre-actions, time bank (console.md, hand-panel.md, action-panel.md, pre-action-toggle.md). */
+
+.c-console {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--layout-desktop-console-radius);
+  background: var(--color-surface1);
+  border: var(--border-hairline) solid var(--color-line);
+  box-shadow: var(--shadow-console);
+  z-index: var(--z-console);
+}
+.c-console--desktop {
+  width: var(--layout-desktop-console-width);
+  height: var(--layout-desktop-console-height);
+}
+.c-console--phone {
+  width: var(--layout-phone-console-width);
+  height: var(--layout-phone-console-height);
+  border-radius: var(--layout-phone-console-radius);
+}
+.c-console__content {
+  position: absolute;
+  inset: 0;
+  transition: opacity var(--t-m) var(--ease-standard);
+}
+.c-console.is-dimmed .c-console__content {
+  opacity: 0.4;
+}
+.c-console__col {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.c-console__col--left {
+  left: var(--layout-desktop-console-columns-left-0);
+  width: calc(var(--layout-desktop-console-columns-left-1) - var(--layout-desktop-console-columns-left-0));
+}
+.c-console__col--mid {
+  left: var(--layout-desktop-console-columns-mid-0);
+  width: calc(var(--layout-desktop-console-columns-mid-1) - var(--layout-desktop-console-columns-mid-0));
+}
+.c-console__col--right {
+  left: var(--layout-desktop-console-columns-right-0);
+  width: calc(var(--layout-desktop-console-columns-right-1) - var(--layout-desktop-console-columns-right-0));
+}
+.c-console__divider {
+  position: absolute;
+  top: 28px;
+  width: 1px;
+  height: 192px;
+  background: var(--color-line-divider);
+}
+
+/* ------------------------------------------------------------------ Hand panel */
+.c-hand {
+  position: relative;
+  display: flex;
+  gap: 0;
+  height: 100%;
+}
+.c-hand__cards {
+  position: absolute;
+  left: 0;
+  top: 26px;
+  display: flex;
+  gap: var(--space-5);
+}
+.c-hand__info {
+  position: absolute;
+  left: calc(264px - var(--layout-desktop-console-columns-left-0));
+  top: 26px;
+  width: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.c-hand--four .c-hand__cards {
+  top: 24px;
+  gap: var(--space-3);
+}
+.c-hand--four .c-hand__info {
+  left: 0;
+  top: 148px;
+  width: auto;
+}
+.c-hand__stack {
+  font: var(--type-num-stack);
+  letter-spacing: var(--type-num-stack-tracking);
+}
+.c-hand--four .c-hand__stack {
+  font: 500 28px/32px var(--font-mono);
+}
+/* V1, V4: four cards: the amount pill sits beside the stack (V4 "592 +180"), labels under them. */
+.c-hand--four:not(.c-hand--phone) .c-hand__info {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: var(--space-4);
+}
+.c-hand--four:not(.c-hand--phone) .c-hand__info > :not(.c-hand__stack):not(.c-hand__pill) {
+  grid-column: 1 / -1;
+}
+.c-hand--four:not(.c-hand--phone) .c-hand__pill {
+  justify-self: start;
+}
+/* V1: four cards leave no room for an empty pill row; the label sits right under the stack. */
+.c-hand--four .c-hand__pill:empty {
+  display: none;
+}
+.c-hand__pill {
+  height: 22px;
+}
+.c-hand__label {
+  font: 600 17px/21px var(--font-sans);
+}
+.c-hand__sub {
+  font: 400 15px/19px var(--font-sans);
+  color: var(--color-text2);
+}
+.c-hand__board {
+  font: 600 15px/20px var(--font-sans);
+}
+.c-hand__board-name {
+  font: 400 13px/18px var(--font-sans);
+  color: var(--color-text2);
+}
+/* H7 phone: "B1 · Pair of eights", the whole line in the label style. */
+.c-hand--phone .c-hand__board-name {
+  font: inherit;
+  color: inherit;
+}
+.c-hand--phone .c-hand__cards {
+  left: 12px;
+  top: 13px;
+  gap: var(--space-3);
+}
+.c-hand--phone .c-hand__info {
+  left: 160px;
+  top: 13px;
+  width: 200px;
+}
+.c-hand--phone.c-hand--four .c-hand__info {
+  left: 258px;
+  width: 108px;
+}
+.c-hand--phone .c-hand__stack {
+  font: var(--type-num-stack-phone);
+}
+.c-hand--phone .c-hand__label {
+  font-size: 15px;
+  line-height: 20px;
+}
+.c-hand--phone .c-hand__sub {
+  font-size: 14px;
+  line-height: 18px;
+}
+
+/* ------------------------------------------------------------------ Curved slider */
+.c-slider {
+  position: relative;
+}
+.c-slider svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.c-slider__under,
+.c-slider__track,
+.c-slider__shine,
+.c-slider__fill {
+  fill: none;
+  stroke-linecap: round;
+}
+.c-slider__under {
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
+  stroke: var(--color-slider-under-stroke);
+  stroke-width: 18;
+}
+.c-slider__track {
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
+  stroke: var(--color-slider-track);
+  stroke-width: 14;
+}
+.c-slider__shine {
+  /* Derived token (tokens.json $derived): pending designer confirmation. */
+  stroke: var(--color-slider-highlight);
+  stroke-width: 1.5;
+}
+.c-slider__fill {
+  stroke: var(--accent);
+  stroke-width: 14;
+}
+.c-slider__thumb {
+  fill: var(--color-text1);
+  stroke: var(--color-bg);
+  stroke-width: 3;
+}
+.c-slider__input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.c-slider:has(.c-slider__input:focus-visible) .c-slider__thumb {
+  stroke: var(--focus-ring);
+}
+
+/* ------------------------------------------------------------------ Raise sizing (mid column) */
+.c-raise {
+  position: relative;
+  height: 100%;
+}
+.c-raise__head {
+  position: absolute;
+  top: 22px;
+  left: 0;
+  right: 0;
+}
+.c-raise__label {
+  display: block;
+  font: var(--type-overline);
+  letter-spacing: var(--type-overline-tracking);
+  text-transform: uppercase;
+  color: var(--color-text3);
+}
+.c-raise__amount-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+}
+.c-raise__amount {
+  font: var(--type-num-hero);
+  letter-spacing: var(--type-num-hero-tracking);
+}
+.c-raise__bb {
+  font: 400 15px/22px var(--font-sans);
+  color: var(--color-text2);
+}
+.c-raise__steps {
+  margin-left: auto;
+  display: flex;
+  gap: var(--space-4);
+  align-self: center;
+}
+.c-raise__step {
+  width: 44px;
+  padding: 0;
+}
+.c-raise .c-slider {
+  position: absolute;
+  left: 0;
+  top: 96px;
+}
+.c-raise__presets {
+  position: absolute;
+  left: 0;
+  top: 180px;
+  width: 360px;
+}
+/* Phone (action-panel.md): slider box left 12 top 108, 350x96; −/+ at 96 / 210 top 52 inside it with the amount
+   between; presets top 210 (items 44, 13px); actions top 264. */
+.c-raise--phone {
+  position: absolute;
+  inset: 0;
+  height: auto;
+}
+.c-raise__box {
+  position: absolute;
+  left: 12px;
+  top: 108px;
+  width: 350px;
+  height: 96px;
+}
+.c-raise--phone .c-slider {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.c-raise--phone .c-raise__minus,
+.c-raise--phone .c-raise__plus {
+  position: absolute;
+  top: 52px;
+}
+.c-raise--phone .c-raise__minus {
+  left: 96px;
+}
+.c-raise--phone .c-raise__plus {
+  left: 210px;
+}
+.c-raise--phone .c-raise__amount {
+  position: absolute;
+  left: 140px;
+  width: 70px;
+  top: 57px;
+  font: 500 30px/34px var(--font-mono);
+  text-align: center;
+}
+.c-raise--phone .c-raise__presets {
+  left: 12px;
+  top: 210px;
+  width: 350px;
+  height: 50px;
+}
+.c-raise--phone .c-seg__item {
+  font-size: 13px;
+}
+.c-raise--phone .c-seg__label {
+  font-size: 13px;
+}
+
+/* ------------------------------------------------------------------ Action slots */
+.c-turn__right {
+  position: relative;
+  height: 100%;
+}
+.c-actions {
+  position: absolute;
+  top: var(--layout-desktop-action-slots-top);
+  left: 0;
+  width: var(--layout-desktop-action-slots-width);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--layout-desktop-action-slots-gap);
+}
+.c-slot-btn {
+  height: var(--layout-desktop-action-slots-height);
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-card-l);
+  font-size: 17px;
+}
+.c-slot-btn__label {
+  white-space: nowrap;
+}
+.c-actions--phone {
+  position: absolute;
+  left: var(--layout-phone-action-row-left);
+  top: var(--layout-phone-action-row-top);
+  width: var(--layout-phone-action-row-width);
+  gap: var(--layout-phone-action-row-gap);
+}
+.c-slot-btn--phone {
+  height: var(--layout-phone-action-row-height);
+  border-radius: var(--radius-button-l);
+}
+.c-turn--phone {
+  position: absolute;
+  inset: 0;
+}
+
+/* ------------------------------------------------------------------ Time bank */
+.c-timebank {
+  position: absolute;
+  left: 0;
+  top: calc(var(--layout-desktop-time-bank-top));
+  width: var(--layout-desktop-time-bank-width);
+  height: var(--layout-desktop-time-bank-height);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  border-radius: var(--radius-panel-s);
+  border: var(--border-hairline) solid var(--color-line-strong);
+  background: transparent;
+  color: var(--color-text1);
+  font: 600 15px/1 var(--font-sans);
+  cursor: pointer;
+}
+.c-timebank:hover {
+  background: var(--color-surface2);
+}
+.c-timebank__value {
+  color: var(--color-text2);
+  font-weight: var(--font-weight-medium);
+}
+.c-timebank--phone {
+  position: absolute;
+  left: 290px;
+  top: 62px;
+  width: 72px;
+  height: 44px;
+  font: 600 13px/1 var(--font-sans);
+}
+
+/* ------------------------------------------------------------------ Pre-action toggles */
+.c-pre {
+  position: relative;
+  height: 100%;
+}
+.c-pre__group {
+  position: absolute;
+  top: var(--layout-desktop-action-slots-top);
+  left: 0;
+  width: var(--layout-desktop-action-slots-width);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--layout-desktop-action-slots-gap);
+}
+.c-pre__toggle {
+  height: var(--layout-desktop-action-slots-height);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-card-l);
+  border: var(--border-hairline) solid var(--color-line-strong);
+  background: var(--color-surface2);
+  color: var(--color-text1);
+  font: 600 16px/20px var(--font-sans);
+  cursor: pointer;
+  transition:
+    background-color var(--t-s) var(--ease-standard),
+    border-color var(--t-s) var(--ease-standard),
+    color var(--t-s) var(--ease-standard);
+}
+.c-pre__toggle:hover:not(:disabled):not(.is-on),
+.c-pre__toggle[data-force="hover"]:not(.is-on) {
+  background: var(--color-surface2-hover);
+  border-color: var(--color-line-popover);
+}
+.c-pre__toggle.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+.c-pre__toggle.is-on .c-icon {
+  animation: c-check-in var(--t-s) var(--ease-standard);
+}
+@keyframes c-check-in {
+  from {
+    transform: scale(0.6);
+  }
+}
+.c-pre__toggle:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.c-pre__label {
+  white-space: nowrap;
+}
+.c-pre__rule {
+  position: absolute;
+  top: 166px;
+  left: 0;
+  width: var(--layout-desktop-action-slots-width);
+  margin: 0;
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.c-pre__rule strong {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text1);
+}
+.c-pre--phone .c-pre__group {
+  top: var(--layout-phone-action-row-top);
+  left: var(--layout-phone-action-row-left);
+  width: var(--layout-phone-action-row-width);
+}
+.c-pre--phone .c-pre__toggle {
+  height: var(--layout-phone-action-row-height);
+  flex-direction: row;
+  gap: 3px;
+  padding: 0 var(--space-1);
+  border-radius: 28px;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+}
+.c-pre--phone .c-pre__rule {
+  top: 226px;
+  left: 12px;
+  width: 350px;
+  text-align: center;
+}
+
+/* ------------------------------------------------------------------ You block and status */
+/* The 72 avatar sits 29 from the console top with its text centred beside it (S1, S4, E4). */
+.c-you {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding-top: 29px;
+}
+.c-you--label .c-you__who {
+  font: 600 17px/22px var(--font-sans);
+}
+.c-you--label .c-you__note {
+  font: 500 15px/20px var(--font-sans);
+}
+.c-you__text {
+  display: flex;
+  flex-direction: column;
+  padding-top: var(--space-1);
+}
+.c-you__who {
+  font: 600 15px/20px var(--font-sans);
+}
+.c-you__stack {
+  font: 500 28px/32px var(--font-mono);
+}
+.c-you--inline .c-you__stack {
+  font: var(--type-num-l);
+}
+.c-you--inline .c-you__note {
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+}
+.c-you__seat {
+  font: var(--type-caption);
+  color: var(--color-text2);
+}
+.c-you__note {
+  font: 500 14px/20px var(--font-sans);
+}
+.c-you__note.is-warning {
+  color: var(--color-warning);
+}
+.c-you__note.is-accent {
+  color: var(--accent);
+}
+.c-footnote {
+  margin: var(--space-6) 0 0;
+  font: var(--type-caption);
+  color: var(--color-text2);
+}
+.c-console.is-dimmed .c-pre__toggle:disabled {
+  /* The whole console dims to .4; the toggles do not dim again. */
+  opacity: 1;
+}
+.c-status {
+  position: absolute;
+  top: 26px;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+}
+.c-status__kicker {
+  margin-bottom: var(--space-6);
+  font: var(--type-overline);
+  letter-spacing: var(--type-overline-tracking);
+  text-transform: uppercase;
+  color: var(--color-text3);
+}
+.c-status__title {
+  font: var(--type-title-m);
+  letter-spacing: var(--type-title-m-tracking);
+}
+/* Without a kicker the title sits a little lower (S1, S4, S5). */
+.c-status > .c-status__title:first-child {
+  margin-top: var(--space-2);
+}
+.c-status__timer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  margin-top: var(--space-8);
+  min-height: 20px;
+}
+.c-status__time {
+  margin-left: auto;
+  font: 500 15px/20px var(--font-mono);
+  color: var(--color-text1);
+}
+.c-status__bar {
+  flex: 1;
+  display: block;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface3);
+  overflow: hidden;
+}
+.c-status__bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.c-status__line {
+  margin-top: var(--space-6);
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.c-status__line .num {
+  color: var(--color-text1);
+}
+
+/* Phone status (S6 phone): title 16/22 with the time on its row, the bar under it, then the line. */
+.c-status--compact .c-status__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.c-status--compact .c-status__title {
+  font: 600 16px/22px var(--font-sans);
+  letter-spacing: 0;
+}
+.c-status--compact .c-status__timer {
+  margin-top: var(--space-4);
+  min-height: 4px;
+}
+.c-status--compact .c-status__line {
+  margin-top: var(--space-6);
+}
+/* Phone console parts are positioned against the whole console. */
+.c-pre--phone {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  pointer-events: none;
+}
+.c-pre--phone .c-pre__group {
+  pointer-events: auto;
+}
+
+.c-status__body {
+  margin: var(--space-5) 0 0;
+  font: var(--type-body);
+  color: var(--color-text2);
+}
+.c-status__meta {
+  margin-top: var(--space-10);
+  font: 400 14px/20px var(--font-mono);
+  letter-spacing: 0.04em;
+  color: var(--color-text3);
+}
+.c-status--compact .c-status__body {
+  margin-top: var(--space-4);
+}
+.c-status--compact .c-status__meta {
+  margin-top: var(--space-6);
+  font-size: 13px;
+}
+
+/* Phone hand info: stack and its amount pill on one line (H2 phone), the label under them. */
+.c-hand--phone .c-hand__info {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: var(--space-4);
+}
+.c-hand--phone .c-hand__info > :not(.c-hand__stack):not(.c-hand__pill) {
+  grid-column: 1 / -1;
+}
+.c-hand--phone .c-hand__pill {
+  height: auto;
+}
+
+/* H4: "Run 1" over "King high", per run. */
+.c-hand__run {
+  display: flex;
+  flex-direction: column;
+}
+.c-hand__run + .c-hand__run {
+  margin-top: var(--space-3);
+}
+.c-hand__run-name {
+  font: var(--type-body-s);
+  letter-spacing: var(--type-body-s-tracking);
+  color: var(--color-text2);
+}
+.c-hand__run .c-hand__label {
+  margin-top: var(--space-1);
+}
+
+/* V4 desktop, after the hand: "Board 1 · Pair of kings" quiet, the board you won bold. */
+.c-hand__board-line {
+  font: var(--type-body);
+  letter-spacing: var(--type-body-tracking);
+  color: var(--color-text2);
+}
+.c-hand__board-line.is-won {
+  font-weight: 600;
+  color: var(--color-text1);
+}

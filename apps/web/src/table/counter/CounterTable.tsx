@@ -1,0 +1,198 @@
+// The Counter table: header, rail and felt, seats, bets, pot and board, and your console, drawn on the fixed design
+// stage (desktop 1440x900, phone 390x844) and scaled to the window (foundations §3). Presentation only: everything
+// comes from the TableView and the models in game/, and every action goes out through the callbacks.
+import type { TableView } from "@vegas/protocol";
+import type { CSSProperties, ReactNode } from "react";
+import { anchorSeat, betCenter, consoleCenter, seatSlots, slotCenter, type Frame } from "../../game/seating";
+import { bets, boardModel, bountyModel, gameLabel, potModel, seatModel, shortHandName, winnings } from "../../game/tableModel";
+import { LAYOUT } from "../../styles/tokens";
+import { BetChip, Board, ChipTrail } from "../../ui/cards";
+import { Pot, Seat, SeatPlate, TableFelt, type SeatReaction } from "../../ui/table";
+import { BountyPill } from "../../ui/content";
+import { Jackpot } from "./Jackpot";
+import { PausedCard, ReconnectingBanner } from "../../ui/panels";
+import { TableConsole, type TableConsoleProps } from "./TableConsole";
+import { TableHeader, type TableHeaderProps } from "./TableHeader";
+import type { StageFit } from "./useStage";
+import "./counter.css";
+
+export interface CounterTableProps {
+  readonly view: TableView;
+  readonly fit: StageFit;
+  readonly now: number;
+  readonly header: Omit<TableHeaderProps, "view" | "frame" | "now">;
+  readonly console: Omit<TableConsoleProps, "view" | "frame" | "now">;
+  /** Seat buttons for watchers: pick an open seat. Null when seats cannot be picked. */
+  readonly onPickSeat: ((seat: number) => void) | null;
+  /** Animation and reaction layers, positioned in % of the stage. */
+  readonly effects?: ReactNode;
+  /** Popovers anchored in stage coordinates (reactions tray, seat request). */
+  readonly overlay?: ReactNode;
+  /** Reactions showing now, by seat (P12): beside the reacting seat. */
+  readonly reactions?: ReadonlyMap<number, SeatReaction> | undefined;
+  /** Notice cards in stage coordinates (host approval). */
+  readonly notices?: ReactNode;
+  /** S8: the connection dropped; the banner offers Retry and the console dims. */
+  readonly reconnecting?: boolean | undefined;
+  readonly onRetry?: (() => void) | undefined;
+  readonly onResume?: (() => void) | undefined;
+  /** The seat a request is open for (S2): ringed on desktop, selected plate on phone. */
+  readonly selectedSeat?: number | null | undefined;
+}
+
+/** "5 of 9 seated · NLH 1/2 · min 100" (host) or "5 of 9 seated · the host starts the game" (S4, S5; RQ-80: no range). */
+function feltNote(view: TableView): string {
+  const seated = view.seats.filter((s) => s.player).length;
+  const count = `${seated} of ${view.config.maxSeats} seated`;
+  return view.you.canManage ? `${count} · ${gameLabel(view)} · min ${view.config.minBuyIn}` : `${count} · the host starts the game`;
+}
+
+/** Phone felt note title: "Waiting to start" for the host, "Waiting for Maya" for a guest (S4, S5 phone). */
+function feltTitle(view: TableView): string {
+  if (view.you.canManage) return "Waiting to start";
+  const host = view.seats.find((s) => s.player?.isHost)?.player?.nickname;
+  return host ? `Waiting for ${host}` : "Waiting for the host";
+}
+
+function clockText(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function at(x: number, y: number, extra?: CSSProperties): CSSProperties {
+  return { position: "absolute", left: x, top: y, ...extra };
+}
+
+export function CounterTable({ view, fit, now, header, console: consoleProps, onPickSeat, effects, overlay, reactions, notices, selectedSeat, reconnecting, onRetry, onResume }: CounterTableProps) {
+  const frame: Frame = fit.frame;
+  const phone = frame === "phone";
+  const anchor = anchorSeat(view);
+  const slots = seatSlots(view.config.maxSeats, anchor);
+  const pot = potModel(view);
+  const rows = boardModel(view);
+  const double = rows.length > 1;
+  const L = phone ? LAYOUT.phone : LAYOUT.desktop;
+  const boardPos = double ? (phone ? { x: L.doubleBoard.left - 34, y: L.doubleBoard.rows[0] } : { x: LAYOUT.desktop.doubleBoard.labelLeft, y: L.doubleBoard.rows[0] }) : { x: L.board.left, y: L.board.top };
+  const result = pot && pot.tone !== "pot";
+  const bounty = bountyModel(view);
+  const paused = view.paused && view.status !== "RUNNING" && !view.ended;
+  return (
+    <div className={`t-app t-app--${frame}`} data-testid="table" data-hand={view.handNumber}>
+      <div
+        className="t-stage"
+        style={{ left: fit.left, top: fit.top, width: phone ? LAYOUT.frame.phone[0] : LAYOUT.frame.desktop[0], height: phone ? LAYOUT.frame.phone[1] : LAYOUT.frame.desktop[1], transform: `scale(${fit.scale})` }}
+      >
+        <TableFelt phone={phone} />
+        {pot && (
+          <div data-testid="pot" className="t-pot" style={result || (phone && double) ? at(L.pot.centerX, phone ? (double ? 216 : bounty ? 221 : 229) : 252, { transform: "translateX(-50%)" }) : at(L.pot.centerX, L.pot.centerY, { transform: "translate(-50%, -50%)" })}>
+            {/* H4, H7 phone: with two rows or in a bomb pot the pot label is in the accent colour. */}
+            <Pot phone={phone} label={pot.label} amount={pot.amount} tone={phone && pot.tone === "pot" && (double || view.hand?.bombPot) ? "win" : pot.tone} hand={phone && bounty && pot.hand ? shortHandName(pot.hand) : pot.hand} />
+          </div>
+        )}
+        {!view.started && !view.ended &&
+          (phone ? (
+            <div className="t-felt-note t-felt-note--phone" style={{ left: L.pot.centerX, top: 380 }}>
+              <span className="t-felt-note__title">{feltTitle(view)}</span>
+              <span>
+                {view.seats.filter((s) => s.player).length} of {view.config.maxSeats} seated
+              </span>
+            </div>
+          ) : (
+            <p className="t-felt-note" style={{ left: L.pot.centerX, top: 388 }}>
+              {feltNote(view)}
+            </p>
+          ))}
+        {(view.hand || view.started) && (
+          <div data-testid="board" className="t-board" style={at(boardPos.x, boardPos.y)}>
+            <Board phone={phone} rows={rows.map((r) => ({ cards: r.cards, states: r.states, label: r.label, tag: r.tag, winner: r.winner }))} rabbit={Boolean(view.hand?.rabbit)} />
+          </div>
+        )}
+        {bets(view)
+          .filter((b) => b.seat !== anchor)
+          .map((b) => {
+            const slot = slots.get(b.seat);
+            if (!slot) return null;
+            const c = betCenter(frame, slot);
+            return (
+              <div key={b.seat} data-testid={`bet-${b.seat}`} className="t-bet" style={at(c.x, c.y, { transform: "translate(-50%, -50%)" })}>
+                <BetChip amount={b.amount} phone={phone} />
+              </div>
+            );
+          })}
+        {[...slots].map(([seat, slot]) => {
+          const m = seatModel(view, seat, now);
+          const c = slotCenter(frame, slot);
+          const pick = m.state === "empty" && onPickSeat ? () => onPickSeat(seat) : undefined;
+          const common = {
+            state: m.state,
+            name: m.name,
+            stack: m.stack,
+            seatNumber: seat,
+            backs: m.backs,
+            secondsLeft: m.secondsLeft,
+            totalSeconds: m.totalSeconds,
+            paused,
+            dealer: m.dealer,
+            cards: m.cards,
+            result: m.result,
+            used: m.used,
+            // H8: the phone shows the bounty total only, so folded seats drop their "−5".
+            pill: phone && m.state === "folded" ? undefined : m.pill,
+            reaction: reactions?.get(seat),
+            onClick: pick,
+            selected: selectedSeat === seat,
+          } as const;
+          return phone ? (
+            <div key={seat} data-testid={`seat-${seat}`} className="t-seat" style={at(c.x - LAYOUT.phone.plate.width / 2, c.y - LAYOUT.phone.plate.height / 2)}>
+              <SeatPlate {...common} />
+            </div>
+          ) : (
+            <div key={seat} data-testid={`seat-${seat}`} className="t-seat" style={at(c.x + LAYOUT.desktop.seatBox.offsetX, c.y + LAYOUT.desktop.seatBox.offsetY)}>
+              <Seat {...common} />
+            </div>
+          );
+        })}
+        {/* H8: the 7-2 bounty under the board (phone: between the pot and the board). */}
+        {bounty && (
+          <div className="t-bounty" style={at(L.pot.centerX, phone ? 302 : 500, { transform: "translateX(-50%)" })}>
+            <BountyPill phone={phone} payers={bounty.payers.length} each={bounty.each} total={bounty.total} />
+          </div>
+        )}
+        {/* Chips to winner (chip-trail.md): from the pot to each winning seat, once per hand. Hidden with motion off. */}
+        {view.hand?.result &&
+          [...winnings(view).keys()].map((seat) => {
+            const slot = slots.get(seat);
+            const to = slot ? slotCenter(frame, slot) : consoleCenter(frame);
+            return (
+              <span key={`${view.handNumber}-${seat}`} className="t-trail">
+                <ChipTrail animate phone={phone} from={[L.pot.centerX, L.pot.centerY]} to={[to.x, to.y]} />
+              </span>
+            );
+          })}
+        {effects && <div className="t-fx">{effects}</div>}
+        <div className="t-console" data-testid={view.you.seat !== null ? "hero" : "console"} style={at(L.console.left, L.console.top)}>
+          <TableConsole {...consoleProps} view={view} frame={frame} now={now} dimmed={paused || reconnecting} />
+        </div>
+        <div className="t-header-slot">
+          <TableHeader {...header} view={view} frame={frame} now={now} toast={phone && reconnecting ? <ReconnectingBanner phone onRetry={onRetry} /> : header.toast} />
+        </div>
+        {reconnecting && !phone && (
+          <div className="t-reconnect">
+            <ReconnectingBanner onRetry={onRetry} />
+          </div>
+        )}
+        {paused && (
+          <div className="t-paused" data-testid="paused">
+            <div className="c-scrim" aria-hidden="true" />
+            <div className="t-paused__card" style={phone ? { left: 32, top: 220 } : { left: 530, top: 230 }}>
+              <PausedCard phone={phone} ago={view.pausedAt ? clockText(now - view.pausedAt) : undefined} byYou={view.you.isHost} canResume={view.you.canManage} onResume={onResume} />
+            </div>
+          </div>
+        )}
+        {notices}
+        <Jackpot view={view} frame={frame} now={now} />
+        {overlay}
+      </div>
+    </div>
+  );
+}

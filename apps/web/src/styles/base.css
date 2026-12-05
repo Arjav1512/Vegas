@@ -1,0 +1,117 @@
+/* Counter foundations: fonts, root type and colour, focus, motion and deck switches. Values come only from
+   tokens.css (generated from docs/design-system/tokens.json). See docs/design-system/foundations.md. */
+
+/* Geist and Geist Mono, SIL Open Font License 1.1 (docs/asset-licenses.md). Variable fonts cover every weight. */
+@font-face {
+  font-family: Geist;
+  src: url("/fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("/fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: dark;
+  background: var(--color-bg);
+  color: var(--color-text1);
+  font: var(--type-body);
+  letter-spacing: var(--type-body-tracking);
+  font-feature-settings: var(--font-feature-settings);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+}
+
+/* Form controls take the surrounding type instead of the browser's. */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+/* Every number is mono (foundations §2). */
+.num {
+  font-family: var(--font-mono);
+}
+
+/* Focus (foundations §7.2): 2px bg gap + 2px theme accent on every control. */
+:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
+/* Suit colours (foundations §1.4). data-deck is set from the viewer's preferences. */
+:root,
+[data-deck="two-colour"] {
+  --suit-spades: var(--color-suit-black);
+  --suit-hearts: var(--color-suit-red);
+  --suit-diamonds: var(--color-suit-red);
+  --suit-clubs: var(--color-suit-black);
+}
+[data-deck="four-colour"] {
+  --suit-diamonds: var(--color-suit-diamond4);
+  --suit-clubs: var(--color-suit-club4);
+}
+
+/* Reduced motion forces Off (foundations §6); the preference also sets data-motion="off". */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-speed: 0;
+  }
+}
+
+/* Visually hidden text for screen readers. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Durations scaled by the animation-speed preference (foundations §6). */
+:root {
+  --t-xs: calc(var(--duration-xs) * var(--motion-speed));
+  --t-s: calc(var(--duration-s) * var(--motion-speed));
+  --t-m: calc(var(--duration-m) * var(--motion-speed));
+  --t-l: calc(var(--duration-l) * var(--motion-speed));
+  --t-xl: calc(var(--duration-xl) * var(--motion-speed));
+}
+
+/* 44x44 hit area for visuals smaller than 44 (foundations §7.2). */
+.c-hit {
+  position: relative;
+}
+.c-hit::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+.c-icon {
+  flex: none;
+  stroke-width: var(--size-icon-stroke);
+}

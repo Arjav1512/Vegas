@@ -24,6 +24,12 @@ describe("parseCreateTable", () => {
   it("accepts a valid body", () => {
     expect(parseCreateTable(goodTable)).toEqual({ ok: true, value: goodTable });
   });
+  it("accepts house rules from Create table (E2), with the same rules as UPDATE_SETTINGS", () => {
+    const body = { ...goodTable, settings: { runItTwice: true, highHand: true, blindLevels: true } };
+    expect(parseCreateTable(body)).toEqual({ ok: true, value: body });
+    expect(parseCreateTable({ ...goodTable, settings: { godMode: true } }).ok).toBe(false);
+    expect(parseCreateTable({ ...goodTable, settings: { runItTwice: "yes" } }).ok).toBe(false);
+  });
   const bad: Array<[string, Record<string, unknown>]> = [
     ["unknown field", { ...goodTable, admin: true }],
     ["an age field (the age gate was removed, RQ-61)", { ...goodTable, ageConfirmed: true }],
@@ -65,6 +71,9 @@ describe("parseClientMessage", () => {
       { type: "REQUEST_SEAT", intentId: "i1", seat: 3, nickname: "Ben", stack: 200, away: false },
       { type: "ANSWER_SEAT_REQUEST", intentId: "i9", alias: "sp_x", accept: true, stack: 150, autoApprove: true },
       { type: "ANSWER_SEAT_REQUEST", intentId: "i10", alias: "sp_x", accept: false },
+      { type: "ANSWER_CHIPS_REQUEST", intentId: "i10b", alias: "sp_x", accept: true },
+      { type: "MARK_AWAY", intentId: "i10c", alias: "sp_x" },
+      { type: "MARK_PAID", intentId: "i10d", from: "sp_a", to: "sp_b", amount: 56, paid: true },
       { type: "CANCEL_SEAT_REQUEST", intentId: "i11" },
       { type: "SHUFFLE_SEATS", intentId: "i12" },
       { type: "PAUSE", intentId: "i13" },
@@ -84,6 +93,7 @@ describe("parseClientMessage", () => {
       { type: "CHAT", intentId: "i20", text: "nice hand" },
       { type: "UPDATE_SETTINGS", intentId: "i21", settings: { liveLog: true, guestChat: false } },
       { type: "REACT", emoji: "🔥" },
+      { type: "REACT", phrase: "Nice hand" },
     ]) {
       expect(ok(f)).toEqual({ ok: true, value: f });
     }
@@ -100,6 +110,11 @@ describe("parseClientMessage", () => {
     ["seat request with a bad nickname", { type: "REQUEST_SEAT", intentId: "i", seat: 1, nickname: "B", stack: 100, away: false }],
     ["stack adjustment without a reason", { type: "ADJUST_STACK", intentId: "i", alias: "sp_x", stack: 10, reason: "" }],
     ["stack adjustment with a negative stack", { type: "ADJUST_STACK", intentId: "i", alias: "sp_x", stack: -1, reason: "Oops!" }],
+    ["chips answer without accept", { type: "ANSWER_CHIPS_REQUEST", intentId: "i", alias: "sp_x" }],
+    ["chips answer with an amount (the request's amount is used)", { type: "ANSWER_CHIPS_REQUEST", intentId: "i", alias: "sp_x", accept: true, amount: 500 }],
+    ["mark paid with a zero amount", { type: "MARK_PAID", intentId: "i", from: "a", to: "b", amount: 0, paid: true }],
+    ["mark paid without paid", { type: "MARK_PAID", intentId: "i", from: "a", to: "b", amount: 5 }],
+    ["mark away without an alias", { type: "MARK_AWAY", intentId: "i" }],
     ["empty chat", { type: "CHAT", intentId: "i", text: "   " }],
     ["chat over 280 characters", { type: "CHAT", intentId: "i", text: "x".repeat(281) }],
     ["chat with a control character", { type: "CHAT", intentId: "i", text: "hi\u0007" }],
@@ -112,6 +127,8 @@ describe("parseClientMessage", () => {
     ["array", ["START"]],
     ["reaction outside the fixed set", { type: "REACT", emoji: "🍆" }],
     ["reaction with text", { type: "REACT", emoji: "hello" }],
+    ["phrase outside the fixed list", { type: "REACT", phrase: "you all stink" }],
+    ["phrase with an emoji too", { type: "REACT", phrase: "GG", emoji: "🔥" }],
   ];
   for (const [label, frame] of bad) it(`rejects ${label}`, () => expect(ok(frame).ok).toBe(false));
   it("chat line breaks become spaces", () => {

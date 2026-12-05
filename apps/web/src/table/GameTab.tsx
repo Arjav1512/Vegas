@@ -1,172 +1,218 @@
-import type { BadBeatQualifierKind, SettingsPatch, TableView, VariantKind } from "@vegas/protocol";
-import { useEffect, useState } from "react";
-import { BOUNTY_VARIANTS, draftChanges, draftFrom, draftProblem, loadPresets, savePresets, VARIANT_NAMES, withPreset, type GameDraft, type Preset } from "../game/settings";
-import { Segmented, Stepper, Toggle } from "./Controls";
+// Game settings · Game tab (docs/design-system/screens/P2SettingsGame.md): presets saved in this browser, the game,
+// blinds, rising blinds, timing and house rules. Edits go into the shared draft (useGameDraft); changed rows carry the
+// accent dot; the drawer footer saves with "Update on next hand". Read-only for players who do not manage the table.
+import type { BadBeatQualifierKind, TableView, VariantKind } from "@vegas/protocol";
+import { useState } from "react";
+import { BOUNTY_VARIANTS, loadPresets, savePresets, withPreset, type GameDraft, type Preset } from "../game/settings";
+import { Button, Chip, Field, Row, SectionHeader, Segmented, Switch, type SegmentOption } from "../ui/controls";
+import { NumberField } from "./settings/NumberField";
+import type { GameDraftState } from "./settings/useGameDraft";
 import type { useTableSocket } from "./useTableSocket";
 
 type Send = ReturnType<typeof useTableSocket>["send"];
 
-/**
- * Game settings (host and co-hosts): a draft saved with "Update on next hand", presets in this browser, and the
- * table settings that apply at once. Read-only for everyone else, so all players know the table's rules.
- */
-export function GameTab({ view, send }: { view: TableView; send: Send }) {
+const VARIANT_TABS: Record<VariantKind, string> = { NLHE: "NLH", PLO4: "PLO", PIN: "Pineapple", DBO: "DB PLO" };
+
+const QUALIFIER_TEXT: Record<BadBeatQualifierKind, string> = {
+  ACES_FULL: "Aces full or better must lose",
+  QUAD_EIGHTS: "Four eights or better must lose",
+  STRAIGHT_FLUSH: "A straight flush must lose",
+};
+
+/** Segmented options for a numeric setting; the current value joins the list when it is not one of the designed ones. */
+function choices(values: readonly number[], current: number, label: (n: number) => string): SegmentOption<string>[] {
+  const all = values.includes(current) ? values : [...values, current].sort((a, b) => a - b);
+  return all.map((n) => ({ value: String(n), label: label(n) }));
+}
+
+export function GameTab({ view, send, game }: { view: TableView; send: Send; game: GameDraftState }) {
   const ro = !view.you.canManage || view.ended;
-  const [draft, setDraft] = useState<GameDraft>(() => draftFrom(view));
-  const [dirty, setDirty] = useState(false);
-  const [busy, setBusy] = useState(false);
-  // Follow the table while the draft is untouched (another co-host may change settings).
-  useEffect(() => {
-    if (!dirty) setDraft(draftFrom(view));
-  }, [view.config, view.pendingSettings, dirty]);
-  const edit = (patch: Partial<GameDraft>) => {
-    setDraft((d) => ({ ...d, ...patch }));
-    setDirty(true);
-  };
-  const changes = draftChanges(view, draft);
-  const changed = Object.keys(changes).length > 0;
-  const problem = draftProblem(draft);
-  const save = async () => {
-    setBusy(true);
-    const r = await send({ type: "UPDATE_SETTINGS", settings: changes });
-    setBusy(false);
-    if (r.type === "ACK") setDirty(false);
-  };
-  const setNow = (patch: SettingsPatch) => void send({ type: "UPDATE_SETTINGS", settings: patch });
-  const c = view.config;
-  const d = draft;
-  const handRunning = view.status === "RUNNING";
+  const { draft: d, edit, changed } = game;
+  const dot = (k: keyof GameDraft) => changed.has(k);
   const bountyOk = BOUNTY_VARIANTS.includes(d.variant);
+  const [lastBounty, setLastBounty] = useState(d.bounty72 || 5);
   return (
-    <div className="settings game-tab">
-      {!ro && <Presets draft={draft} onLoad={(s) => edit(s)} />}
-      {view.pendingSettings && <p className="pill pending-pill">Saved changes apply from the next hand.</p>}
+    <div className="t-settings">
+      {!ro && <Presets draft={d} onLoad={(s) => edit(s)} />}
+      {view.pendingSettings && <p className="t-settings__note">Saved changes apply from the next hand.</p>}
 
-      <h3>Game</h3>
-      <Segmented label="Game" value={d.variant} disabled={ro} options={view.availableVariants.map((v) => ({ id: v, label: VARIANT_NAMES[v] }))} onChange={(v: VariantKind) => edit({ variant: v })} />
+      <SectionHeader>Game</SectionHeader>
+      <Segmented
+        label="Game"
+        disabled={ro}
+        value={d.variant}
+        options={view.availableVariants.map((v) => ({ value: v, label: VARIANT_TABS[v] }))}
+        onChange={(v) => edit({ variant: v })}
+        className="t-settings__wide"
+      />
+      <Row
+        label="Blinds"
+        changed={dot("smallBlind") || dot("bigBlind")}
+        control={
+          <span className="t-settings__pair">
+            <NumberField label="Small blind" value={d.smallBlind} min={1} max={1_000_000} suffix="SB" width={64} disabled={ro} onChange={(v) => edit({ smallBlind: v })} />
+            <NumberField label="Big blind" value={d.bigBlind} min={1} max={1_000_000} suffix="BB" width={64} disabled={ro} onChange={(v) => edit({ bigBlind: v })} />
+          </span>
+        }
+      />
+      <Row
+        label="Rising blinds"
+        // Copy: our levels go 1/2 → 2/4 → 3/6 …, so the design's "Blinds double every level" would be wrong.
+        sub="Blinds go up every level"
+        changed={dot("blindLevels") || dot("blindLevelMinutes")}
+        control={
+          <span className="t-settings__pair">
+            <Segmented
+              label="Minutes per level"
+              size="compact"
+              inline
+              mono
+              disabled={ro || !d.blindLevels}
+              value={String(d.blindLevelMinutes)}
+              options={choices([15, 20, 30], d.blindLevelMinutes, (n) => `${n}m`)}
+              onChange={(v) => edit({ blindLevelMinutes: Number(v) })}
+            />
+            <Switch label="Rising blinds" checked={d.blindLevels} disabled={ro} onChange={(v) => edit({ blindLevels: v })} />
+          </span>
+        }
+      />
 
-      <h3>Blinds and buy-in</h3>
-      <Stepper label="Small blind" value={d.smallBlind} min={1} max={1_000_000} disabled={ro} onChange={(v) => edit({ smallBlind: v })} />
-      <Stepper label="Big blind" value={d.bigBlind} min={1} max={1_000_000} disabled={ro} onChange={(v) => edit({ bigBlind: v })} />
-      <Stepper label="Ante" value={d.ante} min={0} max={1_000_000} disabled={ro} onChange={(v) => edit({ ante: v })} />
-      <Stepper label="Minimum buy-in" value={d.minBuyIn} min={1} max={1_000_000_000} step={d.bigBlind * 10} disabled={ro} onChange={(v) => edit({ minBuyIn: v })} hint="No maximum." />
-      <Toggle label="Rising blinds" value={d.blindLevels} disabled={ro} onChange={(v) => edit({ blindLevels: v })} hint="Blinds go up every few minutes of play (1/2 → 2/4 → 3/6 → 4/8 …)." />
-      {d.blindLevels && <Stepper label="Minutes per level" value={d.blindLevelMinutes} min={5} max={120} step={5} disabled={ro} onChange={(v) => edit({ blindLevelMinutes: v })} />}
-
-      <h3>Time</h3>
-      <Stepper label="Decision time" value={d.actionTimeoutSec} min={10} max={120} step={5} suffix="s" disabled={ro} onChange={(v) => edit({ actionTimeoutSec: v })} />
-      <Stepper label="Time bank" value={d.timeBankSec} min={0} max={300} step={10} suffix="s" disabled={ro} onChange={(v) => edit({ timeBankSec: v })} hint="Starts when the decision time runs out. Changing it gives everyone the new amount." />
-      <Stepper label="Time bank refill: +5 s every" value={d.timeBankRefillHands} min={1} max={100} suffix="hands" disabled={ro} onChange={(v) => edit({ timeBankRefillHands: v })} />
-
-      <h3>Home-game rules</h3>
-      <Toggle label="Run it twice" value={d.runItTwice} disabled={ro} onChange={(v) => edit({ runItTwice: v })} hint="On an all-in, everyone in the pot is asked every time (10 s; no answer is no)." />
-      <Toggle label="Rabbit hunting" value={d.rabbitHunt} disabled={ro} onChange={(v) => edit({ rabbitHunt: v })} hint="After everyone folds, see the cards that would have come." />
-      <Toggle label="Show cards after the hand" value={d.showCards} disabled={ro} onChange={(v) => edit({ showCards: v })} />
-      <Toggle label="Reveal hands at an all-in" value={d.revealAllIn} disabled={ro} onChange={(v) => edit({ revealAllIn: v })} hint="When no more betting is possible, every live hand is shown before the board runs out." />
-      <Stepper label="7-2 bounty" value={d.bounty72} min={0} max={1_000_000} step={d.bigBlind * 5} disabled={ro || !bountyOk} onChange={(v) => edit({ bounty72: v })} hint={bountyOk ? "0 = off. Win the whole pot with 7-2 and show it: everyone else pays this." : "Hold'em and Pineapple only."} />
-      <Toggle label="Deal to away players" value={d.dealToAway} disabled={ro} onChange={(v) => edit({ dealToAway: v })} hint="Away players are dealt in, post blinds, and check or fold at once." />
-
-      <h3>Bomb pots</h3>
-      <Stepper label="Bomb pot every" value={d.bombPotEvery} min={0} max={100} suffix="hands" disabled={ro} onChange={(v) => edit({ bombPotEvery: v })} hint="0 = only when called." />
-      <Stepper label="Bomb pot size" value={d.bombPotBB} min={1} max={100} suffix="BB" disabled={ro} onChange={(v) => edit({ bombPotBB: v })} />
-      <Toggle label="Double board" value={d.bombPotDoubleBoard} disabled={ro} onChange={(v) => edit({ bombPotDoubleBoard: v })} />
-      {!ro && (
-        <div className="setting-row">
-          <div className="setting-text">
-            <span className="setting-label">Next hand</span>
-            <span className="hint">{view.bombPotNext ? "A bomb pot is set for the next hand." : "Call a bomb pot for the next hand."}</span>
-          </div>
-          <button className="btn btn-secondary" onClick={() => void send({ type: "TRIGGER_BOMB_POT", on: !view.bombPotNext })}>
-            {view.bombPotNext ? "Cancel bomb pot" : "Bomb pot next hand"}
-          </button>
+      <SectionHeader>Timing</SectionHeader>
+      <div className="t-settings__timing">
+        <div>
+          <span className="t-settings__label">
+            {dot("actionTimeoutSec") && <span className="c-row__dot" aria-label="Changed" role="img" />}
+            Action timer
+          </span>
+          <Segmented label="Action timer" mono disabled={ro} value={String(d.actionTimeoutSec)} options={choices([15, 20, 30], d.actionTimeoutSec, (n) => `${n}s`)} onChange={(v) => edit({ actionTimeoutSec: Number(v) })} />
         </div>
-      )}
+        <div>
+          <span className="t-settings__label">
+            {dot("timeBankSec") && <span className="c-row__dot" aria-label="Changed" role="img" />}
+            Time bank
+          </span>
+          <Segmented label="Time bank" mono disabled={ro} value={String(d.timeBankSec)} options={choices([0, 30, 60], d.timeBankSec, (n) => (n === 0 ? "Off" : `${n}s`))} onChange={(v) => edit({ timeBankSec: Number(v) })} />
+        </div>
+      </div>
 
-      <h3>Bad beat jackpot and high hand</h3>
-      <Toggle label="Session bad beat jackpot" value={d.jackpot} disabled={ro} onChange={(v) => edit({ jackpot: v })} hint="A small drop from pots that see a flop; paid out on a qualifying bad beat, returned to contributors at the end." />
+      <SectionHeader>House rules</SectionHeader>
+      <Row label="Run it twice" sub="All-in players vote, 10 seconds" changed={dot("runItTwice")} control={<Switch label="Run it twice" checked={d.runItTwice} disabled={ro} onChange={(v) => edit({ runItTwice: v })} />} />
+      <Row label="Rabbit hunt" changed={dot("rabbitHunt")} control={<Switch label="Rabbit hunt" checked={d.rabbitHunt} disabled={ro} onChange={(v) => edit({ rabbitHunt: v })} />} />
+      <Row
+        label="7-2 bounty"
+        sub={bountyOk ? undefined : "Hold'em and Pineapple only"}
+        changed={dot("bounty72")}
+        control={
+          <span className="t-settings__pair">
+            {d.bounty72 > 0 && <NumberField label="Bounty per player" value={d.bounty72} min={1} max={1_000_000} suffix="each" width={72} disabled={ro || !bountyOk} onChange={(v) => edit({ bounty72: v })} />}
+            <Switch
+              label="7-2 bounty"
+              checked={d.bounty72 > 0}
+              disabled={ro || !bountyOk}
+              onChange={(v) => {
+                if (!v) setLastBounty(d.bounty72);
+                edit({ bounty72: v ? lastBounty : 0 });
+              }}
+            />
+          </span>
+        }
+      />
+      <Row
+        label="Bomb pots"
+        sub={d.bombPotEvery > 0 ? `Every ${d.bombPotEvery} hands${d.bombPotDoubleBoard ? " · double board" : ""}` : "Only when called"}
+        changed={dot("bombPotEvery") || dot("bombPotDoubleBoard")}
+        control={<Switch label="Bomb pots" checked={d.bombPotEvery > 0} disabled={ro} onChange={(v) => edit({ bombPotEvery: v ? 10 : 0 })} />}
+      />
+      <Row label="Bad beat jackpot" sub={QUALIFIER_TEXT[d.badBeatQualifier]} changed={dot("jackpot") || dot("badBeatQualifier")} control={<Switch label="Bad beat jackpot" checked={d.jackpot} disabled={ro} onChange={(v) => edit({ jackpot: v })} />} />
+
+      {/* SPEC-GAP: these rules exist but are not drawn in P2; built from the same rows. */}
+      <SectionHeader>More rules</SectionHeader>
+      <Row label="Ante" changed={dot("ante")} control={<NumberField label="Ante" value={d.ante} min={0} max={1_000_000} width={72} disabled={ro} onChange={(v) => edit({ ante: v })} />} />
+      <Row label="Show cards after the hand" changed={dot("showCards")} control={<Switch label="Show cards after the hand" checked={d.showCards} disabled={ro} onChange={(v) => edit({ showCards: v })} />} />
+      <Row label="Reveal hands at an all-in" sub="When no more betting is possible" changed={dot("revealAllIn")} control={<Switch label="Reveal hands at an all-in" checked={d.revealAllIn} disabled={ro} onChange={(v) => edit({ revealAllIn: v })} />} />
+      <Row label="Deal to away players" sub="They post blinds and check or fold at once" changed={dot("dealToAway")} control={<Switch label="Deal to away players" checked={d.dealToAway} disabled={ro} onChange={(v) => edit({ dealToAway: v })} />} />
+      <Row label="Time bank refill" sub="+5 s every so many hands" changed={dot("timeBankRefillHands")} control={<NumberField label="Time bank refill" value={d.timeBankRefillHands} min={1} max={100} suffix="hands" width={96} disabled={ro} onChange={(v) => edit({ timeBankRefillHands: v })} />} />
+      <Row label="Bomb pot every" changed={dot("bombPotEvery")} control={<NumberField label="Bomb pot every" value={d.bombPotEvery} min={0} max={100} suffix="hands" width={96} disabled={ro} onChange={(v) => edit({ bombPotEvery: v })} />} />
+      <Row label="Bomb pot size" changed={dot("bombPotBB")} control={<NumberField label="Bomb pot size" value={d.bombPotBB} min={1} max={100} suffix="BB" width={80} disabled={ro} onChange={(v) => edit({ bombPotBB: v })} />} />
+      <Row label="Bomb pots on two boards" changed={dot("bombPotDoubleBoard")} control={<Switch label="Bomb pots on two boards" checked={d.bombPotDoubleBoard} disabled={ro} onChange={(v) => edit({ bombPotDoubleBoard: v })} />} />
+      {!ro && (
+        <Row
+          label="Next hand"
+          sub={view.bombPotNext ? "A bomb pot is set for the next hand" : "Call a bomb pot for the next hand"}
+          control={
+            <Button size="s" onClick={() => void send({ type: "TRIGGER_BOMB_POT", on: !view.bombPotNext })}>
+              {view.bombPotNext ? "Cancel bomb pot" : "Bomb pot next hand"}
+            </Button>
+          }
+        />
+      )}
       {d.jackpot && (
         <>
-          <Stepper label="Drop per pot" value={d.jackpotDropBB} min={1} max={10} suffix="BB" disabled={ro} onChange={(v) => edit({ jackpotDropBB: v })} />
-          <Stepper label="Jackpot cap" value={d.jackpotCapBB} min={10} max={1000} step={10} suffix="BB" disabled={ro} onChange={(v) => edit({ jackpotCapBB: v })} />
           <Segmented
             label="Losing hand must be"
-            value={d.badBeatQualifier}
             disabled={ro}
+            value={d.badBeatQualifier}
             options={[
-              { id: "ACES_FULL", label: "Aces full+" },
-              { id: "QUAD_EIGHTS", label: "Four 8s+" },
-              { id: "STRAIGHT_FLUSH", label: "Straight flush" },
+              { value: "ACES_FULL", label: "Aces full+" },
+              { value: "QUAD_EIGHTS", label: "Four 8s+" },
+              { value: "STRAIGHT_FLUSH", label: "Straight flush" },
             ]}
-            onChange={(v: BadBeatQualifierKind) => edit({ badBeatQualifier: v })}
+            onChange={(v) => edit({ badBeatQualifier: v as BadBeatQualifierKind })}
+            className="t-settings__wide"
           />
-          <Stepper label="Players dealt in, at least" value={d.jackpotMinDealtIn} min={2} max={9} disabled={ro} onChange={(v) => edit({ jackpotMinDealtIn: v })} />
+          <Row label="Jackpot drop per pot" changed={dot("jackpotDropBB")} control={<NumberField label="Jackpot drop per pot" value={d.jackpotDropBB} min={1} max={10} suffix="BB" width={80} disabled={ro} onChange={(v) => edit({ jackpotDropBB: v })} />} />
+          <Row label="Jackpot cap" changed={dot("jackpotCapBB")} control={<NumberField label="Jackpot cap" value={d.jackpotCapBB} min={10} max={1000} suffix="BB" width={88} disabled={ro} onChange={(v) => edit({ jackpotCapBB: v })} />} />
+          <Row label="Players dealt in, at least" changed={dot("jackpotMinDealtIn")} control={<NumberField label="Players dealt in, at least" value={d.jackpotMinDealtIn} min={2} max={9} width={64} disabled={ro} onChange={(v) => edit({ jackpotMinDealtIn: v })} />} />
         </>
       )}
-      <Toggle label="High hand of the session" value={d.highHand} disabled={ro} onChange={(v) => edit({ highHand: v })} hint="Recognition only: the best hand shown at showdown." />
-
-      {!ro && (
-        <div className="save-bar">
-          {problem ? <span className="field-error">{problem}</span> : <span className="hint">{changed ? (handRunning ? "Saved now, used from the next hand." : "Used from the next hand.") : "No changes."}</span>}
-          <button className="btn btn-primary" disabled={!changed || busy || problem !== null} onClick={() => void save()}>
-            Update on next hand
-          </button>
-        </div>
-      )}
-
-      <h3>Table</h3>
-      <p className="hint">These apply at once.</p>
-      <Toggle label="Auto-approve seat requests" value={c.autoApprove} disabled={ro} onChange={(v) => setNow({ autoApprove: v })} hint="Seat everyone who asks, without a popup." />
-      <Toggle label="Allow rebuys" value={c.allowRebuys} disabled={ro} onChange={(v) => setNow({ allowRebuys: v })} />
-      <Toggle label="Show players their own hand strength" value={c.showHandStrength} disabled={ro} onChange={(v) => setNow({ showHandStrength: v })} hint="Each player sees the name of their own made hand only." />
-      <Toggle label="Chat" value={c.chatEnabled} disabled={ro} onChange={(v) => setNow({ chatEnabled: v })} />
-      <Toggle label="Guests can chat" value={c.guestChat} disabled={ro || !c.chatEnabled} onChange={(v) => setNow({ guestChat: v })} hint="Off: only the host and co-hosts can write." />
-      <Toggle label="Live log" value={c.liveLog} disabled={ro} onChange={(v) => setNow({ liveLog: v })} hint="A readable list of public actions for everyone, with a banner while it is on. Never hole cards." />
+      <Row label="High hand of the session" sub="Recognition only" changed={dot("highHand")} control={<Switch label="High hand of the session" checked={d.highHand} disabled={ro} onChange={(v) => edit({ highHand: v })} />} />
     </div>
   );
 }
 
-/** Presets saved in this browser (RQ-54): load one into the draft, or save the draft under a name. */
+/** Presets saved in this browser (RQ-54): a chip per preset loads it into the draft; "+ Save current" names the draft. */
 function Presets({ draft, onLoad }: { draft: GameDraft; onLoad: (s: Partial<GameDraft>) => void }) {
   const [list, setList] = useState<Preset[]>(loadPresets);
+  const [naming, setNaming] = useState(false);
   const [name, setName] = useState("");
   const store = (next: Preset[]) => {
     setList(next);
     savePresets(next);
   };
+  const matches = (p: Preset) => Object.entries(p.settings).every(([k, v]) => draft[k as keyof GameDraft] === v);
   return (
-    <div className="presets-box">
-      <h3>Presets</h3>
-      {list.length > 0 && (
-        <ul className="preset-list" aria-label="Saved presets">
-          {list.map((p) => (
-            <li key={p.name}>
-              <span>{p.name}</span>
-              <button className="btn btn-small" onClick={() => onLoad(p.settings)}>
-                Load
-              </button>
-              <button className="btn btn-small" aria-label={`Delete preset ${p.name}`} onClick={() => store(list.filter((x) => x !== p))}>
-                Delete
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form
-        className="preset-save"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const n = name.trim();
-          if (!n) return;
-          store(withPreset(list, { name: n, settings: draft }));
-          setName("");
-        }}
-      >
-        <input aria-label="Preset name" placeholder="Preset name, e.g. Friday PLO" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
-        <button className="btn btn-small" type="submit" disabled={!name.trim()}>
-          Save as preset
-        </button>
-      </form>
-      <p className="hint">Saved in this browser. Loading a preset fills the form; press "Update on next hand" to use it.</p>
-    </div>
+    <>
+      <SectionHeader>Presets</SectionHeader>
+      <div className="t-settings__chips" role="group" aria-label="Presets">
+        {list.map((p) => (
+          <Chip key={p.name} kind="radio" on={matches(p)} onClick={() => onLoad(p.settings)}>
+            {p.name}
+          </Chip>
+        ))}
+        {/* SPEC-GAP: naming a preset is not drawn: an inline field replaces the chip. Deleting is not drawn either. */}
+        {naming ? (
+          <form
+            className="t-settings__name"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const n = name.trim();
+              if (!n) return;
+              store(withPreset(list, { name: n, settings: draft }));
+              setName("");
+              setNaming(false);
+            }}
+          >
+            <Field label="Preset name" hideLabel size="compact" autoFocus maxLength={40} placeholder="Preset name" value={name} onChange={(e) => setName(e.target.value)} width={160} />
+            <Button size="s" type="submit" disabled={!name.trim()}>
+              Save
+            </Button>
+          </form>
+        ) : (
+          <Chip kind="action" onClick={() => setNaming(true)}>
+            + Save current
+          </Chip>
+        )}
+      </div>
+    </>
   );
 }

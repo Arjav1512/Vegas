@@ -98,14 +98,29 @@ describe("before the game starts", () => {
 
 describe("pause, resume and end session", () => {
   async function running() {
-    const { host, others } = await table(["Ben"]);
+    const { t, host, others } = await table(["Ben"]);
     await sit(host, 1, 200, host);
     await sit(others[0]!, 2, 200, host);
     await host.intent({ type: "START" });
     const all = [host, ...others];
     await allUntil(all, (v) => v.handNumber === 1 && v.turn !== null, "hand 1");
-    return { host, ben: others[0]!, all };
+    return { t, host, ben: others[0]!, all };
   }
+
+  it("pausing with no hand running takes effect at once, and a tab that connects later gets the same pausedAt", async () => {
+    const { t, host, others } = await table(["Ben"]);
+    await sit(host, 1, 200, host);
+    await sit(others[0]!, 2, 200, host);
+    expect(await host.intent({ type: "PAUSE" })).toMatchObject({ type: "ACK" });
+    const at = srv.time.now();
+    await host.until(() => host.latest!.paused, "paused");
+    expect(host.latest!.pausedAt).toBe(at);
+    srv.time.advance(134_000);
+    const again = await TestClient.connect(srv.port, t.tableId, t.hostToken); // the host's second tab, or a reload
+    open.push(again);
+    await again.until(() => again.latest !== null, "snapshot");
+    expect(again.latest!.pausedAt).toBe(at);
+  });
 
   it("pausing during a hand takes effect when it ends; resume deals again", async () => {
     const { host, ben, all } = await running();
@@ -113,14 +128,24 @@ describe("pause, resume and end session", () => {
     expect(await host.intent({ type: "PAUSE" })).toMatchObject({ type: "ACK" });
     await sync(all);
     expect(host.latest!.pausePending).toBe(true);
+    expect(host.latest!.pausedAt).toBeNull(); // not paused yet
     await passive(all, "fold");
+    const foldedAt = srv.time.now();
     srv.time.advance(20_000);
     await allUntil(all, (v) => v.paused, "paused");
     expect(host.latest!.handNumber).toBe(1);
+    // pausedAt: when the pause took effect (the end of the hand), the same for every player.
+    const pausedAt = host.latest!.pausedAt!;
+    expect(pausedAt).toBeGreaterThan(foldedAt);
+    expect(pausedAt).toBeLessThanOrEqual(srv.time.now());
+    expect(ben.latest!.pausedAt).toBe(pausedAt);
     srv.time.advance(60_000);
     await sync(all);
     expect(host.latest!.handNumber).toBe(1); // nothing dealt while paused
+    expect(host.latest!.pausedAt).toBe(pausedAt); // it does not move while paused
     expect(await host.intent({ type: "RESUME" })).toMatchObject({ type: "ACK" });
+    await sync(all);
+    expect(host.latest!.pausedAt).toBeNull();
     srv.time.advance(6_000);
     await allUntil(all, (v) => v.handNumber === 2 && !v.paused, "hand 2 after resume");
   });

@@ -1,6 +1,6 @@
 import type { LedgerView } from "@vegas/protocol";
 import { describe, expect, it } from "vitest";
-import { csvCell, csvFileName, describeEvent, formatNet, ledgerCsv } from "../src/game/ledger";
+import { biggestPot, csvCell, csvFileName, describeEvent, formatDuration, formatNet, inFilter, ledgerCsv, sessionStart, settleSummary, timelineLine } from "../src/game/ledger";
 
 const ledger: LedgerView = {
   rows: [
@@ -10,11 +10,13 @@ const ledger: LedgerView = {
   totals: { buyIn: 200, rebuys: 50, adjustments: 20, cashOut: 50, stack: 220, net: 0 },
   jackpot: null,
   timeline: [
-    { at: "2026-12-04T20:00:00.000Z", handNumber: 0, kind: "BUY_IN", alias: "a", nickname: "Ana", amount: 100, by: null, reason: null },
-    { at: "2026-12-04T20:05:00.000Z", handNumber: 3, kind: "ADJUSTMENT", alias: "b", nickname: "=Ben", amount: 20, by: "Ana", reason: 'Paid "cash", thanks' },
+    { at: "2026-12-04T20:00:00.000Z", handNumber: 0, kind: "BUY_IN", alias: "a", nickname: "Ana", amount: 100, by: null, reason: null, detail: "1" },
+    { at: "2026-12-04T20:05:00.000Z", handNumber: 3, kind: "ADJUSTMENT", alias: "b", nickname: "=Ben", amount: 20, by: "Ana", reason: 'Paid "cash", thanks', detail: null },
   ],
   final: true,
-  settlement: [{ from: "b", fromNickname: "=Ben", to: "a", toNickname: "Ana", amount: 70 }],
+  settlement: [{ from: "b", fromNickname: "=Ben", to: "a", toNickname: "Ana", amount: 70, paid: false }],
+  preview: null,
+  hands: 3,
 };
 
 describe("ledger helpers", () => {
@@ -50,5 +52,33 @@ describe("ledger helpers", () => {
   it("file name", () => {
     expect(csvFileName("Friday Game!", new Date("2026-12-04T22:00:00Z"))).toBe("vegas-ledger-friday-game-2026-12-04.csv");
     expect(csvFileName("🂡", new Date("2026-12-04T22:00:00Z"))).toBe("vegas-ledger-table-2026-12-04.csv");
+  });
+});
+
+describe("ledger timeline and settle-up (P8, P9)", () => {
+  const ev = (kind: LedgerView["timeline"][number]["kind"], extra: Partial<LedgerView["timeline"][number]> = {}) => ({ at: "2026-12-04T22:41:00.000Z", handNumber: 48, kind, alias: "m", nickname: "Maya", amount: 0, by: null, reason: null, detail: null, ...extra });
+  it("rows in the design's words, naming you", () => {
+    expect(timelineLine(ev("HAND_WON", { amount: 240, detail: "Three kings" }), "a").text).toBe("Hand #48 · Maya won 240 with three kings");
+    expect(timelineLine(ev("REBUY", { alias: "l", nickname: "Leo", amount: 200, by: "you" }), "a")).toEqual({ icon: "plus", text: "Leo added chips · approved by you", amount: "+200" });
+    expect(timelineLine(ev("BOUNTY", { alias: "a", nickname: "Ana", amount: 35 }), "a")).toEqual({ icon: "spark", text: "7-2 bounty · you won it", amount: "+35" });
+    expect(timelineLine(ev("LEVEL_UP", { alias: "", nickname: "", amount: 2, detail: "2/4" }), "a").text).toBe("Level 2 · blinds 2/4");
+    expect(timelineLine(ev("SEAT_REQUESTED", { nickname: "Kabir", detail: "4" }), "a").text).toBe("Kabir asked for seat 4");
+    expect(timelineLine(ev("SESSION_STARTED", { alias: "", nickname: "", detail: "NLH 1/2" }), "a").text).toBe("Session started · NLH 1/2");
+  });
+  it("filters: chips, hands, seats", () => {
+    expect([inFilter(ev("REBUY"), "chips"), inFilter(ev("REBUY"), "hands"), inFilter(ev("HAND_WON"), "hands"), inFilter(ev("SEAT_REQUESTED"), "seats"), inFilter(ev("BUY_IN"), "seats")]).toEqual([true, false, true, true, true]);
+  });
+  it("copy summary", () => {
+    expect(settleSummary("Friday Night", [{ fromNickname: "Ollie", toNickname: "Raj", amount: 302, paid: true }, { fromNickname: "Nina", toNickname: "Maya", amount: 56, paid: false }], false)).toBe("Friday Night · settle up (so far)\nOllie pays Raj 302 (paid)\nNina pays Maya 56\nPlay chips only.");
+  });
+});
+
+describe("session summary (P1, P7, P14)", () => {
+  it("length from the SESSION_STARTED row; biggest pot by hand", () => {
+    const l = { ...ledger, timeline: [{ at: "2026-12-04T20:27:00.000Z", handNumber: 0, kind: "SESSION_STARTED" as const, alias: "", nickname: "", amount: 0, by: null, reason: null, detail: "NLH 1/2" }, { at: "2026-12-04T21:40:00.000Z", handNumber: 30, kind: "HAND_WON" as const, alias: "a", nickname: "Ana", amount: 400, by: null, reason: null, detail: null }, { at: "2026-12-04T21:40:00.000Z", handNumber: 30, kind: "HAND_WON" as const, alias: "b", nickname: "Ben", amount: 312, by: null, reason: null, detail: null }] };
+    expect(formatDuration(Date.parse("2026-12-04T22:41:00.000Z") - sessionStart(l)!)).toBe("2h 14m");
+    expect(formatDuration(14 * 60_000)).toBe("14m");
+    expect(biggestPot(l)).toBe(712);
+    expect(sessionStart(null)).toBeNull();
   });
 });

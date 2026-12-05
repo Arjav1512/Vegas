@@ -8,6 +8,8 @@
  * Money only moves through these events:
  *   SEAT_TAKEN (buy-in) · REBUY · STACK_ADJUSTED · HAND_CLOSED (hand results) · JACKPOT_DROP · JACKPOT_PAID ·
  *   JACKPOT_RETURNED · SEAT_LEFT (cash-out) · SESSION_ENDED (everyone still seated is cashed out).
+ * The timeline also shows context (P8): SESSION_STARTED, SEAT_REQUESTED, each hand's winners (POT_AWARDED),
+ * BOUNTY_PAID, BLINDS_UP and HIGH_HAND_SET. SETTLEMENT_MARKED records settle-up transfers marked paid (P9).
  */
 import type { LedgerEvent, LedgerRow, LedgerView, SettlementTransfer } from "@vegas/protocol";
 import type { EventLog, StoredEvent } from "./eventlog";
@@ -34,10 +36,18 @@ export interface LedgerState {
   handNumber: number;
   jackpot: { dropped: number; paid: number; returned: number } | null;
   final: boolean;
+  /** When the session ended (E7); null while it runs. */
+  endedAt: string | null;
+  /** This hand's winnings by seat, with the hand name of the biggest portion, until HAND_CLOSED. */
+  won: Map<number, { amount: number; handName: string | null; best: number }>;
+  /** Settle-up transfers marked paid, by "from>to>amount". */
+  readonly paid: Set<string>;
+  /** Hands closed so far (P7 tile); a hand in progress does not count, so a rebuild gives the same number. */
+  handsClosed: number;
 }
 
 export function emptyLedger(): LedgerState {
-  return { rows: new Map(), seatToAlias: new Map(), timeline: [], handNumber: 0, jackpot: null, final: false };
+  return { rows: new Map(), seatToAlias: new Map(), timeline: [], handNumber: 0, jackpot: null, final: false, endedAt: null, won: new Map(), paid: new Set(), handsClosed: 0 };
 }
 
 type Payload = Readonly<Record<string, unknown>>;
@@ -51,9 +61,30 @@ const HAND_STREAM = /:hand:(\d+)$/;
 export function foldLedger(s: LedgerState, ev: StoredEvent): LedgerState {
   const p = ev.payload;
   const hand = HAND_STREAM.exec(ev.streamId);
+  const context = (kind: LedgerEvent["kind"], alias: string, nickname: string, amount: number, detail: string | null) =>
+    s.timeline.push({ at: ev.occurredAt, handNumber: s.handNumber, kind, alias, nickname, amount, by: null, reason: null, detail });
+  const bySeat = (seat: number) => s.rows.get(s.seatToAlias.get(seat) ?? "");
   if (hand) {
-    if (ev.type === "HAND_STARTED") s.handNumber = Number(hand[1]);
-    else if (ev.type === "HAND_CLOSED") {
+    if (ev.type === "HAND_STARTED") {
+      s.handNumber = Number(hand[1]);
+      s.won = new Map();
+    } else if (ev.type === "POT_AWARDED") {
+      for (const sh of (p.shares as { seat: number; amount: number }[]) ?? []) {
+        const w = s.won.get(sh.seat) ?? { amount: 0, handName: null, best: 0 };
+        w.amount += sh.amount;
+        if (sh.amount > w.best) Object.assign(w, { best: sh.amount, handName: typeof p.handName === "string" ? p.handName : null });
+        s.won.set(sh.seat, w);
+      }
+    } else if (ev.type === "BOUNTY_PAID") {
+      const r = bySeat(num(p, "winner"));
+      if (r) context("BOUNTY", r.alias, r.nickname, num(p, "total"), null);
+    } else if (ev.type === "HAND_CLOSED") {
+      s.handsClosed += 1;
+      for (const [seat, w] of s.won) {
+        const r = bySeat(seat);
+        if (r && w.amount > 0) context("HAND_WON", r.alias, r.nickname, w.amount, w.handName);
+      }
+      s.won = new Map();
       for (const x of (p.stacks as { seat: number; stack: number }[]) ?? []) {
         const row = s.rows.get(s.seatToAlias.get(x.seat) ?? "");
         if (row) row.stack = x.stack;
@@ -65,9 +96,30 @@ export function foldLedger(s: LedgerState, ev: StoredEvent): LedgerState {
     return s;
   }
   const row = s.rows.get(text(p, "alias"));
-  const note = (kind: LedgerEvent["kind"], r: Row, amount: number, by: string | null = null, reason: string | null = null) =>
-    s.timeline.push({ at: ev.occurredAt, handNumber: s.handNumber, kind, alias: r.alias, nickname: r.nickname, amount, by, reason });
+  const note = (kind: LedgerEvent["kind"], r: Row, amount: number, by: string | null = null, reason: string | null = null, detail: string | null = null) =>
+    s.timeline.push({ at: ev.occurredAt, handNumber: s.handNumber, kind, alias: r.alias, nickname: r.nickname, amount, by, reason, detail });
   switch (ev.type) {
+    case "SESSION_STARTED": {
+      const st = (p.settings ?? {}) as { variant?: string; smallBlind?: number; bigBlind?: number };
+      const game = st.variant === "PLO4" ? "PLO" : st.variant === "PIN" ? "Pineapple" : st.variant === "DBO" ? "Double board PLO" : "NLH";
+      context("SESSION_STARTED", "", "", 0, `${game} ${st.smallBlind ?? 1}/${st.bigBlind ?? 2}`);
+      break;
+    }
+    case "SEAT_REQUESTED":
+      context("SEAT_REQUESTED", text(p, "alias"), text(p, "nickname"), 0, String(num(p, "seat")));
+      break;
+    case "BLINDS_UP":
+      context("LEVEL_UP", "", "", num(p, "level") + 1, `${num(p, "smallBlind")}/${num(p, "bigBlind")}`);
+      break;
+    case "HIGH_HAND_SET":
+      context("HIGH_HAND", text(p, "alias"), text(p, "nickname"), 0, text(p, "handName") || null);
+      break;
+    case "SETTLEMENT_MARKED": {
+      const key = `${text(p, "from")}>${text(p, "to")}>${num(p, "amount")}`;
+      if (p.paid === true) s.paid.add(key);
+      else s.paid.delete(key);
+      break;
+    }
     case "SEAT_TAKEN": {
       const alias = text(p, "alias");
       const seat = num(p, "seat");
@@ -78,7 +130,7 @@ export function foldLedger(s: LedgerState, ev: StoredEvent): LedgerState {
       r.stack += buyIn;
       s.rows.set(alias, r);
       s.seatToAlias.set(seat, alias);
-      note("BUY_IN", r, buyIn);
+      note("BUY_IN", r, buyIn, null, null, String(seat));
       break;
     }
     case "SEATS_SHUFFLED":
@@ -94,7 +146,7 @@ export function foldLedger(s: LedgerState, ev: StoredEvent): LedgerState {
       row.rebuyCount += 1;
       row.rebuyAmount += num(p, "amount");
       row.stack += num(p, "amount");
-      note("REBUY", row, num(p, "amount"));
+      note("REBUY", row, num(p, "amount"), text(p, "byNickname") || null);
       break;
     case "STACK_ADJUSTED":
       if (!row) break;
@@ -123,6 +175,7 @@ export function foldLedger(s: LedgerState, ev: StoredEvent): LedgerState {
       break;
     case "SESSION_ENDED":
       s.final = true;
+      s.endedAt = ev.occurredAt;
       // Everyone still seated is cashed out, and so is anyone who left but was owed chips back from the jackpot.
       for (const r of s.rows.values()) if (r.seat !== null || r.stack > 0) cashOut(r, note);
       break;
@@ -177,10 +230,18 @@ export function ledgerView(s: LedgerState): LedgerView {
     stack: sum((r) => r.stack) + held,
     net: sum((r) => r.net) + held,
   };
-  let settlement: SettlementTransfer[] | null = null;
-  if (s.final && totals.net === 0 && held === 0) {
+  // The fewest transfers from the nets: final once the session has ended, a preview while it runs (P9).
+  let transfers: SettlementTransfer[] | null = null;
+  if (totals.net === 0 && held === 0) {
     const name = new Map(rows.map((r) => [r.alias, r.nickname]));
-    settlement = settle(rows.map((r) => ({ id: r.alias, net: r.net }))).map((t) => ({ from: t.from, fromNickname: name.get(t.from)!, to: t.to, toNickname: name.get(t.to)!, amount: t.amount }));
+    transfers = settle(rows.map((r) => ({ id: r.alias, net: r.net }))).map((t) => ({
+      from: t.from,
+      fromNickname: name.get(t.from)!,
+      to: t.to,
+      toNickname: name.get(t.to)!,
+      amount: t.amount,
+      paid: s.paid.has(`${t.from}>${t.to}>${t.amount}`),
+    }));
   }
-  return { rows, totals, jackpot: jp, timeline: [...s.timeline], final: s.final, settlement };
+  return { rows, totals, jackpot: jp, timeline: [...s.timeline], final: s.final, settlement: s.final ? transfers : null, preview: s.final ? null : transfers, hands: s.handsClosed, endedAt: s.endedAt };
 }

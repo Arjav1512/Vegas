@@ -59,7 +59,7 @@ const TEST_FILES = ["**/*.test.ts", "**/*.test.tsx", "**/test/**", "**/test-supp
 
 export default tseslint.config(
   {
-    ignores: ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/.vite/**", "**/e2e-results/**", "**/e2e-report/**"],
+    ignores: ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/.vite/**", "**/e2e-results/**", "**/e2e-report/**", "**/e2e-dist/**"],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -80,7 +80,7 @@ export default tseslint.config(
 
   // Node-side code: server, protocol, repo tooling and tests.
   {
-    files: ["apps/server/**/*.ts", "packages/protocol/**/*.ts", "tests/**/*.ts", "*.js", "*.ts", "apps/web/e2e/**/*.ts", "apps/web/playwright.config.ts"],
+    files: ["apps/server/**/*.ts", "packages/protocol/**/*.ts", "tests/**/*.ts", "scripts/**/*.mjs", "apps/web/scripts/**/*.mjs", "*.js", "*.ts", "apps/web/e2e/**/*.ts", "apps/web/playwright.config.ts"],
     languageOptions: { globals: { ...globals.node } },
   },
 

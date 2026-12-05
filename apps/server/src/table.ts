@@ -31,7 +31,7 @@ import {
   type Rng,
   type RuleErrorCode,
 } from "@vegas/engine";
-import type { ChatMessage, Cue, ErrorCode, IntentMessage, LegalView, LogLine, ParticipantView, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, TableView, TableSettings } from "@vegas/protocol";
+import type { ChatMessage, Cue, ErrorCode, IntentMessage, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, SitOutReason, TableView, TableSettings } from "@vegas/protocol";
 import { IMMEDIATE_SETTINGS, PROTOCOL_VERSION, REACTION_COOLDOWN_MS } from "@vegas/protocol";
 import { blindsAtLevel, levelAt, type Blinds } from "./blinds";
 import { cuesFrom, postHandExtraMs } from "./cues";
@@ -60,6 +60,7 @@ export const DEFAULT_SETTINGS: TableSettings = {
   guestChat: true,
   liveLog: false,
   allowRebuys: true,
+  approveAddedChips: false,
   variant: "NLHE",
   smallBlind: 1,
   bigBlind: 2,
@@ -129,6 +130,8 @@ interface Participant {
   stack: number;
   sittingOut: boolean;
   sitOutAfterHand: boolean;
+  /** Why the player is away or going away (E4); null while playing. */
+  sitOutReason: SitOutReason | null;
   leaveAfterHand: boolean;
   needsBigBlind: boolean;
   consecutiveTimeouts: number;
@@ -136,6 +139,10 @@ interface Participant {
   pendingChips: number;
   /** Host stack adjustments asked for during a hand this player is in: applied when it closes (E32). */
   pendingAdjust: { delta: number; reason: string; byNickname: string } | null;
+  /** Chips asked for while "Approve added chips" is on, waiting for the host or a co-host. */
+  chipRequest: number | null;
+  /** Who approved chips queued during a hand (shown in the ledger timeline). */
+  pendingChipsBy: string | null;
   /** Seconds left in this player's time bank. */
   timeBank: number;
   handsSinceRefill: number;
@@ -153,7 +160,7 @@ const LOG_KEEP = 400;
 /** Reactions arriving up to this much early still count (network jitter against the client's own cooldown). */
 const REACTION_GRACE_MS = 300;
 /** Events that change the ledger: a LEDGER frame follows the next broadcast. */
-const LEDGER_EVENTS = new Set(["SEAT_TAKEN", "SEATS_SHUFFLED", "REBUY", "STACK_ADJUSTED", "HAND_CLOSED", "JACKPOT_DROP", "JACKPOT_PAID", "JACKPOT_RETURNED", "SEAT_LEFT", "SESSION_ENDED"]);
+const LEDGER_EVENTS = new Set(["SEAT_TAKEN", "SEATS_SHUFFLED", "REBUY", "STACK_ADJUSTED", "HAND_CLOSED", "JACKPOT_DROP", "JACKPOT_PAID", "JACKPOT_RETURNED", "SEAT_LEFT", "SESSION_ENDED", "SEAT_REQUESTED", "BOUNTY_PAID", "BLINDS_UP", "HIGH_HAND_SET", "SETTLEMENT_MARKED"]);
 export const TIMEOUTS_BEFORE_SIT_OUT = 2;
 export const TIME_BANK_TOPUP_SEC = 5;
 
@@ -183,6 +190,8 @@ export class Table {
   private started = false;
   private paused = false;
   private pausePending = false;
+  /** Server time the pause took effect (null while not paused), so every client can show "paused 2:14 ago". */
+  private pausedAt: number | null = null;
   private ended = false;
   private endPending = false;
   private turnDeadline: number | null = null;
@@ -216,6 +225,8 @@ export class Table {
   private jackpotBalance = 0;
   private readonly jackpotFrom = new Map<string, number>();
   private jackpotPayout: { alias: string; amount: number }[] | null = null;
+  /** The jackpot paid on the hand just played, shown to everyone until the next hand starts (H9). */
+  private jackpotHit: TableView["jackpotHit"] = null;
   private highHand: { nickname: string; handName: string; cards: string[]; handNumber: number; value: number } | null = null;
   /** Live log lines from public events (sent only while the setting is on). */
   private logBuffer: LogLine[] = [];
@@ -253,11 +264,14 @@ export class Table {
       stack: 0,
       sittingOut: false,
       sitOutAfterHand: false,
+      sitOutReason: null,
       leaveAfterHand: false,
       needsBigBlind: false,
       consecutiveTimeouts: 0,
       pendingChips: 0,
       pendingAdjust: null,
+      chipRequest: null,
+      pendingChipsBy: null,
       timeBank: this.settings.timeBankSec,
       handsSinceRefill: 0,
       lastReactionAt: Number.NEGATIVE_INFINITY,
@@ -332,6 +346,8 @@ export class Table {
         return this.cancelRequest(p);
       case "ANSWER_SEAT_REQUEST":
         return this.answerRequest(p, msg.alias, msg.accept, msg.stack, msg.autoApprove);
+      case "ANSWER_CHIPS_REQUEST":
+        return this.answerChips(p, msg.alias, msg.accept);
       case "SHUFFLE_SEATS":
         return this.shuffleSeats(p);
       case "START":
@@ -346,6 +362,10 @@ export class Table {
         return this.act(p, msg.handNumber, msg.action, msg.amount);
       case "SIT_OUT":
         return this.sitOut(p);
+      case "MARK_AWAY":
+        return this.markAway(p, msg.alias);
+      case "MARK_PAID":
+        return this.markPaid(p, msg.from, msg.to, msg.amount, msg.paid);
       case "SIT_IN":
         return this.sitIn(p);
       case "LEAVE_SEAT":
@@ -451,7 +471,7 @@ export class Table {
 
   private seatPlayer(p: Participant, seat: number, stack: number, away: boolean, approvedBy: "HOST" | "AUTO"): void {
     this.seats[seat - 1] = p.alias;
-    Object.assign(p, { seat, stack, sittingOut: away, sitOutAfterHand: false, leaveAfterHand: false, consecutiveTimeouts: 0, request: null });
+    Object.assign(p, { seat, stack, sittingOut: away, sitOutReason: away ? "self" : null, sitOutAfterHand: false, leaveAfterHand: false, consecutiveTimeouts: 0, request: null });
     p.needsBigBlind = this.started && this.handNumber > 0;
     this.record(this.sessionStream, [{ type: "SEAT_TAKEN", visibility: "PUBLIC", payload: { alias: p.alias, nickname: p.nickname, seat, buyIn: stack, away, approvedBy } }]);
     this.maybeResume();
@@ -482,6 +502,7 @@ export class Table {
     if (this.eligible().length < 2) return no("NOT_ENOUGH_PLAYERS", "At least two seated players with chips are needed.");
     this.started = true;
     this.paused = false;
+    this.pausedAt = null;
     this.runLevelClock(true);
     this.cancelNextHand();
     this.startHand();
@@ -496,6 +517,7 @@ export class Table {
       this.pausePending = true; // applied when the hand closes (also during the post-hand pause)
     } else {
       this.paused = true;
+      this.pausedAt = this.deps.clock.now();
       this.runLevelClock(false);
       this.cancelNextHand();
     }
@@ -508,6 +530,7 @@ export class Table {
     if (this.ended) return no("SESSION_ENDED", "This session has ended.");
     this.paused = false;
     this.pausePending = false;
+    this.pausedAt = null;
     if (this.started) this.runLevelClock(true);
     this.record(this.sessionStream, [{ type: "TABLE_RESUMED", visibility: "PUBLIC", payload: {} }]);
     this.maybeResume();
@@ -562,18 +585,43 @@ export class Table {
     p.timeBank = Math.max(0, p.timeBank - used);
   }
 
-  private sitOut(p: Participant): Outcome {
+  private sitOut(p: Participant, reason: SitOutReason = "self"): Outcome {
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
+    p.sitOutReason = reason;
     if (this.inLiveHand(p)) p.sitOutAfterHand = true;
     else p.sittingOut = true;
     this.record(this.sessionStream, [{ type: "SAT_OUT", visibility: "PUBLIC", payload: { alias: p.alias } }]);
     return ok;
   }
 
+  /** Settle up (P9, NEW): the payer, the payee, the host or a co-host marks a transfer paid; everyone sees it. */
+  private markPaid(by: Participant, from: string, to: string, amount: number, paid: boolean): Outcome {
+    if (!manages(by) && by.alias !== from && by.alias !== to) return no("NOT_HOST", "Only the two players or the host can mark this.");
+    const l = ledgerView(this.ledger);
+    const list = l.settlement ?? l.preview ?? [];
+    const t = list.find((x) => x.from === from && x.to === to && x.amount === amount);
+    if (!t) return no("NO_REQUEST", "That payment is no longer in the settle-up list.");
+    if (t.paid === paid) return no("NO_CHANGE", paid ? "Already marked paid." : "Not marked paid.");
+    this.record(this.sessionStream, [{ type: "SETTLEMENT_MARKED", visibility: "PUBLIC", payload: { from, to, amount, paid, by: by.alias } }]);
+    return ok;
+  }
+
+  /** Mark away (P5, NEW): the host or a co-host sits a player out, like the player's own "Sit out". */
+  private markAway(by: Participant, alias: string): Outcome {
+    if (!manages(by)) return no("NOT_HOST", "Only the host or a co-host can mark a player away.");
+    const target = this.participants.get(alias);
+    if (!target || target.removed || target.seat === null) return no("NOT_SEATED", "That player is not seated.");
+    if (target.isHost || target === by) return no("VALIDATION", "Pick another player.");
+    if (target.sittingOut || target.sitOutAfterHand) return no("NO_CHANGE", "Already away.");
+    const r = this.sitOut(target, "host");
+    if (r === ok) this.system(`${by.nickname || "The host"} marked ${target.nickname} away.`);
+    return r;
+  }
+
   private sitIn(p: Participant): Outcome {
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
     const wasOut = p.sittingOut;
-    Object.assign(p, { sittingOut: false, sitOutAfterHand: false, consecutiveTimeouts: 0 });
+    Object.assign(p, { sittingOut: false, sitOutAfterHand: false, sitOutReason: null, consecutiveTimeouts: 0 });
     if (wasOut) p.needsBigBlind = this.started && this.handNumber > 0;
     this.record(this.sessionStream, [{ type: "SAT_IN", visibility: "PUBLIC", payload: { alias: p.alias } }]);
     this.maybeResume();
@@ -605,12 +653,37 @@ export class Table {
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
     if (!this.settings.allowRebuys) return no("REBUYS_OFF", "The host turned rebuys off.");
     if (amount < this.settings.minBuyIn) return no("BUY_IN_TOO_SMALL", `Add at least ${this.settings.minBuyIn}.`);
+    if (this.settings.approveAddedChips && !manages(p)) {
+      // Waits for the host or a co-host; a new ask replaces an earlier one.
+      p.chipRequest = amount;
+      this.record(this.sessionStream, [{ type: "CHIPS_REQUESTED", visibility: "PUBLIC", payload: { alias: p.alias, amount } }]);
+      return ok;
+    }
+    return this.grantChips(p, amount);
+  }
+
+  /** Approve added chips (owner decision): the host or a co-host answers a waiting request. */
+  private answerChips(by: Participant, alias: string, accept: boolean): Outcome {
+    if (!manages(by)) return no("NOT_HOST", "Only the host or a co-host can approve added chips.");
+    const target = this.participants.get(alias);
+    if (!target || target.chipRequest === null) return no("NO_REQUEST", "That request is no longer waiting.");
+    const amount = target.chipRequest;
+    target.chipRequest = null;
+    this.record(this.sessionStream, [{ type: "CHIPS_ANSWERED", visibility: "PUBLIC", payload: { alias, amount, accept, by: by.alias } }]);
+    if (!accept) return ok;
+    if (target.seat === null) return no("NOT_SEATED", "That player is no longer seated.");
+    return this.grantChips(target, amount, by.nickname || "The host");
+  }
+
+  /** Adds chips now between hands, or queues them for the end of the hand the player is in. */
+  private grantChips(p: Participant, amount: number, approvedBy?: string): Outcome {
     if (this.inLiveHand(p)) {
       p.pendingChips += amount;
+      if (approvedBy) p.pendingChipsBy = approvedBy;
       this.record(this.sessionStream, [{ type: "REBUY_QUEUED", visibility: "PUBLIC", payload: { alias: p.alias, amount } }]);
       return ok;
     }
-    this.addChips(p, amount);
+    this.addChips(p, amount, approvedBy);
     this.maybeResume();
     return ok;
   }
@@ -821,20 +894,20 @@ export class Table {
     for (const q of this.participants.values()) for (const s of q.sockets) s.send(msg);
   }
 
-  private addChips(p: Participant, amount: number): void {
+  private addChips(p: Participant, amount: number, approvedBy?: string): void {
     const wasBusted = p.stack === 0;
     p.stack += amount;
     if (wasBusted) {
       Object.assign(p, { sittingOut: false, consecutiveTimeouts: 0 });
       p.needsBigBlind = this.started && this.handNumber > 0;
     }
-    this.record(this.sessionStream, [{ type: "REBUY", visibility: "PUBLIC", payload: { alias: p.alias, amount } }]);
+    this.record(this.sessionStream, [{ type: "REBUY", visibility: "PUBLIC", payload: { alias: p.alias, amount, ...(approvedBy ? { byNickname: approvedBy } : {}) } }]);
   }
 
   private vacate(p: Participant): void {
     if (p.seat !== null) this.seats[p.seat - 1] = null;
     this.record(this.sessionStream, [{ type: "SEAT_LEFT", visibility: "PUBLIC", payload: { alias: p.alias, stack: p.stack } }]);
-    Object.assign(p, { seat: null, stack: 0, pendingChips: 0, pendingAdjust: null, leaveAfterHand: false, sitOutAfterHand: false, sittingOut: false, needsBigBlind: false });
+    Object.assign(p, { seat: null, stack: 0, pendingChips: 0, pendingAdjust: null, chipRequest: null, leaveAfterHand: false, sitOutAfterHand: false, sittingOut: false, sitOutReason: null, needsBigBlind: false });
   }
 
   // ------------------------------------------------------------ hand lifecycle
@@ -894,6 +967,7 @@ export class Table {
     const blindsNow = this.currentBlinds();
     if (blindsNow.level !== this.level) {
       this.level = blindsNow.level;
+      this.record(this.sessionStream, [{ type: "BLINDS_UP", visibility: "PUBLIC", payload: { level: blindsNow.level, smallBlind: blindsNow.smallBlind, bigBlind: blindsNow.bigBlind, ante: blindsNow.ante } }]);
       this.system(`Blinds are up: ${blindsNow.smallBlind}/${blindsNow.bigBlind}${blindsNow.ante ? `, ante ${blindsNow.ante}` : ""} (level ${blindsNow.level + 1}).`);
     }
     const bomb = this.bombPotNext || (st.bombPotEvery > 0 && (this.handNumber + 1) % st.bombPotEvery === 0);
@@ -1075,7 +1149,17 @@ export class Table {
       const q = qualifiesBadBeat(state, { minDealtIn: this.settings.jackpotMinDealtIn, minLosingValue: BAD_BEAT_QUALIFIERS[this.settings.badBeatQualifier] });
       if (q) {
         const others = state.seats.map((x) => x.seat).filter((x) => x !== q.loser && x !== q.winner);
-        this.jackpotPayout = badBeatShares(this.jackpotBalance, q.loser, q.winner, others).map((x) => ({ alias: aliasAt(x.seat), amount: x.amount }));
+        const shares = badBeatShares(this.jackpotBalance, q.loser, q.winner, others);
+        this.jackpotPayout = shares.map((x) => ({ alias: aliasAt(x.seat), amount: x.amount }));
+        const at = (seat: number) => shares.find((x) => x.seat === seat)?.amount ?? 0;
+        const each = others.length ? at(others[0]!) : 0;
+        this.jackpotHit = {
+          handNumber: this.handNumber,
+          total: this.jackpotBalance,
+          loser: { seat: q.loser, amount: at(q.loser) },
+          winner: { seat: q.winner, amount: at(q.winner) },
+          table: { seats: each > 0 ? others : [], each, amount: each * others.length },
+        };
         const name = (seat: number) => this.participantAt(seat)?.nickname ?? `Seat ${seat}`;
         this.system(`Bad beat jackpot! ${name(q.loser)} lost with ${result.reveals.find((x) => x.seat === q.loser)!.handNames[0]!.toLowerCase()}: ${this.jackpotBalance} chips are shared out when the hand ends.`, true);
       }
@@ -1085,6 +1169,7 @@ export class Table {
       if (hh && (!this.highHand || hh.value > this.highHand.value)) {
         const nickname = this.participantAt(hh.seat)?.nickname ?? `Seat ${hh.seat}`;
         this.highHand = { nickname, handName: describeHand(hh.value), cards: hh.cards, handNumber: this.handNumber, value: hh.value };
+        this.record(this.sessionStream, [{ type: "HIGH_HAND_SET", visibility: "PUBLIC", payload: { alias: this.seats[hh.seat - 1] ?? "", nickname, handName: describeHand(hh.value) } }]);
         this.system(`New high hand: ${nickname}, ${describeHand(hh.value).toLowerCase()}.`);
       }
     }
@@ -1145,7 +1230,7 @@ export class Table {
     if (p) {
       if (this.turnUsesBank) p.timeBank = 0;
       p.consecutiveTimeouts += 1;
-      if (p.consecutiveTimeouts >= TIMEOUTS_BEFORE_SIT_OUT) p.sitOutAfterHand = true;
+      if (p.consecutiveTimeouts >= TIMEOUTS_BEFORE_SIT_OUT) Object.assign(p, { sitOutAfterHand: true, sitOutReason: "timeouts" });
     }
     const r = apply(this.hand, { type: "TIMEOUT", seat });
     if (r.ok) this.commit(r.state, r.events);
@@ -1197,8 +1282,9 @@ export class Table {
         this.applyAdjust(p, a.delta, a.reason, a.byNickname);
       }
       if (p.pendingChips > 0 && p.seat !== null && !p.leaveAfterHand) {
-        this.addChips(p, p.pendingChips);
+        this.addChips(p, p.pendingChips, p.pendingChipsBy ?? undefined);
         p.pendingChips = 0;
+        p.pendingChipsBy = null;
       }
       if (p.leaveAfterHand) this.vacate(p);
       else if (p.sitOutAfterHand) {
@@ -1214,6 +1300,7 @@ export class Table {
     if (this.pausePending) {
       this.paused = true;
       this.pausePending = false;
+      this.pausedAt = this.deps.clock.now();
       this.runLevelClock(false);
       this.broadcast();
       return;
@@ -1291,6 +1378,9 @@ export class Table {
     const requests: SeatRequestView[] = manages(p)
       ? [...this.participants.values()].filter((q) => q.request).map((q) => ({ alias: q.alias, nickname: q.nickname, seat: q.request!.seat, stack: q.request!.stack, away: q.request!.away }))
       : [];
+    const chipRequests = manages(p)
+      ? [...this.participants.values()].filter((q) => q.chipRequest !== null && q.seat !== null).map((q) => ({ alias: q.alias, nickname: q.nickname, seat: q.seat!, amount: q.chipRequest! }))
+      : [];
     const idle = !this.handRunning();
     return {
       protocolVersion: PROTOCOL_VERSION,
@@ -1304,6 +1394,7 @@ export class Table {
       discard: hand && hand.status === "DISCARD" && this.discardDeadline !== null ? { waiting: pendingInputs(hand).map((x) => x.seat), deadline: this.discardDeadline } : null,
       bombPotNext: this.bombPotNext,
       jackpot: this.settings.jackpot || this.jackpotBalance > 0 ? { balance: this.jackpotBalance } : null,
+      jackpotHit: this.jackpotHit && this.jackpotHit.handNumber === this.handNumber ? this.jackpotHit : null,
       highHand: this.settings.highHand && this.highHand ? { nickname: this.highHand.nickname, handName: this.highHand.handName, cards: this.highHand.cards, handNumber: this.highHand.handNumber } : null,
       status: this.handRunning() ? "RUNNING" : "WAITING",
       started: this.started,
@@ -1315,6 +1406,7 @@ export class Table {
         isHost: p.isHost,
         seat: p.seat,
         pendingChips: p.pendingChips,
+        chipRequest: p.chipRequest,
         request: p.request ? { seat: p.request.seat, stack: p.request.stack } : null,
         handLabel,
         timeBankSec: bankLeft,
@@ -1324,12 +1416,15 @@ export class Table {
         canChat: this.chatBlock(p).ok,
         discardPending: Boolean(viewerSeat !== null && hand?.status === "DISCARD" && pendingInputs(hand).some((x) => x.seat === viewerSeat)),
         ritPending: Boolean(viewerSeat !== null && hand?.status === "RIT_DECISION" && hand.ritVotes!.some((v) => v.seat === viewerSeat && v.vote === null)),
+        sitOutReason: p.sitOutReason,
         canShow: Boolean(viewerSeat !== null && hand?.status === "POST_HAND" && hand.modifiers.showCards && canStillShow(hand, viewerSeat)),
         canRabbit: Boolean(viewerSeat !== null && hand?.status === "POST_HAND" && hand.modifiers.rabbitHunt && !hand.rabbit && rabbitAvailable(hand)),
       },
       players: manages(p) ? this.playerList(seats) : [],
       requests,
+      chipRequests,
       paused: this.paused,
+      pausedAt: this.paused ? this.pausedAt : null,
       pausePending: this.pausePending,
       ended: this.ended,
       canShuffle: manages(p) && !this.started && idle && this.seats.filter((s) => s !== null).length >= 2,
@@ -1396,14 +1491,18 @@ export class Table {
     }
   }
 
-  /** Emoji reaction: seated players only, fixed set, one per REACTION_COOLDOWN_MS. Not logged (like chat). */
-  react(alias: string, emoji: Reaction): Outcome {
+  /**
+   * Emoji reaction or quick phrase (P12, NEW): seated players only, fixed sets, one per REACTION_COOLDOWN_MS. Not
+   * logged (like chat).
+   */
+  react(alias: string, r: { emoji: Reaction } | { phrase: QuickPhrase }): Outcome {
     const p = this.participants.get(alias);
     if (!p || p.seat === null) return no("NOT_SEATED", "Take a seat to react.");
     const now = this.deps.clock.now();
     if (now - p.lastReactionAt < REACTION_COOLDOWN_MS - REACTION_GRACE_MS) return no("RATE_LIMITED", "One reaction every 2 seconds.");
     p.lastReactionAt = now;
-    this.sendAll({ type: "REACTION", id: `r${++this.reactionSeq}`, seat: p.seat, emoji });
+    const id = `r${++this.reactionSeq}`;
+    this.sendAll("phrase" in r ? { type: "REACTION", id, seat: p.seat, phrase: r.phrase } : { type: "REACTION", id, seat: p.seat, emoji: r.emoji });
     return ok;
   }
 
@@ -1427,6 +1526,7 @@ const LABEL: Record<keyof TableSettings, string> = {
   guestChat: "guest chat",
   liveLog: "the live log",
   allowRebuys: "rebuys",
+  approveAddedChips: "approval for added chips",
   variant: "the game",
   smallBlind: "the small blind",
   bigBlind: "the big blind",

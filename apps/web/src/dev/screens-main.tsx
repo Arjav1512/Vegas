@@ -1,0 +1,98 @@
+// Dev-only screen harness: /dev/screen/<Screen>?frame=desktop|phone renders the real Counter table from a fixed
+// fixture at the reference frame size (scale 1, no motion), for comparison with docs/design-system/reference/ and
+// for the Playwright visual snapshots. Never bundled by `vite build`.
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import "../styles/tokens.css";
+import "../styles/base.css";
+import { CounterTable } from "../table/counter/CounterTable";
+import { SeatRequest } from "../table/counter/SeatRequest";
+import { HostApproval } from "../table/counter/HostApproval";
+import { HighHand } from "../table/counter/HighHand";
+import { SettingsWindow } from "../table/SettingsWindow";
+import { LedgerPanel } from "../table/LedgerPanel";
+import { HandLog } from "../table/HandLog";
+import { ChatPanel } from "../table/ChatPanel";
+import { AddChips } from "../table/counter/AddChips";
+import { EndSession } from "../table/counter/EndSession";
+import { PhoneToast, ToastStack } from "../table/toasts";
+import { ActionBanner } from "../ui/panels";
+import { REACTION_CHARS, ReactionTray } from "../ui/content";
+import { PlayersPanel } from "../table/counter/PlayersPanel";
+import { StackEditor } from "../table/counter/EditStack";
+import { frameSize, type Frame } from "../game/seating";
+import { LEDGER_NOW, NOW, SCREENS, sessionEndedFixture } from "./fixtures";
+import { Landing } from "../pages/Landing";
+import { CreateTable } from "../pages/CreateTable";
+import { LinkInvalid } from "../pages/LinkInvalid";
+import { SessionEnded } from "../pages/SessionEnded";
+
+const name = decodeURIComponent(location.pathname.replace(/^\/dev\/screen\/?/, ""));
+const frame: Frame = new URLSearchParams(location.search).get("frame") === "phone" ? "phone" : "desktop";
+const root = document.getElementById("root");
+if (!root) throw new Error("Missing #root element");
+const fx = SCREENS[name];
+// Entry pages (E1, E2) render whole, at the frame size.
+const PAGES: Record<string, () => React.ReactElement> = {
+  E1Landing: () => <Landing />,
+  E2CreateTable: () => <CreateTable initialName="Arjav" />,
+  E5LinkInvalid: () => <LinkInvalid attempted="vegas.gg/t/fridy-night" />,
+  E7SessionEnded: () => <SessionEnded {...sessionEndedFixture()} send={() => Promise.resolve()} />,
+};
+const page = PAGES[name];
+const { w, h } = frameSize(frame);
+// The waiting room shows the invite link the host saved when creating the table.
+if (fx) sessionStorage.setItem(`vegas.invite.${fx.view.tableId}`, "/t/friday-night");
+// P2: the host's presets in this browser (the reference shows three).
+localStorage.setItem("vegas.presets.v1", JSON.stringify(fx?.presets ?? []));
+const noop = () => undefined;
+const send = (() => Promise.resolve({ type: "ACK" })) as never;
+
+createRoot(root).render(
+  <StrictMode>
+    {page ? (
+      page()
+    ) : fx ? (
+      <>
+      <CounterTable
+        view={fx.view}
+        now={NOW}
+        fit={{ frame, scale: 1, left: 0, top: 0, width: w, height: h, wide: false }}
+        onPickSeat={noop}
+        selectedSeat={fx.seatRequest ?? null}
+        reconnecting={fx.reconnecting ?? false}
+        onRetry={noop}
+        onResume={noop}
+        reactions={fx.reactions ? new Map(fx.reactions.seats.map(([seat, ch]) => [seat, { emoji: REACTION_CHARS[ch]!, label: ch }])) : undefined}
+        overlay={fx.reactions?.tray ? <div className={`t-react t-react--${frame}`}><ReactionTray onReact={noop} onPhrase={noop} /></div> : fx.seatRequest ? <SeatRequest view={fx.view} seat={fx.seatRequest} frame={frame} onClose={noop} send={send} /> : undefined}
+        header={{ send, unread: 0, open: null, onPanel: noop, onAddChips: noop, onReactions: noop, reactionsOpen: fx.reactions?.tray ?? false, onEndSession: noop, requestsCollapsed: fx.approvalCollapsed ?? false, onRequests: noop, initialMenuOpen: fx.menu, toast: fx.toasts && frame === "phone" ? <PhoneToast toasts={fx.toasts} onDismiss={noop} /> : undefined, since: NOW - (2 * 60 + 14) * 60_000 }}
+        notices={fx.toasts && frame === "desktop" ? <ToastStack toasts={fx.toasts} onDismiss={noop} /> : fx.view.requests.length + fx.view.chipRequests.length > 0 ? <HostApproval view={fx.view} frame={frame} send={send} collapsed={fx.approvalCollapsed ?? false} onCollapse={noop} /> : <HighHand view={fx.view} frame={frame} />}
+        effects={
+          fx.banner ? (
+            <div className={`t-banner t-banner--${frame}`}>
+              <ActionBanner name={fx.banner.name} text={fx.banner.text} phone={frame === "phone"} />
+            </div>
+          ) : undefined
+        }
+        console={{ send, pending: false, onAct: noop, onSit: noop, onAddChips: noop, onChat: noop, onSettings: noop, initialPreAction: fx.preAction, initialRaise: fx.raise }}
+      />
+      {fx.roster && <PlayersPanel view={fx.view} send={send} frame={frame} onClose={noop} initialMenu={fx.roster.menu} />}
+      {fx.editStack && <StackEditor view={fx.view} player={fx.view.players.find((p) => p.alias === fx.editStack!.alias)!} send={send} frame={frame} onClose={noop} initial={fx.editStack} />}
+      {fx.addChips !== undefined && <AddChips view={fx.view} frame={frame} send={send} onClose={noop} initial={fx.addChips} />}
+      {fx.endSession && <EndSession ledger={fx.endSession} now={LEDGER_NOW} frame={frame} onCancel={noop} onEnd={noop} />}
+      {fx.chat && <ChatPanel view={fx.view} messages={fx.chat.messages} send={send} frame={frame} docked={false} unread={fx.chat.unread ?? 0} onClose={noop} onTakeSeat={noop} />}
+      {fx.handLog && <HandLog view={fx.view} lines={fx.handLog.lines} ledger={fx.handLog.ledger} frame={frame} docked={false} onClose={noop} onSettings={noop} />}
+      {fx.ledger && <LedgerPanel ledger={fx.ledger.data} view={fx.view} send={send} frame={frame} onClose={noop} initialTab={fx.ledger.tab} now={LEDGER_NOW} />}
+      {fx.settings && <SettingsWindow view={fx.view} send={send} tab={fx.settings} onTab={noop} onClose={noop} frame={frame} initialEdits={fx.edits} />}
+      </>
+    ) : (
+      <ul style={{ fontFamily: "var(--font-sans)", color: "var(--color-text1)" }}>
+        {[...Object.keys(PAGES), ...Object.keys(SCREENS)].map((k) => (
+          <li key={k}>
+            <a href={`/dev/screen/${k}?frame=desktop`}>{k} desktop</a> · <a href={`/dev/screen/${k}?frame=phone`}>phone</a>
+          </li>
+        ))}
+      </ul>
+    )}
+  </StrictMode>,
+);

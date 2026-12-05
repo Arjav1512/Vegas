@@ -1,7 +1,25 @@
 # design.md — Vegas
 
+> **For anything visual, the Counter design system in [`docs/design-system/`](design-system/README.md) is the source of truth** (adopted 2026-12-04, built on `feat/counter-ui`). It specifies every screen, component, token and asset; where this brief and the design system differ, the design system wins.
+>
+> This brief keeps what the design system does not cover: the principles (§1), the information architecture (§2), the table states (§6), the visual QA matrix (§7) and the history behind earlier decisions. Sections §3 (layout), §4 (table anatomy), §5 (screens) and §8 (themes and tokens) describe the earlier classic-red design and are kept for history only.
+>
 > UI/UX design brief. Requirements: `PRD.md` §8.15 (`UI-*`) and the feature sections it links. Rules for what may appear on the table: `security.md` §1 (INV-8, INV-9) and §7.
 > Tags: `[C]` confirmed by the owner, `[D]` derived, `[A]` assumption (a starting point for design iteration).
+
+### Where things live now
+
+| Need | Read |
+|---|---|
+| Developer rules (tokens only, never invent styles, `// SPEC-GAP:`) | [`design-system/README.md`](design-system/README.md) |
+| Colour, type, spacing, radii, shadows, motion, stage geometry, accessibility | [`design-system/foundations.md`](design-system/foundations.md), [`design-system/tokens.json`](design-system/tokens.json) (generated into `apps/web/src/styles/tokens.css` / `tokens.ts` by `pnpm tokens`) |
+| Components (anatomy, sizes, states, behaviour) | [`design-system/components/`](design-system/components/) |
+| Screens: S (table), H (hand moments), V (variants), P (panels), E (entry) | [`design-system/screens/`](design-system/screens/) with the frame PNGs in [`design-system/reference/`](design-system/reference/) |
+| Icons | [`design-system/icons/`](design-system/icons/) |
+| What the design added, what is deferred | [`design-system/NEW-FUNCTIONALITY.md`](design-system/NEW-FUNCTIONALITY.md) |
+| Fonts and emoji Vegas did not create | [`asset-licenses.md`](asset-licenses.md) |
+
+In the code, Counter components live in `apps/web/src/ui/` and the table and pages in `apps/web/src/table/` and `apps/web/src/pages/`. Every screen with a reference frame has a Playwright visual snapshot (`apps/web/e2e/visual.spec.ts`, rendered by the dev harness at `/dev/screen/<Screen>?frame=desktop|phone`; baselines are generated on Linux CI).
 
 ## 1. Principles
 
@@ -35,6 +53,8 @@ The table is a full-screen mode. Lobby, Leave and Settings live in the **Menu**,
 ---
 
 ## 3. Layout System `[C]`
+
+> Superseded for visuals by the Counter design system (`design-system/`). Kept for history.
 
 - **Landscape layout** when viewport width ≥ height × 1.1 (desktops, tablets in landscape, phones held sideways). `[C]` RQ-40, ratio `[A]`
 - **Portrait layout** otherwise: vertical oval table, hero at the bottom, opponents along the sides and top, action bar full width below the table. `[C]`
@@ -124,6 +144,8 @@ Slots used by table size (`maxSeats`, not occupancy, so seats never jump):
 ---
 
 ## 4. Table Anatomy `[C]`
+
+> Superseded for visuals by the Counter design system (`design-system/`). Kept for history.
 
 ### 4.0 Scale `[C]` (2026-12-02)
 Everything on the table is sized relative to the table's own width (CSS container units), with readable minimums for phones and caps for large screens. Names, stacks, the pot, bets, buttons and cards are deliberately large: a stack must be readable at arm's length on a laptop and at a glance on a phone. Minimums: names 14 px, stacks 16 px, pot 20 px, bet amounts 15 px, action buttons 56 px tall.
@@ -239,6 +261,8 @@ Menu (☰), current items: Preferences, Add chips, Share link, Lobby. Planned: I
 
 ## 5. Screens
 
+> Superseded for visuals by the Counter design system (`design-system/`). Kept for history.
+
 ### 5.1 Landing and create table
 - Landing: "Create a table" and "Join with a link".
 - Create table: variant, blinds, ante, seats (2–9), minimum buy-in (no maximum, RQ-44), action timer, time bank, guests allowed, approve buy-ins; home-game rules section (Phase 6); presets (Phase 9). Sensible defaults pre-filled.
@@ -338,6 +362,8 @@ Visual regression snapshots cover: every state in §6 × {landscape, portrait} �
 ---
 
 ## 8. Themes & Tokens `[C]`
+
+> Superseded for visuals by the Counter design system (`design-system/`). Kept for history.
 
 ### 8.1 Model
 - A theme is a set of **design tokens plus assets**, chosen **per viewer**. Swapping a theme never changes layout.
