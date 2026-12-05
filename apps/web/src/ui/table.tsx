@@ -40,9 +40,11 @@ export interface AvatarProps {
   readonly phone?: boolean | undefined;
   readonly children?: ReactNode;
   readonly className?: string | undefined;
+  /** The clock badge on away and pending avatars; E4 phone draws the dashed avatar without it. */
+  readonly badge?: boolean | undefined;
 }
 
-export function Avatar({ name = "", size = 36, variant = "plain", phone, children, className }: AvatarProps) {
+export function Avatar({ name = "", size = 36, variant = "plain", phone, children, className, badge = true }: AvatarProps) {
   const border = size >= 56 ? 2 : 1.5;
   const font = size >= 72 ? 20 : size >= 56 ? 16 : size <= 26 ? 11 : Math.round(size / 3);
   return (
@@ -52,7 +54,7 @@ export function Avatar({ name = "", size = 36, variant = "plain", phone, childre
       aria-hidden="true"
     >
       {variant === "empty" ? <Icon name="plus" size={phone ? 20 : 22} stroke={2} /> : <span className="c-avatar__initials">{initials(name)}</span>}
-      {(variant === "away" || variant === "pending") && (
+      {badge && (variant === "away" || variant === "pending") && (
         <span className={cx("c-avatar__badge", variant === "away" ? "is-warning" : "is-accent")} style={{ "--badge": `${phone ? 16 : 22}px` } as CSSProperties}>
           <Icon name="clock" size={phone ? 11 : 14} stroke={2.2} />
         </span>

@@ -403,6 +403,8 @@ export interface LegalView {
   readonly presets: readonly { readonly label: string; readonly amount: number }[];
 }
 
+export type SitOutReason = "self" | "host" | "timeouts";
+
 export interface TableView {
   readonly protocolVersion: number;
   readonly tableId: string;
@@ -466,6 +468,11 @@ export interface TableView {
     readonly discardPending: boolean;
     /** Your run-it-twice vote is being asked for. */
     readonly ritPending: boolean;
+    /**
+     * Why you are away or going away (E4): you chose to, the host or a co-host marked you away, or you timed out
+     * twice in a row. Null while you are playing. Optional (added after protocol 1; older servers omit it).
+     */
+    readonly sitOutReason?: SitOutReason | null;
     /** You may show cards from the hand that just ended. */
     readonly canShow: boolean;
     /** You may ask for the rabbit hunt on the hand that just ended. */

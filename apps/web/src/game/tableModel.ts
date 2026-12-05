@@ -172,6 +172,14 @@ export function boardModel(view: TableView): BoardRowModel[] {
   return rows;
 }
 
+/** E4: why you are away, for the console. The server sits you out after two timeouts in a row. */
+export function sitOutText(reason: TableView["you"]["sitOutReason"], phone: boolean): string {
+  // SPEC-GAP: E4 draws only the timeout case; "The host marked you away" uses the same line in the same place.
+  const why = reason === "timeouts" ? (phone ? "You timed out twice in a row." : "You timed out twice in a row, so you were sat out.") : reason === "host" ? "The host marked you away." : "";
+  const safe = phone ? "Your seat and stack are safe." : "Your seat and stack are safe. You're not dealt in until you come back.";
+  return why ? `${why} ${safe}` : safe;
+}
+
 export type ConsoleMode = "viewing" | "full" | "waiting-room" | "turn" | "pre-actions" | "folded" | "after-hand" | "between" | "sitting-out" | "busted" | "all-in" | "rit-vote" | "discard";
 
 export function consoleMode(view: TableView): ConsoleMode {
@@ -678,6 +686,9 @@ export function seatKicker(view: TableView, seat: number | null): string | null 
 export function phoneGameLine(view: TableView): string | null {
   const v = view.hand?.variant ?? view.config.variant;
   const blinds = `${view.blinds.smallBlind}/${view.blinds.bigBlind}`;
+  const me = view.seats.find((s) => s.seat === view.you.seat)?.player;
+  // E4: while you sit out, the line says so instead of the level.
+  if (me?.status === "SITTING_OUT") return `${v === "PLO4" ? "PLO" : v === "DBO" ? "Double board PLO" : v === "PIN" ? "Pineapple" : "NLH"} ${blinds} · you're sitting out`;
   if (v === "PLO4") return `PLO ${blinds} · pot limit`;
   if (v === "DBO") return `Double board PLO ${blinds}`;
   if (v === "PIN" && view.discard) return `Pineapple ${blinds} · discard`;

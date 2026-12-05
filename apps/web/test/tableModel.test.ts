@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { anchorSeat, betCenter, seatSlots, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
 import { bets, bombIntro, discardProgress, phoneGameLine, jackpotRows, jackpotShare, seatKicker, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shortHandName, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
+import { sitOutText } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
 
 const s6 = SCREENS.S6PreActions!.view;
@@ -306,5 +307,15 @@ describe("Double Board Omaha (V4)", () => {
     ]);
     expect([...heroCards(v).lifted].sort()).toEqual([2, 3]); // T♠ 9♥ played on board 2
     expect(potModel(v)).toMatchObject({ label: "Pot · 180 per board", amount: "360" });
+  });
+});
+
+describe("sitting out (E4)", () => {
+  it("says why: two timeouts, the host, or your own choice", () => {
+    expect(sitOutText("timeouts", false)).toBe("You timed out twice in a row, so you were sat out. Your seat and stack are safe. You're not dealt in until you come back.");
+    expect(sitOutText("timeouts", true)).toBe("You timed out twice in a row. Your seat and stack are safe.");
+    expect(sitOutText("host", true)).toBe("The host marked you away. Your seat and stack are safe.");
+    expect(sitOutText("self", false)).toBe("Your seat and stack are safe. You're not dealt in until you come back.");
+    expect(sitOutText(undefined, true)).toBe("Your seat and stack are safe.");
   });
 });

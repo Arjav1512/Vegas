@@ -383,15 +383,21 @@ export function PreActions({ options, selected, onSelect, phone, disabled, force
 // ---------------------------------------------------------------- Console blocks for the other console variants
 
 /** Between hands / waiting room / sitting out / viewing: the 72 avatar block at the top of the left column. */
-export function YouBlock({ avatar, who, stack, seat, note, tone }: { readonly avatar: ReactNode; readonly who?: string | undefined; readonly stack?: number | undefined; readonly seat?: string | undefined; readonly note?: string | undefined; readonly tone?: "warning" | "accent" | undefined }) {
+export function YouBlock({ avatar, who, stack, seat, note, tone, inline }: { readonly avatar: ReactNode; readonly who?: string | undefined; readonly stack?: number | undefined; readonly seat?: string | undefined; readonly note?: string | undefined; readonly tone?: "warning" | "accent" | undefined; readonly inline?: boolean | undefined }) {
+  // inline (E4 phone): the note follows the name ("You · sitting out") and the stack is the 20 px number.
   return (
-    <div className={cx("c-you", stack === undefined && "c-you--label")}>
+    <div className={cx("c-you", stack === undefined && "c-you--label", inline && "c-you--inline")}>
       {avatar}
       <div className="c-you__text">
-        {who && <span className="c-you__who">{who}</span>}
+        {who && (
+          <span className="c-you__who">
+            {who}
+            {inline && note && <span className={cx("c-you__note", tone && `is-${tone}`)}> · {note.toLowerCase()}</span>}
+          </span>
+        )}
         {stack !== undefined && <span className="c-you__stack num">{stack}</span>}
         {seat && <span className="c-you__seat">{seat}</span>}
-        {note && <span className={cx("c-you__note", tone && `is-${tone}`)}>{note}</span>}
+        {!inline && note && <span className={cx("c-you__note", tone && `is-${tone}`)}>{note}</span>}
       </div>
     </div>
   );

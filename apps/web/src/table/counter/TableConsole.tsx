@@ -5,7 +5,7 @@ import { usePushToast } from "../toasts";
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { anchorSeat, type Frame } from "../../game/seating";
-import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, discardProgress, heroRunHands, jackpotShare, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
+import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, discardProgress, heroRunHands, jackpotShare, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, sitOutText, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
 import { clampAmount } from "../../lib/amount";
 import { copyText } from "../../lib/clipboard";
 import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor, type PreAction } from "../../lib/preActions";
@@ -131,7 +131,7 @@ function ConsoleContent(p: StateProps & { mode: ReturnType<typeof consoleMode> }
         <Shell p={p}
           cols={{
             left: <YouBlock avatar={<Avatar name={view.you.nickname} size={72} variant="away" />} who="You" stack={stackOf(view)} note="Sitting out" tone="warning" />,
-            mid: <ConsoleStatus kicker="Away" title="You're sitting out" line="Your seat and stack are safe. You're not dealt in until you come back." />,
+            mid: <ConsoleStatus kicker="Away" title="You're sitting out" line={sitOutText(view.you.sitOutReason, false)} />,
             right: (
               <div className="t-col-pad">
                 <Button size="hero120" variant="primary" block onClick={() => void p.send({ type: "SIT_IN" })} aria-keyshortcuts="Enter">
@@ -225,12 +225,13 @@ function SittingOutPhone(p: TableConsoleProps) {
   return (
     <>
       <div className="t-phone-top">
-        <YouBlock avatar={<Avatar name={p.view.you.nickname} size={48} variant="away" />} who="You" stack={stackOf(p.view)} note="Sitting out" tone="warning" />
+        <YouBlock avatar={<Avatar name={p.view.you.nickname} size={48} variant="away" badge={false} />} who="You" stack={stackOf(p.view)} note="Sitting out" tone="warning" inline />
       </div>
-      <div className="t-phone-status">
-        <ConsoleStatus kicker="Away" title="You're sitting out" line="You'll be dealt in from the next hand." />
+      <div className="t-phone-status t-phone-status--away">
+        <ConsoleStatus title="You're sitting out" line={sitOutText(p.view.you.sitOutReason, true)} />
       </div>
       <div className="t-phone-action">
+        <p className="c-footnote t-phone-footnote">Dealt in from the next hand</p>
         <Button size="xl" variant="primary" block onClick={() => void p.send({ type: "SIT_IN" })}>
           Sit back in
         </Button>

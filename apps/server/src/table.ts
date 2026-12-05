@@ -31,7 +31,7 @@ import {
   type Rng,
   type RuleErrorCode,
 } from "@vegas/engine";
-import type { ChatMessage, Cue, ErrorCode, IntentMessage, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, TableView, TableSettings } from "@vegas/protocol";
+import type { ChatMessage, Cue, ErrorCode, IntentMessage, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, SitOutReason, TableView, TableSettings } from "@vegas/protocol";
 import { IMMEDIATE_SETTINGS, PROTOCOL_VERSION, REACTION_COOLDOWN_MS } from "@vegas/protocol";
 import { blindsAtLevel, levelAt, type Blinds } from "./blinds";
 import { cuesFrom, postHandExtraMs } from "./cues";
@@ -130,6 +130,8 @@ interface Participant {
   stack: number;
   sittingOut: boolean;
   sitOutAfterHand: boolean;
+  /** Why the player is away or going away (E4); null while playing. */
+  sitOutReason: SitOutReason | null;
   leaveAfterHand: boolean;
   needsBigBlind: boolean;
   consecutiveTimeouts: number;
@@ -262,6 +264,7 @@ export class Table {
       stack: 0,
       sittingOut: false,
       sitOutAfterHand: false,
+      sitOutReason: null,
       leaveAfterHand: false,
       needsBigBlind: false,
       consecutiveTimeouts: 0,
@@ -468,7 +471,7 @@ export class Table {
 
   private seatPlayer(p: Participant, seat: number, stack: number, away: boolean, approvedBy: "HOST" | "AUTO"): void {
     this.seats[seat - 1] = p.alias;
-    Object.assign(p, { seat, stack, sittingOut: away, sitOutAfterHand: false, leaveAfterHand: false, consecutiveTimeouts: 0, request: null });
+    Object.assign(p, { seat, stack, sittingOut: away, sitOutReason: away ? "self" : null, sitOutAfterHand: false, leaveAfterHand: false, consecutiveTimeouts: 0, request: null });
     p.needsBigBlind = this.started && this.handNumber > 0;
     this.record(this.sessionStream, [{ type: "SEAT_TAKEN", visibility: "PUBLIC", payload: { alias: p.alias, nickname: p.nickname, seat, buyIn: stack, away, approvedBy } }]);
     this.maybeResume();
@@ -582,8 +585,9 @@ export class Table {
     p.timeBank = Math.max(0, p.timeBank - used);
   }
 
-  private sitOut(p: Participant): Outcome {
+  private sitOut(p: Participant, reason: SitOutReason = "self"): Outcome {
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
+    p.sitOutReason = reason;
     if (this.inLiveHand(p)) p.sitOutAfterHand = true;
     else p.sittingOut = true;
     this.record(this.sessionStream, [{ type: "SAT_OUT", visibility: "PUBLIC", payload: { alias: p.alias } }]);
@@ -609,7 +613,7 @@ export class Table {
     if (!target || target.removed || target.seat === null) return no("NOT_SEATED", "That player is not seated.");
     if (target.isHost || target === by) return no("VALIDATION", "Pick another player.");
     if (target.sittingOut || target.sitOutAfterHand) return no("NO_CHANGE", "Already away.");
-    const r = this.sitOut(target);
+    const r = this.sitOut(target, "host");
     if (r === ok) this.system(`${by.nickname || "The host"} marked ${target.nickname} away.`);
     return r;
   }
@@ -617,7 +621,7 @@ export class Table {
   private sitIn(p: Participant): Outcome {
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
     const wasOut = p.sittingOut;
-    Object.assign(p, { sittingOut: false, sitOutAfterHand: false, consecutiveTimeouts: 0 });
+    Object.assign(p, { sittingOut: false, sitOutAfterHand: false, sitOutReason: null, consecutiveTimeouts: 0 });
     if (wasOut) p.needsBigBlind = this.started && this.handNumber > 0;
     this.record(this.sessionStream, [{ type: "SAT_IN", visibility: "PUBLIC", payload: { alias: p.alias } }]);
     this.maybeResume();
@@ -903,7 +907,7 @@ export class Table {
   private vacate(p: Participant): void {
     if (p.seat !== null) this.seats[p.seat - 1] = null;
     this.record(this.sessionStream, [{ type: "SEAT_LEFT", visibility: "PUBLIC", payload: { alias: p.alias, stack: p.stack } }]);
-    Object.assign(p, { seat: null, stack: 0, pendingChips: 0, pendingAdjust: null, chipRequest: null, leaveAfterHand: false, sitOutAfterHand: false, sittingOut: false, needsBigBlind: false });
+    Object.assign(p, { seat: null, stack: 0, pendingChips: 0, pendingAdjust: null, chipRequest: null, leaveAfterHand: false, sitOutAfterHand: false, sittingOut: false, sitOutReason: null, needsBigBlind: false });
   }
 
   // ------------------------------------------------------------ hand lifecycle
@@ -1226,7 +1230,7 @@ export class Table {
     if (p) {
       if (this.turnUsesBank) p.timeBank = 0;
       p.consecutiveTimeouts += 1;
-      if (p.consecutiveTimeouts >= TIMEOUTS_BEFORE_SIT_OUT) p.sitOutAfterHand = true;
+      if (p.consecutiveTimeouts >= TIMEOUTS_BEFORE_SIT_OUT) Object.assign(p, { sitOutAfterHand: true, sitOutReason: "timeouts" });
     }
     const r = apply(this.hand, { type: "TIMEOUT", seat });
     if (r.ok) this.commit(r.state, r.events);
@@ -1412,6 +1416,7 @@ export class Table {
         canChat: this.chatBlock(p).ok,
         discardPending: Boolean(viewerSeat !== null && hand?.status === "DISCARD" && pendingInputs(hand).some((x) => x.seat === viewerSeat)),
         ritPending: Boolean(viewerSeat !== null && hand?.status === "RIT_DECISION" && hand.ritVotes!.some((v) => v.seat === viewerSeat && v.vote === null)),
+        sitOutReason: p.sitOutReason,
         canShow: Boolean(viewerSeat !== null && hand?.status === "POST_HAND" && hand.modifiers.showCards && canStillShow(hand, viewerSeat)),
         canRabbit: Boolean(viewerSeat !== null && hand?.status === "POST_HAND" && hand.modifiers.rabbitHunt && !hand.rabbit && rabbitAvailable(hand)),
       },

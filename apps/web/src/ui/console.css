@@ -503,6 +503,13 @@
 .c-you__stack {
   font: 500 28px/32px var(--font-mono);
 }
+.c-you--inline .c-you__stack {
+  font: var(--type-num-l);
+}
+.c-you--inline .c-you__note {
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+}
 .c-you__seat {
   font: var(--type-caption);
   color: var(--color-text2);

@@ -155,6 +155,16 @@
   right: 12px;
   top: 12px;
 }
+/* E4 phone: the footnote centred above the action. */
+.t-phone-footnote {
+  margin: 0 0 var(--space-8);
+  font: var(--type-body-s);
+  text-align: center;
+}
+/* E4 phone: the one-line You block leaves the status higher (title at 96 from the console top). */
+.t-phone-status.t-phone-status--away {
+  top: 78px;
+}
 .t-phone-top .c-you {
   padding-top: 0;
 }

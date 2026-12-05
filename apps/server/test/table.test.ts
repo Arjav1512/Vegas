@@ -184,8 +184,11 @@ describe("action timer", () => {
     for (let guard = 0; guard < 50 && slow.latest!.hand?.status === "BETTING"; guard++) await passive(all);
     srv.time.advance(5000);
     await slow.until(() => slow.latest!.seats.find((s) => s.seat === slow.seat)!.player!.status === "SITTING_OUT", "sitting out");
+    // E4: the console says why ("You timed out twice in a row").
+    expect(slow.latest!.you.sitOutReason).toBe("timeouts");
     expect(await slow.intent({ type: "SIT_IN" })).toMatchObject({ type: "ACK" });
     await slow.until(() => slow.latest!.seats.find((s) => s.seat === slow.seat)!.player!.status === "ACTIVE", "active");
+    expect(slow.latest!.you.sitOutReason).toBeNull();
   });
 });
 

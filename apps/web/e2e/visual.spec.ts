@@ -98,6 +98,8 @@ export const MATCHED: ReadonlyArray<readonly [screen: string, frame: "desktop" |
   ["E2CreateTable", "phone"],
   ["E3Toasts", "desktop"],
   ["E3Toasts", "phone"],
+  ["E4SittingOut", "desktop"],
+  ["E4SittingOut", "phone"],
 ];
 
 const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } } as const;

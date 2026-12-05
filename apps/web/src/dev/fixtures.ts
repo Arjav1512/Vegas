@@ -148,6 +148,18 @@ export function previewTable(): TableView {
   return s6(false);
 }
 
+/** E4: the engine sat you out (two timeouts in a row); the hand goes on without you. */
+function e4(): TableView {
+  const base = s6(false);
+  const hand = base.hand!;
+  return {
+    ...base,
+    you: { ...base.you, handLabel: null, sitOutReason: "timeouts" },
+    seats: base.seats.map((s) => (s.seat === 1 ? { ...s, player: player(1, { status: "SITTING_OUT", inHand: false }) } : s)),
+    hand: { ...hand, sbSeat: 2, bbSeat: 3, seats: hand.seats.filter((x) => x.seat !== 1).map((x) => (x.seat === 3 ? { ...x, folded: false } : x)) },
+  };
+}
+
 /** S6: Maya is deciding on the flop (18 s left); you hold A♥ K♣ and have picked Check / Fold. */
 function s6(facingBet: boolean): TableView {
   const folded = [2, 3, 5, 7, 9];
@@ -810,6 +822,7 @@ export const SCREENS: Record<string, ScreenFixture> = {
   P12Reactions: { view: s6(false), preAction: "checkFold", reactions: { tray: true, seats: [[3, "🔥"], [8, "😂"]] } },
   P13AddChips: { view: s6(false), preAction: "checkFold", addChips: 200 },
   P14EndSession: { view: s6(false), preAction: "checkFold", endSession: { ...ledgerFixture(), timeline: [...ledgerFixture().timeline, { at: "2026-12-04T21:40:00.000Z", handNumber: 30, kind: "HAND_WON", alias: "sp_1", nickname: "Ari", amount: 712, by: null, reason: null, detail: "Straight, king high" }] } },
+  E4SittingOut: { view: e4() },
   E3Toasts: {
     view: s6(false),
     preAction: "checkFold",
