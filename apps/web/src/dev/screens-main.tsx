@@ -12,6 +12,8 @@ import { HostApproval } from "../table/counter/HostApproval";
 import { HighHand } from "../table/counter/HighHand";
 import { SettingsWindow } from "../table/SettingsWindow";
 import { LedgerPanel } from "../table/LedgerPanel";
+import { HandLog } from "../table/HandLog";
+import { ActionBanner } from "../ui/panels";
 import { PlayersPanel } from "../table/counter/PlayersPanel";
 import { StackEditor } from "../table/counter/EditStack";
 import { frameSize, type Frame } from "../game/seating";
@@ -46,10 +48,18 @@ createRoot(root).render(
         overlay={fx.seatRequest ? <SeatRequest view={fx.view} seat={fx.seatRequest} frame={frame} onClose={noop} send={send} /> : undefined}
         header={{ send, unread: 0, open: null, onPanel: noop, onAddChips: noop, onReactions: noop, reactionsOpen: false, onEndSession: noop, requestsCollapsed: fx.approvalCollapsed ?? false, onRequests: noop, initialMenuOpen: fx.menu }}
         notices={fx.view.requests.length + fx.view.chipRequests.length > 0 ? <HostApproval view={fx.view} frame={frame} send={send} collapsed={fx.approvalCollapsed ?? false} onCollapse={noop} /> : <HighHand view={fx.view} frame={frame} />}
+        effects={
+          fx.banner ? (
+            <div className={`t-banner t-banner--${frame}`}>
+              <ActionBanner name={fx.banner.name} text={fx.banner.text} phone={frame === "phone"} />
+            </div>
+          ) : undefined
+        }
         console={{ send, pending: false, onAct: noop, onSit: noop, onAddChips: noop, onChat: noop, onSettings: noop, initialPreAction: fx.preAction, initialRaise: fx.raise }}
       />
       {fx.roster && <PlayersPanel view={fx.view} send={send} frame={frame} onClose={noop} initialMenu={fx.roster.menu} />}
       {fx.editStack && <StackEditor view={fx.view} player={fx.view.players.find((p) => p.alias === fx.editStack!.alias)!} send={send} frame={frame} onClose={noop} initial={fx.editStack} />}
+      {fx.handLog && <HandLog view={fx.view} lines={fx.handLog.lines} ledger={fx.handLog.ledger} frame={frame} docked={false} onClose={noop} onSettings={noop} />}
       {fx.ledger && <LedgerPanel ledger={fx.ledger.data} view={fx.view} send={send} frame={frame} onClose={noop} initialTab={fx.ledger.tab} />}
       {fx.settings && <SettingsWindow view={fx.view} send={send} tab={fx.settings} onTab={noop} onClose={noop} frame={frame} initialEdits={fx.edits} />}
       </>

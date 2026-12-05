@@ -23,7 +23,9 @@ import { LedgerPanel } from "./LedgerPanel";
 import { SettingsWindow } from "./SettingsWindow";
 import { PlayersPanel } from "./counter/PlayersPanel";
 import { ChatPanel } from "./ChatPanel";
-import { LiveLogBanner, LiveLogPanel } from "./LiveLog";
+import { HandLog } from "./HandLog";
+import { ActionBanner } from "../ui/panels";
+import { lastAction } from "../game/handlog";
 import { unreadCount } from "../game/feed";
 import { useTableSocket } from "./useTableSocket";
 
@@ -49,6 +51,16 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
   const [approvalCollapsed, setApprovalCollapsed] = useState(false);
 
   const yourTurn = Boolean(view?.legal);
+  // P10b action banner (NEW): the last action in each snapshot, for 2 s; the next action replaces it. Always on.
+  const [actionBanner, setActionBanner] = useState<{ key: number; name: string; text: string } | null>(null);
+  useEffect(() => {
+    if (!view) return;
+    const a = lastAction(view, view.cues);
+    if (!a) return;
+    setActionBanner((b) => ({ key: (b?.key ?? 0) + 1, name: a.name, text: a.text }));
+    const id = setTimeout(() => setActionBanner(null), 2000);
+    return () => clearTimeout(id);
+  }, [view]);
   // Your-turn alert (P4): "Your turn" in the tab title while the action is on you.
   useEffect(() => {
     if (!yourTurn || !prefs.turnAlert) return;
@@ -98,6 +110,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
 
   const act = (action: "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN", amount?: number) =>
     void send(amount === undefined ? { type: "ACTION", handNumber: view.handNumber, action } : { type: "ACTION", handNumber: view.handNumber, action, amount });
+  const banner = actionBanner;
   const canPick = view.you.seat === null && view.you.request === null && !view.ended;
   const openPanel = (p: Panel) => setPanel((cur) => (cur === p ? null : p));
   const unread = panel === "chat" ? 0 : unreadCount(chat, seenChat, view.you.alias);
@@ -135,6 +148,11 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
           <>
             {plan && <FlightLayer planKey={planKey} flights={plan.flights} labels={plan.labels} />}
             <ReactionLayer reactions={reactions} positions={positions} />
+            {banner && (
+              <div key={banner.key} className={`t-banner t-banner--${fit.frame}`}>
+                <ActionBanner name={banner.name} text={banner.text} phone={fit.frame === "phone"} />
+              </div>
+            )}
           </>
         }
         overlay={
@@ -157,7 +175,6 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
           ) : null
         }
       />
-      {view.config.liveLog && panel !== "log" && <LiveLogBanner onOpen={() => setPanel("log")} />}
       <CenterOverlay view={view} send={send} onLedger={() => setPanel("ledger")} />
       <Announcer view={view} />
       {panel === "roster" && <PlayersPanel view={view} send={send} frame={fit.frame} onClose={() => setPanel(null)} />}
@@ -173,7 +190,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
           }}
         />
       )}
-      {panel === "log" && <LiveLogPanel lines={log} onClose={() => setPanel(null)} />}
+      {panel === "log" && <HandLog view={view} lines={log} ledger={ledger} frame={fit.frame} docked={fit.wide} onClose={() => setPanel(null)} onSettings={() => setPanel("players")} />}
       {panel === "ledger" && <LedgerPanel ledger={ledger} view={view} send={send} frame={fit.frame} onClose={() => setPanel(null)} />}
       {chipsOpen && <BuyInDialog view={view} onClose={() => setChipsOpen(false)} send={send} />}
       {confirmEnd && (

@@ -1,7 +1,7 @@
 // Fixed TableView states that reproduce the design reference screens (docs/design-system/reference/*.png), for the
 // dev screen harness (/dev/screen/<Screen>) and the Playwright visual snapshots. Synthetic data only.
 import type { GameDraft, Preset } from "../game/settings";
-import type { LedgerView, TableView } from "@vegas/protocol";
+import type { LedgerView, LogLine, TableView } from "@vegas/protocol";
 
 /** The host's roster for the management screens: everyone seated in the 9-seat fixtures (P3, P5). */
 function roster(cohosts: readonly number[] = []): TableView["players"] {
@@ -633,6 +633,34 @@ function betweenHands(): TableView {
   return { ...base, handNumber: 48, hand: null, turn: null, legal: null, nextHandAt: NOW + 6_000, seats: base.seats.map((x) => (x.seat === 4 ? { ...x, player: player(4, { status: "SITTING_OUT", inHand: false }) } : x)) };
 }
 
+/** P10: finished hands #45-#47 in the ledger. */
+function logLedger(): LedgerView {
+  const l = ledgerFixture();
+  const ev = (hm: string, handNumber: number, alias: string, nickname: string, amount: number, detail: string | null) => ({ at: `2026-12-04T${hm}:00.000Z`, handNumber, kind: "HAND_WON" as const, alias, nickname, amount, by: null, reason: null, detail });
+  return { ...l, timeline: [ev("22:30", 45, "sp_7", "Raj", 150, "Straight, queen high"), ev("22:30", 45, "sp_1", "Ari", 150, "Straight, queen high"), ev("22:36", 46, "sp_1", "Ari", 36, null), ev("22:41", 47, "sp_6", "Maya", 240, "Three kings")] };
+}
+
+/** P10 live log on: hand #48 so far, and hand #47 for its board. */
+function logLines(): LogLine[] {
+  const texts: [number, string][] = [
+    [47, "Hand 47 (NLHE): Leo has the button"],
+    [47, "Flop: K♥ 9♠ 4♦"],
+    [47, "Turn: 7♥"],
+    [47, "River: 2♣"],
+    [47, "Maya wins 240 from the main pot with three kings"],
+    [48, "Hand 48 (NLHE): Ollie has the button"],
+    [48, "Nina posts the small blind 2"],
+    [48, "Theo posts the big blind 4"],
+    [48, "Leo raises to 12"],
+    [48, "Ari calls 12"],
+    [48, "Maya calls 12"],
+    [48, "Flop: K♥ 9♠ 4♦"],
+    [48, "Leo checks"],
+    [48, "Ari checks"],
+  ];
+  return texts.map(([handNumber, text], id) => ({ id, handNumber, text }));
+}
+
 export interface ScreenFixture {
   readonly view: TableView;
   /** The pre-action already chosen in the reference. */
@@ -654,6 +682,10 @@ export interface ScreenFixture {
   readonly editStack?: { readonly alias: string; readonly stack: string; readonly chip: "Correction" | "Missed payout" | "Prize" | "Other"; readonly note: string };
   /** P7-P9: the ledger open on this tab, with this ledger. */
   readonly ledger?: { readonly tab: "players" | "timeline" | "settle"; readonly data: LedgerView };
+  /** P10: the hand log open, with these live-log lines and this ledger. */
+  readonly handLog?: { readonly lines: readonly LogLine[]; readonly ledger: LedgerView };
+  /** P10b: the action banner showing. */
+  readonly banner?: { readonly name: string; readonly text: string };
   /** P2: presets saved in this browser. */
   readonly presets?: readonly Preset[];
   /** Your turn: the raise amount already picked in the reference (V1: ½ pot 70). */
@@ -738,6 +770,9 @@ export const SCREENS: Record<string, ScreenFixture> = {
   P7Ledger: { view: betweenHands(), ledger: { tab: "players", data: ledgerFixture() } },
   P8LedgerTimeline: { view: betweenHands(), ledger: { tab: "timeline", data: ledgerFixture() } },
   P9SettleUp: { view: betweenHands(), ledger: { tab: "settle", data: ledgerFixture() } },
+  P10HandLogOff: { view: s6(false), preAction: "checkFold", handLog: { lines: [], ledger: logLedger() } },
+  P10HandLogOn: { view: { ...s6(false), handNumber: 48, config: { ...s6(false).config, liveLog: true } }, preAction: "checkFold", handLog: { lines: logLines(), ledger: logLedger() } },
+  P10bActionBanner: { view: s6(false), preAction: "checkFold", banner: { name: "Leo", text: "checks" } },
   P1Menu: { view: { ...s6(false), requests: [{ alias: "sp_k", nickname: "Kabir", seat: 4, stack: 200, away: false }] }, preAction: "checkFold", menu: true },
   H10HighHand: { view: highHand() },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },

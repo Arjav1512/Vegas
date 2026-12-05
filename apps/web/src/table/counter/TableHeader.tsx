@@ -87,6 +87,8 @@ export function headerPills(view: TableView, now: number): HeaderPill[] {
     pills.push({ kind: "not-started", text: "New settings next hand" });
   if (view.pausePending)
     pills.push({ kind: "not-started", text: "Pausing after this hand" });
+  // SPEC-GAP: the design shows the live log's note inside the panel only; a pill tells everyone it is on (INV-9).
+  if (view.config.liveLog) pills.push({ kind: "not-started", text: "Live log on" });
   const waiting = view.requests.length + view.chipRequests.length;
   if (view.you.canManage && waiting > 0)
     pills.push({

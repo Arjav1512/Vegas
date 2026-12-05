@@ -107,12 +107,14 @@ test("chat with unread badge and mute; live log with banner; reactions reach eve
   await expect(liveLog).toHaveAttribute("aria-checked", "true");
   await ana.page.keyboard.press("Escape");
   await ben.page.keyboard.press("Escape");
-  await expect(cat.page.getByRole("status").filter({ hasText: "The live log is on" })).toBeVisible();
+  // Everyone is told the log is on (header pill); the hand log shows the hand by street (P10).
+  await expect(cat.page.getByTestId("table-header")).toContainText("Live log on");
   await startGame(ana);
-  await ben.page.getByRole("status").filter({ hasText: "The live log is on" }).getByRole("button", { name: "Open log" }).click();
-  const log = ben.page.getByRole("dialog", { name: "Live log" });
-  await expect(log.getByRole("region", { name: "Hand 1" })).toContainText("Hand 1 (NLHE): Ana has the button");
-  await expect(log).toContainText("Ben posts the big blind 2");
+  await ben.page.getByRole("button", { name: "Hand log" }).click();
+  const log = ben.page.getByRole("complementary", { name: "Hand log" });
+  await expect(log).toContainText("The live log is on: everyone at this table can read it.");
+  await expect(log.getByRole("region", { name: "Hand 1" })).toContainText("Ana dealer");
+  await expect(log).toContainText("You post 2"); // Ben's own big blind, in the second person
   await ben.page.screenshot({ path: test.info().outputPath("live-log.png") });
   await ben.page.keyboard.press("Escape");
 
