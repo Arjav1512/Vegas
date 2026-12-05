@@ -438,7 +438,7 @@ export function bountyModel(view: TableView): { winner: number; total: number; e
 
 /**
  * Desktop hand label on two lines (H2: "Straight" / "Queen high"); the phone keeps one line ("Straight, queen high").
- * SPEC-GAP: H1 shows a kicker line ("Ace kicker") the server does not send; it is left out.
+ * H1's kicker line ("Ace kicker") comes from seatKicker.
  */
 export function splitHandLabel(label: string): { label: string; sub?: string } {
   const i = label.indexOf(", ");
