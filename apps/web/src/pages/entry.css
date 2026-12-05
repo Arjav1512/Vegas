@@ -347,11 +347,10 @@
     display: block;
     padding: var(--space-8) var(--space-8) 140px;
   }
-  /* SPEC-GAP: the phone title measures 26 px; title-m (22) is the nearest type token. */
   .t-create__title {
     margin: 0;
-    font: var(--type-title-m);
-    letter-spacing: var(--type-title-m-tracking);
+    font: var(--type-title-l-phone);
+    letter-spacing: var(--type-title-l-phone-tracking);
   }
   .t-create__variants {
     grid-template-columns: 1fr;
@@ -440,11 +439,10 @@
     width: auto;
     padding: 80px var(--space-12) 0;
   }
-  /* SPEC-GAP: the phone title measures 26 px; title-m (22) is the nearest type token. */
   .t-notice-page__title {
     margin-top: var(--space-8);
-    font: var(--type-title-m);
-    letter-spacing: var(--type-title-m-tracking);
+    font: var(--type-title-l-phone);
+    letter-spacing: var(--type-title-l-phone-tracking);
   }
 }
 
@@ -581,11 +579,10 @@
   .t-ended__head {
     display: block;
   }
-  /* SPEC-GAP: the phone title measures 26 px; title-m (22) is the nearest type token. */
   .t-ended__title {
     margin-top: var(--space-6);
-    font: var(--type-title-m);
-    letter-spacing: var(--type-title-m-tracking);
+    font: var(--type-title-l-phone);
+    letter-spacing: var(--type-title-l-phone-tracking);
   }
   .t-ended__stats {
     display: grid;

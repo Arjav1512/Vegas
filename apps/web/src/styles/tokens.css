@@ -247,6 +247,8 @@
   --type-title-xl-tracking: -0.02em;
   --type-title-l: 600 32px/38px var(--font-sans);
   --type-title-l-tracking: -0.02em;
+  --type-title-l-phone: 600 26px/32px var(--font-sans);
+  --type-title-l-phone-tracking: -0.02em;
   --type-title-m: 600 22px/28px var(--font-sans);
   --type-title-m-tracking: -0.01em;
   --type-title-s: 600 19px/24px var(--font-sans);
@@ -588,6 +590,10 @@
 .type-title-l {
   font: var(--type-title-l);
   letter-spacing: var(--type-title-l-tracking);
+}
+.type-title-l-phone {
+  font: var(--type-title-l-phone);
+  letter-spacing: var(--type-title-l-phone-tracking);
 }
 .type-title-m {
   font: var(--type-title-m);

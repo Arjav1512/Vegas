@@ -247,6 +247,14 @@ export const TOKENS = {
         "tracking": "-0.02em",
         "use": "Create table h1 desktop"
       },
+      "title-l-phone": {
+        "family": "sans",
+        "size": 26,
+        "line": 32,
+        "weight": 600,
+        "tracking": "-0.02em",
+        "use": "Entry page h1 phone (E2 Create table, E5 Link invalid, E7 Session ended); derived, pending designer confirmation"
+      },
       "title-m": {
         "family": "sans",
         "size": 22,
@@ -986,6 +994,11 @@ export const TOKENS = {
       "accentTint12": "pending designer confirmation (per theme: the accent at this alpha)",
       "accentTint14": "pending designer confirmation (per theme: the accent at this alpha)",
       "accentBorder30": "pending designer confirmation (per theme: the accent at this alpha)"
+    },
+    "font": {
+      "style": {
+        "title-l-phone": "pending designer confirmation (E2, E5 and E7 phone titles measure 26 px; added on the owner's decision of 2026-12-05)"
+      }
     }
   }
 } as const;

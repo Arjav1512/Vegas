@@ -124,6 +124,7 @@ Families: `font.family.sans` = Geist, `font.family.mono` = Geist Mono (SIL OFL 1
 | `display-l` | sans | 40 / 44 | 600 | -0.03em | Landing h1 phone |
 | `title-xl` | sans | 36 / 40 | 600 | -0.02em | Session ended h1 |
 | `title-l` | sans | 32 / 38 | 600 | -0.02em | Create table h1 desktop |
+| `title-l-phone` | sans | 26 / 32 | 600 | -0.02em | Entry page h1 phone (E2, E5, E7). Derived, pending designer confirmation |
 | `title-m` | sans | 22 / 28 | 600 | -0.01em | Console mid-column title, center notes |
 | `title-s` | sans | 19 / 24 | 600 | -0.01em | Drawer and dialog titles |
 | `title-xs` | sans | 17 / 22 | 600 | 0 | Float panel titles, made-hand label |
