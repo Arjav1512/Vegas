@@ -58,6 +58,11 @@ test("action panel: amounts, key hints, pre-actions, raise sizing and keyboard",
   // Postflop the big blind acts first. Folding when checking is free asks first.
   const flopActor = await actor([ana, ben]);
   expect(flopActor).toBe(other);
+  // K is the only Check key: the button shows K, and C does nothing when there is nothing to call.
+  await expect(actionPanel(flopActor).getByRole("button", { name: "Check" })).toHaveAttribute("aria-keyshortcuts", "K");
+  await flopActor.page.keyboard.press("c");
+  await expect(actionPanel(flopActor).getByRole("button", { name: "Check" })).toBeEnabled();
+  await expect.poll(() => boardCount(flopActor)).toBe(3);
   await actionPanel(flopActor).getByRole("button", { name: "Fold" }).click();
   await expect(actionPanel(flopActor).getByRole("button", { name: "Fold, not check?" })).toBeVisible();
   // Pick the Pot preset, then R and Enter bet it.

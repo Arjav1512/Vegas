@@ -69,7 +69,10 @@ export function preActionForKey(key: string, toCall: number): PreAction | null {
   return preActionOptions(toCall).find((o) => o.key.toLowerCase() === k)?.id ?? null;
 }
 
-/** Your turn: F fold, C check or call (K also checks), R raise (focus moves to the amount), Enter confirm, Esc cancel. */
+/**
+ * Your turn: F fold, K check, C call, R bet or raise (focus moves to the amount), Enter confirm, Esc cancel.
+ * K is the only key that checks; C only ever calls, so it does nothing when there is nothing to call.
+ */
 export function shortcutFor(key: string, legal: LegalView, raiseOpen: boolean): ShortcutCommand | null {
   const k = key.length === 1 ? key.toLowerCase() : key;
   if (raiseOpen) {
@@ -79,7 +82,7 @@ export function shortcutFor(key: string, legal: LegalView, raiseOpen: boolean): 
   }
   if (k === "f") return "FOLD";
   if (k === "k" && legal.canCheck) return "CHECK";
-  if (k === "c") return legal.canCheck ? "CHECK" : "CALL";
+  if (k === "c" && !legal.canCheck) return "CALL";
   if (k === "r" && legal.raise) return "OPEN_RAISE";
   return null;
 }

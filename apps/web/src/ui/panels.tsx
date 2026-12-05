@@ -643,7 +643,7 @@ export function SeatRequestFrame({ seat, note, onClose, onRequest, busy, canRequ
 // SPEC-GAP: the '?' shortcut sheet is not designed (foundations §7.3). Built from the Dialog and key labels (kbd),
 // desktop only, listing exactly the keys in foundations §7.3. Owner decision 2026-12-04.
 export const SHORTCUTS: ReadonlyArray<{ readonly context: string; readonly keys: ReadonlyArray<readonly [string, string]> }> = [
-  { context: "Your turn", keys: [["F", "Fold"], ["C", "Check or call"], ["R", "Raise (focus moves to the amount)"], ["Enter", "Confirm raise"], ["Esc", "Cancel raise"]] },
+  { context: "Your turn", keys: [["F", "Fold"], ["K", "Check"], ["C", "Call"], ["R", "Bet or raise (focus moves to the amount)"], ["Enter", "Confirm the bet or raise"], ["Esc", "Cancel the bet or raise"]] },
   { context: "Raise amount", keys: [["← →  − +", "One big blind less or more"], ["PageDown PageUp", "Previous or next preset"], ["Home", "Minimum"], ["End", "Maximum (pot in PLO, all-in in NLH)"]] },
   { context: "Pre-actions, no bet", keys: [["F", "Check / Fold"], ["K", "Check"], ["C", "Call any"]] },
   { context: "Pre-actions, facing a bet", keys: [["F", "Fold"], ["C", "Call the amount"], ["A", "Call any"]] },

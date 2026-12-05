@@ -58,7 +58,7 @@ describe("shortcutFor", () => {
     expect(shortcutFor("k", free, false)).toBe("CHECK");
     expect(shortcutFor("k", facing, false)).toBeNull();
     expect(shortcutFor("c", facing, false)).toBe("CALL");
-    expect(shortcutFor("c", free, false)).toBe("CHECK");
+    expect(shortcutFor("c", free, false)).toBeNull();
     expect(shortcutFor("r", facing, false)).toBe("OPEN_RAISE");
     expect(shortcutFor("r", { ...facing, raise: null }, false)).toBeNull();
   });
@@ -69,3 +69,35 @@ describe("shortcutFor", () => {
   });
 });
 
+
+describe("K is the only key that checks; C never checks (owner, 2026-12-05)", () => {
+  // Every situation where checking is legal: before the flop in the big blind, on each street with no bet, with
+  // only an all-in left to bet, and with no bet or raise possible at all.
+  const checkable: LegalView[] = [
+    free,
+    { ...free, raise: { kind: "RAISE", min: 4, max: 100 } },
+    { ...free, raise: null },
+    { ...free, raise: { kind: "BET", min: 100, max: 100 }, allInTo: 100 },
+    { ...free, presets: [{ label: "Pot", amount: 6 }] },
+  ];
+  it("K checks on your turn whenever checking is legal", () => {
+    for (const legal of checkable) for (const key of ["k", "K"]) expect(shortcutFor(key, legal, false)).toBe("CHECK");
+  });
+  it("C never checks: with nothing to call it does nothing; facing a bet it calls", () => {
+    for (const legal of checkable) for (const key of ["c", "C"]) expect(shortcutFor(key, legal, false)).toBeNull();
+    expect(shortcutFor("c", facing, false)).toBe("CALL");
+    expect(shortcutFor("k", facing, false)).toBeNull();
+  });
+  it("K picks the Check pre-action when no bet is facing; C picks Call any, never a check", () => {
+    expect(preActionForKey("k", 0)).toBe("check");
+    expect(preActionForKey("K", 0)).toBe("check");
+    expect(preActionForKey("c", 0)).toBe("callAny");
+    expect(preActionForKey("c", 20)).toBe("call");
+    for (const owe of [0, 20]) expect(["check", "checkFold"]).not.toContain(preActionForKey("c", owe));
+  });
+  it("the key labels follow the labels: Check shows K, Call shows C", () => {
+    expect(preActionOptions(0).find((o) => o.id === "check")!.key).toBe("K");
+    expect(preActionOptions(20).find((o) => o.id === "call")!.key).toBe("C");
+    expect(preActionOptions(0).some((o) => o.label.includes("Check") && o.key === "C")).toBe(false);
+  });
+});

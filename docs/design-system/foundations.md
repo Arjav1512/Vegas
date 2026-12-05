@@ -462,7 +462,7 @@ Inactive (by design, exempt as inactive UI): folded seats at opacity 0.38, unuse
 
 | Context | Keys |
 |---|---|
-| Your turn | F fold · C check or call · R raise (focus moves to amount) · Enter confirm raise · Esc cancel raise |
+| Your turn | F fold · K check · C call · R bet or raise (focus moves to amount) · Enter confirm · Esc cancel. K is the only key that checks; C never checks. The middle button's key label follows its label: Check shows K, Call shows C. |
 | Raise amount | ←/→ or −/+ ±1 BB · PageDown/PageUp previous/next preset · Home min · End max (pot in PLO, all-in in NLH) |
 | Pre-actions (no bet) | F Check / Fold · K Check · C Call any |
 | Pre-actions (facing bet) | F Fold · C Call N · A Call any |

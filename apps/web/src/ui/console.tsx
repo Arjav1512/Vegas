@@ -276,7 +276,7 @@ export function TurnActions(p: Pick<ActionPanelProps, "phone" | "toCall" | "rais
   const actions = (
     <div className={cx("c-actions", p.phone && "c-actions--phone")}>
       <ActionSlot variant="secondary" label={p.foldLabel ?? "Fold"} hint="F" phone={p.phone} onClick={p.onFold} disabled={p.disabled} />
-      <ActionSlot variant="secondary" label={p.toCall > 0 ? `Call ${p.toCall}` : "Check"} hint="C" phone={p.phone} onClick={p.onCall} disabled={p.disabled} />
+      <ActionSlot variant="secondary" label={p.toCall > 0 ? `Call ${p.toCall}` : "Check"} hint={p.toCall > 0 ? "C" : "K"} phone={p.phone} onClick={p.onCall} disabled={p.disabled} />
       {p.canRaise === false && p.raiseText === "" ? <span aria-hidden="true" /> : <ActionSlot variant="primary" label={p.raiseText} hint="R" phone={p.phone} onClick={p.onRaise} disabled={p.canRaise === false || p.disabled} />}
     </div>
   );
