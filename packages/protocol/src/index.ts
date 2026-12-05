@@ -149,6 +149,8 @@ export type ClientMessage =
   | { readonly type: "ANSWER_CHIPS_REQUEST"; readonly intentId: string; readonly alias: string; readonly accept: boolean }
   | { readonly type: "ADJUST_STACK"; readonly intentId: string; readonly alias: string; readonly stack: number; readonly reason: string }
   | { readonly type: "SET_COHOST"; readonly intentId: string; readonly alias: string; readonly on: boolean }
+  /** Settle up (P9, NEW): mark a transfer paid or not; the payer, the payee, the host or a co-host. */
+  | { readonly type: "MARK_PAID"; readonly intentId: string; readonly from: string; readonly to: string; readonly amount: number; readonly paid: boolean }
   /** Host or co-host marks a seated player away (P5, NEW): they sit out from the next hand and sit back in themselves. */
   | { readonly type: "MARK_AWAY"; readonly intentId: string; readonly alias: string }
   | { readonly type: "REMOVE_PLAYER"; readonly intentId: string; readonly alias: string }
@@ -516,7 +518,11 @@ export interface LedgerRow {
   readonly net: number;
 }
 
-export type LedgerEventKind = "BUY_IN" | "REBUY" | "ADJUSTMENT" | "CASH_OUT" | "JACKPOT_PAID" | "JACKPOT_RETURNED";
+/**
+ * Money events (BUY_IN … JACKPOT_RETURNED) move chips. The rest are the timeline's context rows (P8): the session
+ * starting, seat requests, each hand's winners, the 7-2 bounty, blind levels and the high hand.
+ */
+export type LedgerEventKind = "BUY_IN" | "REBUY" | "ADJUSTMENT" | "CASH_OUT" | "JACKPOT_PAID" | "JACKPOT_RETURNED" | "SESSION_STARTED" | "SEAT_REQUESTED" | "HAND_WON" | "BOUNTY" | "LEVEL_UP" | "HIGH_HAND";
 
 export interface LedgerEvent {
   readonly at: string;
@@ -529,6 +535,11 @@ export interface LedgerEvent {
   readonly amount: number;
   readonly by: string | null;
   readonly reason: string | null;
+  /**
+   * Context for the row: the seat ("4") for a seat request or buy-in, the hand name for HAND_WON and HIGH_HAND, the
+   * blinds ("2/4") for LEVEL_UP, the game ("NLH 1/2") for SESSION_STARTED; null otherwise.
+   */
+  readonly detail: string | null;
 }
 
 export interface SettlementTransfer {
@@ -537,6 +548,8 @@ export interface SettlementTransfer {
   readonly to: string;
   readonly toNickname: string;
   readonly amount: number;
+  /** Marked paid by the payer, the payee, the host or a co-host (P9, NEW; shared with everyone). */
+  readonly paid: boolean;
 }
 
 export interface LedgerView {
@@ -549,6 +562,10 @@ export interface LedgerView {
   readonly final: boolean;
   /** Fewest transfers that square everyone up (LEDG-003); only once the session has ended. */
   readonly settlement: readonly SettlementTransfer[] | null;
+  /** The same, from the stacks so far, while the session runs (P9 settle-up preview); null once final. */
+  readonly preview: readonly SettlementTransfer[] | null;
+  /** Hands dealt so far (P7 tile). */
+  readonly hands: number;
 }
 
 // ---------------------------------------------------------------- validation
@@ -751,6 +768,12 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       if (e) return fail(e);
       if (!intentOk || typeof data.on !== "boolean") return fail("TRIGGER_BOMB_POT needs intentId and on");
       return { ok: true, value: { type: "TRIGGER_BOMB_POT", intentId: data.intentId as string, on: data.on } };
+    }
+    case "MARK_PAID": {
+      const e = check(["intentId", "from", "to", "amount", "paid"]);
+      if (e) return fail(e);
+      if (!intentOk || !str(data.from, 1, 64) || !str(data.to, 1, 64) || !isInt(data.amount, 1, Number.MAX_SAFE_INTEGER) || typeof data.paid !== "boolean") return fail("MARK_PAID needs intentId, from, to, amount and paid");
+      return { ok: true, value: { type: "MARK_PAID", intentId: data.intentId as string, from: data.from, to: data.to, amount: data.amount, paid: data.paid } };
     }
     case "MARK_AWAY": {
       const e = check(["intentId", "alias"]);

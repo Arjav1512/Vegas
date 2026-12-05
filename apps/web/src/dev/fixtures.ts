@@ -1,7 +1,7 @@
 // Fixed TableView states that reproduce the design reference screens (docs/design-system/reference/*.png), for the
 // dev screen harness (/dev/screen/<Screen>) and the Playwright visual snapshots. Synthetic data only.
 import type { GameDraft, Preset } from "../game/settings";
-import type { TableView } from "@vegas/protocol";
+import type { LedgerView, TableView } from "@vegas/protocol";
 
 /** The host's roster for the management screens: everyone seated in the 9-seat fixtures (P3, P5). */
 function roster(cohosts: readonly number[] = []): TableView["players"] {
@@ -576,6 +576,63 @@ function doubleBoard(): TableView {
   return { ...v, config: { ...v.config, variant: "DBO" }, hand, nextHandAt: NOW + 5_000 };
 }
 
+/** P7-P9: the ledger after 48 hands: nine players, balanced; one payment already marked paid. */
+function ledgerFixture(): LedgerView {
+  const p = [
+    ["sp_1", "Ari", 1, 200, 436],
+    ["sp_7", "Raj", 7, 400, 702],
+    ["sp_6", "Maya", 6, 300, 356],
+    ["sp_4", "Sam", 4, 200, 240],
+    ["sp_3", "Theo", 3, 500, 530],
+    ["sp_8", "Leo", 8, 300, 265],
+    ["sp_2", "Nina", 2, 300, 188],
+    ["sp_5", "Priya", 5, 300, 96],
+    ["sp_9", "Ollie", 9, 400, 87],
+  ] as const;
+  const rows = p.map(([alias, nickname, seat, buyIn, stack]) => ({ alias, nickname, seat, buyIn, rebuys: { count: 0, amount: 0 }, adjustments: 0, cashOut: 0, stack, net: stack - buyIn }));
+  const at = (hm: string) => `2026-12-04T${hm}:00.000Z`;
+  const ev = (hm: string, handNumber: number, kind: LedgerView["timeline"][number]["kind"], alias: string, nickname: string, amount: number, extra: { by?: string; reason?: string; detail?: string } = {}) => ({
+    at: at(hm),
+    handNumber,
+    kind,
+    alias,
+    nickname,
+    amount,
+    by: extra.by ?? null,
+    reason: extra.reason ?? null,
+    detail: extra.detail ?? null,
+  });
+  const timeline = [
+    ev("20:27", 0, "SESSION_STARTED", "", "", 0, { detail: "NLH 1/2" }),
+    ev("21:02", 12, "HIGH_HAND", "sp_3", "Theo", 0, { detail: "Four nines" }),
+    ev("21:20", 18, "BUY_IN", "sp_5", "Priya", 300, { detail: "5" }),
+    ev("21:55", 30, "LEVEL_UP", "", "", 2, { detail: "2/4" }),
+    ev("22:12", 39, "BOUNTY", "sp_1", "Ari", 35),
+    ev("22:30", 45, "SEAT_REQUESTED", "sp_k", "Kabir", 0, { detail: "4" }),
+    ev("22:31", 45, "ADJUSTMENT", "sp_4", "Sam", 40, { by: "you", reason: "Correction" }),
+    ev("22:38", 47, "REBUY", "sp_8", "Leo", 200, { by: "you" }),
+    ev("22:41", 48, "HAND_WON", "sp_6", "Maya", 240, { detail: "Three kings" }),
+  ];
+  const t = (from: string, fromNickname: string, to: string, toNickname: string, amount: number, paid = false) => ({ from, fromNickname, to, toNickname, amount, paid });
+  const preview = [
+    t("sp_9", "Ollie", "sp_7", "Raj", 302, true),
+    t("sp_9", "Ollie", "sp_1", "Ari", 11),
+    t("sp_5", "Priya", "sp_1", "Ari", 204),
+    t("sp_2", "Nina", "sp_1", "Ari", 21),
+    t("sp_2", "Nina", "sp_6", "Maya", 56),
+    t("sp_2", "Nina", "sp_4", "Sam", 35),
+    t("sp_8", "Leo", "sp_4", "Sam", 5),
+    t("sp_8", "Leo", "sp_3", "Theo", 30),
+  ];
+  return { rows, totals: { buyIn: 2900, rebuys: 0, adjustments: 0, cashOut: 0, stack: 2900, net: 0 }, jackpot: null, timeline, final: false, settlement: null, preview, hands: 48 };
+}
+
+/** Between hands, after hand 48 (the ledger screens' table): the next hand in 6 s, no hand on the felt. */
+function betweenHands(): TableView {
+  const base = baseView();
+  return { ...base, handNumber: 48, hand: null, turn: null, legal: null, nextHandAt: NOW + 6_000, seats: base.seats.map((x) => (x.seat === 4 ? { ...x, player: player(4, { status: "SITTING_OUT", inHand: false }) } : x)) };
+}
+
 export interface ScreenFixture {
   readonly view: TableView;
   /** The pre-action already chosen in the reference. */
@@ -595,6 +652,8 @@ export interface ScreenFixture {
   readonly roster?: { readonly menu?: string };
   /** P6: the edit-stack dialog open for this player, already filled in. */
   readonly editStack?: { readonly alias: string; readonly stack: string; readonly chip: "Correction" | "Missed payout" | "Prize" | "Other"; readonly note: string };
+  /** P7-P9: the ledger open on this tab, with this ledger. */
+  readonly ledger?: { readonly tab: "players" | "timeline" | "settle"; readonly data: LedgerView };
   /** P2: presets saved in this browser. */
   readonly presets?: readonly Preset[];
   /** Your turn: the raise amount already picked in the reference (V1: ½ pot 70). */
@@ -676,6 +735,9 @@ export const SCREENS: Record<string, ScreenFixture> = {
     preAction: "checkFold",
     editStack: { alias: "sp_8", stack: "300", chip: "Correction", note: "Pot pushed to the wrong seat on hand #46" },
   },
+  P7Ledger: { view: betweenHands(), ledger: { tab: "players", data: ledgerFixture() } },
+  P8LedgerTimeline: { view: betweenHands(), ledger: { tab: "timeline", data: ledgerFixture() } },
+  P9SettleUp: { view: betweenHands(), ledger: { tab: "settle", data: ledgerFixture() } },
   P1Menu: { view: { ...s6(false), requests: [{ alias: "sp_k", nickname: "Kabir", seat: 4, stack: 200, away: false }] }, preAction: "checkFold", menu: true },
   H10HighHand: { view: highHand() },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },

@@ -139,6 +139,8 @@ interface Participant {
   pendingAdjust: { delta: number; reason: string; byNickname: string } | null;
   /** Chips asked for while "Approve added chips" is on, waiting for the host or a co-host. */
   chipRequest: number | null;
+  /** Who approved chips queued during a hand (shown in the ledger timeline). */
+  pendingChipsBy: string | null;
   /** Seconds left in this player's time bank. */
   timeBank: number;
   handsSinceRefill: number;
@@ -156,7 +158,7 @@ const LOG_KEEP = 400;
 /** Reactions arriving up to this much early still count (network jitter against the client's own cooldown). */
 const REACTION_GRACE_MS = 300;
 /** Events that change the ledger: a LEDGER frame follows the next broadcast. */
-const LEDGER_EVENTS = new Set(["SEAT_TAKEN", "SEATS_SHUFFLED", "REBUY", "STACK_ADJUSTED", "HAND_CLOSED", "JACKPOT_DROP", "JACKPOT_PAID", "JACKPOT_RETURNED", "SEAT_LEFT", "SESSION_ENDED"]);
+const LEDGER_EVENTS = new Set(["SEAT_TAKEN", "SEATS_SHUFFLED", "REBUY", "STACK_ADJUSTED", "HAND_CLOSED", "JACKPOT_DROP", "JACKPOT_PAID", "JACKPOT_RETURNED", "SEAT_LEFT", "SESSION_ENDED", "SEAT_REQUESTED", "BOUNTY_PAID", "BLINDS_UP", "HIGH_HAND_SET", "SETTLEMENT_MARKED"]);
 export const TIMEOUTS_BEFORE_SIT_OUT = 2;
 export const TIME_BANK_TOPUP_SEC = 5;
 
@@ -266,6 +268,7 @@ export class Table {
       pendingChips: 0,
       pendingAdjust: null,
       chipRequest: null,
+      pendingChipsBy: null,
       timeBank: this.settings.timeBankSec,
       handsSinceRefill: 0,
       lastReactionAt: Number.NEGATIVE_INFINITY,
@@ -358,6 +361,8 @@ export class Table {
         return this.sitOut(p);
       case "MARK_AWAY":
         return this.markAway(p, msg.alias);
+      case "MARK_PAID":
+        return this.markPaid(p, msg.from, msg.to, msg.amount, msg.paid);
       case "SIT_IN":
         return this.sitIn(p);
       case "LEAVE_SEAT":
@@ -585,6 +590,18 @@ export class Table {
     return ok;
   }
 
+  /** Settle up (P9, NEW): the payer, the payee, the host or a co-host marks a transfer paid; everyone sees it. */
+  private markPaid(by: Participant, from: string, to: string, amount: number, paid: boolean): Outcome {
+    if (!manages(by) && by.alias !== from && by.alias !== to) return no("NOT_HOST", "Only the two players or the host can mark this.");
+    const l = ledgerView(this.ledger);
+    const list = l.settlement ?? l.preview ?? [];
+    const t = list.find((x) => x.from === from && x.to === to && x.amount === amount);
+    if (!t) return no("NO_REQUEST", "That payment is no longer in the settle-up list.");
+    if (t.paid === paid) return no("NO_CHANGE", paid ? "Already marked paid." : "Not marked paid.");
+    this.record(this.sessionStream, [{ type: "SETTLEMENT_MARKED", visibility: "PUBLIC", payload: { from, to, amount, paid, by: by.alias } }]);
+    return ok;
+  }
+
   /** Mark away (P5, NEW): the host or a co-host sits a player out, like the player's own "Sit out". */
   private markAway(by: Participant, alias: string): Outcome {
     if (!manages(by)) return no("NOT_HOST", "Only the host or a co-host can mark a player away.");
@@ -651,17 +668,18 @@ export class Table {
     this.record(this.sessionStream, [{ type: "CHIPS_ANSWERED", visibility: "PUBLIC", payload: { alias, amount, accept, by: by.alias } }]);
     if (!accept) return ok;
     if (target.seat === null) return no("NOT_SEATED", "That player is no longer seated.");
-    return this.grantChips(target, amount);
+    return this.grantChips(target, amount, by.nickname || "The host");
   }
 
   /** Adds chips now between hands, or queues them for the end of the hand the player is in. */
-  private grantChips(p: Participant, amount: number): Outcome {
+  private grantChips(p: Participant, amount: number, approvedBy?: string): Outcome {
     if (this.inLiveHand(p)) {
       p.pendingChips += amount;
+      if (approvedBy) p.pendingChipsBy = approvedBy;
       this.record(this.sessionStream, [{ type: "REBUY_QUEUED", visibility: "PUBLIC", payload: { alias: p.alias, amount } }]);
       return ok;
     }
-    this.addChips(p, amount);
+    this.addChips(p, amount, approvedBy);
     this.maybeResume();
     return ok;
   }
@@ -872,14 +890,14 @@ export class Table {
     for (const q of this.participants.values()) for (const s of q.sockets) s.send(msg);
   }
 
-  private addChips(p: Participant, amount: number): void {
+  private addChips(p: Participant, amount: number, approvedBy?: string): void {
     const wasBusted = p.stack === 0;
     p.stack += amount;
     if (wasBusted) {
       Object.assign(p, { sittingOut: false, consecutiveTimeouts: 0 });
       p.needsBigBlind = this.started && this.handNumber > 0;
     }
-    this.record(this.sessionStream, [{ type: "REBUY", visibility: "PUBLIC", payload: { alias: p.alias, amount } }]);
+    this.record(this.sessionStream, [{ type: "REBUY", visibility: "PUBLIC", payload: { alias: p.alias, amount, ...(approvedBy ? { byNickname: approvedBy } : {}) } }]);
   }
 
   private vacate(p: Participant): void {
@@ -945,6 +963,7 @@ export class Table {
     const blindsNow = this.currentBlinds();
     if (blindsNow.level !== this.level) {
       this.level = blindsNow.level;
+      this.record(this.sessionStream, [{ type: "BLINDS_UP", visibility: "PUBLIC", payload: { level: blindsNow.level, smallBlind: blindsNow.smallBlind, bigBlind: blindsNow.bigBlind, ante: blindsNow.ante } }]);
       this.system(`Blinds are up: ${blindsNow.smallBlind}/${blindsNow.bigBlind}${blindsNow.ante ? `, ante ${blindsNow.ante}` : ""} (level ${blindsNow.level + 1}).`);
     }
     const bomb = this.bombPotNext || (st.bombPotEvery > 0 && (this.handNumber + 1) % st.bombPotEvery === 0);
@@ -1146,6 +1165,7 @@ export class Table {
       if (hh && (!this.highHand || hh.value > this.highHand.value)) {
         const nickname = this.participantAt(hh.seat)?.nickname ?? `Seat ${hh.seat}`;
         this.highHand = { nickname, handName: describeHand(hh.value), cards: hh.cards, handNumber: this.handNumber, value: hh.value };
+        this.record(this.sessionStream, [{ type: "HIGH_HAND_SET", visibility: "PUBLIC", payload: { alias: this.seats[hh.seat - 1] ?? "", nickname, handName: describeHand(hh.value) } }]);
         this.system(`New high hand: ${nickname}, ${describeHand(hh.value).toLowerCase()}.`);
       }
     }
@@ -1258,8 +1278,9 @@ export class Table {
         this.applyAdjust(p, a.delta, a.reason, a.byNickname);
       }
       if (p.pendingChips > 0 && p.seat !== null && !p.leaveAfterHand) {
-        this.addChips(p, p.pendingChips);
+        this.addChips(p, p.pendingChips, p.pendingChipsBy ?? undefined);
         p.pendingChips = 0;
+        p.pendingChipsBy = null;
       }
       if (p.leaveAfterHand) this.vacate(p);
       else if (p.sitOutAfterHand) {

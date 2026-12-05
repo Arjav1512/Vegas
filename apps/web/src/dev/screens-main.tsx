@@ -11,6 +11,7 @@ import { SeatRequest } from "../table/counter/SeatRequest";
 import { HostApproval } from "../table/counter/HostApproval";
 import { HighHand } from "../table/counter/HighHand";
 import { SettingsWindow } from "../table/SettingsWindow";
+import { LedgerPanel } from "../table/LedgerPanel";
 import { PlayersPanel } from "../table/counter/PlayersPanel";
 import { StackEditor } from "../table/counter/EditStack";
 import { frameSize, type Frame } from "../game/seating";
@@ -49,6 +50,7 @@ createRoot(root).render(
       />
       {fx.roster && <PlayersPanel view={fx.view} send={send} frame={frame} onClose={noop} initialMenu={fx.roster.menu} />}
       {fx.editStack && <StackEditor view={fx.view} player={fx.view.players.find((p) => p.alias === fx.editStack!.alias)!} send={send} frame={frame} onClose={noop} initial={fx.editStack} />}
+      {fx.ledger && <LedgerPanel ledger={fx.ledger.data} view={fx.view} send={send} frame={frame} onClose={noop} initialTab={fx.ledger.tab} />}
       {fx.settings && <SettingsWindow view={fx.view} send={send} tab={fx.settings} onTab={noop} onClose={noop} frame={frame} initialEdits={fx.edits} />}
       </>
     ) : (

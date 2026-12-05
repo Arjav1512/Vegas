@@ -16,7 +16,77 @@ export const EVENT_LABEL: Record<LedgerEvent["kind"], string> = {
   CASH_OUT: "Cash-out",
   JACKPOT_PAID: "Jackpot paid",
   JACKPOT_RETURNED: "Jackpot returned",
+  SESSION_STARTED: "Session started",
+  SEAT_REQUESTED: "Seat requested",
+  HAND_WON: "Hand won",
+  BOUNTY: "7-2 bounty",
+  LEVEL_UP: "Blinds up",
+  HIGH_HAND: "High hand",
 };
+
+/** Events that move chips (the Players table and the "Chips" filter). */
+export const MONEY_KINDS: ReadonlySet<LedgerEvent["kind"]> = new Set(["BUY_IN", "REBUY", "ADJUSTMENT", "CASH_OUT", "JACKPOT_PAID", "JACKPOT_RETURNED"]);
+
+export type TimelineFilter = "all" | "chips" | "hands" | "seats";
+
+/** P8 filters (NEW): Chips moved chips (and the bounty); Hands is play; Seats is who sat, asked or left. */
+export function inFilter(e: LedgerEvent, f: TimelineFilter): boolean {
+  if (f === "all") return true;
+  if (f === "chips") return MONEY_KINDS.has(e.kind) || e.kind === "BOUNTY";
+  if (f === "hands") return e.kind === "HAND_WON" || e.kind === "BOUNTY" || e.kind === "LEVEL_UP" || e.kind === "HIGH_HAND" || e.kind === "SESSION_STARTED";
+  return e.kind === "BUY_IN" || e.kind === "SEAT_REQUESTED" || e.kind === "CASH_OUT";
+}
+
+export interface TimelineLine {
+  readonly icon: "trophy" | "plus" | "edit" | "user" | "spark" | "clock" | "play" | "door" | "ledger";
+  readonly text: string;
+  /** "+200", "−35"; absent for rows that move no chips. */
+  readonly amount?: string;
+}
+
+/**
+ * One P8 timeline row in the design's words ("Hand #48 · Maya won 240 with three kings", "Leo added chips · approved by
+ * you"), naming you as "you".
+ */
+export function timelineLine(e: LedgerEvent, you: string): TimelineLine {
+  const who = e.alias === you ? "You" : e.nickname;
+  const by = (n: string | null) => (n ? ` · by ${n}` : "");
+  const lower = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
+  const amt = e.amount.toLocaleString("en-US");
+  switch (e.kind) {
+    case "HAND_WON":
+      return { icon: "trophy", text: `Hand #${e.handNumber} · ${who} won ${amt}${e.detail ? ` with ${lower(e.detail)}` : ""}` };
+    case "REBUY":
+      return { icon: "plus", text: `${who} added chips${e.by ? ` · approved by ${e.by}` : ""}`, amount: formatNet(e.amount) };
+    case "ADJUSTMENT":
+      return { icon: "edit", text: `${e.alias === you ? "Your" : `${e.nickname}'s`} stack ${formatNet(e.amount)}${e.reason ? ` · ${e.reason}` : ""}${by(e.by)}`, amount: formatNet(e.amount) };
+    case "SEAT_REQUESTED":
+      return { icon: "user", text: `${who} asked for seat ${e.detail ?? ""}`.trim() };
+    case "BOUNTY":
+      return { icon: "spark", text: `7-2 bounty · ${e.alias === you ? "you" : e.nickname} won it`, amount: formatNet(e.amount) };
+    case "LEVEL_UP":
+      return { icon: "clock", text: `Level ${e.amount} · blinds ${e.detail ?? ""}`.trim() };
+    case "BUY_IN":
+      return { icon: "user", text: `${who} sat in seat ${e.detail ?? "?"} · buy-in ${amt}`, amount: formatNet(e.amount) };
+    case "HIGH_HAND":
+      return { icon: "trophy", text: `High hand · ${e.alias === you ? "you" : e.nickname}${e.detail ? ` · ${lower(e.detail)}` : ""}` };
+    case "SESSION_STARTED":
+      return { icon: "play", text: `Session started${e.detail ? ` · ${e.detail}` : ""}` };
+    case "CASH_OUT":
+      return { icon: "door", text: `${who} cashed out ${amt}` };
+    case "JACKPOT_PAID":
+      return { icon: "trophy", text: `${who} won from the bad beat jackpot`, amount: formatNet(e.amount) };
+    case "JACKPOT_RETURNED":
+      return { icon: "ledger", text: `${who} got chips back from the jackpot`, amount: formatNet(e.amount) };
+  }
+}
+
+/** P9 "Copy summary" (NEW): the settle-up list as plain text for the group chat. */
+export function settleSummary(tableName: string, transfers: readonly { fromNickname: string; toNickname: string; amount: number; paid: boolean }[], final: boolean): string {
+  const head = `${tableName} · settle up${final ? "" : " (so far)"}`;
+  if (transfers.length === 0) return `${head}\nEveryone is square.`;
+  return [head, ...transfers.map((t) => `${t.fromNickname} pays ${t.toNickname} ${t.amount}${t.paid ? " (paid)" : ""}`), "Play chips only."].join("\n");
+}
 
 /** One timeline line in plain words, e.g. "Host set Cat's stack +20 (Paid in cash)". */
 export function describeEvent(e: LedgerEvent): string {
@@ -34,6 +104,8 @@ export function describeEvent(e: LedgerEvent): string {
       return `${e.nickname} won ${amt} from the jackpot`;
     case "JACKPOT_RETURNED":
       return `${e.nickname} got ${amt} back from the jackpot`;
+    default:
+      return timelineLine(e, "").text;
   }
 }
 

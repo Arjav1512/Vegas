@@ -1027,3 +1027,47 @@ p.t-felt-note {
   font: var(--type-caption);
   color: var(--color-text2);
 }
+
+/* P7-P9 ledger. */
+.t-ledger__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding-bottom: var(--space-8);
+}
+.t-ledger .c-drawer__footer > .c-btn,
+.t-ledger .c-sheet__footer > .c-btn {
+  flex: 1;
+}
+.t-ledger__warn {
+  margin: 0;
+  font: var(--type-body-s);
+  color: var(--color-warning-text);
+}
+.t-ledger__timeline,
+.t-ledger__settle {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.t-ledger__lead {
+  margin: 0;
+  font: var(--type-body);
+  color: var(--color-text2);
+}
+.t-ledger__count {
+  margin: calc(-1 * var(--space-4)) 0 0;
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+/* P9: settle-up rows are flat with dividers in the drawer (the gallery's card style is for E7). */
+.t-ledger__settle .c-settle {
+  padding: 0;
+  border: 0;
+  border-bottom: var(--border-hairline) solid var(--color-line);
+  border-radius: 0;
+  background: none;
+}
+.t-ledger__settle .c-settle + .c-settle {
+  margin-top: 0;
+}

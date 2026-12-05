@@ -100,6 +100,9 @@ export function NetValue({ value }: { readonly value: number }) {
 
 export interface LedgerRowView {
   readonly name: string;
+  /** Shown instead of the name ("You"); the avatar keeps the name's initials. */
+  readonly label?: string | undefined;
+  readonly key?: string | undefined;
   readonly buyIn: number;
   readonly stack: number;
   readonly net: number;
@@ -119,11 +122,11 @@ export function LedgerTable({ rows, caption }: { readonly rows: readonly LedgerR
       </thead>
       <tbody>
         {rows.map((r) => (
-          <tr key={r.name}>
+          <tr key={r.key ?? r.name}>
             <th scope="row">
               <span className="c-ledger__who">
                 <Avatar name={r.name} size={28} />
-                {r.name}
+                {r.label ?? r.name}
               </span>
             </th>
             <td className="num">{r.buyIn}</td>
@@ -153,10 +156,10 @@ export function SettleRow({ from, to, amount, paid, onMarkPaid }: { readonly fro
   return (
     <li className={cx("c-settle", paid && "is-paid")}>
       <span className="c-settle__who">
-        <strong>{from}</strong> <span className="c-settle__pays">pays</span> <strong>{to}</strong>
+        <strong>{from}</strong> <span className="c-settle__pays">{from === "You" ? "pay" : "pays"}</span> <strong>{to}</strong>
       </span>
       <span className="c-settle__amount num">{amount}</span>
-      <Chip on={paid} onClick={onMarkPaid} aria-label={paid ? `Paid: ${from} to ${to}` : `Mark paid: ${from} to ${to}`}>
+      <Chip on={paid} onClick={onMarkPaid} disabled={!onMarkPaid} aria-label={paid ? `Paid: ${from} to ${to}` : `Mark paid: ${from} to ${to}`}>
         {paid ? (
           <>
             <Icon name="check" size={15} stroke={2.2} /> Paid

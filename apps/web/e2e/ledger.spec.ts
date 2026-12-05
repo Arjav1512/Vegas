@@ -32,8 +32,9 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
   await ben.page.getByRole("button", { name: "Menu" }).click();
   await ben.page.getByRole("menuitem", { name: "Add chips" }).click();
   await ben.page.getByRole("dialog", { name: "Add chips" }).getByRole("button", { name: "Add chips" }).click();
-  await expect(ledgerRow(cat.page, "Ben")).toContainText("1 · 80");
-  await expect(ledgerRow(cat.page, "Ben").getByRole("cell").nth(4)).toHaveText("280");
+  // P7: buy-in (with chips added) and stack.
+  await expect(ledgerRow(cat.page, "Ben").getByRole("cell").nth(0)).toHaveText("280");
+  await expect(ledgerRow(cat.page, "Ben").getByRole("cell").nth(1)).toHaveText("280");
 
   // Hand 1: the button folds its small blind.
   await startGame(ana);
@@ -56,9 +57,14 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
 
   // Timeline and CSV.
   await sheet.getByRole("tab", { name: "Timeline" }).click();
-  await expect(sheet.getByRole("list", { name: "Money timeline" })).toContainText("Ben added 80");
-  await expect(sheet.getByRole("list", { name: "Money timeline" })).toContainText("Ana bought in for 200");
-  const [download] = await Promise.all([cat.page.waitForEvent("download"), sheet.getByRole("button", { name: "Download CSV" }).click()]);
+  const timeline = sheet.getByRole("list", { name: "Timeline" });
+  await expect(timeline).toContainText("Ben added chips");
+  await expect(timeline).toContainText("Ana sat in seat 1 · buy-in 200");
+  // P8 filters (NEW): Seats shows who sat; Hands shows no buy-ins.
+  await sheet.getByRole("radio", { name: "Hands" }).click();
+  await expect(timeline).not.toContainText("buy-in");
+  await sheet.getByRole("radio", { name: "All" }).click();
+  const [download] = await Promise.all([cat.page.waitForEvent("download"), sheet.getByRole("button", { name: "Export CSV" }).click()]);
   expect(download.suggestedFilename()).toMatch(/^vegas-ledger-e2e-game-\d{4}-\d{2}-\d{2}\.csv$/);
   const csv = await readFile((await download.path())!, "utf8");
   expect(csv).toContain("Player,Buy-in,Rebuys,Rebuy chips,Adjustments,Cash-out,Stack,Net");
@@ -70,9 +76,14 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
   await ana.page.getByRole("button", { name: "Ledger & settle up" }).click();
   const fin = ana.page.getByRole("dialog", { name: "Final ledger" });
   await expect(fin.getByRole("tab", { name: "Settle up", selected: true })).toBeVisible();
-  await expect(fin.getByRole("list", { name: "Settlement" })).toHaveText(["Ana pays Ben 3"]);
+  const settle = fin.getByRole("list", { name: "Settle up" });
+  await expect(settle.getByRole("listitem")).toHaveCount(1);
+  await expect(settle).toContainText("You pay Ben3");
+  // Mark paid (NEW): shared with everyone.
+  await settle.getByRole("button", { name: /^Mark paid/ }).click();
+  await expect(settle.getByRole("button", { name: /^Paid/ })).toBeVisible();
   await fin.getByRole("tab", { name: "Players" }).click();
-  await expect(ledgerRow(ana.page, "Ana").getByRole("cell").last()).toHaveText("−3");
+  await expect(ledgerRow(ana.page, "You").getByRole("cell").last()).toHaveText("−3");
   await expect(ledgerRow(ana.page, "Ben").getByRole("cell").last()).toHaveText("+3");
   await expect(ana.page.getByTestId("ledger-total-net")).toHaveText("0");
   await ana.page.screenshot({ path: test.info().outputPath("final-ledger.png") });
@@ -80,5 +91,7 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
   // Everyone else sees the same final ledger.
   await expect(cat.page.getByRole("button", { name: "Ledger & settle up" })).toBeVisible();
   await cat.page.getByRole("button", { name: "Ledger & settle up" }).click();
-  await expect(cat.page.getByRole("list", { name: "Settlement" })).toHaveText(["Ana pays Ben 3"]);
+  const catSettle = cat.page.getByRole("list", { name: "Settle up" });
+  await expect(catSettle).toContainText("Ana pays Ben3");
+  await expect(catSettle.getByRole("button", { name: /^Paid/ })).toBeVisible(); // marked by Ana, seen by Cat
 });

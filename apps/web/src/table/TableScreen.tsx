@@ -174,7 +174,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
         />
       )}
       {panel === "log" && <LiveLogPanel lines={log} onClose={() => setPanel(null)} />}
-      {panel === "ledger" && <LedgerPanel ledger={ledger} tableName={view.name} onClose={() => setPanel(null)} />}
+      {panel === "ledger" && <LedgerPanel ledger={ledger} view={view} send={send} frame={fit.frame} onClose={() => setPanel(null)} />}
       {chipsOpen && <BuyInDialog view={view} onClose={() => setChipsOpen(false)} send={send} />}
       {confirmEnd && (
         <Dialog

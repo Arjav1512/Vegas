@@ -163,6 +163,11 @@
   font: 400 14px/20px var(--font-mono);
   color: var(--color-text2);
 }
+/* P7: the buy-in column is quiet, stack and net carry the weight. */
+.c-ledger td:nth-of-type(1) {
+  color: var(--color-text2);
+  font-weight: 400;
+}
 .c-settle {
   display: flex;
   align-items: center;

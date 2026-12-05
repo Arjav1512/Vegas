@@ -39,7 +39,8 @@ describe("session ledger", () => {
   it("everyone gets a ledger at once, with a row per player who sat and a zero total", async () => {
     const { t, host, others } = await table(["Ben", "Cat"]);
     const [ben, cat] = others as [TestClient, TestClient];
-    expect(cat.ledger).toEqual({ rows: [], totals: { buyIn: 0, rebuys: 0, adjustments: 0, cashOut: 0, stack: 0, net: 0 }, jackpot: null, timeline: [], final: false, settlement: null });
+    expect(cat.ledger).toMatchObject({ rows: [], totals: { buyIn: 0, rebuys: 0, adjustments: 0, cashOut: 0, stack: 0, net: 0 }, jackpot: null, final: false, settlement: null, preview: [], hands: 0 });
+    expect(cat.ledger!.timeline.map((e) => [e.kind, e.detail])).toEqual([["SESSION_STARTED", "NLH 1/2"]]);
     await sit(host, 1, 100, host);
     await sit(ben, 2, 150, host);
     await cat.until(() => cat.ledger!.rows.length === 2, "ledger update reaches a non-seated player");
@@ -48,7 +49,7 @@ describe("session ledger", () => {
       ["Host", 1, 100, 100, 0],
       ["Ben", 2, 150, 150, 0],
     ]);
-    expect(l.timeline.map((e) => [e.kind, e.nickname, e.amount])).toEqual([
+    expect(l.timeline.filter((e) => e.kind !== "SESSION_STARTED" && e.kind !== "SEAT_REQUESTED").map((e) => [e.kind, e.nickname, e.amount])).toEqual([
       ["BUY_IN", "Host", 100],
       ["BUY_IN", "Ben", 150],
     ]);
@@ -150,6 +151,7 @@ describe("session ledger", () => {
     expect(await ben.intent({ type: "ANSWER_CHIPS_REQUEST", alias: benAlias, accept: true })).toMatchObject({ type: "REJECT", code: "NOT_HOST" });
     expect(await host.intent({ type: "ANSWER_CHIPS_REQUEST", alias: benAlias, accept: true })).toMatchObject({ type: "ACK" });
     await host.until(() => row(host.ledger!, "Ben").rebuys.amount === 60, "approved chips in the ledger");
+    expect(host.ledger!.timeline.find((e) => e.kind === "REBUY" && e.nickname === "Ben")!.by).toBe("Host"); // "approved by"
     expect(row(host.ledger!, "Ben").stack).toBe(160);
     expect(host.latest!.chipRequests).toEqual([]);
     // A denied request adds nothing; the host's own chips need no approval.
@@ -162,6 +164,36 @@ describe("session ledger", () => {
     await host.until(() => row(host.ledger!, "Host").rebuys.amount === 50, "host's chips at once");
     expect(row(host.ledger!, "Ben").rebuys).toEqual({ count: 1, amount: 60 });
     zeroSum(host.ledger!);
+    expect(rebuilt(t.tableId)).toEqual(host.ledger);
+  });
+
+  it("timeline context (P8), the live settle-up preview and shared Mark paid (P9); a rebuild agrees", async () => {
+    const { t, host, others } = await table(["Ben", "Cat"]);
+    const [ben, cat] = others as [TestClient, TestClient];
+    const all = [host, ben, cat];
+    await sit(host, 1, 100, host);
+    await sit(ben, 2, 100, host);
+    await sit(cat, 3, 100, host);
+    expect(await host.intent({ type: "START" })).toMatchObject({ type: "ACK" });
+    await allUntil(all, (v) => v.hand?.status === "BETTING", "hand running");
+    while (betting(host)) await passive(all);
+    await srv.time.advance(10_000);
+    await host.until(() => host.ledger!.hands === 1, "one hand closed");
+    const l = host.ledger!;
+    const won = l.timeline.filter((e) => e.kind === "HAND_WON");
+    expect(won.length).toBeGreaterThan(0);
+    expect(won[0]!.handNumber).toBe(1);
+    expect(l.timeline.map((e) => e.kind)).toEqual(expect.arrayContaining(["SESSION_STARTED", "SEAT_REQUESTED", "BUY_IN", "HAND_WON"]));
+    // The preview squares everyone up from the stacks so far.
+    const pv = l.preview!;
+    expect(pv.length).toBeGreaterThan(0);
+    const tr = pv[0]!;
+    expect(tr.paid).toBe(false);
+    const outsider = all.find((c) => c.latest!.you.alias !== tr.from && c.latest!.you.alias !== tr.to && !c.latest!.you.canManage);
+    if (outsider) expect(await outsider.intent({ type: "MARK_PAID", from: tr.from, to: tr.to, amount: tr.amount, paid: true })).toMatchObject({ type: "REJECT", code: "NOT_HOST" });
+    expect(await host.intent({ type: "MARK_PAID", from: tr.from, to: tr.to, amount: tr.amount + 1, paid: true })).toMatchObject({ type: "REJECT", code: "NO_REQUEST" });
+    expect(await host.intent({ type: "MARK_PAID", from: tr.from, to: tr.to, amount: tr.amount, paid: true })).toMatchObject({ type: "ACK" });
+    await cat.until(() => cat.ledger!.preview!.find((x) => x.from === tr.from && x.to === tr.to)?.paid === true, "everyone sees it paid");
     expect(rebuilt(t.tableId)).toEqual(host.ledger);
   });
 

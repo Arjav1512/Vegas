@@ -1,10 +1,19 @@
-import type { LedgerView } from "@vegas/protocol";
+// Session ledger (docs/design-system/screens/P7Ledger.md, P8LedgerTimeline.md, P9SettleUp.md): Players (tiles, the
+// balanced check, buy-in / stack / net), Timeline with filters (NEW), and Settle up: the fewest payments, shared
+// "Mark paid" (NEW) and "Copy summary" (NEW). Live for everyone; final once the session ends. Drawer on desktop,
+// sheet on the phone.
+import type { LedgerView, TableView } from "@vegas/protocol";
 import { useState } from "react";
-import { formatChips } from "../lib/amount";
-import { csvFileName, describeEvent, formatNet, ledgerCsv } from "../game/ledger";
-import { Sheet } from "./Sheet";
+import type { Frame } from "../game/seating";
+import { csvFileName, inFilter, ledgerCsv, settleSummary, timelineLine, type TimelineFilter } from "../game/ledger";
+import { copyText } from "../lib/clipboard";
+import { Button, Chip } from "../ui/controls";
+import { BalancedLine, LedgerTable, SettleRow, StatTiles, TimelineRow } from "../ui/content";
+import { Drawer, Sheet } from "../ui/panels";
+import type { useTableSocket } from "./useTableSocket";
 
-type Tab = "players" | "timeline" | "settle";
+type Send = ReturnType<typeof useTableSocket>["send"];
+export type LedgerTab = "players" | "timeline" | "settle";
 
 function download(name: string, text: string): void {
   const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
@@ -15,137 +24,157 @@ function download(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-const netClass = (n: number) => (n > 0 ? "net up" : n < 0 ? "net down" : "net");
+const hhmm = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 
-/** Session ledger (PRD LEDG-001…004): live for everyone; after the session ends, final with the settlement. */
-export function LedgerPanel({ ledger, tableName, onClose }: { ledger: LedgerView | null; tableName: string; onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>(ledger?.final ? "settle" : "players");
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "players", label: "Players" },
-    { id: "timeline", label: "Timeline" },
-    ...(ledger?.final ? [{ id: "settle" as const, label: "Settle up" }] : []),
-  ];
-  return (
-    <Sheet
-      title={ledger?.final ? "Final ledger" : "Ledger"}
-      onClose={onClose}
-      tabs={tabs}
-      tab={tab}
-      onTab={setTab}
-      wide
-      footer={
-        <>
-          <span className="hint">{ledger?.final ? "The session has ended. Play chips only: settle up outside the app." : "Live. Stacks as of the end of the last hand."}</span>
-          <button className="btn btn-secondary" disabled={!ledger} onClick={() => ledger && download(csvFileName(tableName, new Date()), ledgerCsv(ledger, tableName))}>
-            Download CSV
-          </button>
-        </>
-      }
-    >
-      {!ledger ? (
-        <p className="hint">Loading…</p>
-      ) : tab === "players" ? (
-        <PlayersTable ledger={ledger} />
-      ) : tab === "timeline" ? (
-        <Timeline ledger={ledger} />
-      ) : (
-        <Settlement ledger={ledger} />
-      )}
-    </Sheet>
+export function LedgerPanel({ ledger, view, send, frame, onClose, initialTab }: { ledger: LedgerView | null; view: TableView; send: Send; frame: Frame; onClose: () => void; initialTab?: LedgerTab | undefined }) {
+  const [tab, setTab] = useState<LedgerTab>(initialTab ?? (ledger?.final ? "settle" : "players"));
+  const [filter, setFilter] = useState<TimelineFilter>("all");
+  const [copied, setCopied] = useState(false);
+  const you = view.you.alias;
+  const transfers = ledger?.settlement ?? ledger?.preview ?? [];
+  const exportCsv = (
+    <Button icon="download" size="l" block disabled={!ledger} onClick={() => ledger && download(csvFileName(view.name, new Date()), ledgerCsv(ledger, view.name))}>
+      {frame === "phone" && tab === "players" ? "CSV" : "Export CSV"}
+    </Button>
   );
+  const footer =
+    tab === "players" ? (
+      <>
+        {exportCsv}
+        <Button variant="primary" size="l" block onClick={() => setTab("settle")}>
+          Settle up
+        </Button>
+      </>
+    ) : tab === "timeline" ? (
+      exportCsv
+    ) : (
+      <>
+        <Button
+          icon={copied ? "check" : "copy"}
+          size="l"
+          block
+          disabled={!ledger}
+          onClick={() => ledger && void copyText(settleSummary(view.name, transfers, ledger.final)).then(setCopied)}
+        >
+          {copied ? "Copied" : "Copy summary"}
+        </Button>
+        {exportCsv}
+      </>
+    );
+  const props = {
+    title: ledger?.final ? "Final ledger" : "Ledger",
+    // SPEC-GAP: the design adds the session's length ("Friday Night · 2h 14m"); the server does not send it.
+    sub: view.name,
+    onClose,
+    tabs: {
+      options: [
+        { value: "players", label: "Players" },
+        { value: "timeline", label: "Timeline" },
+        { value: "settle", label: "Settle up" },
+      ],
+      value: tab,
+      onChange: (v: string) => setTab(v as LedgerTab),
+    },
+    footer,
+    className: "t-ledger",
+  };
+  const body = !ledger ? <p className="t-settings__note">Loading…</p> : tab === "players" ? <Players ledger={ledger} you={you} /> : tab === "timeline" ? <Timeline ledger={ledger} you={you} filter={filter} onFilter={setFilter} /> : <Settle ledger={ledger} view={view} send={send} />;
+  return frame === "phone" ? <Sheet {...props}>{body}</Sheet> : <Drawer {...props}>{body}</Drawer>;
 }
 
-function PlayersTable({ ledger }: { ledger: LedgerView }) {
-  if (ledger.rows.length === 0) return <p className="hint">Nobody has sat down yet.</p>;
+function Players({ ledger, you }: { ledger: LedgerView; you: string }) {
   const t = ledger.totals;
+  const rows = [...ledger.rows].sort((a, b) => Number(b.alias === you) - Number(a.alias === you) || b.net - a.net);
   return (
-    <div className="table-scroll">
-      <table className="ledger-table" aria-label="Ledger by player">
-        <thead>
-          <tr>
-            <th scope="col">Player</th>
-            <th scope="col">Buy-in</th>
-            <th scope="col">Rebuys</th>
-            <th scope="col">Adjusted</th>
-            <th scope="col">Cash-out</th>
-            <th scope="col">Stack</th>
-            <th scope="col">Net</th>
-          </tr>
-        </thead>
-        <tbody>
-          {ledger.rows.map((r) => (
-            <tr key={r.alias}>
-              <th scope="row">
-                {r.nickname}
-                {r.seat === null && <span className="tag">left</span>}
-              </th>
-              <td>{formatChips(r.buyIn)}</td>
-              <td>{r.rebuys.count === 0 ? "—" : `${r.rebuys.count} · ${formatChips(r.rebuys.amount)}`}</td>
-              <td>{r.adjustments === 0 ? "—" : formatNet(r.adjustments)}</td>
-              <td>{formatChips(r.cashOut)}</td>
-              <td>{formatChips(r.stack)}</td>
-              <td className={netClass(r.net)}>{formatNet(r.net)}</td>
-            </tr>
-          ))}
-          {ledger.jackpot && (
-            <tr className="jackpot-row">
-              <th scope="row">Session jackpot</th>
-              <td colSpan={4} className="hint">
-                Held for players: {formatChips(ledger.jackpot.dropped)} in, {formatChips(ledger.jackpot.paid + ledger.jackpot.returned)} out
-              </td>
-              <td>{formatChips(ledger.jackpot.balance)}</td>
-              <td>{formatNet(ledger.jackpot.balance)}</td>
-            </tr>
-          )}
-        </tbody>
-        <tfoot>
-          <tr>
-            <th scope="row">Total</th>
-            <td>{formatChips(t.buyIn)}</td>
-            <td>{formatChips(t.rebuys)}</td>
-            <td>{t.adjustments === 0 ? "—" : formatNet(t.adjustments)}</td>
-            <td>{formatChips(t.cashOut)}</td>
-            <td>{formatChips(t.stack)}</td>
-            <td className="net" data-testid="ledger-total-net">
-              {formatNet(t.net)}
-            </td>
-          </tr>
-        </tfoot>
-      </table>
+    <div className="t-ledger__body">
+      <StatTiles
+        tiles={[
+          { label: "Buy-ins", value: (t.buyIn + t.rebuys + t.adjustments).toLocaleString("en-US") },
+          { label: "On table", value: t.stack.toLocaleString("en-US") },
+          { label: "Hands", value: ledger.hands.toLocaleString("en-US") },
+        ]}
+      />
+      {t.net === 0 ? <BalancedLine>Balanced. Net adds up to 0.</BalancedLine> : <p className="t-ledger__warn">Not balanced yet: net {t.net}.</p>}
+      {rows.length === 0 ? (
+        <p className="t-settings__note">Nobody has sat down yet.</p>
+      ) : (
+        <LedgerTable
+          caption="Ledger by player"
+          rows={rows.map((r) => ({ key: r.alias, name: r.nickname, label: r.alias === you ? "You" : r.nickname, buyIn: r.buyIn + r.rebuys.amount + r.adjustments, stack: r.stack + r.cashOut, net: r.net }))}
+        />
+      )}
+      {/* SPEC-GAP: the session jackpot is not drawn in P7: a line under the table while it holds chips. */}
+      {ledger.jackpot && ledger.jackpot.balance > 0 && <p className="t-settings__note">Session jackpot holds {ledger.jackpot.balance.toLocaleString("en-US")} for players.</p>}
+      <span className="sr-only" data-testid="ledger-total-net">
+        {t.net === 0 ? "0" : String(t.net)}
+      </span>
     </div>
   );
 }
 
-function Timeline({ ledger }: { ledger: LedgerView }) {
-  if (ledger.timeline.length === 0) return <p className="hint">No chips have moved yet.</p>;
+const FILTERS: { value: TimelineFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "chips", label: "Chips" },
+  { value: "hands", label: "Hands" },
+  { value: "seats", label: "Seats" },
+];
+
+function Timeline({ ledger, you, filter, onFilter }: { ledger: LedgerView; you: string; filter: TimelineFilter; onFilter: (f: TimelineFilter) => void }) {
+  const list = [...ledger.timeline].reverse().filter((e) => inFilter(e, filter));
   return (
-    <ol className="timeline" aria-label="Money timeline">
-      {[...ledger.timeline].reverse().map((e, i) => (
-        <li key={`${e.at}-${i}`}>
-          <span className="when">
-            {time(e.at)}
-            {e.handNumber > 0 && <span className="hint"> · hand {e.handNumber}</span>}
-          </span>
-          <span>{describeEvent(e)}</span>
-        </li>
-      ))}
-    </ol>
+    <div className="t-ledger__body">
+      <div className="t-settings__chips" role="radiogroup" aria-label="Show">
+        {FILTERS.map((f) => (
+          <Chip key={f.value} kind="radio" on={filter === f.value} onClick={() => onFilter(f.value)}>
+            {f.label}
+          </Chip>
+        ))}
+      </div>
+      {list.length === 0 ? (
+        <p className="t-settings__note">Nothing here yet.</p>
+      ) : (
+        <ol className="t-ledger__timeline" aria-label="Timeline">
+          {list.map((e, i) => {
+            const l = timelineLine(e, you);
+            return <TimelineRow key={`${e.at}-${i}`} time={hhmm(e.at)} icon={l.icon} text={l.text} amount={l.amount} />;
+          })}
+        </ol>
+      )}
+    </div>
   );
 }
 
-function Settlement({ ledger }: { ledger: LedgerView }) {
-  const s = ledger.settlement ?? [];
-  if (s.length === 0) return <p>Everyone is square. Nothing to settle.</p>;
+function Settle({ ledger, view, send }: { ledger: LedgerView; view: TableView; send: Send }) {
+  const list = ledger.settlement ?? ledger.preview;
+  const you = view.you.alias;
+  if (!list) return <p className="t-settings__note">Settle up is ready once the session jackpot has paid out or gone back to the players.</p>;
+  if (list.length === 0) return <p className="t-settings__note">Everyone is square. Nothing to settle.</p>;
+  const paid = list.filter((t) => t.paid).length;
   return (
-    <div className="settlement">
-      <p className="hint">The fewest transfers that square everyone up ({s.length}).</p>
-      <ul aria-label="Settlement">
-        {s.map((x, i) => (
-          <li key={i}>
-            <strong>{x.fromNickname}</strong> pays <strong>{x.toNickname}</strong> <span className="amount">{formatChips(x.amount)}</span>
-          </li>
-        ))}
+    <div className="t-ledger__body">
+      <p className="t-ledger__lead">
+        {list.length} payment{list.length === 1 ? "" : "s"} square{list.length === 1 ? "s" : ""} everyone up. Play money, so settle however your group does.
+      </p>
+      <p className="t-ledger__count">
+        <span className="num">
+          {paid} of {list.length}
+        </span>{" "}
+        marked paid
+      </p>
+      <ul className="t-ledger__settle" aria-label="Settle up">
+        {list.map((t) => {
+          const can = view.you.canManage || t.from === you || t.to === you;
+          return (
+            <SettleRow
+              key={`${t.from}>${t.to}>${t.amount}`}
+              from={t.from === you ? "You" : t.fromNickname}
+              to={t.to === you ? "you" : t.toNickname}
+              amount={t.amount}
+              paid={t.paid}
+              onMarkPaid={can ? () => void send({ type: "MARK_PAID", from: t.from, to: t.to, amount: t.amount, paid: !t.paid }) : undefined}
+            />
+          );
+        })}
       </ul>
     </div>
   );
