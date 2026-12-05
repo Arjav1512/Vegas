@@ -199,10 +199,12 @@ export interface SheetProps extends PanelShellProps {
   readonly variant?: "full" | "dialog" | "tray" | undefined;
   /** Top edge in the 844 phone frame (full 44; chat/log 120-200; dialog 300-420; tray 590). */
   readonly top?: number | undefined;
+  /** A confirmation (End session): announced as an alert dialog and focused itself, like the desktop alert Dialog. */
+  readonly alert?: boolean | undefined;
 }
 
-export function Sheet({ title, sub, onClose, tabs, footer, children, contained, variant = "full", top, className }: SheetProps) {
-  const ref = useModal(!contained, onClose, variant === "full" ? "panel" : "field");
+export function Sheet({ title, sub, onClose, tabs, footer, children, contained, variant = "full", top, className, alert }: SheetProps) {
+  const ref = useModal(!contained, onClose, variant === "full" || alert ? "panel" : "field");
   return (
     <div className={cx("c-overlay", contained && "is-contained")}>
       <div className="c-scrim c-scrim--medium" onClick={onClose} aria-hidden="true" />
@@ -210,7 +212,7 @@ export function Sheet({ title, sub, onClose, tabs, footer, children, contained, 
         ref={ref}
         className={cx("c-sheet", `c-sheet--${variant}`, className)}
         style={{ top: top ?? (variant === "full" ? 44 : variant === "tray" ? 590 : 360) }}
-        role="dialog"
+        role={alert ? "alertdialog" : "dialog"}
         aria-modal={!contained || undefined}
         aria-label={title}
         tabIndex={-1}

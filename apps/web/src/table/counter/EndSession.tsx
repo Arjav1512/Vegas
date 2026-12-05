@@ -38,7 +38,7 @@ export function EndSession({ ledger, now, frame, onCancel, onEnd }: { ledger: Le
     </>
   );
   return phone ? (
-    <Sheet title="End session?" variant="dialog" top={360} onClose={onCancel} footer={footer}>
+    <Sheet title="End session?" variant="dialog" alert top={360} onClose={onCancel} footer={footer}>
       {body}
     </Sheet>
   ) : (
