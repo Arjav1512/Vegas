@@ -100,6 +100,8 @@ export const MATCHED: ReadonlyArray<readonly [screen: string, frame: "desktop" |
   ["E3Toasts", "phone"],
   ["E4SittingOut", "desktop"],
   ["E4SittingOut", "phone"],
+  ["E5LinkInvalid", "desktop"],
+  ["E5LinkInvalid", "phone"],
 ];
 
 const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } } as const;
@@ -111,7 +113,7 @@ test.describe("visual snapshots", () => {
       await page.setViewportSize(SIZES[frame]);
       await page.goto(`/dev/screen/${screen}?frame=${frame}`);
       // Entry pages (E2) have no table.
-      await expect(page.getByTestId("table").or(page.locator(".t-create")).first()).toBeVisible();
+      await expect(page.getByTestId("table").or(page.locator(".t-create, .t-notice-page")).first()).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       // Small tolerance for anti-aliasing only.
       await expect(page).toHaveScreenshot(`${screen}-${frame}.png`, { maxDiffPixelRatio: 0.005, threshold: 0.2, animations: "disabled" });

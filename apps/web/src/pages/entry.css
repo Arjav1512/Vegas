@@ -377,3 +377,73 @@
     background: var(--color-bg);
   }
 }
+
+/* E5 link invalid (and other entry notices): a 440 column, centred. */
+.t-notice-page {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 440px;
+  margin: 0 auto;
+  padding-top: 124px;
+  text-align: center;
+}
+.t-notice-page__icon {
+  display: grid;
+  place-items: center;
+  width: var(--size-control-xxl);
+  height: var(--size-control-xxl);
+  border: var(--border-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-button-l);
+  background: var(--color-surface1);
+  color: var(--color-text2);
+}
+.t-notice-page__title {
+  margin: var(--space-6) 0 0;
+  font: var(--type-title-l);
+  letter-spacing: var(--type-title-l-tracking);
+}
+.t-notice-page__text {
+  margin: var(--space-8) 0 var(--space-12);
+  font: var(--type-body);
+  color: var(--color-text2);
+}
+.t-notice-page .t-landing__join {
+  align-self: stretch;
+  max-width: none;
+  margin: 0;
+}
+.t-notice-page__or {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  align-self: stretch;
+  margin: var(--space-6) 0;
+  font: var(--type-caption);
+  color: var(--color-text3);
+}
+.t-notice-page__or::before,
+.t-notice-page__or::after {
+  content: "";
+  flex: 1;
+  height: var(--border-hairline);
+  background: var(--color-line);
+}
+.t-notice-page__url {
+  margin: var(--space-8) 0 0;
+  font: var(--type-num-s);
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text3);
+}
+@media (max-width: 999px) {
+  .t-notice-page {
+    width: auto;
+    padding: 80px var(--space-12) 0;
+  }
+  /* SPEC-GAP: the phone title measures 26 px; title-m (22) is the nearest type token. */
+  .t-notice-page__title {
+    margin-top: var(--space-8);
+    font: var(--type-title-m);
+    letter-spacing: var(--type-title-m-tracking);
+  }
+}

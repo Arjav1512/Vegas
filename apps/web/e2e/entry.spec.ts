@@ -34,3 +34,15 @@ test("landing: pasting an invite link opens the table; anything else says what a
   await ben.page.getByRole("button", { name: "Join" }).click();
   await expect(ben.page).toHaveURL(/\/t\/tbl_/);
 });
+
+test("a bad invite, a table link this browser is not seated at, and an unknown page all say the link doesn't work", async ({ browser }) => {
+  const ana = await newPlayer(browser, "Ana");
+  const { page } = ana;
+  for (const path of ["/join/abcdefghijklmnopqrstuvwx", "/t/tbl_nothere", "/nowhere"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { name: "This table link doesn't work" })).toBeVisible();
+    await expect(page.getByText(path.slice(1))).toBeVisible();
+  }
+  await page.getByRole("button", { name: "Create your own table" }).click();
+  await expect(page).toHaveURL(/\/new$/);
+});

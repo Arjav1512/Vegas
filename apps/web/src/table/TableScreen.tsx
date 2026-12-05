@@ -8,7 +8,6 @@ import type { Point } from "../lib/layout";
 import { anchorSeat, stagePercentPositions } from "../game/seating";
 import { CounterTable } from "./counter/CounterTable";
 import { useStage } from "./counter/useStage";
-import { navigate } from "../lib/router";
 import { CenterCard } from "./CenterCard";
 import { HostApproval } from "./counter/HostApproval";
 import { HighHand } from "./counter/HighHand";
@@ -26,6 +25,7 @@ import { HandLog } from "./HandLog";
 import { ActionBanner } from "../ui/panels";
 import { lastAction } from "../game/handlog";
 import { sessionStart } from "../game/ledger";
+import { EntryNotice, LinkInvalid } from "../pages/LinkInvalid";
 import { PhoneToast, ToastProvider, ToastStack, useToastStack } from "./toasts";
 import { unreadCount } from "../game/feed";
 import { useTableSocket } from "./useTableSocket";
@@ -86,29 +86,13 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
 
   if (status === "removed") {
     return (
-      <main className="page">
-        <div className="panel">
-          <h1>You were removed from this table</h1>
-          <p>The host removed you. Your chips were cashed out in the ledger.</p>
-          <button className="btn btn-primary" onClick={() => navigate("/")}>
-            Back to start
-          </button>
-        </div>
-      </main>
+      <EntryNotice icon="door" title="You were removed from this table" join={false}>
+        The host removed you. Your chips were cashed out in the ledger.
+      </EntryNotice>
     );
   }
   if (status === "denied") {
-    return (
-      <main className="page">
-        <div className="panel">
-          <h1>Not seated here</h1>
-          <p>This tab isn't seated at this table. Open the invite link to join.</p>
-          <button className="btn btn-primary" onClick={() => navigate("/")}>
-            Back to start
-          </button>
-        </div>
-      </main>
-    );
+    return <LinkInvalid />;
   }
   if (!view) return <main className="page"><p className="loading">Connecting to the table…</p></main>;
 

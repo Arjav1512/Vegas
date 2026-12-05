@@ -55,9 +55,8 @@ function Preview({ width, view }: { width: number; view: TableView | null }) {
   );
 }
 
-export function Landing() {
-  const view = usePreviewView();
-  const narrow = useNarrow();
+/** Paste an invite link and Join (E1, E5). */
+export function JoinForm() {
   const [link, setLink] = useState("");
   const [error, setError] = useState<string | null>(null);
   const join = () => {
@@ -65,6 +64,25 @@ export function Landing() {
     if (!path) return setError("That isn't a Vegas invite link. It looks like …/join/ and a code.");
     navigate(path);
   };
+  return (
+    <form
+      className="t-landing__join"
+      onSubmit={(e) => {
+        e.preventDefault();
+        join();
+      }}
+    >
+      <Field label="Invite link" size="large" hideLabel icon="link" placeholder="Paste an invite link" value={link} error={error} onChange={(e) => (setLink(e.target.value), setError(null))} />
+      <Button size="l" variant="secondary" type="submit">
+        Join
+      </Button>
+    </form>
+  );
+}
+
+export function Landing() {
+  const view = usePreviewView();
+  const narrow = useNarrow();
   return (
     <div className="t-entry">
       <EntryHeader create />
@@ -76,18 +94,7 @@ export function Landing() {
           <Button variant="primary" size="xl" className="t-landing__create" onClick={() => navigate("/new")}>
             Create a table
           </Button>
-          <form
-            className="t-landing__join"
-            onSubmit={(e) => {
-              e.preventDefault();
-              join();
-            }}
-          >
-            <Field label="Invite link" size="large" hideLabel icon="link" placeholder="Paste an invite link" value={link} error={error} onChange={(e) => (setLink(e.target.value), setError(null))} />
-            <Button size="l" variant="secondary" type="submit">
-              Join
-            </Button>
-          </form>
+          <JoinForm />
         </section>
         <section className={narrow ? "t-landing__phone-preview" : "t-landing__preview"}>
           <Preview width={narrow ? 350 : 690} view={view} />

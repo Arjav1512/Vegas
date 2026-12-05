@@ -25,6 +25,7 @@ import { frameSize, type Frame } from "../game/seating";
 import { LEDGER_NOW, NOW, SCREENS } from "./fixtures";
 import { Landing } from "../pages/Landing";
 import { CreateTable } from "../pages/CreateTable";
+import { LinkInvalid } from "../pages/LinkInvalid";
 
 const name = decodeURIComponent(location.pathname.replace(/^\/dev\/screen\/?/, ""));
 const frame: Frame = new URLSearchParams(location.search).get("frame") === "phone" ? "phone" : "desktop";
@@ -35,6 +36,7 @@ const fx = SCREENS[name];
 const PAGES: Record<string, () => React.ReactElement> = {
   E1Landing: () => <Landing />,
   E2CreateTable: () => <CreateTable initialName="Arjav" />,
+  E5LinkInvalid: () => <LinkInvalid attempted="vegas.gg/t/fridy-night" />,
 };
 const page = PAGES[name];
 const { w, h } = frameSize(frame);
