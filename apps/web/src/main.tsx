@@ -5,8 +5,6 @@ import { installPrefsOnRoot } from "./lib/prefs";
 import { installAudioUnlock } from "./lib/sound";
 import "./styles/tokens.css";
 import "./styles/base.css";
-// Pre-Counter styles, replaced screen by screen on feat/counter-ui (scripts/check-colours.mjs LEGACY_FILES).
-import "./styles.css";
 
 installPrefsOnRoot();
 installAudioUnlock();

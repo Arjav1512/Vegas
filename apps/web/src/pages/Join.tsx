@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ApiError, api } from "../lib/api";
 import { navigate } from "../lib/router";
-import { LinkInvalid } from "./LinkInvalid";
+import { EntryLoading, EntryNotice, LinkInvalid } from "./LinkInvalid";
 import { joinedTable, saveInvitePath, saveJoined, saveSeatToken } from "../lib/session";
 
 /** One join per invite token per page load (React StrictMode runs effects twice in development). */
@@ -44,19 +44,14 @@ export function Join({ token }: { token: string }) {
   if (invalid) return <LinkInvalid />;
   if (error) {
     return (
-      <main className="page">
-        <div className="panel">
-          <h1 className="brand">VEGAS</h1>
-          <p className="error" role="alert">
-            {error}
-          </p>
-        </div>
-      </main>
+      // SPEC-GAP: a join that fails for another reason (the server is down, the table is closed) is not drawn; it uses
+      // the E5 layout with the server's message.
+      <EntryNotice icon="x" title="Couldn't open this invite">
+        <span role="alert">{error}</span>
+      </EntryNotice>
     );
   }
   return (
-    <main className="page">
-      <p className="loading">Opening the table…</p>
-    </main>
+    <EntryLoading text="Opening the table…" />
   );
 }

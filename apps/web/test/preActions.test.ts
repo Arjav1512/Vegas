@@ -69,16 +69,3 @@ describe("shortcutFor", () => {
   });
 });
 
-describe("chipBreakdown", async () => {
-  const { chipBreakdown } = await import("../src/lib/chips");
-  const values = (n: number, max?: number) => chipBreakdown(n, max).map((d) => d.value);
-  it("breaks an amount into denominations, largest at the bottom", () => {
-    expect(values(60)).toEqual([25, 25, 5, 5]);
-    expect(values(3)).toEqual([1, 1, 1]);
-    expect(values(1600)).toEqual([1000, 500, 100]);
-  });
-  it("never draws more than the cap, and always at least one chip", () => {
-    expect(values(99)).toHaveLength(5);
-    expect(values(0)).toEqual([1]);
-  });
-});

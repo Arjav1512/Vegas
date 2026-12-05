@@ -3,7 +3,7 @@
 // table, and the attempted URL in mono. The same layout carries "You were removed" (SPEC-GAP: not drawn).
 import type { ReactNode } from "react";
 import { navigate } from "../lib/router";
-import { Button } from "../ui/controls";
+import { Button, Spinner } from "../ui/controls";
 import { Icon, type IconName } from "../ui/Icon";
 import { EntryHeader } from "./EntryHeader";
 import { JoinForm } from "./Landing";
@@ -51,5 +51,18 @@ export function LinkInvalid({ attempted }: { attempted?: string | undefined }) {
     <EntryNotice icon="link" title="This table link doesn't work" attempted={attempted ?? shownUrl(location.href)}>
       The session may have ended, or the link has a typo. Ask the host for a fresh link.
     </EntryNotice>
+  );
+}
+
+/** Opening an invite or connecting to the table. SPEC-GAP: not drawn; the entry page with a spinner and one line. */
+export function EntryLoading({ text }: { text: string }) {
+  return (
+    <div className="t-entry">
+      <EntryHeader />
+      <main className="t-notice-page" role="status">
+        <Spinner size={24} />
+        <p className="t-notice-page__text">{text}</p>
+      </main>
+    </div>
   );
 }

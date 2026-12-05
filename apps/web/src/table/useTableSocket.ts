@@ -1,6 +1,5 @@
 import type { ChatMessage, ClientMessage, LedgerView, LogLine, QuickPhrase, Reaction, ServerMessage, TableView } from "@vegas/protocol";
 import { CHAT_KEEP, LOG_KEEP, mergeFeed } from "../game/feed";
-import type { LiveReaction } from "./Effects";
 import { play } from "../lib/sound";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { messageFor } from "../lib/copy";
@@ -14,6 +13,14 @@ type Reply = Extract<ServerMessage, { type: "ACK" | "REJECT" }>;
  * Connects to the table, says HELLO with this tab's guest token, keeps the latest server snapshot, and
  * reconnects with backoff (1, 2, 4 … 30 s). The server is the only source of table state.
  */
+/** A reaction on its way over a seat (P12): one of the eight emoji, or a quick phrase. */
+export interface LiveReaction {
+  readonly id: string;
+  readonly seat: number;
+  readonly emoji?: Reaction | undefined;
+  readonly phrase?: QuickPhrase | undefined;
+}
+
 export interface Notice {
   readonly kind: "error" | "info" | "warning";
   readonly text: string;

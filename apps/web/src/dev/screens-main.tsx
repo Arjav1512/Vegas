@@ -5,7 +5,6 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "../styles/tokens.css";
 import "../styles/base.css";
-import "../styles.css";
 import { CounterTable } from "../table/counter/CounterTable";
 import { SeatRequest } from "../table/counter/SeatRequest";
 import { HostApproval } from "../table/counter/HostApproval";

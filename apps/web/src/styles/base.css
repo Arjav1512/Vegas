@@ -40,6 +40,14 @@ body {
   margin: 0;
 }
 
+/* Form controls take the surrounding type instead of the browser's. */
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
 /* Every number is mono (foundations §2). */
 .num {
   font-family: var(--font-mono);

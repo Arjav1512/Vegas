@@ -18,7 +18,7 @@ export const TOKEN_FILES = ["apps/web/src/styles/tokens.css", "apps/web/src/styl
  * Pre-Counter files still being replaced on feat/counter-ui. Each is removed from this list when its
  * screen is rebuilt; the list must be empty before the branch merges.
  */
-export const LEGACY_FILES = ["apps/web/src/styles.css", "apps/web/src/table/Effects.tsx", "apps/web/src/lib/chips.ts"];
+export const LEGACY_FILES = [];
 
 const NAMED = [
   "white", "black", "red", "green", "blue", "yellow", "orange", "purple", "pink", "gray", "grey", "silver",

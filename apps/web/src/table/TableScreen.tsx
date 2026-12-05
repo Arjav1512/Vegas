@@ -11,7 +11,8 @@ import { useStage } from "./counter/useStage";
 import { HostApproval } from "./counter/HostApproval";
 import { HighHand } from "./counter/HighHand";
 import { SeatRequest } from "./counter/SeatRequest";
-import { FlightLayer, type LiveReaction } from "./Effects";
+import { FlightLayer } from "./counter/Flights";
+import type { LiveReaction } from "./useTableSocket";
 import type { SeatReaction } from "../ui/table";
 import { REACTION_CHARS, ReactionTray as NewReactionTray } from "../ui/content";
 import { LedgerPanel } from "./LedgerPanel";
@@ -24,7 +25,7 @@ import { HandLog } from "./HandLog";
 import { ActionBanner } from "../ui/panels";
 import { lastAction } from "../game/handlog";
 import { sessionStart } from "../game/ledger";
-import { EntryNotice, LinkInvalid } from "../pages/LinkInvalid";
+import { EntryLoading, EntryNotice, LinkInvalid } from "../pages/LinkInvalid";
 import { SessionEnded } from "../pages/SessionEnded";
 import { PhoneToast, ToastProvider, ToastStack, useToastStack } from "./toasts";
 import { unreadCount } from "../game/feed";
@@ -94,7 +95,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
   if (status === "denied") {
     return <LinkInvalid />;
   }
-  if (!view) return <main className="page"><p className="loading">Connecting to the table…</p></main>;
+  if (!view) return <EntryLoading text="Connecting to the table…" />;
   // E7: once the session has ended the table gives way to the results.
   if (view.ended) return <SessionEnded view={view} ledger={ledger} send={send} />;
 
@@ -139,7 +140,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
         console={{ send, pending, onAct: act, onSit: setSitSeat, onAddChips: () => setChipsOpen(true), onChat: () => setPanel("chat"), onSettings: () => setPanel("game") }}
         effects={
           <>
-            {plan && <FlightLayer planKey={planKey} flights={plan.flights} labels={plan.labels} />}
+            {plan && <FlightLayer planKey={planKey} flights={plan.flights} labels={plan.labels} phone={fit.frame === "phone"} />}
             {banner && (
               <div key={banner.key} className={`t-banner t-banner--${fit.frame}`}>
                 <ActionBanner name={banner.name} text={banner.text} phone={fit.frame === "phone"} />
