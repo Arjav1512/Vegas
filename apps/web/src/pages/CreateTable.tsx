@@ -1,7 +1,7 @@
 // Create a table (docs/design-system/screens/E2CreateTable.md): name, quick presets, the game as cards, blinds, minimum
 // buy-in (no maximum), seats, action timer, rising blinds, house-rule chips and your name. Desktop: a summary card with
 // "Create table"; phone: a sticky button. House rules go to the server with the table (CreateTableRequest.settings).
-import type { SettingsPatch, VariantKind } from "@vegas/protocol";
+import { SETTINGS_KEYS, type SettingsPatch, type TableView, type VariantKind } from "@vegas/protocol";
 import { useState, type FormEvent } from "react";
 import { ApiError, api } from "../lib/api";
 import { navigate } from "../lib/router";
@@ -65,17 +65,73 @@ const RULES: { id: Rule; label: string }[] = [
   { id: "highHand", label: "High hand" },
 ];
 
-/** The house-rule chips as table settings (E2). The bounty is 2 big blinds and bomb pots come every 10 hands to start. */
-export function ruleSettings(on: ReadonlySet<Rule>, bigBlind: number, rising: boolean): SettingsPatch {
+/**
+ * The house-rule chips as table settings (E2). The bounty is 2 big blinds and bomb pots come every 10 hands to start;
+ * `base` (the settings carried over from a finished session, E7) keeps its own amounts for rules left on.
+ */
+export function ruleSettings(on: ReadonlySet<Rule>, bigBlind: number, rising: boolean, base: SettingsPatch = {}): SettingsPatch {
   return {
+    ...base,
     runItTwice: on.has("runItTwice"),
     rabbitHunt: on.has("rabbitHunt"),
-    bounty72: on.has("bounty") ? bigBlind * 2 : 0,
-    bombPotEvery: on.has("bombPots") ? 10 : 0,
+    bounty72: on.has("bounty") ? (base.bounty72 || bigBlind * 2) : 0,
+    bombPotEvery: on.has("bombPots") ? (base.bombPotEvery || 10) : 0,
     jackpot: on.has("jackpot"),
     highHand: on.has("highHand"),
     blindLevels: rising,
   };
+}
+
+/** The request's own fields win over carried-over settings, so they are left out of them. */
+function withoutRequestFields(s: SettingsPatch): SettingsPatch {
+  const { variant: _v, smallBlind: _sb, bigBlind: _bb, minBuyIn: _min, actionTimeoutSec: _t, ...rest } = s as Record<string, unknown>;
+  return rest as SettingsPatch;
+}
+
+const SEED_KEY = "vegas.newtable.v1";
+
+/** E7 "Start a new table with these settings": what the next Create table starts from (this tab only). */
+interface NewTableSeed {
+  readonly form: Omit<TableForm, "hostNickname">;
+  readonly hostNickname: string;
+  readonly variant: VariantKind;
+  readonly settings: SettingsPatch;
+}
+
+export function saveNewTableSeed(view: TableView): void {
+  const c = view.config;
+  const settings: Record<string, unknown> = {};
+  for (const k of SETTINGS_KEYS) settings[k] = c[k];
+  const seed: NewTableSeed = {
+    form: { tableName: view.name, smallBlind: String(c.smallBlind), bigBlind: String(c.bigBlind), maxSeats: String(c.maxSeats), minBuyIn: String(c.minBuyIn), actionTimeoutSec: String(c.actionTimeoutSec) },
+    hostNickname: view.you.nickname,
+    variant: c.variant,
+    settings: settings as SettingsPatch,
+  };
+  sessionStorage.setItem(SEED_KEY, JSON.stringify(seed));
+}
+
+/** The seed, once: it is removed as it is read. */
+function takeSeed(): NewTableSeed | null {
+  try {
+    const raw = sessionStorage.getItem(SEED_KEY);
+    sessionStorage.removeItem(SEED_KEY);
+    return raw ? (JSON.parse(raw) as NewTableSeed) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The chips that are on in carried-over settings. */
+function rulesOf(s: SettingsPatch): Set<Rule> {
+  const on = new Set<Rule>();
+  if (s.runItTwice) on.add("runItTwice");
+  if (s.rabbitHunt) on.add("rabbitHunt");
+  if (s.bounty72) on.add("bounty");
+  if (s.bombPotEvery) on.add("bombPots");
+  if (s.jackpot) on.add("jackpot");
+  if (s.highHand) on.add("highHand");
+  return on;
 }
 
 /** Quick presets on Create table (E2): a starting point, changed freely afterwards. */
@@ -86,13 +142,14 @@ const PRESETS: { name: string; variant: VariantKind }[] = [
 
 export function CreateTable({ initialName = "" }: { initialName?: string } = {}) {
   const narrow = useNarrow();
-  const [form, setForm] = useState<TableForm>({ ...INITIAL, hostNickname: initialName });
+  const [seed] = useState(takeSeed);
+  const [form, setForm] = useState<TableForm>(seed ? { ...seed.form, hostNickname: seed.hostNickname || initialName } : { ...INITIAL, hostNickname: initialName });
   const [touched, setTouched] = useState<Partial<Record<TableField, boolean>>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [variant, setVariant] = useState<VariantKind>("NLHE");
-  const [rising, setRising] = useState(false);
-  const [rules, setRules] = useState<Set<Rule>>(new Set<Rule>(["runItTwice", "rabbitHunt", "highHand"]));
+  const [variant, setVariant] = useState<VariantKind>(seed?.variant ?? "NLHE");
+  const [rising, setRising] = useState(Boolean(seed?.settings.blindLevels));
+  const [rules, setRules] = useState<Set<Rule>>(() => (seed ? rulesOf(seed.settings) : new Set<Rule>(["runItTwice", "rabbitHunt", "highHand"])));
   const { value, errors } = validateTableForm(form);
   const shown = (f: TableField) => (touched[f] || form[f] !== INITIAL[f] ? errors[f] : undefined);
   const field = (f: TableField) => ({
@@ -121,7 +178,7 @@ export function CreateTable({ initialName = "" }: { initialName?: string } = {})
       const r = await api.createTable({
         ...value,
         variant,
-        settings: ruleSettings(rules, value.bigBlind, rising),
+        settings: ruleSettings(rules, value.bigBlind, rising, seed ? withoutRequestFields(seed.settings) : {}),
       });
       saveSeatToken(r.tableId, r.guestToken);
       saveInvitePath(r.tableId, r.invitePath);

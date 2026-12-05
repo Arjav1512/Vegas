@@ -36,6 +36,8 @@ export interface LedgerState {
   handNumber: number;
   jackpot: { dropped: number; paid: number; returned: number } | null;
   final: boolean;
+  /** When the session ended (E7); null while it runs. */
+  endedAt: string | null;
   /** This hand's winnings by seat, with the hand name of the biggest portion, until HAND_CLOSED. */
   won: Map<number, { amount: number; handName: string | null; best: number }>;
   /** Settle-up transfers marked paid, by "from>to>amount". */
@@ -45,7 +47,7 @@ export interface LedgerState {
 }
 
 export function emptyLedger(): LedgerState {
-  return { rows: new Map(), seatToAlias: new Map(), timeline: [], handNumber: 0, jackpot: null, final: false, won: new Map(), paid: new Set(), handsClosed: 0 };
+  return { rows: new Map(), seatToAlias: new Map(), timeline: [], handNumber: 0, jackpot: null, final: false, endedAt: null, won: new Map(), paid: new Set(), handsClosed: 0 };
 }
 
 type Payload = Readonly<Record<string, unknown>>;
@@ -173,6 +175,7 @@ export function foldLedger(s: LedgerState, ev: StoredEvent): LedgerState {
       break;
     case "SESSION_ENDED":
       s.final = true;
+      s.endedAt = ev.occurredAt;
       // Everyone still seated is cashed out, and so is anyone who left but was owed chips back from the jackpot.
       for (const r of s.rows.values()) if (r.seat !== null || r.stack > 0) cashOut(r, note);
       break;
@@ -240,5 +243,5 @@ export function ledgerView(s: LedgerState): LedgerView {
       paid: s.paid.has(`${t.from}>${t.to}>${t.amount}`),
     }));
   }
-  return { rows, totals, jackpot: jp, timeline: [...s.timeline], final: s.final, settlement: s.final ? transfers : null, preview: s.final ? null : transfers, hands: s.handsClosed };
+  return { rows, totals, jackpot: jp, timeline: [...s.timeline], final: s.final, settlement: s.final ? transfers : null, preview: s.final ? null : transfers, hands: s.handsClosed, endedAt: s.endedAt };
 }

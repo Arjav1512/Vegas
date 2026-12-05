@@ -123,6 +123,29 @@
 .c-ledger td {
   font: 500 15px/20px var(--font-mono);
 }
+/* E7 standings: a rank column, then Player, Final and Net. */
+.c-ledger--standings thead th:first-child,
+.c-ledger--standings .c-ledger__rank {
+  width: 34px;
+  text-align: left;
+}
+.c-ledger--standings thead th:nth-child(2) {
+  width: auto;
+  text-align: left;
+}
+.c-ledger--standings .c-ledger__rank {
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.c-ledger.c-ledger--standings tbody th {
+  width: auto;
+  text-align: left;
+}
+/* E7: Final reads as the quieter number; Net carries the weight. */
+.c-ledger--standings td.num:not(.c-ledger__rank) {
+  font-weight: var(--font-weight-regular);
+  color: var(--color-text2);
+}
 .c-ledger__who {
   display: inline-flex;
   align-items: center;

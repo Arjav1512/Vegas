@@ -22,10 +22,11 @@ import { REACTION_CHARS, ReactionTray } from "../ui/content";
 import { PlayersPanel } from "../table/counter/PlayersPanel";
 import { StackEditor } from "../table/counter/EditStack";
 import { frameSize, type Frame } from "../game/seating";
-import { LEDGER_NOW, NOW, SCREENS } from "./fixtures";
+import { LEDGER_NOW, NOW, SCREENS, sessionEndedFixture } from "./fixtures";
 import { Landing } from "../pages/Landing";
 import { CreateTable } from "../pages/CreateTable";
 import { LinkInvalid } from "../pages/LinkInvalid";
+import { SessionEnded } from "../pages/SessionEnded";
 
 const name = decodeURIComponent(location.pathname.replace(/^\/dev\/screen\/?/, ""));
 const frame: Frame = new URLSearchParams(location.search).get("frame") === "phone" ? "phone" : "desktop";
@@ -37,6 +38,7 @@ const PAGES: Record<string, () => React.ReactElement> = {
   E1Landing: () => <Landing />,
   E2CreateTable: () => <CreateTable initialName="Arjav" />,
   E5LinkInvalid: () => <LinkInvalid attempted="vegas.gg/t/fridy-night" />,
+  E7SessionEnded: () => <SessionEnded {...sessionEndedFixture()} send={() => Promise.resolve()} />,
 };
 const page = PAGES[name];
 const { w, h } = frameSize(frame);

@@ -8,7 +8,6 @@ import type { Point } from "../lib/layout";
 import { anchorSeat, stagePercentPositions } from "../game/seating";
 import { CounterTable } from "./counter/CounterTable";
 import { useStage } from "./counter/useStage";
-import { CenterCard } from "./CenterCard";
 import { HostApproval } from "./counter/HostApproval";
 import { HighHand } from "./counter/HighHand";
 import { SeatRequest } from "./counter/SeatRequest";
@@ -26,6 +25,7 @@ import { ActionBanner } from "../ui/panels";
 import { lastAction } from "../game/handlog";
 import { sessionStart } from "../game/ledger";
 import { EntryNotice, LinkInvalid } from "../pages/LinkInvalid";
+import { SessionEnded } from "../pages/SessionEnded";
 import { PhoneToast, ToastProvider, ToastStack, useToastStack } from "./toasts";
 import { unreadCount } from "../game/feed";
 import { useTableSocket } from "./useTableSocket";
@@ -95,6 +95,8 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
     return <LinkInvalid />;
   }
   if (!view) return <main className="page"><p className="loading">Connecting to the table…</p></main>;
+  // E7: once the session has ended the table gives way to the results.
+  if (view.ended) return <SessionEnded view={view} ledger={ledger} send={send} />;
 
   const act = (action: "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN", amount?: number) =>
     void send(amount === undefined ? { type: "ACTION", handNumber: view.handNumber, action } : { type: "ACTION", handNumber: view.handNumber, action, amount });
@@ -170,7 +172,6 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
           ) : null
         }
       />
-      <CenterOverlay view={view} send={send} onLedger={() => setPanel("ledger")} />
       <Announcer view={view} />
       {panel === "roster" && <PlayersPanel view={view} send={send} frame={fit.frame} onClose={() => setPanel(null)} />}
       {(panel === "players" || panel === "game" || panel === "prefs") && <SettingsWindow view={view} send={send} tab={panel} onTab={setPanel} onClose={() => setPanel(null)} frame={fit.frame} />}
@@ -223,19 +224,6 @@ function useClock(serverNow: () => number, ms: number): number {
   return now;
 }
 
-/** Ready / waiting / paused / ended card over the middle of the felt. */
-function CenterOverlay({ view, send, onLedger }: { view: TableView; send: Send; onLedger: () => void }) {
-  // The waiting room (S4, S5) and the paused card (S7) are on the table now; the ended card stays until E7.
-  const showing = view.ended;
-  if (!showing) return null;
-  return (
-    <div className="center-overlay">
-      <CenterCard view={view} send={send} onLedger={onLedger} />
-    </div>
-  );
-}
-
-type Send = ReturnType<typeof useTableSocket>["send"];
 /** Panels opened from the Menu. */
 export type Panel = "ledger" | "chat" | "log" | "players" | "game" | "prefs" | "roster";
 

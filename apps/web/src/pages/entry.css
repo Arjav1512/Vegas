@@ -447,3 +447,174 @@
     letter-spacing: var(--type-title-m-tracking);
   }
 }
+
+/* E7 session ended */
+.t-ended {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 36px 0 var(--space-20);
+}
+.t-ended__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.t-ended__over {
+  margin: 0;
+  font: var(--type-overline);
+  letter-spacing: var(--type-overline-tracking);
+  text-transform: uppercase;
+  color: var(--color-text2);
+}
+.t-ended__title {
+  margin: var(--space-4) 0 0;
+  font: var(--type-title-xl);
+  letter-spacing: var(--type-title-xl-tracking);
+}
+.t-ended__stats {
+  display: flex;
+  gap: var(--space-16);
+  margin: 0 0 var(--space-1);
+}
+.t-ended__stats dt {
+  font: var(--type-micro);
+  color: var(--color-text2);
+}
+.t-ended__stats dd {
+  margin: var(--space-2) 0 0;
+  font: var(--type-num-l);
+  color: var(--color-text1);
+}
+.t-ended__cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-20);
+  margin-top: var(--space-24);
+}
+.t-ended__card {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-10) var(--space-12);
+  border: var(--border-hairline) solid var(--color-line);
+  border-radius: var(--radius-card-l);
+  background: var(--color-surface1);
+}
+.t-ended__card-title {
+  margin: 0 0 var(--space-2);
+  font: var(--type-title-s);
+  letter-spacing: var(--type-title-s-tracking);
+}
+.t-ended__lead {
+  margin: 0 0 var(--space-4);
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+/* E7 draws the standings and settle rows 44 high (P7/P9 use 48 and 52). */
+.t-ended .c-ledger tbody tr {
+  height: 44px;
+}
+.t-ended .c-ledger tbody tr:last-child {
+  border-bottom: var(--border-hairline) solid var(--color-line);
+}
+.t-ended__settle {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* E7 settle rows are divided lines on the card, not the P9 tiles. */
+.t-ended__settle .c-settle {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-bottom: var(--border-hairline) solid var(--color-line);
+  border-radius: 0;
+  background: none;
+}
+.t-ended__settle .c-settle + .c-settle {
+  margin-top: 0;
+}
+.t-ended__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+  margin-top: var(--space-8);
+}
+.t-ended__note {
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-ended__verify {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  margin-top: var(--space-10);
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-8);
+  border: var(--border-hairline) solid var(--color-line);
+  border-radius: var(--radius-panel-s);
+  color: var(--accent);
+}
+.t-ended__verify p {
+  flex: 1;
+  margin: 0;
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-ended__verify strong {
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text1);
+}
+.t-ended__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-8);
+}
+.t-ended__guest {
+  margin: 0;
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+@media (max-width: 999px) {
+  .t-ended {
+    padding: var(--space-8) var(--space-8) 100px;
+  }
+  .t-ended__head {
+    display: block;
+  }
+  /* SPEC-GAP: the phone title measures 26 px; title-m (22) is the nearest type token. */
+  .t-ended__title {
+    margin-top: var(--space-6);
+    font: var(--type-title-m);
+    letter-spacing: var(--type-title-m-tracking);
+  }
+  .t-ended__stats {
+    display: grid;
+    grid-template-columns: repeat(4, auto);
+    justify-content: space-between;
+    gap: 0;
+    margin-top: var(--space-8);
+  }
+  .t-ended__tabs {
+    margin-top: var(--space-8);
+  }
+  .t-ended__tab {
+    margin-top: var(--space-4);
+  }
+  .t-ended__verify {
+    flex-wrap: wrap;
+  }
+  .t-ended__guest {
+    margin-top: var(--space-8);
+  }
+  .t-ended__sticky {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: grid;
+    grid-template-columns: 128px 1fr;
+    gap: var(--space-4);
+    padding: var(--space-8) var(--space-8) var(--space-12);
+    background: var(--color-bg);
+  }
+}

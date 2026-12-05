@@ -673,6 +673,19 @@ function ledgerFixture(): LedgerView {
   return { rows, totals: { buyIn: 2900, rebuys: 0, adjustments: 0, cashOut: 0, stack: 2900, net: 0 }, jackpot: null, timeline, final: false, settlement: null, preview, hands: 48 };
 }
 
+/** E7: the session ended at 22:47 after 2h 14m; everyone cashed out; nothing marked paid yet. */
+export function sessionEndedFixture(): { view: TableView; ledger: LedgerView } {
+  const l = ledgerFixture();
+  const timeline = [
+    { ...l.timeline[0]!, at: "2026-12-04T20:33:00.000Z" },
+    ...l.timeline.slice(1),
+    { at: "2026-12-04T21:40:00.000Z", handNumber: 30, kind: "HAND_WON" as const, alias: "sp_7", nickname: "Raj", amount: 712, by: null, reason: null, detail: "Straight, king high" },
+  ];
+  const rows = l.rows.map((r) => ({ ...r, seat: null, cashOut: r.stack, stack: 0 }));
+  const ledger: LedgerView = { ...l, rows, timeline, final: true, settlement: l.preview!.map((t) => ({ ...t, paid: false })), preview: null, endedAt: "2026-12-04T22:47:00.000Z", totals: { ...l.totals, cashOut: l.totals.stack, stack: 0 } };
+  return { view: baseView({ ended: true, started: true, status: "WAITING" }), ledger };
+}
+
 /** Between hands, after hand 48 (the ledger screens' table): the next hand in 6 s, no hand on the felt. */
 function betweenHands(): TableView {
   const base = baseView();

@@ -108,28 +108,31 @@ export interface LedgerRowView {
   readonly net: number;
 }
 
-export function LedgerTable({ rows, caption }: { readonly rows: readonly LedgerRowView[]; readonly caption?: string | undefined }) {
+/** The ledger by player (P7); `standings` (E7) ranks the rows and shows only Final and Net. */
+export function LedgerTable({ rows, caption, standings }: { readonly rows: readonly LedgerRowView[]; readonly caption?: string | undefined; readonly standings?: boolean | undefined }) {
   return (
-    <table className="c-ledger">
+    <table className={cx("c-ledger", standings && "c-ledger--standings")}>
       {caption && <caption className="sr-only">{caption}</caption>}
       <thead>
         <tr>
+          {standings && <th scope="col">#</th>}
           <th scope="col">Player</th>
-          <th scope="col">Buy-in</th>
-          <th scope="col">Stack</th>
+          {!standings && <th scope="col">Buy-in</th>}
+          <th scope="col">{standings ? "Final" : "Stack"}</th>
           <th scope="col">Net</th>
         </tr>
       </thead>
       <tbody>
-        {rows.map((r) => (
+        {rows.map((r, i) => (
           <tr key={r.key ?? r.name}>
+            {standings && <td className="c-ledger__rank num">{i + 1}</td>}
             <th scope="row">
               <span className="c-ledger__who">
                 <Avatar name={r.name} size={28} />
                 {r.label ?? r.name}
               </span>
             </th>
-            <td className="num">{r.buyIn}</td>
+            {!standings && <td className="num">{r.buyIn}</td>}
             <td className="num">{r.stack}</td>
             <td>
               <NetValue value={r.net} />

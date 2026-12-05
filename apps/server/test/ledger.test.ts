@@ -39,7 +39,7 @@ describe("session ledger", () => {
   it("everyone gets a ledger at once, with a row per player who sat and a zero total", async () => {
     const { t, host, others } = await table(["Ben", "Cat"]);
     const [ben, cat] = others as [TestClient, TestClient];
-    expect(cat.ledger).toMatchObject({ rows: [], totals: { buyIn: 0, rebuys: 0, adjustments: 0, cashOut: 0, stack: 0, net: 0 }, jackpot: null, final: false, settlement: null, preview: [], hands: 0 });
+    expect(cat.ledger).toMatchObject({ rows: [], totals: { buyIn: 0, rebuys: 0, adjustments: 0, cashOut: 0, stack: 0, net: 0 }, jackpot: null, final: false, settlement: null, preview: [], hands: 0, endedAt: null });
     expect(cat.ledger!.timeline.map((e) => [e.kind, e.detail])).toEqual([["SESSION_STARTED", "NLH 1/2"]]);
     await sit(host, 1, 100, host);
     await sit(ben, 2, 150, host);
@@ -107,6 +107,8 @@ describe("session ledger", () => {
     await allUntil(all, (v) => v.ended, "ended");
     await host.until(() => host.ledger!.final, "final ledger");
     const fin = host.ledger!;
+    // E7: when it ended, for "Session ended · 22:47" and the duration.
+    expect(Date.parse(fin.endedAt!)).toBeGreaterThanOrEqual(Date.parse(fin.timeline[0]!.at));
     expect(row(fin, "Ben").seat).toBeNull();
     for (const r of fin.rows) expect(r.stack).toBe(0);
     expect(fin.rows.every((r) => r.cashOut > 0)).toBe(true);

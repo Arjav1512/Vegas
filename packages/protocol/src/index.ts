@@ -583,6 +583,8 @@ export interface LedgerView {
   readonly preview: readonly SettlementTransfer[] | null;
   /** Hands dealt so far (P7 tile). */
   readonly hands: number;
+  /** When the session ended (E7: "Session ended · 22:47", the duration); null while it runs. Optional (additive). */
+  readonly endedAt?: string | null;
 }
 
 // ---------------------------------------------------------------- validation

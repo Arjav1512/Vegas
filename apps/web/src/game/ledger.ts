@@ -157,6 +157,11 @@ export function sessionStart(l: LedgerView | null): number | null {
   return e ? Date.parse(e.at) : null;
 }
 
+/** When the session ended (E7); null while it runs. */
+export function sessionEnd(l: LedgerView | null): number | null {
+  return l?.endedAt ? Date.parse(l.endedAt) : null;
+}
+
 /** "2h 14m", "14m", "0m": a session's length. */
 export function formatDuration(ms: number): string {
   const m = Math.max(0, Math.floor(ms / 60_000));
