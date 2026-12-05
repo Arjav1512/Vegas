@@ -687,8 +687,10 @@ export function phoneGameLine(view: TableView): string | null {
   const v = view.hand?.variant ?? view.config.variant;
   const blinds = `${view.blinds.smallBlind}/${view.blinds.bigBlind}`;
   const me = view.seats.find((s) => s.seat === view.you.seat)?.player;
-  // E4: while you sit out, the line says so instead of the level.
-  if (me?.status === "SITTING_OUT") return `${v === "PLO4" ? "PLO" : v === "DBO" ? "Double board PLO" : v === "PIN" ? "Pineapple" : "NLH"} ${blinds} · you're sitting out`;
+  const game = `${v === "PLO4" ? "PLO" : v === "DBO" ? "Double board PLO" : v === "PIN" ? "Pineapple" : "NLH"} ${blinds}`;
+  // E4: while you sit out, the line says so instead of the level; E6: a watcher at a full table is "watching".
+  if (me?.status === "SITTING_OUT") return `${game} · you're sitting out`;
+  if (view.you.seat === null && view.seats.every((s) => s.player)) return `${game} · watching`;
   if (v === "PLO4") return `PLO ${blinds} · pot limit`;
   if (v === "DBO") return `Double board PLO ${blinds}`;
   if (v === "PIN" && view.discard) return `Pineapple ${blinds} · discard`;

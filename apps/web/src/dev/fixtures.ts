@@ -148,6 +148,32 @@ export function previewTable(): TableView {
   return s6(false);
 }
 
+/** E6: a watcher opens the link with all nine seats taken; Maya has bet 24 on the flop. */
+function e6(): TableView {
+  const base = baseView();
+  const folded = [5, 3, 9];
+  const hand: Hand = {
+    variant: "NLHE",
+    street: "FLOP",
+    status: "BETTING",
+    button: 9,
+    sbSeat: 1,
+    bbSeat: 2,
+    boards: [["Kh", "9s", "4d"]],
+    currentBet: 24,
+    potTotal: 108,
+    pots: [{ amount: 84, eligible: [1, 2, 4, 6, 7, 8] }],
+    toAct: 7,
+    seats: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((s) => handSeat(s, { folded: folded.includes(s), ...(s === 6 ? { streetContribution: 24, lastAction: "BET" as const } : {}) })),
+    result: null,
+    secondRun: null,
+    rabbit: null,
+    bombPot: false,
+    bounty: null,
+  };
+  return { ...base, you: watcher(base), hand, turn: null };
+}
+
 /** E4: the engine sat you out (two timeouts in a row); the hand goes on without you. */
 function e4(): TableView {
   const base = s6(false);
@@ -823,6 +849,7 @@ export const SCREENS: Record<string, ScreenFixture> = {
   P13AddChips: { view: s6(false), preAction: "checkFold", addChips: 200 },
   P14EndSession: { view: s6(false), preAction: "checkFold", endSession: { ...ledgerFixture(), timeline: [...ledgerFixture().timeline, { at: "2026-12-04T21:40:00.000Z", handNumber: 30, kind: "HAND_WON", alias: "sp_1", nickname: "Ari", amount: 712, by: null, reason: null, detail: "Straight, king high" }] } },
   E4SittingOut: { view: e4() },
+  E6TableFull: { view: e6() },
   E3Toasts: {
     view: s6(false),
     preAction: "checkFold",

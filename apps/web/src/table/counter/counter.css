@@ -161,6 +161,22 @@
   font: var(--type-body-s);
   text-align: center;
 }
+/* E6 phone: no You block, so the status starts at the top; the footnote goes under the action. */
+.t-phone-status.t-phone-status--top {
+  top: 12px;
+}
+.t-phone-status--top .c-status__line {
+  font: var(--type-body);
+}
+.t-phone-status--top .c-status__meta {
+  margin-top: var(--space-6);
+}
+.t-phone-action.t-phone-action--raised {
+  bottom: 42px;
+}
+.t-phone-footnote.t-phone-footnote--below {
+  margin: var(--space-6) 0 0;
+}
 /* E4 phone: the one-line You block leaves the status higher (title at 96 from the console top). */
 .t-phone-status.t-phone-status--away {
   top: 78px;

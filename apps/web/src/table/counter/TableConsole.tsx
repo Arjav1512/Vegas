@@ -164,19 +164,7 @@ function ConsoleContent(p: StateProps & { mode: ReturnType<typeof consoleMode> }
     case "viewing":
       return <ViewingConsole {...p} />;
     case "full":
-      return (
-        <Simple
-          {...p}
-          left={<YouBlock avatar={<Avatar size={72} variant="empty" />} who="Watching" />}
-          title="This table is full"
-          line="A seat button appears here when one opens."
-          action={
-            <Button size="l" block icon="chat" onClick={p.onChat}>
-              Open chat
-            </Button>
-          }
-        />
-      );
+      return <FullConsole {...p} />;
     default:
       return <BetweenConsole {...p} />;
   }
@@ -216,6 +204,51 @@ function Simple(p: StateProps & { left: ReactNode; title: string; kicker?: strin
             {p.foot && <ConsoleFootnote>{p.foot}</ConsoleFootnote>}
           </div>
         ) : null,
+      }}
+    />
+  );
+}
+
+/** E6: every seat is taken. Keep watching, Open chat; a seat button replaces this when one opens. */
+function FullConsole(p: TableConsoleProps) {
+  const n = p.view.seats.length;
+  const chat = (
+    <Button size="xl" block icon="chat" onClick={p.onChat}>
+      Open chat
+    </Button>
+  );
+  if (p.frame === "phone") {
+    return (
+      <Shell p={p}
+        cols={{
+          phone: (
+            <>
+              <div className="t-phone-status t-phone-status--top">
+                <ConsoleStatus title="This table is full" line={`All ${n} seats are taken. Keep watching, or ask in chat if anyone's leaving.`} meta={`${n} of ${n} seated`} />
+              </div>
+              <div className="t-phone-action t-phone-action--raised">
+                {chat}
+                <p className="c-footnote t-phone-footnote t-phone-footnote--below">A seat button appears when one opens up.</p>
+              </div>
+            </>
+          ),
+        }}
+      />
+    );
+  }
+  return (
+    <Shell p={p}
+      cols={{
+        // SPEC-GAP: E6 draws a seated player's block (name, stack, seat) for the watcher; the watcher has none, so the
+        // left column keeps the watching block.
+        left: <YouBlock avatar={<Avatar size={72} variant="empty" />} who="Watching" />,
+        mid: <ConsoleStatus kicker={`${n} of ${n} seated`} title="This table is full" line={`All ${n} seats are taken. You can keep watching, and ask in chat if anyone's leaving.`} />,
+        right: (
+          <div className="t-col-pad">
+            {chat}
+            <ConsoleFootnote>A seat button appears here when one opens up.</ConsoleFootnote>
+          </div>
+        ),
       }}
     />
   );
