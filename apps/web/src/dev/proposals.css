@@ -1,80 +1,197 @@
-/* Batch 2 proposal (dev gallery only): the best-hand display. Tokens only. Nothing here is used by the screens until
-   the owner approves. */
+/* Batch 2 proposal (dev gallery only): the best-hand display, revision 2. Tokens only. Nothing here is used by the
+   screens until the owner approves. */
 
-/* ---------------------------------------------------------------- Best hand (proposal) */
 .p-bh-grid {
   display: grid;
   gap: var(--space-12);
 }
 .p-bh-case {
   display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: start;
-  gap: var(--space-12);
+  gap: var(--space-6);
   padding: var(--space-10) var(--space-12);
   border: var(--border-hairline) solid var(--color-line);
   border-radius: var(--radius-card-l);
-  background: var(--color-surface1);
+  background: var(--color-bg);
 }
-.p-bh-case--phone {
+.p-bh-street,
+.p-bh-option,
+.p-bh-note {
+  margin: 0;
+  font: var(--type-caption);
+  color: var(--color-text3);
+}
+.p-bh-option {
+  margin-bottom: var(--space-4);
+  font: var(--type-overline);
+  letter-spacing: var(--type-overline-tracking);
+  text-transform: uppercase;
+}
+/* The board on the felt, cards in use lifted (room above for the lift). */
+.p-bh-felt {
+  justify-self: start;
+  padding: var(--space-12) var(--space-12) var(--space-8);
+  border-radius: var(--radius-card-l);
+  background: var(--felt-gradient);
+}
+.p-bh-felt--phone {
+  padding: var(--space-10) var(--space-6) var(--space-6);
+}
+.p-bh-options {
+  display: grid;
+  grid-template-columns: repeat(2, max-content);
+  gap: var(--space-12);
+}
+.p-bh-options--phone {
   grid-template-columns: 1fr;
-  width: 374px;
-  padding: var(--space-6);
-}
-.p-bh-hand {
-  display: flex;
-  align-items: flex-start;
   gap: var(--space-8);
+}
+
+/* Cards in use: the spec's lifted state (lift, 2 px accent ring, deep shadow) plus a second 2 px accent ring 2 px
+   out, so they read as "in use" at a glance on the board and in your hand. */
+.p-bh-case .c-card.is-lifted,
+.p-bh-case .c-card.is-used {
+  outline: var(--border-strong) solid var(--accent);
+  outline-offset: var(--space-1);
+  box-shadow: var(--shadow-card-lift);
+}
+.p-bh-case .c-card.is-used {
+  transform: translateY(calc(-1 * var(--space-3)));
+}
+
+/* Console left column, at real size. */
+.p-bh-mock {
+  position: relative;
+  box-sizing: border-box;
+  border: var(--border-hairline) solid var(--color-line);
+  border-radius: var(--layout-desktop-console-radius);
+  background: var(--color-surface1);
+  color: var(--color-text1);
+}
+/* Two cards: the cards and the info column side by side, the badge row under the cards spanning both. */
+.p-bh-mock--desktop {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-content: start;
+  gap: var(--space-6) var(--space-10);
+  width: 392px;
+  height: var(--layout-desktop-console-height);
+  padding: 26px var(--space-12) 0;
+}
+.p-bh-mock--desktop.p-bh-mock--four {
+  width: 420px;
+}
+.p-bh-mock--phone {
+  display: flex;
+  gap: var(--space-6);
+  width: var(--layout-phone-console-width);
+  height: 116px;
+  padding: 13px var(--space-6) 0;
+  border-radius: var(--layout-phone-console-radius);
 }
 .p-bh-cards {
   display: flex;
-  gap: var(--space-4);
+  gap: var(--space-5);
+}
+.p-bh-mock--four .p-bh-cards,
+.p-bh-mock--phone .p-bh-cards {
+  gap: var(--space-3);
+}
+.p-bh-mock--desktop.p-bh-mock--four {
+  grid-template-columns: 1fr;
+  gap: var(--space-6);
+}
+.p-bh-under {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.p-bh-rows {
+  grid-column: 1 / -1;
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+}
+.p-bh-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  white-space: nowrap;
 }
 .p-bh-info {
   display: grid;
   align-content: start;
-  gap: var(--space-3);
+  justify-items: start;
+  gap: var(--space-2);
+  min-width: 0;
 }
 .p-bh-stack {
-  font: var(--type-num-hero);
-  letter-spacing: var(--type-num-hero-tracking);
+  font: var(--type-num-stack);
+  letter-spacing: var(--type-num-stack-tracking);
 }
-.p-bh-case--phone .p-bh-stack {
+.p-bh-mock--four .p-bh-stack {
+  font: var(--type-num-l);
+}
+.p-bh-mock--phone .p-bh-stack {
   font: var(--type-num-stack-phone);
 }
-/* The ranking is the headline; the detail and the five cards sit under it. */
-.p-bh-rank {
+
+/* The ranking: a solid badge in the theme accent, the first thing to read (more prominent than the stack). */
+.p-bh-badge {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-6);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: var(--type-title-m);
+  letter-spacing: var(--type-title-m-tracking);
+  white-space: nowrap;
+}
+.p-bh-mock--four .p-bh-badge {
   font: var(--type-title-s);
   letter-spacing: var(--type-title-s-tracking);
-  color: var(--color-text1);
 }
-.p-bh-case--phone .p-bh-rank {
+.p-bh-mock--phone .p-bh-badge {
+  padding: 0 var(--space-4);
   font: var(--type-title-xs);
+}
+.p-bh-mock--phone.p-bh-mock--four .p-bh-badge {
+  font: var(--type-body-s);
+  font-weight: var(--font-weight-semibold);
+}
+.p-bh-badge__board {
+  font: var(--type-overline);
+  letter-spacing: var(--type-overline-tracking);
 }
 .p-bh-detail {
   font: var(--type-body-s);
   color: var(--color-text2);
 }
-.p-bh-five {
+
+/* Option A: the five as rank and suit text. */
+.p-bh-text {
   display: flex;
+  gap: var(--space-3);
+  font: var(--type-body);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text1);
+}
+.p-bh-text__card {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.p-bh-text__card.is-red {
+  color: var(--color-suit-red-on-dark);
+}
+.p-bh-text__suit {
+  width: 0.8em;
+  height: 0.8em;
+}
+.p-bh-mock--phone .p-bh-text {
   gap: var(--space-2);
-  margin-top: var(--space-2);
-}
-.p-bh-boardlabel {
-  font: var(--type-overline);
-  letter-spacing: var(--type-overline-tracking);
-  text-transform: uppercase;
-  color: var(--color-text3);
-}
-.p-bh-board {
-  display: grid;
-  gap: var(--space-4);
-}
-.p-bh-street {
-  font: var(--type-caption);
-  color: var(--color-text3);
-}
-.p-bh-boards {
-  display: grid;
-  gap: var(--space-8);
+  font: var(--type-body-s);
+  font-weight: var(--font-weight-semibold);
 }

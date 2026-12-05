@@ -341,15 +341,15 @@ function SettingsRows() {
 const SECTIONS: Section[] = [
   {
     id: "proposal-best-hand",
-    title: "PROPOSAL · Best-hand display (part 3)",
+    title: "PROPOSAL · Best-hand display (part 3), revision 2",
     spec: null,
     refs: [{ file: "S6PreActionsDesktop", crop: [120, 628, 420, 248], caption: "today: the label" }],
     gaps: [
-      "Proposal for approval: the ranking as the headline (title-s; title-xs on the phone), a detail line (body-s), and your best five cards as minis (seat-show minis: 26 x 34 desktop, 19 x 32 phone)",
-      "The cards in use get the existing 'used' accent outline on the board and in your hand; the others stay as they are (dimming them during play would make the board harder to read)",
-      "Omaha uses exactly two hole cards and three board cards; Pineapple counts after the discard; two boards show one result per board",
-      "Your own made hand only: never draws, odds or anyone else's hand. Before the flop it stays the label it is today (e.g. 'Pair of aces')",
-      "Data: the server would add your best five cards per board to your private view (computed by the engine evaluator); nothing is computed in the client",
+      "The ranking is a badge in the theme accent directly under your hole cards (title-m 22 on desktop, title-s for four cards, title-xs on the phone): accent tint 14 fill, accent 50 % border, pill radius",
+      "Phone: nothing fits under the cards (the status or raise sizing starts 18 px below), so the badge leads the info column beside them, above the stack",
+      "Cards in use: the spec's lifted state (lift, 2 px accent ring, deep shadow) plus a second 2 px accent ring 2 px out, on the board and in your hand; cards not in use stay flat",
+      "The five cards: A shows them as a compact rank-and-suit text row (body 15 semibold, suits in their card colours); B drops them and relies on the highlight. Larger minis do not fit the console's left column (five 44 px minis are 236 px; the info column is 128)",
+      "Your own made hand only, never draws, odds or anyone else's hand. Data: the server adds your best five per board to your private view (engine evaluator); nothing is computed in the client",
     ],
     desktop: () => <BestHandProposal />,
     phone: () => <BestHandProposal phone />,
