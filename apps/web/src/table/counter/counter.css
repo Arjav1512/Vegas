@@ -1285,3 +1285,14 @@ p.t-felt-note {
 .t-endsession__text {
   color: var(--color-text1);
 }
+
+/* E3 toasts: desktop stack at the table's top left (left 28, top 72), gap 8, newest on top. */
+.t-toasts {
+  position: absolute;
+  left: 28px;
+  top: 72px;
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}

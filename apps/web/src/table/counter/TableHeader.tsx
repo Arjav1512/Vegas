@@ -1,5 +1,6 @@
 // Table header (docs/design-system/components/header.md) and the Menu (screens/P1Menu.md), wired to the existing
 // table actions. Presentation plus local open/closed state only; every change goes out through `send` or callbacks.
+import { usePushToast } from "../toasts";
 import { blindsAtLevel, type TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { gameLabel, newHighHand, phoneGameLine } from "../../game/tableModel";
@@ -303,6 +304,7 @@ function TableMenu({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
+  const toast = usePushToast();
   const me = view.seats.find((s) => s.seat === view.you.seat)?.player;
   const away = me?.status === "SITTING_OUT";
   const invite = invitePath(view.tableId);
@@ -411,7 +413,10 @@ function TableMenu({
             icon: "link" as const,
             divider: true,
             onSelect: () =>
-              void copyText(location.origin + invite).then(setCopied),
+              void copyText(location.origin + invite).then((ok) => {
+                setCopied(ok);
+                if (ok) toast({ kind: "success", text: "Invite link copied" });
+              }),
           },
         ]
       : []),

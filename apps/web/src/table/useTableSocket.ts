@@ -14,10 +14,18 @@ type Reply = Extract<ServerMessage, { type: "ACK" | "REJECT" }>;
  * Connects to the table, says HELLO with this tab's guest token, keeps the latest server snapshot, and
  * reconnects with backoff (1, 2, 4 … 30 s). The server is the only source of table state.
  */
+export interface Notice {
+  readonly kind: "error" | "info" | "warning";
+  readonly text: string;
+}
+
 export function useTableSocket(tableId: string, guestToken: string) {
   const [view, setView] = useState<TableView | null>(null);
   const [status, setStatus] = useState<SocketStatus>("connecting");
-  const [notice, setNotice] = useState<string | null>(null);
+  // E3: errors (rejections, failures) become persistent error toasts; server notices hide after a few seconds.
+  const [notice, setNotice] = useState<Notice | null>(null);
+  /** Intents whose rejection the sender reports itself (chat shows "Message didn't send" with Retry). */
+  const quiet = useRef(new Set<string>());
   const [pending, setPending] = useState(false);
   const [reactions, setReactions] = useState<LiveReaction[]>([]);
   const [ledger, setLedger] = useState<LedgerView | null>(null);
@@ -61,7 +69,8 @@ export function useTableSocket(tableId: string, guestToken: string) {
           }
           case "ACK":
           case "REJECT": {
-            if (msg.type === "REJECT") setNotice(messageFor(msg.code, msg.message));
+            if (msg.type === "REJECT" && !quiet.current.delete(msg.intentId)) setNotice({ kind: "error", text: messageFor(msg.code, msg.message) });
+            quiet.current.delete(msg.intentId);
             waiters.current.get(msg.intentId)?.(msg);
             waiters.current.delete(msg.intentId);
             break;
@@ -74,7 +83,7 @@ export function useTableSocket(tableId: string, guestToken: string) {
             break;
           }
           case "NOTICE":
-            setNotice(msg.text);
+            setNotice({ kind: msg.tone === "warn" ? "warning" : "info", text: msg.text });
             break;
           case "LEDGER":
             setLedger(msg.ledger);
@@ -92,7 +101,7 @@ export function useTableSocket(tableId: string, guestToken: string) {
             } else if (msg.code === "REMOVED") {
               stopped = true;
               setStatus("removed");
-            } else setNotice(messageFor(msg.code, msg.message));
+            } else setNotice({ kind: "error", text: messageFor(msg.code, msg.message) });
             break;
         }
       };
@@ -120,13 +129,14 @@ export function useTableSocket(tableId: string, guestToken: string) {
     };
   }, [tableId, guestToken]);
 
-  const send = useCallback((msg: IntentInput): Promise<Reply> => {
+  const send = useCallback((msg: IntentInput, opts?: { quiet?: boolean }): Promise<Reply> => {
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN) {
-      setNotice("Reconnecting… try again in a moment.");
+      if (!opts?.quiet) setNotice({ kind: "error", text: "Reconnecting… try again in a moment." });
       return Promise.resolve({ type: "REJECT", intentId: "", code: "INTERNAL", message: "Not connected." });
     }
     const intentId = randomId();
+    if (opts?.quiet) quiet.current.add(intentId);
     setPending(true);
     return new Promise<Reply>((resolve) => {
       waiters.current.set(intentId, (r) => {

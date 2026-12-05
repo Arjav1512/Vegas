@@ -26,6 +26,7 @@ import { HandLog } from "./HandLog";
 import { ActionBanner } from "../ui/panels";
 import { lastAction } from "../game/handlog";
 import { sessionStart } from "../game/ledger";
+import { PhoneToast, ToastProvider, ToastStack, useToastStack } from "./toasts";
 import { unreadCount } from "../game/feed";
 import { useTableSocket } from "./useTableSocket";
 
@@ -74,11 +75,14 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
   }, [yourTurn]);
   const now = useClock(serverNow, 250);
 
+  // E3: every notice from the socket becomes a toast (errors stay until dismissed).
+  const toasts = useToastStack();
+  const { push: pushToast } = toasts;
   useEffect(() => {
     if (!notice) return;
-    const id = setTimeout(clearNotice, 3500);
-    return () => clearTimeout(id);
-  }, [notice, clearNotice]);
+    pushToast(notice);
+    clearNotice();
+  }, [notice, clearNotice, pushToast]);
 
   if (status === "removed") {
     return (
@@ -115,7 +119,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
   const openPanel = (p: Panel) => setPanel((cur) => (cur === p ? null : p));
   const unread = panel === "chat" ? 0 : unreadCount(chat, seenChat, view.you.alias);
   return (
-    <>
+    <ToastProvider value={pushToast}>
       <CounterTable
         view={view}
         fit={fit}
@@ -137,9 +141,11 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
           requestsCollapsed: approvalCollapsed,
           onRequests: () => setApprovalCollapsed(false),
           since: sessionStart(ledger),
+          toast: fit.frame === "phone" ? <PhoneToast toasts={toasts.toasts} onDismiss={toasts.dismiss} /> : undefined,
         }}
         notices={
           <>
+            {fit.frame === "desktop" && <ToastStack toasts={toasts.toasts} onDismiss={toasts.dismiss} />}
             {/* SPEC-GAP: a seat request and a new high hand at once are not drawn; the request wins the slot. */}
             {view.requests.length + view.chipRequests.length > 0 ? <HostApproval view={view} frame={fit.frame} send={send} collapsed={approvalCollapsed} onCollapse={() => setApprovalCollapsed(true)} /> : <HighHand view={view} frame={fit.frame} />}
           </>
@@ -219,12 +225,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
           }}
         />
       )}
-      {notice && (
-        <div className="toast" role="alert" onClick={clearNotice}>
-          {notice}
-        </div>
-      )}
-    </>
+    </ToastProvider>
   );
 }
 

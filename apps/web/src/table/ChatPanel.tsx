@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Frame } from "../game/seating";
 import { ChatBubble, ChatReadOnly, Composer, SystemLine } from "../ui/content";
 import { FloatPanel, PanelRail, Sheet } from "../ui/panels";
+import { usePushToast } from "./toasts";
 import { useFloatCollapse } from "./useFloatCollapse";
 import type { useTableSocket } from "./useTableSocket";
 
@@ -26,6 +27,7 @@ export function whyNot(view: TableView): string {
 export function ChatPanel({ view, messages, send, frame, docked, unread, onClose, onTakeSeat, onSeen }: { view: TableView; messages: readonly ChatMessage[]; send: Send; frame: Frame; docked: boolean; unread: number; onClose: () => void; onTakeSeat: () => void; onSeen?: ((id: string | null) => void) | undefined }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const toast = usePushToast();
   const end = useRef<HTMLLIElement>(null);
   const { collapsed, expand } = useFloatCollapse(view, frame, docked);
   useEffect(() => {
@@ -39,13 +41,18 @@ export function ChatPanel({ view, messages, send, frame, docked, unread, onClose
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
   if (collapsed) return <PanelRail icon="chat" label="Chat" unread={unread || undefined} onExpand={expand} style={{ position: "fixed", right: 12, top: 72 }} />;
+  // E3: a message that fails says so in an error toast with Retry; the text stays in the composer meanwhile.
+  const post = async (t: string): Promise<void> => {
+    setBusy(true);
+    const r = await send({ type: "CHAT", text: t }, { quiet: true });
+    setBusy(false);
+    if (r.type === "ACK") setText((cur) => (cur.trim() === t ? "" : cur));
+    else toast({ kind: "error", text: "Message didn't send", action: { label: "Retry", onClick: () => void post(t) } });
+  };
   const submit = async () => {
     const t = text.trim();
     if (!t || busy) return;
-    setBusy(true);
-    const r = await send({ type: "CHAT", text: t });
-    setBusy(false);
-    if (r.type === "ACK") setText("");
+    await post(t);
   };
   const reason = whyNot(view);
   const seated = view.seats.filter((s) => s.player).length;

@@ -38,7 +38,7 @@ test("Players tab: edit a stack with a reason, make a co-host, remove a player",
   await edit.getByRole("radio", { name: "Other" }).click();
   await edit.getByLabel("Note").fill("Paid in cash");
   await edit.getByRole("button", { name: "Save · +50" }).click();
-  await expect(ben.page.getByRole("alert")).toContainText("Ana set Ben's stack from 200 to 250 (Paid in cash).");
+  await expect(ben.page.getByRole("status").filter({ hasText: "Ana set Ben's stack from 200 to 250 (Paid in cash)." })).toBeVisible();
   await expect(playerItem(ana.page, "Ben")).toContainText("250");
 
   // Make Cat a co-host: Cat now manages players, but has no co-host or End session powers.

@@ -371,20 +371,6 @@ input[type="range"] {
   border-radius: 999px;
 }
 
-.toast {
-  position: fixed;
-  left: 50%;
-  bottom: 150px;
-  transform: translateX(-50%);
-  z-index: 70;
-  background: #2a1d20;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: var(--text-primary);
-  padding: 12px 18px;
-  border-radius: 14px;
-  max-width: 90vw;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-}
 
 /* The table is scaled in script to fit this area exactly (TableArea, useFitScale): seats and plates never leave it. */
 .table-area {

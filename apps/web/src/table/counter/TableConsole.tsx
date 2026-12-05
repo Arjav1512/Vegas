@@ -1,6 +1,7 @@
 // Your console (docs/design-system/components/console.md): hand panel, status, pre-actions or your-turn controls, and
 // the other console states (waiting room, viewing, between hands, after the hand, sitting out). Game rules stay in the
 // server and in lib/ and game/ modules; this file holds only local UI state (chosen pre-action, raise amount).
+import { usePushToast } from "../toasts";
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { anchorSeat, type Frame } from "../../game/seating";
@@ -978,10 +979,15 @@ function BetweenConsole(p: StateProps) {
 /** S4 / S5: the invite link with Copy (icon-only on phone). */
 function InviteLink({ view, phone }: { view: TableView; phone: boolean }) {
   const [copied, setCopied] = useState(false);
+  const toast = usePushToast();
   const invite = invitePath(view.tableId);
   if (!invite) return null;
   const link = location.origin + invite;
-  const copy = () => void copyText(link).then(setCopied);
+  const copy = () =>
+    void copyText(link).then((ok) => {
+      setCopied(ok);
+      if (ok) toast({ kind: "success", text: "Invite link copied" });
+    });
   return (
     <Field
       label="Invite link"

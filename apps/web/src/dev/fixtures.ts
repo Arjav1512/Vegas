@@ -712,6 +712,8 @@ export interface ScreenFixture {
   readonly reactions?: { readonly tray: boolean; readonly seats: ReadonlyArray<[number, string]> };
   /** P13: the add-chips dialog open with this amount. */
   readonly addChips?: number;
+  /** E3: toasts showing, newest first (the phone shows the first in the header slot). */
+  readonly toasts?: readonly { id: number; kind: "success" | "info" | "warning" | "error"; text: string; action?: { label: string; onClick: () => void } }[];
   /** P14: the end-session dialog open, with this ledger. */
   readonly endSession?: LedgerView;
   /** P2: presets saved in this browser. */
@@ -808,6 +810,15 @@ export const SCREENS: Record<string, ScreenFixture> = {
   P12Reactions: { view: s6(false), preAction: "checkFold", reactions: { tray: true, seats: [[3, "🔥"], [8, "😂"]] } },
   P13AddChips: { view: s6(false), preAction: "checkFold", addChips: 200 },
   P14EndSession: { view: s6(false), preAction: "checkFold", endSession: { ...ledgerFixture(), timeline: [...ledgerFixture().timeline, { at: "2026-12-04T21:40:00.000Z", handNumber: 30, kind: "HAND_WON", alias: "sp_1", nickname: "Ari", amount: 712, by: null, reason: null, detail: "Straight, king high" }] } },
+  E3Toasts: {
+    view: s6(false),
+    preAction: "checkFold",
+    toasts: [
+      { id: 1, kind: "success", text: "Invite link copied" },
+      { id: 2, kind: "info", text: "Blinds go up to 3/6 next hand" },
+      { id: 3, kind: "error", text: "Message didn't send", action: { label: "Retry", onClick: () => undefined } },
+    ],
+  },
   P1Menu: { view: { ...s6(false), requests: [{ alias: "sp_k", nickname: "Kabir", seat: 4, stack: 200, away: false }] }, preAction: "checkFold", menu: true },
   H10HighHand: { view: highHand() },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },
