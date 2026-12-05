@@ -193,9 +193,31 @@
   left: 900px;
   top: 62px;
 }
+/* P12 phone: the tray is a bottom sheet from y 590 with a handle. */
 .t-react--phone {
-  left: 8px;
+  left: 0;
+  right: 0;
   top: 590px;
+  bottom: 0;
+}
+.t-react--phone .c-tray {
+  width: auto;
+  height: 100%;
+  padding: var(--space-10) var(--space-8) var(--space-8);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+  border-bottom: 0;
+  position: relative;
+}
+.t-react--phone .c-tray::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  width: 36px;
+  height: 4px;
+  margin-left: -18px;
+  border-radius: var(--radius-pill);
+  background: var(--color-handle-bar);
 }
 .t-dialog-text {
   margin: 0;

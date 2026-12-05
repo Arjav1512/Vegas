@@ -221,7 +221,7 @@ export function createApp(deps: AppDeps): App {
         return;
       }
       if (msg.type === "REACT") {
-        const r = session.table.react(session.alias, msg.emoji);
+        const r = session.table.react(session.alias, "phrase" in msg ? { phrase: msg.phrase } : { emoji: msg.emoji });
         if (!r.ok) send({ type: "ERROR", code: r.code, message: r.message });
         return;
       }

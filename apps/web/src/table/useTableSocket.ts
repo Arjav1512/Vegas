@@ -1,4 +1,4 @@
-import type { ChatMessage, ClientMessage, LedgerView, LogLine, Reaction, ServerMessage, TableView } from "@vegas/protocol";
+import type { ChatMessage, ClientMessage, LedgerView, LogLine, QuickPhrase, Reaction, ServerMessage, TableView } from "@vegas/protocol";
 import { CHAT_KEEP, LOG_KEEP, mergeFeed } from "../game/feed";
 import type { LiveReaction } from "./Effects";
 import { play } from "../lib/sound";
@@ -67,7 +67,7 @@ export function useTableSocket(tableId: string, guestToken: string) {
             break;
           }
           case "REACTION": {
-            const r: LiveReaction = { id: `${msg.id}-${Date.now()}`, seat: msg.seat, emoji: msg.emoji };
+            const r: LiveReaction = { id: `${msg.id}-${Date.now()}`, seat: msg.seat, ...("phrase" in msg ? { phrase: msg.phrase } : { emoji: msg.emoji }) };
             setReactions((list) => [...list.slice(-12), r]);
             play("reaction");
             setTimeout(() => setReactions((list) => list.filter((x) => x.id !== r.id)), 2600);
@@ -137,9 +137,9 @@ export function useTableSocket(tableId: string, guestToken: string) {
     });
   }, []);
 
-  const react = useCallback((emoji: Reaction) => {
+  const react = useCallback((r: { emoji: Reaction } | { phrase: QuickPhrase }) => {
     const ws = wsRef.current;
-    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "REACT", emoji } satisfies ClientMessage));
+    if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "REACT", ...r } as ClientMessage));
   }, []);
 
   /** Server time now, corrected by the measured clock offset (UI-003). */

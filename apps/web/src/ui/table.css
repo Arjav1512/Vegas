@@ -277,7 +277,7 @@
 }
 /* Folded: the seat dims to .38; the dealer button stays readable (S6: Ollie folded, dealer button bright). */
 /* H8: the "−5" bounty pill under a folded seat stays bright. */
-.c-seat--folded > :not(.c-seat__dealer):not(.c-seat__under) {
+.c-seat--folded > :not(.c-seat__dealer):not(.c-seat__under):not(.c-seat__reaction) {
   opacity: 0.38;
 }
 .c-seat--away .c-seat__name,
@@ -328,6 +328,17 @@
 .c-bubble--phone {
   width: 38px;
   height: 38px;
+}
+.c-bubble--text {
+  width: auto;
+  padding: 0 var(--space-6);
+  white-space: nowrap;
+  font: 600 14px/20px var(--font-sans);
+  color: var(--color-text1);
+}
+.c-bubble--text.c-bubble--phone {
+  padding: 0 var(--space-5);
+  font-size: 13px;
 }
 @keyframes c-bubble {
   from {
@@ -397,7 +408,8 @@
   border-color: var(--accent);
   box-shadow: var(--shadow-plate-acting);
 }
-.c-plate--folded > :not(.c-plate__dealer) {
+/* A folded player's reaction stays bright (P12). */
+.c-plate--folded > :not(.c-plate__dealer):not(.c-plate__reaction) {
   opacity: 0.42;
 }
 .c-plate--away {

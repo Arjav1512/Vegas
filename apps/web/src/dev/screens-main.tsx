@@ -15,6 +15,7 @@ import { LedgerPanel } from "../table/LedgerPanel";
 import { HandLog } from "../table/HandLog";
 import { ChatPanel } from "../table/ChatPanel";
 import { ActionBanner } from "../ui/panels";
+import { REACTION_CHARS, ReactionTray } from "../ui/content";
 import { PlayersPanel } from "../table/counter/PlayersPanel";
 import { StackEditor } from "../table/counter/EditStack";
 import { frameSize, type Frame } from "../game/seating";
@@ -46,8 +47,9 @@ createRoot(root).render(
         reconnecting={fx.reconnecting ?? false}
         onRetry={noop}
         onResume={noop}
-        overlay={fx.seatRequest ? <SeatRequest view={fx.view} seat={fx.seatRequest} frame={frame} onClose={noop} send={send} /> : undefined}
-        header={{ send, unread: 0, open: null, onPanel: noop, onAddChips: noop, onReactions: noop, reactionsOpen: false, onEndSession: noop, requestsCollapsed: fx.approvalCollapsed ?? false, onRequests: noop, initialMenuOpen: fx.menu }}
+        reactions={fx.reactions ? new Map(fx.reactions.seats.map(([seat, ch]) => [seat, { emoji: REACTION_CHARS[ch]!, label: ch }])) : undefined}
+        overlay={fx.reactions?.tray ? <div className={`t-react t-react--${frame}`}><ReactionTray onReact={noop} onPhrase={noop} /></div> : fx.seatRequest ? <SeatRequest view={fx.view} seat={fx.seatRequest} frame={frame} onClose={noop} send={send} /> : undefined}
+        header={{ send, unread: 0, open: null, onPanel: noop, onAddChips: noop, onReactions: noop, reactionsOpen: fx.reactions?.tray ?? false, onEndSession: noop, requestsCollapsed: fx.approvalCollapsed ?? false, onRequests: noop, initialMenuOpen: fx.menu }}
         notices={fx.view.requests.length + fx.view.chipRequests.length > 0 ? <HostApproval view={fx.view} frame={frame} send={send} collapsed={fx.approvalCollapsed ?? false} onCollapse={noop} /> : <HighHand view={fx.view} frame={frame} />}
         effects={
           fx.banner ? (

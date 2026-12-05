@@ -1,8 +1,7 @@
 import { chipBreakdown } from "../lib/chips";
-import type { Reaction } from "@vegas/protocol";
+import type { QuickPhrase, Reaction } from "@vegas/protocol";
 import { useLayoutEffect, useRef } from "react";
 import type { Flight, FloatLabel } from "../lib/cuePlan";
-import type { Point } from "../lib/layout";
 
 /** Chips and cards in flight between seats, bet spots and the pot (Web Animations API). */
 export function FlightLayer({ planKey, flights, labels }: { planKey: number; flights: readonly Flight[]; labels: readonly FloatLabel[] }) {
@@ -97,24 +96,8 @@ export function ChipStack({ amount }: { amount: number }) {
 export interface LiveReaction {
   readonly id: string;
   readonly seat: number;
-  readonly emoji: Reaction;
+  /** One of the eight emoji, or a quick phrase (P12, NEW). */
+  readonly emoji?: Reaction | undefined;
+  readonly phrase?: QuickPhrase | undefined;
 }
 
-/** Reactions float up from the sender's seat for everyone (design.md §4.13). */
-export function ReactionLayer({ reactions, positions }: { reactions: readonly LiveReaction[]; positions: ReadonlyMap<number, Point> }) {
-  return (
-    <div className="fx-layer" aria-live="polite">
-      {reactions.map((r) => {
-        const p = positions.get(r.seat);
-        if (!p) return null;
-        return (
-          <div key={r.id} className="reaction" style={{ left: `${p.x}%`, top: `${p.y}%` }}>
-            <span role="img" aria-label={`Reaction ${r.emoji}`}>
-              {r.emoji}
-            </span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}

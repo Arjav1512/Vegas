@@ -7,7 +7,7 @@ import { anchorSeat, betCenter, consoleCenter, seatSlots, slotCenter, type Frame
 import { bets, boardModel, bountyModel, gameLabel, potModel, seatModel, shortHandName, winnings } from "../../game/tableModel";
 import { LAYOUT } from "../../styles/tokens";
 import { BetChip, Board, ChipTrail } from "../../ui/cards";
-import { Pot, Seat, SeatPlate, TableFelt } from "../../ui/table";
+import { Pot, Seat, SeatPlate, TableFelt, type SeatReaction } from "../../ui/table";
 import { BountyPill } from "../../ui/content";
 import { Jackpot } from "./Jackpot";
 import { PausedCard, ReconnectingBanner } from "../../ui/panels";
@@ -28,6 +28,8 @@ export interface CounterTableProps {
   readonly effects?: ReactNode;
   /** Popovers anchored in stage coordinates (reactions tray, seat request). */
   readonly overlay?: ReactNode;
+  /** Reactions showing now, by seat (P12): beside the reacting seat. */
+  readonly reactions?: ReadonlyMap<number, SeatReaction> | undefined;
   /** Notice cards in stage coordinates (host approval). */
   readonly notices?: ReactNode;
   /** S8: the connection dropped; the banner offers Retry and the console dims. */
@@ -61,7 +63,7 @@ function at(x: number, y: number, extra?: CSSProperties): CSSProperties {
   return { position: "absolute", left: x, top: y, ...extra };
 }
 
-export function CounterTable({ view, fit, now, header, console: consoleProps, onPickSeat, effects, overlay, notices, selectedSeat, reconnecting, onRetry, onResume }: CounterTableProps) {
+export function CounterTable({ view, fit, now, header, console: consoleProps, onPickSeat, effects, overlay, reactions, notices, selectedSeat, reconnecting, onRetry, onResume }: CounterTableProps) {
   const frame: Frame = fit.frame;
   const phone = frame === "phone";
   const anchor = anchorSeat(view);
@@ -136,6 +138,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
             used: m.used,
             // H8: the phone shows the bounty total only, so folded seats drop their "−5".
             pill: phone && m.state === "folded" ? undefined : m.pill,
+            reaction: reactions?.get(seat),
             onClick: pick,
             selected: selectedSeat === seat,
           } as const;

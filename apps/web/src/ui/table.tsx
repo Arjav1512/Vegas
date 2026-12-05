@@ -131,7 +131,7 @@ export interface SeatProps {
   /** Indexes of cards that played in the winning hand (rise 8). */
   readonly used?: readonly number[] | undefined;
   readonly pill?: { readonly text: string; readonly variant: PillVariant } | undefined;
-  readonly reaction?: EmojiName | undefined;
+  readonly reaction?: SeatReaction | undefined;
   readonly onClick?: (() => void) | undefined;
   /** Seat request open for this seat: accent ring 64 + 6px tint halo (seat-request.md). */
   readonly selected?: boolean | undefined;
@@ -204,7 +204,7 @@ export function Seat(props: SeatProps) {
       {dealer && <DealerButton className="c-seat__dealer" />}
       {reaction && (
         <span className="c-seat__reaction">
-          <ReactionBubble emoji={reaction} />
+          <ReactionBubble reaction={reaction} />
         </span>
       )}
     </>
@@ -224,10 +224,19 @@ export function Seat(props: SeatProps) {
   );
 }
 
-export function ReactionBubble({ emoji, phone }: { readonly emoji: EmojiName; readonly phone?: boolean | undefined }) {
+/** A seat's reaction: a Fluent emoji, or a quick phrase as a short pill (P12; SPEC-GAP: the phrase bubble is not drawn). */
+export type SeatReaction = { readonly emoji: EmojiName; readonly label: string } | { readonly text: string };
+
+export function ReactionBubble({ reaction, phone }: { readonly reaction: SeatReaction; readonly phone?: boolean | undefined }) {
+  if ("text" in reaction)
+    return (
+      <span className={cx("c-bubble", "c-bubble--text", phone && "c-bubble--phone")} role="status" aria-label={`Reaction: ${reaction.text}`}>
+        {reaction.text}
+      </span>
+    );
   return (
-    <span className={cx("c-bubble", phone && "c-bubble--phone")}>
-      <Emoji name={emoji} size={phone ? 22 : 28} />
+    <span className={cx("c-bubble", phone && "c-bubble--phone")} role="img" aria-label={`Reaction ${reaction.label}`}>
+      <Emoji name={reaction.emoji} size={phone ? 22 : 28} />
     </span>
   );
 }
@@ -283,7 +292,7 @@ export function SeatPlate(props: SeatPlateProps) {
       {dealer && <DealerButton phone className="c-plate__dealer" />}
       {reaction && (
         <span className="c-plate__reaction">
-          <ReactionBubble emoji={reaction} phone />
+          <ReactionBubble reaction={reaction} phone />
         </span>
       )}
     </>

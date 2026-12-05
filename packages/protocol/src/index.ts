@@ -110,6 +110,9 @@ export type ActionKind = "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN";
 /** The table reactions (PRD RQ-71): the Fluent emoji set of the Counter design, in tray order. */
 export const REACTIONS = ["👍", "😂", "😮", "😭", "🔥", "👏", "🙏", "🤡"] as const;
 export type Reaction = (typeof REACTIONS)[number];
+/** Quick phrases in the reactions tray (P12, NEW): a fixed list, never free text. */
+export const QUICK_PHRASES = ["Nice hand", "GG", "Unlucky", "Ship it"] as const;
+export type QuickPhrase = (typeof QUICK_PHRASES)[number];
 /** Minimum gap between two reactions from the same player. */
 export const REACTION_COOLDOWN_MS = 2000;
 
@@ -133,6 +136,7 @@ export type ClientMessage =
   | { readonly type: "HELLO"; readonly tableId: string; readonly guestToken: string }
   | { readonly type: "PING"; readonly t: number }
   | { readonly type: "REACT"; readonly emoji: Reaction }
+  | { readonly type: "REACT"; readonly phrase: QuickPhrase }
   | { readonly type: "REQUEST_SEAT"; readonly intentId: string; readonly seat: number; readonly nickname: string; readonly stack: number; readonly away: boolean }
   | { readonly type: "CANCEL_SEAT_REQUEST"; readonly intentId: string }
   | { readonly type: "ANSWER_SEAT_REQUEST"; readonly intentId: string; readonly alias: string; readonly accept: boolean; readonly stack?: number; readonly autoApprove?: boolean }
@@ -493,6 +497,7 @@ export type ServerMessage =
   | { readonly type: "ERROR"; readonly code: ErrorCode; readonly message: string }
   | { readonly type: "PONG"; readonly t: number; readonly serverNow: number }
   | { readonly type: "REACTION"; readonly id: string; readonly seat: number; readonly emoji: Reaction }
+  | { readonly type: "REACTION"; readonly id: string; readonly seat: number; readonly phrase: QuickPhrase }
   | { readonly type: "NOTICE"; readonly text: string; readonly tone: "info" | "warn" }
   | { readonly type: "LEDGER"; readonly ledger: LedgerView }
   /** Chat and system notices: the full recent list (replace) or new lines to append. */
@@ -686,6 +691,12 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       return { ok: true, value: { type: "PING", t: data.t } };
     }
     case "REACT": {
+      if (data.phrase !== undefined) {
+        const e = check(["phrase"]);
+        if (e) return fail(e);
+        if (!(QUICK_PHRASES as readonly unknown[]).includes(data.phrase)) return fail("unknown phrase");
+        return { ok: true, value: { type: "REACT", phrase: data.phrase as QuickPhrase } };
+      }
       const e = check(["emoji"]);
       if (e) return fail(e);
       if (!(REACTIONS as readonly unknown[]).includes(data.emoji)) return fail("unknown reaction");

@@ -1,4 +1,4 @@
-import { REACTION_COOLDOWN_MS, type Reaction, type TableView } from "@vegas/protocol";
+import { REACTION_COOLDOWN_MS, type QuickPhrase, type Reaction, type TableView } from "@vegas/protocol";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { planCues, type Plan } from "../lib/cuePlan";
 import { getPrefs, speedFactor, usePrefs } from "../lib/prefs";
@@ -17,7 +17,8 @@ import { CenterCard } from "./CenterCard";
 import { HostApproval } from "./counter/HostApproval";
 import { HighHand } from "./counter/HighHand";
 import { SeatRequest } from "./counter/SeatRequest";
-import { FlightLayer, ReactionLayer } from "./Effects";
+import { FlightLayer, type LiveReaction } from "./Effects";
+import type { SeatReaction } from "../ui/table";
 import { REACTION_CHARS, ReactionTray as NewReactionTray } from "../ui/content";
 import { LedgerPanel } from "./LedgerPanel";
 import { SettingsWindow } from "./SettingsWindow";
@@ -147,7 +148,6 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
         effects={
           <>
             {plan && <FlightLayer planKey={planKey} flights={plan.flights} labels={plan.labels} />}
-            <ReactionLayer reactions={reactions} positions={positions} />
             {banner && (
               <div key={banner.key} className={`t-banner t-banner--${fit.frame}`}>
                 <ActionBanner name={banner.name} text={banner.text} phone={fit.frame === "phone"} />
@@ -155,18 +155,23 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
             )}
           </>
         }
+        reactions={seatReactions(reactions)}
         overlay={
           sitSeat !== null ? (
             <SeatRequest view={view} seat={sitSeat} frame={fit.frame} onClose={() => setSitSeat(null)} send={send} />
           ) : reactOpen && view.you.seat !== null ? (
-            // Quick phrases come with P12 (they need a new message); the tray shows the eight Fluent emoji.
+            // P12: the eight Fluent emoji and the quick phrases (NEW).
             <div className={`t-react t-react--${fit.frame}`}>
               <NewReactionTray
-                phrases={false}
                 cooling={cooling}
                 onReact={(name) => {
                   const ch = Object.entries(REACTION_CHARS).find(([, n]) => n === name)?.[0];
-                  if (ch) react(ch as Reaction);
+                  if (ch) react({ emoji: ch as Reaction });
+                  setCooling(true);
+                  setReactOpen(false);
+                }}
+                onPhrase={(p) => {
+                  react({ phrase: p as QuickPhrase });
                   setCooling(true);
                   setReactOpen(false);
                 }}
@@ -357,4 +362,17 @@ function Announcer({ view }: { view: TableView }) {
       {text}
     </div>
   );
+}
+
+/** The newest reaction per seat (P12), as the seat's bubble. */
+function seatReactions(list: readonly LiveReaction[]): ReadonlyMap<number, SeatReaction> {
+  const out = new Map<number, SeatReaction>();
+  for (const r of list) {
+    if (r.phrase) out.set(r.seat, { text: r.phrase });
+    else if (r.emoji) {
+      const name = REACTION_CHARS[r.emoji];
+      if (name) out.set(r.seat, { emoji: name, label: r.emoji });
+    }
+  }
+  return out;
 }

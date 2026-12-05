@@ -989,7 +989,7 @@ const SECTIONS: Section[] = [
           <Seat state="in" name="Leo" stack={265} backs={3} pill={{ text: "Choosing", variant: "label" }} />
         </Cell>
         <Cell label="reaction">
-          <Seat state="in" name="Priya" stack={96} backs={2} reaction="tears-of-joy" />
+          <Seat state="in" name="Priya" stack={96} backs={2} reaction={{ emoji: "tears-of-joy", label: "😂" }} />
         </Cell>
         <Cell label="bounty payer">
           <Seat state="folded" name="Sam" stack={240} pill={{ text: signed(-5), variant: "neutral" }} />
@@ -1039,7 +1039,7 @@ const SECTIONS: Section[] = [
           <SeatPlate state="in" name="Ollie" stack={150} dealer backs={2} />
         </Cell>
         <Cell label="reaction">
-          <SeatPlate state="in" name="Raj" stack={702} backs={2} reaction="fire" />
+          <SeatPlate state="in" name="Raj" stack={702} backs={2} reaction={{ emoji: "fire", label: "🔥" }} />
         </Cell>
       </div>
     ),

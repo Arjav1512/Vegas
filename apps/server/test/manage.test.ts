@@ -210,13 +210,27 @@ describe("reactions", () => {
     await sit(ben, 2, 100, host);
     const react = (emoji: "🔥" | "👏") => ben.sendRaw({ type: "REACT", emoji });
     react("🔥");
-    await host.until(() => host.frames.some((f) => f.type === "REACTION" && f.emoji === "🔥" && f.seat === 2), "first reaction");
+    await host.until(() => host.frames.some((f) => f.type === "REACTION" && "emoji" in f && f.emoji === "🔥" && f.seat === 2), "first reaction");
     srv.time.advance(1800); // the client waited its 2 s, but this frame arrived 200 ms early
     react("👏");
-    await host.until(() => host.frames.some((f) => f.type === "REACTION" && f.emoji === "👏"), "second reaction");
+    await host.until(() => host.frames.some((f) => f.type === "REACTION" && "emoji" in f && f.emoji === "👏"), "second reaction");
     srv.time.advance(500);
     react("🔥");
     await ben.until(() => ben.frames.some((f) => f.type === "ERROR" && f.code === "RATE_LIMITED"), "too soon");
+  });
+
+  it("quick phrases (P12, NEW): a fixed list, same cooldown as emoji", async () => {
+    const { host, others } = await table(["Ben"]);
+    const [ben] = others as [TestClient];
+    await sit(host, 1, 100, host);
+    await sit(ben, 2, 100, host);
+    ben.sendRaw({ type: "REACT", phrase: "GG" });
+    await host.until(() => host.frames.some((f) => f.type === "REACTION" && "phrase" in f && f.phrase === "GG" && f.seat === 2), "phrase");
+    ben.sendRaw({ type: "REACT", phrase: "Ship it" });
+    await ben.until(() => ben.frames.some((f) => f.type === "ERROR" && f.code === "RATE_LIMITED"), "too soon");
+    srv.time.advance(2_100);
+    ben.sendRaw({ type: "REACT", phrase: "you all stink" });
+    await ben.until(() => ben.frames.some((f) => f.type === "ERROR" && f.code !== "RATE_LIMITED"), "free text refused");
   });
 });
 

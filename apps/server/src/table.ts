@@ -31,7 +31,7 @@ import {
   type Rng,
   type RuleErrorCode,
 } from "@vegas/engine";
-import type { ChatMessage, Cue, ErrorCode, IntentMessage, LegalView, LogLine, ParticipantView, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, TableView, TableSettings } from "@vegas/protocol";
+import type { ChatMessage, Cue, ErrorCode, IntentMessage, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, TableView, TableSettings } from "@vegas/protocol";
 import { IMMEDIATE_SETTINGS, PROTOCOL_VERSION, REACTION_COOLDOWN_MS } from "@vegas/protocol";
 import { blindsAtLevel, levelAt, type Blinds } from "./blinds";
 import { cuesFrom, postHandExtraMs } from "./cues";
@@ -1486,14 +1486,18 @@ export class Table {
     }
   }
 
-  /** Emoji reaction: seated players only, fixed set, one per REACTION_COOLDOWN_MS. Not logged (like chat). */
-  react(alias: string, emoji: Reaction): Outcome {
+  /**
+   * Emoji reaction or quick phrase (P12, NEW): seated players only, fixed sets, one per REACTION_COOLDOWN_MS. Not
+   * logged (like chat).
+   */
+  react(alias: string, r: { emoji: Reaction } | { phrase: QuickPhrase }): Outcome {
     const p = this.participants.get(alias);
     if (!p || p.seat === null) return no("NOT_SEATED", "Take a seat to react.");
     const now = this.deps.clock.now();
     if (now - p.lastReactionAt < REACTION_COOLDOWN_MS - REACTION_GRACE_MS) return no("RATE_LIMITED", "One reaction every 2 seconds.");
     p.lastReactionAt = now;
-    this.sendAll({ type: "REACTION", id: `r${++this.reactionSeq}`, seat: p.seat, emoji });
+    const id = `r${++this.reactionSeq}`;
+    this.sendAll("phrase" in r ? { type: "REACTION", id, seat: p.seat, phrase: r.phrase } : { type: "REACTION", id, seat: p.seat, emoji: r.emoji });
     return ok;
   }
 

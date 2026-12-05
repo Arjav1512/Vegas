@@ -87,6 +87,7 @@ describe("parseClientMessage", () => {
       { type: "CHAT", intentId: "i20", text: "nice hand" },
       { type: "UPDATE_SETTINGS", intentId: "i21", settings: { liveLog: true, guestChat: false } },
       { type: "REACT", emoji: "🔥" },
+      { type: "REACT", phrase: "Nice hand" },
     ]) {
       expect(ok(f)).toEqual({ ok: true, value: f });
     }
@@ -120,6 +121,8 @@ describe("parseClientMessage", () => {
     ["array", ["START"]],
     ["reaction outside the fixed set", { type: "REACT", emoji: "🍆" }],
     ["reaction with text", { type: "REACT", emoji: "hello" }],
+    ["phrase outside the fixed list", { type: "REACT", phrase: "you all stink" }],
+    ["phrase with an emoji too", { type: "REACT", phrase: "GG", emoji: "🔥" }],
   ];
   for (const [label, frame] of bad) it(`rejects ${label}`, () => expect(ok(frame).ok).toBe(false));
   it("chat line breaks become spaces", () => {
