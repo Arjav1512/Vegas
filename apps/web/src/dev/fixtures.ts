@@ -1,7 +1,7 @@
 // Fixed TableView states that reproduce the design reference screens (docs/design-system/reference/*.png), for the
 // dev screen harness (/dev/screen/<Screen>) and the Playwright visual snapshots. Synthetic data only.
 import type { GameDraft, Preset } from "../game/settings";
-import type { LedgerView, LogLine, TableView } from "@vegas/protocol";
+import type { ChatMessage, LedgerView, LogLine, TableView } from "@vegas/protocol";
 
 /** The host's roster for the management screens: everyone seated in the 9-seat fixtures (P3, P5). */
 function roster(cohosts: readonly number[] = []): TableView["players"] {
@@ -661,6 +661,18 @@ function logLines(): LogLine[] {
   return texts.map(([handNumber, text], id) => ({ id, handNumber, text }));
 }
 
+/** P11: the chat as drawn. */
+function chatMessages(you: string): ChatMessage[] {
+  const at = (hm: string) => Date.parse(`2026-12-04T${hm}:00.000Z`);
+  return [
+    { id: "c1", at: at("22:40"), alias: "sp_6", nickname: "Maya", text: "three kings don't lie", system: false },
+    { id: "c2", at: at("22:40"), alias: null, nickname: "", text: "Ollie was muted by Maya", system: true },
+    { id: "c3", at: at("22:41"), alias: "sp_8", nickname: "Leo", text: "one more orbit then food?", system: false },
+    { id: "c4", at: at("22:41"), alias: you, nickname: "Ari", text: "pizza's on Raj", system: false },
+    { id: "c5", at: at("22:42"), alias: "sp_3", nickname: "Theo", text: "seconded 🍕", system: false },
+  ];
+}
+
 export interface ScreenFixture {
   readonly view: TableView;
   /** The pre-action already chosen in the reference. */
@@ -686,6 +698,8 @@ export interface ScreenFixture {
   readonly handLog?: { readonly lines: readonly LogLine[]; readonly ledger: LedgerView };
   /** P10b: the action banner showing. */
   readonly banner?: { readonly name: string; readonly text: string };
+  /** P11: chat open with these messages; `unread` for the collapsed rail. */
+  readonly chat?: { readonly messages: readonly ChatMessage[]; readonly unread?: number };
   /** P2: presets saved in this browser. */
   readonly presets?: readonly Preset[];
   /** Your turn: the raise amount already picked in the reference (V1: ½ pot 70). */
@@ -773,6 +787,10 @@ export const SCREENS: Record<string, ScreenFixture> = {
   P10HandLogOff: { view: s6(false), preAction: "checkFold", handLog: { lines: [], ledger: logLedger() } },
   P10HandLogOn: { view: { ...s6(false), handNumber: 48, config: { ...s6(false).config, liveLog: true } }, preAction: "checkFold", handLog: { lines: logLines(), ledger: logLedger() } },
   P10bActionBanner: { view: s6(false), preAction: "checkFold", banner: { name: "Leo", text: "checks" } },
+  P11Chat: { view: s6(false), preAction: "checkFold", chat: { messages: chatMessages("sp_1") } },
+  // P11b: Leo (under the panel) is acting, so chat is the rail with 2 unread.
+  P11bChatCollapsed: { view: { ...s6(false), turn: { seat: 8, deadline: NOW + 18_000, timeBank: false }, hand: { ...s6(false).hand!, toAct: 8 } }, preAction: "checkFold", chat: { messages: chatMessages("sp_1"), unread: 2 } },
+  P11dChatWatching: { view: { ...s6(false), you: watcher(s6(false)) }, chat: { messages: chatMessages("sp_w") } },
   P1Menu: { view: { ...s6(false), requests: [{ alias: "sp_k", nickname: "Kabir", seat: 4, stack: 200, away: false }] }, preAction: "checkFold", menu: true },
   H10HighHand: { view: highHand() },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },

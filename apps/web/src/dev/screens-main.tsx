@@ -13,6 +13,7 @@ import { HighHand } from "../table/counter/HighHand";
 import { SettingsWindow } from "../table/SettingsWindow";
 import { LedgerPanel } from "../table/LedgerPanel";
 import { HandLog } from "../table/HandLog";
+import { ChatPanel } from "../table/ChatPanel";
 import { ActionBanner } from "../ui/panels";
 import { PlayersPanel } from "../table/counter/PlayersPanel";
 import { StackEditor } from "../table/counter/EditStack";
@@ -59,6 +60,7 @@ createRoot(root).render(
       />
       {fx.roster && <PlayersPanel view={fx.view} send={send} frame={frame} onClose={noop} initialMenu={fx.roster.menu} />}
       {fx.editStack && <StackEditor view={fx.view} player={fx.view.players.find((p) => p.alias === fx.editStack!.alias)!} send={send} frame={frame} onClose={noop} initial={fx.editStack} />}
+      {fx.chat && <ChatPanel view={fx.view} messages={fx.chat.messages} send={send} frame={frame} docked={false} unread={fx.chat.unread ?? 0} onClose={noop} onTakeSeat={noop} />}
       {fx.handLog && <HandLog view={fx.view} lines={fx.handLog.lines} ledger={fx.handLog.ledger} frame={frame} docked={false} onClose={noop} onSettings={noop} />}
       {fx.ledger && <LedgerPanel ledger={fx.ledger.data} view={fx.view} send={send} frame={frame} onClose={noop} initialTab={fx.ledger.tab} />}
       {fx.settings && <SettingsWindow view={fx.view} send={send} tab={fx.settings} onTab={noop} onClose={noop} frame={frame} initialEdits={fx.edits} />}

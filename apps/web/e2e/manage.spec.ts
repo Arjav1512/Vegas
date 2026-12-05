@@ -83,7 +83,10 @@ test("chat with unread badge and mute; live log with banner; reactions reach eve
   await expect(ana.page.getByRole("list", { name: "Messages" })).toContainText("Bengood luck all");
   await cat.page.getByRole("button", { name: /^Chat/ }).click();
   await expect(cat.page.getByRole("list", { name: "Messages" })).toContainText("good luck all");
-  await expect(cat.page.getByRole("dialog", { name: "Chat" })).toContainText("Ask for a seat to pick a nickname");
+  // P11d: a watcher reads but cannot write.
+  const catChat = cat.page.getByRole("complementary", { name: "Chat", exact: true });
+  await expect(catChat).toContainText("You're watching · read only");
+  await expect(catChat.getByRole("button", { name: "Take a seat" })).toBeVisible();
   await cat.page.keyboard.press("Escape");
 
   // Ana mutes Ben from the Players tab: Ben can no longer write.
@@ -92,7 +95,9 @@ test("chat with unread badge and mute; live log with banner; reactions reach eve
   await playerItem(ana.page, "Ben").getByRole("button", { name: "Actions for Ben" }).click();
   await ana.page.getByRole("menuitem", { name: "Mute in chat" }).click();
   await expect(playerItem(ana.page, "Ben")).toContainText("Muted");
-  await expect(ben.page.getByRole("dialog", { name: "Chat" })).toContainText("The host muted you.");
+  await expect(ben.page.getByRole("complementary", { name: "Chat", exact: true }).or(ben.page.getByRole("button", { name: "Open chat" }))).toBeVisible();
+  if (await ben.page.getByRole("button", { name: "Open chat" }).isVisible()) await ben.page.getByRole("button", { name: "Open chat" }).click();
+  await expect(ben.page.getByRole("complementary", { name: "Chat", exact: true })).toContainText("The host muted you.");
   await expect(ben.page.getByLabel("Message", { exact: true })).toHaveCount(0);
 
   // Live log: off by default, Ana turns it on; everyone gets the banner and readable lines.
@@ -111,7 +116,11 @@ test("chat with unread badge and mute; live log with banner; reactions reach eve
   await expect(cat.page.getByTestId("table-header")).toContainText("Live log on");
   await startGame(ana);
   await ben.page.getByRole("button", { name: "Hand log" }).click();
-  const log = ben.page.getByRole("complementary", { name: "Hand log" });
+  // P11b: if the acting seat is under the panel it starts as the rail; open it from there.
+  const rail = ben.page.getByRole("button", { name: "Open hand log" });
+  const log = ben.page.getByRole("complementary", { name: "Hand log", exact: true });
+  await expect(rail.or(log)).toBeVisible();
+  if (await rail.isVisible()) await rail.click();
   await expect(log).toContainText("The live log is on: everyone at this table can read it.");
   await expect(log.getByRole("region", { name: "Hand 1" })).toContainText("Ana dealer");
   await expect(log).toContainText("You post 2"); // Ben's own big blind, in the second person

@@ -80,6 +80,12 @@ export const MATCHED: ReadonlyArray<readonly [screen: string, frame: "desktop" |
   // P10HandLogOn desktop is drawn at 1920 x 1080 (docked panel): checked by eye, not snapshotted at 1440.
   ["P10HandLogOn", "phone"],
   ["P10bActionBanner", "phone"],
+  ["P11Chat", "desktop"],
+  ["P11Chat", "phone"],
+  ["P11bChatCollapsed", "desktop"],
+  // P11cChatDocked is drawn at 1920 x 1080: checked by eye.
+  ["P11dChatWatching", "desktop"],
+  ["P11dChatWatching", "phone"],
 ];
 
 const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } } as const;

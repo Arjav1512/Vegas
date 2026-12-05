@@ -10,7 +10,8 @@ import { gameLabel } from "../game/tableModel";
 import { Button, SectionHeader } from "../ui/controls";
 import { EmptyState, LogCard } from "../ui/content";
 import { Icon } from "../ui/Icon";
-import { FloatPanel, LiveLogNote, Sheet } from "../ui/panels";
+import { FloatPanel, LiveLogNote, PanelRail, Sheet } from "../ui/panels";
+import { useFloatCollapse } from "./useFloatCollapse";
 
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 
@@ -39,6 +40,7 @@ export function HandLog({ view, lines, ledger, frame, docked, onClose, onSetting
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
+  const { collapsed, expand } = useFloatCollapse(view, frame, docked);
   const live = view.config.liveLog;
   const hands = logHands(lines);
   const running = view.hand !== null && view.hand.status !== "CLOSED" && !view.hand.result ? view.handNumber : null;
@@ -127,6 +129,7 @@ export function HandLog({ view, lines, ledger, frame, docked, onClose, onSetting
       {live ? "Download all hands" : "Download finished hands"}
     </Button>
   );
+  if (collapsed) return <PanelRail icon="log" label="Hand log" onExpand={expand} style={{ position: "fixed", right: 12, top: 72 }} />;
   if (frame === "phone") {
     return (
       <Sheet title="Hand log" sub={live ? "Updates live" : view.name} onClose={onClose} top={200} className="t-log-sheet">

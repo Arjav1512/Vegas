@@ -273,7 +273,7 @@ export function SystemLine({ children }: { readonly children: ReactNode }) {
   return <li className="c-msg-system">{children}</li>;
 }
 
-export function Composer({ value, onChange, onSend, onEmoji, disabled, placeholder = "Message" }: { readonly value: string; readonly onChange?: ((v: string) => void) | undefined; readonly onSend?: (() => void) | undefined; readonly onEmoji?: (() => void) | undefined; readonly disabled?: boolean | undefined; readonly placeholder?: string | undefined }) {
+export function Composer({ value, onChange, onSend, onEmoji, disabled, placeholder = "Message", emoji = true }: { readonly value: string; readonly onChange?: ((v: string) => void) | undefined; readonly onSend?: (() => void) | undefined; readonly onEmoji?: (() => void) | undefined; readonly disabled?: boolean | undefined; readonly placeholder?: string | undefined; readonly emoji?: boolean | undefined }) {
   return (
     <form
       className="c-composer"
@@ -284,7 +284,7 @@ export function Composer({ value, onChange, onSend, onEmoji, disabled, placehold
     >
       <div className={cx("c-composer__field", disabled && "is-disabled")}>
         <input className="c-composer__input" aria-label="Message" placeholder={placeholder} value={value} disabled={disabled} maxLength={200} onChange={(e) => onChange?.(e.target.value)} />
-        <IconButton icon="smile" label="Emoji" compact onClick={onEmoji} disabled={disabled} />
+        {emoji && <IconButton icon="smile" label="Emoji" compact onClick={onEmoji} disabled={disabled} />}
       </div>
       <button type="submit" className="c-btn c-btn--primary c-composer__send" aria-label="Send" disabled={disabled || value.trim() === ""}>
         <Icon name="send" size={20} />

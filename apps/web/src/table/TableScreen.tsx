@@ -184,9 +184,18 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
           view={view}
           messages={chat}
           send={send}
+          frame={fit.frame}
+          docked={fit.wide}
+          unread={unreadCount(chat, seenChat, view.you.alias)}
           onClose={() => {
             setSeenChat(chat.at(-1)?.id ?? null);
             setPanel(null);
+          }}
+          onSeen={setSeenChat}
+          onTakeSeat={() => {
+            setPanel(null);
+            const open = view.seats.find((s) => s.player === null);
+            if (open && canPick) setSitSeat(open.seat);
           }}
         />
       )}
