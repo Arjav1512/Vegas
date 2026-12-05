@@ -14,6 +14,10 @@ import "./panels.css";
  * (settings, ledger, log), so nothing inside starts with a focus ring. */
 export function useModal<T extends HTMLElement = HTMLDivElement>(active: boolean, onClose: (() => void) | undefined, focus: "field" | "panel" = "field") {
   const ref = useRef<T>(null);
+  // Callers pass a new onClose on every render (each server frame re-renders the table). Reading it through a ref
+  // keeps the effect from re-running, which would move focus back to the first field while someone is typing.
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     if (!active) return;
     const opener = document.activeElement as HTMLElement | null;
@@ -25,7 +29,7 @@ export function useModal<T extends HTMLElement = HTMLDivElement>(active: boolean
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose?.();
+        close.current?.();
       } else if (e.key === "Tab") {
         const f = focusables();
         if (f.length === 0) return;
@@ -45,7 +49,7 @@ export function useModal<T extends HTMLElement = HTMLDivElement>(active: boolean
       document.removeEventListener("keydown", onKey);
       opener?.focus?.();
     };
-  }, [active, onClose]);
+  }, [active, focus]);
   return ref;
 }
 

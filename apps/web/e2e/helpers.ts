@@ -128,3 +128,17 @@ export async function checkDown(players: readonly Player[], maxActions = 12): Pr
     if (await players[0]!.page.getByTestId("result").isVisible()) return;
   }
 }
+
+/**
+ * Runs `check` against a float panel (chat, hand log) that may be collapsed to its rail: on desktop it collapses while
+ * the acting seat is under it (P11b) and the rail comes and goes as turns change, so a check-then-click can lose the
+ * race. Reopens it from the rail until the check passes.
+ */
+export async function withFloatOpen(page: Page, name: "Chat" | "Hand log", check: (panel: Locator) => Promise<void>): Promise<void> {
+  const rail = page.getByRole("button", { name: `Open ${name.toLowerCase()}` });
+  const panel = page.getByRole("complementary", { name, exact: true });
+  await expect(async () => {
+    if (await rail.isVisible()) await rail.click({ timeout: 1_000 });
+    await check(panel);
+  }).toPass({ timeout: 20_000 });
+}

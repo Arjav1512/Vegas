@@ -308,15 +308,18 @@ function TableMenu({
   const me = view.seats.find((s) => s.seat === view.you.seat)?.player;
   const away = me?.status === "SITTING_OUT";
   const invite = invitePath(view.tableId);
+  // The latest onClose without re-running the effect: a re-run on each server frame would pull focus back to the first item.
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
     const onDown = (e: MouseEvent) => {
       if (
         ref.current &&
         !ref.current.contains(e.target as Node) &&
         !(e.target as HTMLElement).closest?.('[aria-label="Menu"]')
       )
-        onClose();
+        close.current();
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("mousedown", onDown);
@@ -327,7 +330,7 @@ function TableMenu({
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("mousedown", onDown);
     };
-  }, [onClose, focusFirst]);
+  }, [focusFirst]);
   const run = (fn: () => void) => () => {
     fn();
     onClose();

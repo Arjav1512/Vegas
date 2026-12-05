@@ -1,6 +1,6 @@
 // Step 2 (game features): Players tab, co-hosts, removal, chat, live log, reactions.
 import { expect, test, type Page } from "@playwright/test";
-import { createTable, joinAndSit, newPlayer, startGame, closePlayers } from "./helpers";
+import { createTable, joinAndSit, newPlayer, startGame, closePlayers, withFloatOpen } from "./helpers";
 
 // Close every player opened by the test, so stale table pages never slow the next one.
 test.afterEach(closePlayers);
@@ -36,7 +36,10 @@ test("Players tab: edit a stack with a reason, make a co-host, remove a player",
   await edit.getByLabel("New stack").fill("250");
   await expect(edit.getByRole("button", { name: /^Save/ })).toBeDisabled();
   await edit.getByRole("radio", { name: "Other" }).click();
-  await edit.getByLabel("Note").fill("Paid in cash");
+  // Typed key by key across several table updates: focus must stay in the note (it used to jump to "New stack").
+  await edit.getByLabel("Note").pressSequentially("Paid in cash", { delay: 60 });
+  await expect(edit.getByLabel("Note")).toHaveValue("Paid in cash");
+  await expect(edit.getByLabel("New stack")).toHaveValue("250");
   await edit.getByRole("button", { name: "Save · +50" }).click();
   await expect(ben.page.getByRole("status").filter({ hasText: "Ana set Ben's stack from 200 to 250 (Paid in cash)." })).toBeVisible();
   await expect(playerItem(ana.page, "Ben")).toContainText("250");
@@ -95,9 +98,7 @@ test("chat with unread badge and mute; live log with banner; reactions reach eve
   await playerItem(ana.page, "Ben").getByRole("button", { name: "Actions for Ben" }).click();
   await ana.page.getByRole("menuitem", { name: "Mute in chat" }).click();
   await expect(playerItem(ana.page, "Ben")).toContainText("Muted");
-  await expect(ben.page.getByRole("complementary", { name: "Chat", exact: true }).or(ben.page.getByRole("button", { name: "Open chat" }))).toBeVisible();
-  if (await ben.page.getByRole("button", { name: "Open chat" }).isVisible()) await ben.page.getByRole("button", { name: "Open chat" }).click();
-  await expect(ben.page.getByRole("complementary", { name: "Chat", exact: true })).toContainText("The host muted you.");
+  await withFloatOpen(ben.page, "Chat", (chat) => expect(chat).toContainText("The host muted you.", { timeout: 1_000 }));
   await expect(ben.page.getByLabel("Message", { exact: true })).toHaveCount(0);
 
   // Live log: off by default, Ana turns it on; everyone gets the banner and readable lines.
@@ -117,13 +118,11 @@ test("chat with unread badge and mute; live log with banner; reactions reach eve
   await startGame(ana);
   await ben.page.getByRole("button", { name: "Hand log" }).click();
   // P11b: if the acting seat is under the panel it starts as the rail; open it from there.
-  const rail = ben.page.getByRole("button", { name: "Open hand log" });
-  const log = ben.page.getByRole("complementary", { name: "Hand log", exact: true });
-  await expect(rail.or(log)).toBeVisible();
-  if (await rail.isVisible()) await rail.click();
-  await expect(log).toContainText("The live log is on: everyone at this table can read it.");
-  await expect(log.getByRole("region", { name: "Hand 1" })).toContainText("Ana dealer");
-  await expect(log).toContainText("You post 2"); // Ben's own big blind, in the second person
+  await withFloatOpen(ben.page, "Hand log", async (log) => {
+    await expect(log).toContainText("The live log is on: everyone at this table can read it.", { timeout: 1_000 });
+    await expect(log.getByRole("region", { name: "Hand 1" })).toContainText("Ana dealer", { timeout: 1_000 });
+    await expect(log).toContainText("You post 2", { timeout: 1_000 }); // Ben's own big blind, in the second person
+  });
   await ben.page.screenshot({ path: test.info().outputPath("live-log.png") });
   await ben.page.keyboard.press("Escape");
 

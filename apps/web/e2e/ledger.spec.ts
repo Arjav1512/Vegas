@@ -39,26 +39,7 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
   await expect(ledgerRow(cat.page, "Ben").getByRole("cell").nth(0)).toHaveText("300");
   await expect(ledgerRow(cat.page, "Ben").getByRole("cell").nth(1)).toHaveText("300");
 
-  // Hand 1: the button folds its small blind.
-  await startGame(ana);
-  const first = await actor([ana, ben]);
-  await actionPanel(first).getByRole("button", { name: /^Fold/ }).click();
-  await expect.poll(() => handNumber(ana), { timeout: 20_000 }).toBe(2);
-  // Hand 2: the new small blind min-raises and the big blind folds. The host ends the session during it.
-  const second = await actor([ana, ben]);
-  await ana.page.getByRole("button", { name: "Menu" }).click();
-  await ana.page.getByRole("menuitem", { name: "End session" }).click();
-  await ana.page.getByRole("alertdialog").getByRole("button", { name: "End session" }).click();
-  await second.page.keyboard.press("r");
-  await second.page.keyboard.press("Enter");
-  await expect(actionPanel(second)).toBeHidden();
-  const third = await actor([ana, ben]);
-  await actionPanel(third).getByRole("button", { name: /^Fold/ }).click();
-
-  // The hand-1 result reached the ledger while it was open (stacks as of the end of the last hand).
-  await expect(cat.page.getByTestId("ledger-total-net")).toHaveText("0");
-
-  // Timeline and CSV.
+  // Timeline and CSV, while the session runs (once it ends the results page replaces the table and this sheet).
   await sheet.getByRole("tab", { name: "Timeline" }).click();
   const timeline = sheet.getByRole("list", { name: "Timeline" });
   await expect(timeline).toContainText("Ben added chips");
@@ -72,7 +53,27 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
   const csv = await readFile((await download.path())!, "utf8");
   expect(csv).toContain("Player,Buy-in,Rebuys,Rebuy chips,Adjustments,Cash-out,Stack,Net");
   expect(csv).toMatch(/\r\nTotal,400,1,100,0,\d+,\d+,0\r\n/);
+  await sheet.getByRole("tab", { name: "Players" }).click();
+
+  // Hand 1: the button folds its small blind.
+  await startGame(ana);
+  const first = await actor([ana, ben]);
+  await actionPanel(first).getByRole("button", { name: /^Fold/ }).click();
+  await expect.poll(() => handNumber(ana), { timeout: 20_000 }).toBe(2);
+  // The hand-1 result reached Cat's open ledger: Ana either lost her small blind or won Ben's.
+  await expect(ledgerRow(cat.page, "Ana").getByRole("cell").nth(1)).not.toHaveText("200");
+  await expect(cat.page.getByTestId("ledger-total-net")).toHaveText("0");
   await sheet.getByRole("button", { name: "Close" }).click();
+  // Hand 2: the new small blind min-raises and the big blind folds. The host ends the session during it.
+  const second = await actor([ana, ben]);
+  await ana.page.getByRole("button", { name: "Menu" }).click();
+  await ana.page.getByRole("menuitem", { name: "End session" }).click();
+  await ana.page.getByRole("alertdialog").getByRole("button", { name: "End session" }).click();
+  await second.page.keyboard.press("r");
+  await second.page.keyboard.press("Enter");
+  await expect(actionPanel(second)).toBeHidden();
+  const third = await actor([ana, ben]);
+  await actionPanel(third).getByRole("button", { name: /^Fold/ }).click();
 
   // After the session ends (E7): the results page with final standings and the settle-up (Ana lost 1 + 2 to Ben).
   await expect(ana.page.getByRole("heading", { name: "E2E game is over" })).toBeVisible({ timeout: 20_000 });
