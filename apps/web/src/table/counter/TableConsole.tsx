@@ -115,7 +115,8 @@ function ConsoleContent(p: StateProps & { mode: ReturnType<typeof consoleMode> }
       return <PreActionConsole {...p} />;
     case "folded":
     case "all-in":
-      return <WaitingConsole {...p} kicker={mode === "folded" ? "Folded" : "All in"} />;
+      // A runout (betting closed) also lands here: the player who covered the all-in is waiting, not all in.
+      return <WaitingConsole {...p} kicker={mode === "folded" ? "Folded" : view.hand?.seats.find((h) => h.seat === view.you.seat)?.allIn ? "All in" : "Waiting"} />;
     case "after-hand":
       return <AfterHandConsole {...p} />;
     case "rit-vote":

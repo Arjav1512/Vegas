@@ -223,6 +223,7 @@
   --duration-reaction-hold: 2600ms;
   --duration-banner-hold: 2000ms;
   --duration-ritt-pause: 800ms;
+  --duration-runout-pause: 1000ms;
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-enter: cubic-bezier(0, 0, 0.2, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);

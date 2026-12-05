@@ -651,7 +651,8 @@ export const TOKENS = {
       "toastHold": 4000,
       "reactionHold": 2600,
       "bannerHold": 2000,
-      "rittPause": 800
+      "rittPause": 800,
+      "runoutPause": 1000
     },
     "easing": {
       "standard": "cubic-bezier(0.2, 0, 0, 1)",
@@ -998,6 +999,11 @@ export const TOKENS = {
     "font": {
       "style": {
         "title-l-phone": "pending designer confirmation (E2, E5 and E7 phone titles measure 26 px; added on the owner's decision of 2026-12-05)"
+      }
+    },
+    "motion": {
+      "duration": {
+        "runoutPause": "the pause before each street of an all-in runout (flop, turn, river), driven by the server (RUNOUT_PAUSE_MS); added on the owner's decision of 2026-12-05, pending designer confirmation"
       }
     }
   }

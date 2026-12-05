@@ -311,6 +311,8 @@ A round ends when either:
 ### 10.1 Runout `[D]`
 If at most one seat can still act (all others are all-in or folded) and bets are matched, the remaining board cards are dealt with no further betting: `… → RUNOUT → SHOWDOWN`.
 
+**Paced (owner, 2026-12-05; engine 0.4.0):** the hand enters status `RUNOUT` (after the run-it-twice decision, if one is offered) and the engine deals one street per `RUNOUT_NEXT` input: the flop (all three cards together), then the turn, then the river, and after an agreed run it twice the same for run 2 from the shared cards. The river goes straight to the showdown. The Table service sends `RUNOUT_NEXT` every `RUNOUT_PAUSE_MS` (1000 ms, the `runoutPause` motion token), so every player sees each street at the same moment. Undealt cards exist in no state or view until their street is dealt (INV-2), and the cards come off the deck in the same order as dealing the runout at once, so outcomes and the fairness proof are unchanged. Nothing else is accepted during `RUNOUT`; the next hand, the rabbit hunt and showing cards wait for the showdown.
+
 ### 10.2 Run-it-twice decision `[C]` RQ-18
 Offered when **all** of these hold:
 - the table or hand allows run it twice;

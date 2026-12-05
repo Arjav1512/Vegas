@@ -32,7 +32,7 @@ import {
   type RuleErrorCode,
 } from "@vegas/engine";
 import type { ChatMessage, Cue, ErrorCode, IntentMessage, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, SitOutReason, TableView, TableSettings } from "@vegas/protocol";
-import { IMMEDIATE_SETTINGS, PROTOCOL_VERSION, REACTION_COOLDOWN_MS } from "@vegas/protocol";
+import { IMMEDIATE_SETTINGS, PROTOCOL_VERSION, REACTION_COOLDOWN_MS, RUNOUT_PAUSE_MS } from "@vegas/protocol";
 import { blindsAtLevel, levelAt, type Blinds } from "./blinds";
 import { cuesFrom, postHandExtraMs } from "./cues";
 import type { Clock, Timers } from "./clock";
@@ -1076,6 +1076,8 @@ export class Table {
       }
       if (this.discardDeadline === null || events.some((e) => e.type === "DISCARD_STARTED")) this.armDiscardTimer();
       else this.rearmDiscardTimer();
+    } else if (state.status === "RUNOUT") {
+      this.armRunoutTimer();
     } else if (state.status === "POST_HAND") {
       if (events.some((e) => e.type === "HAND_SETTLED")) this.afterSettle(state);
       // Always show the result; a pending pause or end applies when the hand closes.
@@ -1114,6 +1116,20 @@ export class Table {
         this.commit(r.state, r.events);
       }
     }, ms);
+  }
+
+  /**
+   * Betting is closed: the next street comes after RUNOUT_PAUSE_MS, the same moment for everyone. The engine holds
+   * no undealt card in any view, and the next hand, run it twice and the rabbit hunt wait for the runout's end.
+   */
+  private armRunoutTimer(): void {
+    const handNumber = this.handNumber;
+    this.turnTimer = this.deps.timers.setTimeout(() => {
+      this.turnTimer = null;
+      if (!this.hand || this.handNumber !== handNumber || this.hand.status !== "RUNOUT") return;
+      const r = apply(this.hand, { type: "RUNOUT_NEXT" });
+      if (r.ok) this.commit(r.state, r.events);
+    }, RUNOUT_PAUSE_MS);
   }
 
   private armRitTimer(): void {

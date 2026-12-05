@@ -27,11 +27,20 @@ describe("cuesFrom", () => {
     ]);
   });
 
-  it("an all-in call produces: action, uncalled return, collect, three streets, reveals and awards, in order", () => {
+  it("an all-in call produces: action, uncalled return, collect, then one street per paced step, reveals and awards, in order", () => {
     let { state } = hand();
     state = step(state, { type: "ACTION", seat: 1, action: "RAISE", amount: 80 }).state;
     const r = step(state, { type: "ACTION", seat: 2, action: "ALL_IN" });
-    const kinds = cuesFrom(r.events).map((c) => c.kind);
+    // The call itself deals nothing; each RUNOUT_NEXT (one every RUNOUT_PAUSE_MS on the server) deals one street.
+    expect(cuesFrom(r.events).filter((c) => c.kind === "STREET")).toHaveLength(0);
+    const events = [...r.events];
+    for (let s = r.state; s.status === "RUNOUT"; ) {
+      const n = step(s, { type: "RUNOUT_NEXT" });
+      expect(cuesFrom(n.events).filter((c) => c.kind === "STREET")).toHaveLength(1);
+      events.push(...n.events);
+      s = n.state;
+    }
+    const kinds = cuesFrom(events).map((c) => c.kind);
     expect(kinds.slice(0, 3)).toEqual(["ACTION", "UNCALLED", "COLLECT"]);
     expect(kinds.filter((k) => k === "STREET")).toHaveLength(3);
     expect(kinds.filter((k) => k === "REVEAL")).toHaveLength(2);

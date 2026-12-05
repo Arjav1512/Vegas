@@ -352,7 +352,8 @@ export interface HandResultView {
 export interface HandPublicView {
   readonly variant: string;
   readonly street: "PREFLOP" | "FLOP" | "TURN" | "RIVER";
-  readonly status: "BETTING" | "RIT_DECISION" | "DISCARD" | "POST_HAND" | "CLOSED";
+  /** RUNOUT: betting is closed and the server deals the rest of the board one street every RUNOUT_PAUSE_MS. */
+  readonly status: "BETTING" | "RIT_DECISION" | "DISCARD" | "RUNOUT" | "POST_HAND" | "CLOSED";
   readonly button: number;
   readonly sbSeat: number;
   readonly bbSeat: number;
@@ -402,6 +403,12 @@ export interface LegalView {
   readonly allInTo: number;
   readonly presets: readonly { readonly label: string; readonly amount: number }[];
 }
+
+/**
+ * The pause before each street of an all-in runout (flop, turn, river), so every player sees each card at the same
+ * moment, like a dealer. Matches the runoutPause motion token (docs/design-system/tokens.json).
+ */
+export const RUNOUT_PAUSE_MS = 1000;
 
 export type SitOutReason = "self" | "host" | "timeouts";
 

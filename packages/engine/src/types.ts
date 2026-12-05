@@ -54,7 +54,9 @@ export type HandInput =
   | { readonly type: "DISCARD"; readonly seat: number; readonly card: Card }
   | { readonly type: "RIT_VOTE"; readonly seat: number; readonly vote: boolean }
   | { readonly type: "SHOW_CARDS"; readonly seat: number; readonly cards: readonly Card[] }
-  | { readonly type: "RABBIT_HUNT"; readonly seat: number };
+  | { readonly type: "RABBIT_HUNT"; readonly seat: number }
+  /** Deals the next street of a runout (status RUNOUT); the river goes straight on to the showdown. */
+  | { readonly type: "RUNOUT_NEXT" };
 
 export type RuleErrorCode =
   | "NOT_YOUR_TURN"
@@ -93,7 +95,8 @@ export interface DomainEvent {
 }
 
 /** BETTING: a seat must act. RIT_DECISION: waiting for run-it-twice votes. DISCARD: waiting for discards. */
-export type HandStatus = "BETTING" | "RIT_DECISION" | "DISCARD" | "POST_HAND" | "CLOSED";
+/** RUNOUT: betting is closed and the rest of the board is dealt one street per RUNOUT_NEXT (the server paces it). */
+export type HandStatus = "BETTING" | "RIT_DECISION" | "DISCARD" | "RUNOUT" | "POST_HAND" | "CLOSED";
 export type ActionLabel = "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN";
 
 export interface SeatState {
@@ -193,6 +196,11 @@ export interface HandState {
   showdownAggressor: number | null;
   /** Betting closed with at most one seat able to act: all live hands are revealed. */
   allInRunout: boolean;
+  /**
+   * While status is RUNOUT: how many runs, which one is being dealt, the street betting closed on, the board as it
+   * was then (run 2 starts from it), and the street run 2 has reached.
+   */
+  runout: { runs: 1 | 2; run: 1 | 2; closedOn: Street; shared: Card[][]; run2Street: Street } | null;
   uncalled: { seat: number; amount: number }[];
   result: HandResult | null;
 }

@@ -28,7 +28,7 @@ import type {
 } from "./types";
 import { ENABLED_VARIANTS, STREET_ORDER, VARIANTS, type Street } from "./variants";
 
-export const ENGINE_VERSION = "0.3.0";
+export const ENGINE_VERSION = "0.4.0";
 
 const isPosInt = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0;
 const isNonNegInt = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0;
@@ -55,6 +55,7 @@ function cloneState(s: HandState): HandState {
     ritVotes: s.ritVotes ? s.ritVotes.map((v) => ({ ...v })) : null,
     rabbit: s.rabbit ? s.rabbit.map((b) => [...b]) : null,
     uncalled: s.uncalled.map((u) => ({ ...u })),
+    runout: s.runout ? { ...s.runout, shared: s.runout.shared.map((b) => [...b]) } : null,
   };
 }
 
@@ -171,6 +172,7 @@ export function newHand(config: TableConfig, modifiers: HandModifiers, seatsIn: 
     streetAggressor: null,
     showdownAggressor: null,
     allInRunout: false,
+    runout: null,
     uncalled: [],
     result: null,
   };
@@ -319,6 +321,8 @@ export function apply(state: HandState, input: HandInput): Transition {
     }
     case "DISCARD":
       return applyDiscard(state, input.seat, input.card, false);
+    case "RUNOUT_NEXT":
+      return applyRunoutNext(state);
     default:
       return ruleError("ILLEGAL_ACTION", "unknown input");
   }
@@ -541,22 +545,42 @@ function dealStreet(s: HandState, events: DomainEvent[], street: Street, run = 1
   if (run === 1) s.street = street;
 }
 
-/** Deals the remaining streets once, or twice after an agreed run it twice (§15.1), then goes to showdown. */
+/**
+ * Betting is closed: the remaining streets are dealt once, or twice after an agreed run it twice (§15.1), one street
+ * per RUNOUT_NEXT so every player sees each card at the same moment (the server paces it). The cards come off the deck
+ * in the same order as dealing them all at once: run 1's streets, then run 2's. On the river it goes to showdown.
+ */
 function runout(s: HandState, events: DomainEvent[], runs: 1 | 2): void {
-  const shared = s.boards.map((b) => [...b]);
-  const closedOn = s.street;
-  for (let st: Street = closedOn; st !== "RIVER"; ) {
-    st = nextStreet(st);
-    dealStreet(s, events, st, 1);
+  if (s.street === "RIVER") {
+    showdown(s, events);
+    return;
   }
-  if (runs === 2) {
-    s.secondRun = shared;
-    for (let st: Street = closedOn; st !== "RIVER"; ) {
-      st = nextStreet(st);
-      dealStreet(s, events, st, 2, s.secondRun);
-    }
+  s.status = "RUNOUT";
+  s.toAct = null;
+  s.runout = { runs, run: 1, closedOn: s.street, shared: s.boards.map((b) => [...b]), run2Street: s.street };
+  events.push(pub("RUNOUT_STARTED", { runs, from: s.street }));
+}
+
+function applyRunoutNext(state: HandState): Transition {
+  if (state.status !== "RUNOUT" || !state.runout) return ruleError(isSettled(state) ? "HAND_COMPLETE" : "NOT_OFFERED", "there is no runout to deal");
+  const s = cloneState(state);
+  const r = s.runout!;
+  const events: DomainEvent[] = [];
+  if (r.run === 1 && s.street !== "RIVER") {
+    dealStreet(s, events, nextStreet(s.street), 1);
+    if ((s.street as Street) === "RIVER" && r.runs === 2) r.run = 2;
+  } else {
+    if (s.secondRun === null) s.secondRun = r.shared.map((b) => [...b]);
+    r.run2Street = nextStreet(r.run2Street);
+    dealStreet(s, events, r.run2Street, 2, s.secondRun);
   }
-  showdown(s, events);
+  const done = r.runs === 1 ? s.street === "RIVER" : r.run2Street === "RIVER";
+  if (done) {
+    s.status = "BETTING";
+    s.runout = null;
+    showdown(s, events);
+  }
+  return { ok: true, state: s, events };
 }
 
 function applyVote(state: HandState, seat: number, vote: boolean, timeout: boolean): Transition {

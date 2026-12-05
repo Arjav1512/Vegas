@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { apply, dealLayout, legalActions, newHand, pendingInputs, viewFor, type Card, type HandInput, type HandModifiers, type HandState, type TableConfig } from "../src/index";
 import { stackedRng, type StackSpec } from "../test-support/decks";
 import { seededRng } from "../test-support/seeded-rng";
-import { act, chipTotal, seatOf, stacks } from "./helpers";
+import { act, chipTotal, runOut, seatOf, stacks } from "./helpers";
 
 function begin(variant: TableConfig["variant"], stackMap: Record<number, number>, button: number, opts: { modifiers?: HandModifiers; spec?: Omit<StackSpec, "seats" | "button">; ante?: number } = {}): HandState {
   const seats = Object.entries(stackMap).map(([seat, stack]) => ({ seat: Number(seat), stack }));
@@ -16,7 +16,8 @@ function begin(variant: TableConfig["variant"], stackMap: Record<number, number>
 function step(s: HandState, i: HandInput) {
   const r = apply(s, i);
   if (!r.ok) throw new Error(`${i.type}: ${r.error.code} ${r.error.message}`);
-  return r;
+  const done = runOut(r.state, [...r.events]);
+  return { ...r, state: done.state, events: done.events };
 }
 
 function code(s: HandState, i: HandInput): string {

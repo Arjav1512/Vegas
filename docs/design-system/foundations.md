@@ -357,6 +357,7 @@ Borders: `border.hairline` 1px (default), `border.medium` 1.5px (selected pre-ac
 | `motion.duration.reactionHold` | 2600 |
 | `motion.duration.bannerHold` | 2000 |
 | `motion.duration.rittPause` | 800 |
+| `motion.duration.runoutPause` | 1000 (derived, pending designer confirmation) |
 
 | Easing token | Curve |
 |---|---|
@@ -394,7 +395,8 @@ Animation speed preference multiplies every duration: Off = reduced-motion behav
 | Reaction bubble | reaction received | scale 0.6→1 + opacity; hold; fade | 320 l | spring | hold 2600 | Opacity, no scale |
 | Seat request pending | request open | dashed ring opacity 1→0.5→1 | 1600 loop | standard | - | Static |
 | Reconnecting spinner | disconnected | rotate 360 | 900 loop | linear | - | Static icon |
-| Run it twice second board | after run 1 dealt | run 2 board deals with flip | 300 flip | standard | rittPause 800 after run 1 | Opacity |
+| All-in runout | betting closed, streets to come | the server deals one street at a time (flop together, then turn, then river), each with the board deal and flip; everyone sees each street at the same moment | 260 deal + 300 flip | standard | runoutPause 1000 before each street | Instant reveal with a short fade |
+| Run it twice second board | after run 1 dealt | run 2 board deals with flip | 300 flip | standard | runoutPause 1000 before each street of run 2 | Opacity |
 | Rabbit cards | rabbit hunt | flip at 0.55 opacity with dashed outline | 300 flip | standard | 90 ms between | Opacity |
 | Prize moment (jackpot / high hand) | trigger | dialog scale 0.9→1 + gold glow ring 0→6px | 480 xl | spring | - | Opacity 200 |
 | Reconnect / paused card | state change | opacity + scale 0.96→1; scrim | 200 | enter | - | Opacity |

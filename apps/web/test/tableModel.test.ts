@@ -319,3 +319,11 @@ describe("sitting out (E4)", () => {
     expect(sitOutText(undefined, true)).toBe("Your seat and stack are safe.");
   });
 });
+
+describe("paced runout", () => {
+  it("the runoutPause token matches the server's pause between streets", async () => {
+    const { TOKENS } = await import("../src/styles/tokens");
+    const { RUNOUT_PAUSE_MS } = await import("@vegas/protocol");
+    expect(TOKENS.motion.duration.runoutPause).toBe(RUNOUT_PAUSE_MS);
+  });
+});

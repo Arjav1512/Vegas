@@ -57,8 +57,12 @@ export function playRandomHand(seed: number, check?: (s: HandState) => void, var
     check?.(state);
   };
   let guard = 0;
-  while (state.status === "BETTING" || state.status === "RIT_DECISION" || state.status === "DISCARD") {
+  while (state.status === "BETTING" || state.status === "RIT_DECISION" || state.status === "DISCARD" || state.status === "RUNOUT") {
     if (++guard > 500) throw new Error("hand did not terminate");
+    if (state.status === "RUNOUT") {
+      step({ type: "RUNOUT_NEXT" }, true);
+      continue;
+    }
     if (state.status === "DISCARD") {
       const p = pendingInputs(state)[0]!;
       const st = state.seats.find((x) => x.seat === p.seat)!;
