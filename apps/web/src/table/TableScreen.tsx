@@ -3,7 +3,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { planCues, type Plan } from "../lib/cuePlan";
 import { getPrefs, speedFactor, usePrefs } from "../lib/prefs";
 import { play } from "../lib/sound";
-import { formatChips } from "../lib/amount";
 import { cardsLabel } from "../lib/cards";
 import type { Point } from "../lib/layout";
 import { anchorSeat, stagePercentPositions } from "../game/seating";
@@ -12,7 +11,6 @@ import { useStage } from "./counter/useStage";
 import { Button } from "../ui/controls";
 import { Dialog } from "../ui/panels";
 import { navigate } from "../lib/router";
-import { buyInError } from "../lib/validate";
 import { CenterCard } from "./CenterCard";
 import { HostApproval } from "./counter/HostApproval";
 import { HighHand } from "./counter/HighHand";
@@ -23,6 +21,7 @@ import { REACTION_CHARS, ReactionTray as NewReactionTray } from "../ui/content";
 import { LedgerPanel } from "./LedgerPanel";
 import { SettingsWindow } from "./SettingsWindow";
 import { PlayersPanel } from "./counter/PlayersPanel";
+import { AddChips } from "./counter/AddChips";
 import { ChatPanel } from "./ChatPanel";
 import { HandLog } from "./HandLog";
 import { ActionBanner } from "../ui/panels";
@@ -206,7 +205,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
       )}
       {panel === "log" && <HandLog view={view} lines={log} ledger={ledger} frame={fit.frame} docked={fit.wide} onClose={() => setPanel(null)} onSettings={() => setPanel("players")} />}
       {panel === "ledger" && <LedgerPanel ledger={ledger} view={view} send={send} frame={fit.frame} onClose={() => setPanel(null)} />}
-      {chipsOpen && <BuyInDialog view={view} onClose={() => setChipsOpen(false)} send={send} />}
+      {chipsOpen && <AddChips view={view} frame={fit.frame} onClose={() => setChipsOpen(false)} send={send} />}
       {confirmEnd && (
         <Dialog
           variant="alert"
@@ -290,61 +289,6 @@ function usePlan(view: TableView | null, positions: ReadonlyMap<number, { x: num
   return state;
 }
 
-/** Add chips: any amount at or above the min buy-in, no maximum (RQ-44). */
-function BuyInDialog({ view, onClose, send }: { view: TableView; onClose: () => void; send: Send }) {
-  const [text, setText] = useState(String(view.config.minBuyIn));
-  const [busy, setBusy] = useState(false);
-  const error = buyInError(text, view.config.minBuyIn);
-  const midHand = view.hand !== null && view.hand.status !== "CLOSED" && view.hand.seats.some((s) => s.seat === view.you.seat);
-  const submit = async () => {
-    if (error) return;
-    setBusy(true);
-    const r = await send({ type: "REBUY", amount: Number(text) });
-    setBusy(false);
-    if (r.type === "ACK") onClose();
-  };
-  return (
-    <div className="dialog-backdrop" onClick={onClose}>
-      <div className="dialog" role="dialog" aria-modal="true" aria-labelledby="buyin-title" onClick={(e) => e.stopPropagation()}>
-        <h2 id="buyin-title">Add chips</h2>
-        <label className={error ? "field field-invalid" : "field"}>
-          Amount (at least {formatChips(view.config.minBuyIn)}, no maximum)
-          <input
-            value={text}
-            inputMode="numeric"
-            pattern="[1-9][0-9]*"
-            autoFocus
-            aria-invalid={error ? true : undefined}
-            aria-describedby="buyin-error"
-            onChange={(e) => setText(e.target.value.replace(/\s/g, ""))}
-            onKeyDown={(e) => e.key === "Enter" && void submit()}
-          />
-          {error && (
-            <span id="buyin-error" className="field-error" role="alert">
-              {error}
-            </span>
-          )}
-        </label>
-        <div className="chip-presets">
-          {[1, 2, 5].map((m) => (
-            <button key={m} className="btn btn-preset" onClick={() => setText(String(view.config.minBuyIn * m))}>
-              {formatChips(view.config.minBuyIn * m)}
-            </button>
-          ))}
-        </div>
-        <p className="hint">{midHand ? "You're in a hand: the chips are added when it ends." : "Play chips only. Settle up outside the app."}</p>
-        <div className="dialog-actions">
-          <button className="btn btn-fold" onClick={onClose}>
-            Cancel
-          </button>
-          <button className="btn btn-primary" disabled={busy || error !== null} onClick={() => void submit()}>
-            Add chips
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 /** Screen-reader announcements for turn changes and results (design.md §11). Never odds or hand strength. */
 function Announcer({ view }: { view: TableView }) {

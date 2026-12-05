@@ -702,6 +702,8 @@ export interface ScreenFixture {
   readonly chat?: { readonly messages: readonly ChatMessage[]; readonly unread?: number };
   /** P12: the reactions tray open; bubbles showing beside seats. */
   readonly reactions?: { readonly tray: boolean; readonly seats: ReadonlyArray<[number, string]> };
+  /** P13: the add-chips dialog open with this amount. */
+  readonly addChips?: number;
   /** P2: presets saved in this browser. */
   readonly presets?: readonly Preset[];
   /** Your turn: the raise amount already picked in the reference (V1: ½ pot 70). */
@@ -794,6 +796,7 @@ export const SCREENS: Record<string, ScreenFixture> = {
   P11bChatCollapsed: { view: { ...s6(false), turn: { seat: 8, deadline: NOW + 18_000, timeBank: false }, hand: { ...s6(false).hand!, toAct: 8 } }, preAction: "checkFold", chat: { messages: chatMessages("sp_1"), unread: 2 } },
   P11dChatWatching: { view: { ...s6(false), you: watcher(s6(false)) }, chat: { messages: chatMessages("sp_w") } },
   P12Reactions: { view: s6(false), preAction: "checkFold", reactions: { tray: true, seats: [[3, "🔥"], [8, "😂"]] } },
+  P13AddChips: { view: s6(false), preAction: "checkFold", addChips: 200 },
   P1Menu: { view: { ...s6(false), requests: [{ alias: "sp_k", nickname: "Kabir", seat: 4, stack: 200, away: false }] }, preAction: "checkFold", menu: true },
   H10HighHand: { view: highHand() },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },

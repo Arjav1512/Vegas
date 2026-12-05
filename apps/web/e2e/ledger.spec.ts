@@ -31,7 +31,9 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
   // Ben adds chips from the Menu: Cat's open ledger updates live.
   await ben.page.getByRole("button", { name: "Menu" }).click();
   await ben.page.getByRole("menuitem", { name: "Add chips" }).click();
-  await ben.page.getByRole("dialog", { name: "Add chips" }).getByRole("button", { name: "Add chips" }).click();
+  const add = ben.page.getByRole("dialog", { name: "Add chips" });
+  await add.getByLabel("Amount", { exact: true }).fill("80");
+  await add.getByRole("button", { name: "Add 80", exact: true }).click();
   // P7: buy-in (with chips added) and stack.
   await expect(ledgerRow(cat.page, "Ben").getByRole("cell").nth(0)).toHaveText("280");
   await expect(ledgerRow(cat.page, "Ben").getByRole("cell").nth(1)).toHaveText("280");

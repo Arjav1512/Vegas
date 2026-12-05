@@ -1250,3 +1250,25 @@ p.t-felt-note {
   font: var(--type-body-s);
   color: var(--color-text2);
 }
+
+/* P13 add chips. */
+.t-addchips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.t-addchips__row {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  font: var(--type-body);
+  color: var(--color-text1);
+}
+.t-addchips__row--new {
+  align-items: baseline;
+  padding-bottom: var(--space-4);
+  border-bottom: var(--border-hairline) solid var(--color-line);
+}
+.t-addchips__new {
+  font: 500 20px/24px var(--font-mono);
+}
