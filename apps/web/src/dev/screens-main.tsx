@@ -22,12 +22,20 @@ import { PlayersPanel } from "../table/counter/PlayersPanel";
 import { StackEditor } from "../table/counter/EditStack";
 import { frameSize, type Frame } from "../game/seating";
 import { LEDGER_NOW, NOW, SCREENS } from "./fixtures";
+import { Landing } from "../pages/Landing";
+import { CreateTable } from "../pages/CreateTable";
 
 const name = decodeURIComponent(location.pathname.replace(/^\/dev\/screen\/?/, ""));
 const frame: Frame = new URLSearchParams(location.search).get("frame") === "phone" ? "phone" : "desktop";
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
 const fx = SCREENS[name];
+// Entry pages (E1, E2) render whole, at the frame size.
+const PAGES: Record<string, () => React.ReactElement> = {
+  E1Landing: () => <Landing />,
+  E2CreateTable: () => <CreateTable initialName="Arjav" />,
+};
+const page = PAGES[name];
 const { w, h } = frameSize(frame);
 // The waiting room shows the invite link the host saved when creating the table.
 if (fx) sessionStorage.setItem(`vegas.invite.${fx.view.tableId}`, "/t/friday-night");
@@ -38,7 +46,9 @@ const send = (() => Promise.resolve({ type: "ACK" })) as never;
 
 createRoot(root).render(
   <StrictMode>
-    {fx ? (
+    {page ? (
+      page()
+    ) : fx ? (
       <>
       <CounterTable
         view={fx.view}
@@ -73,7 +83,7 @@ createRoot(root).render(
       </>
     ) : (
       <ul style={{ fontFamily: "var(--font-sans)", color: "var(--color-text1)" }}>
-        {Object.keys(SCREENS).map((k) => (
+        {[...Object.keys(PAGES), ...Object.keys(SCREENS)].map((k) => (
           <li key={k}>
             <a href={`/dev/screen/${k}?frame=desktop`}>{k} desktop</a> · <a href={`/dev/screen/${k}?frame=phone`}>phone</a>
           </li>

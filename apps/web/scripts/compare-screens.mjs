@@ -26,7 +26,7 @@ for (const t of targets) {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(`http://localhost:5173/dev/screen/${screen}?frame=${frame}`);
-  await page.waitForSelector('[data-testid="table"]');
+  await page.waitForSelector('[data-testid="table"], .t-create');
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(300);
   const ours = join(outDir, `${screen}-${frame}-ours.png`);

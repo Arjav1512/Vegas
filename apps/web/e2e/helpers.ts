@@ -25,9 +25,14 @@ export async function newPlayer(browser: Browser, name: string, viewport = { wid
 /** The host creates a table and takes seat 1. Returns the invite URL. */
 export async function createTable(host: Player, opts: { seat?: number; tableName?: string; game?: string } = {}): Promise<string> {
   const { page } = host;
-  await page.goto("/");
+  await page.goto("/new");
   await page.getByLabel("Table name").fill(opts.tableName ?? "E2E game");
-  await page.getByLabel("Your nickname").fill(host.name);
+  await page.getByLabel("Your name").fill(host.name);
+  // Create table starts with three house rules on; the tests start from none and turn on what they need.
+  const rules = page.getByRole("group", { name: "House rules" });
+  const on = rules.getByRole("button", { pressed: true });
+  while ((await on.count()) > 0) await on.first().click();
+  await expect(rules.getByRole("button", { pressed: true })).toHaveCount(0);
   if (opts.game) await page.getByRole("radiogroup", { name: "Game" }).getByRole("radio", { name: opts.game }).click();
   await page.getByRole("button", { name: "Create table" }).click();
   await expect(page).toHaveURL(/\/t\/tbl_/);

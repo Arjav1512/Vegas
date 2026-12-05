@@ -1,0 +1,379 @@
+/* Entry pages (docs/design-system/screens/E1Landing.md, E2CreateTable.md). Tokens only. */
+.t-entry {
+  min-height: 100vh;
+  background: var(--color-bg);
+  color: var(--color-text1);
+}
+.t-entry-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 72px;
+  padding: 0 var(--space-20);
+  border-bottom: var(--border-hairline) solid var(--color-line-header);
+}
+.t-entry-head__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-5);
+  font: var(--type-title-s);
+  letter-spacing: var(--type-title-s-tracking);
+  color: var(--color-text1);
+  text-decoration: none;
+}
+.t-entry-head__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-5);
+}
+@media (max-width: 999px) {
+  .t-entry-head {
+    height: 60px;
+    padding: 0 var(--space-4) 0 var(--space-8);
+  }
+  .t-entry-head__create {
+    display: none;
+  }
+}
+
+/* E1 landing */
+.t-landing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 692px;
+  column-gap: var(--space-20);
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 50px var(--space-32) var(--space-20) 80px;
+}
+.t-landing__hero {
+  padding-top: 30px;
+}
+.t-landing__over {
+  margin: 0;
+  font: var(--type-overline);
+  letter-spacing: var(--type-overline-tracking);
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.t-landing__title {
+  margin: var(--space-12) 0 0;
+  font: var(--type-display-xl);
+  letter-spacing: var(--type-display-xl-tracking);
+  max-width: 520px;
+}
+.t-landing__lede {
+  margin: var(--space-12) 0 0;
+  max-width: 520px;
+  font: var(--type-body-l);
+  color: var(--color-text2);
+}
+.t-landing__create {
+  margin-top: var(--space-14);
+  width: 220px;
+}
+.t-landing__join {
+  display: flex;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+  max-width: 460px;
+}
+.t-landing__join .c-field {
+  flex: 1;
+}
+/* SPEC-GAP: the invite field is 52 high (the large size) with body text; the large size elsewhere is mono numbers. */
+.t-landing__join .c-field__input {
+  font: var(--type-body);
+}
+.t-preview {
+  position: relative;
+  overflow: hidden;
+  border: var(--border-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-card-l);
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
+}
+.t-landing__preview {
+  padding-top: var(--space-3);
+}
+/* The table fills the viewport in play; here it fills the preview card. */
+.t-preview .t-app {
+  position: absolute;
+}
+
+.t-landing__points {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-20);
+  margin: 80px 0 0;
+  padding: var(--space-16) 0 0;
+  border-top: var(--border-hairline) solid var(--color-line);
+  list-style: none;
+}
+.t-landing__points li {
+  display: flex;
+  gap: var(--space-6);
+  font: var(--type-body);
+  color: var(--color-text2);
+}
+.t-landing__points li > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.t-landing__points strong {
+  font: var(--type-title-xs);
+  color: var(--color-text1);
+}
+.t-landing__icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: var(--size-control-s);
+  height: var(--size-control-s);
+  border: var(--border-hairline) solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface1);
+  color: var(--accent);
+}
+.t-landing__games {
+  grid-column: 1 / -1;
+  margin: var(--space-28) 0 0;
+  font: var(--type-body);
+  color: var(--color-text2);
+}
+.t-landing__games strong {
+  margin-right: var(--space-5);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text1);
+}
+.t-landing__sep {
+  display: inline-block;
+  width: var(--border-hairline);
+  height: var(--space-8);
+  margin: 0 var(--space-10);
+  vertical-align: middle;
+  background: var(--color-line-strong);
+}
+@media (max-width: 999px) {
+  .t-landing {
+    display: block;
+    padding: var(--space-16) var(--space-10) var(--space-20);
+  }
+  .t-landing__hero {
+    padding-top: 0;
+  }
+  .t-landing__title {
+    margin-top: var(--space-6);
+    font: var(--type-display-l);
+    letter-spacing: var(--type-display-l-tracking);
+  }
+  .t-landing__lede {
+    margin-top: var(--space-6);
+    font: var(--type-body);
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .t-landing__create {
+    width: 100%;
+    margin-top: var(--space-12);
+  }
+  .t-landing__join {
+    max-width: none;
+    margin-top: var(--space-8);
+  }
+  .t-landing__preview {
+  padding-top: var(--space-3);
+}
+/* The table fills the viewport in play; here it fills the preview card. */
+.t-preview .t-app {
+  position: absolute;
+}
+.t-landing__preview {
+    display: none;
+  }
+  .t-landing__phone-preview {
+    display: block;
+    margin-top: 54px;
+  }
+  .t-landing__points {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    margin-top: var(--space-10);
+    padding: 0;
+    border: 0;
+  }
+  .t-landing__points li > span:last-child > span,
+  .t-landing__games {
+    display: none;
+  }
+  .t-landing__points li {
+    align-items: center;
+  }
+  .t-landing__points strong {
+    font: var(--type-body);
+    font-weight: var(--font-weight-semibold);
+  }
+  .t-landing__icon {
+    width: auto;
+    height: auto;
+    border: 0;
+    background: none;
+  }
+}
+
+/* E2 create a table */
+.t-create {
+  display: grid;
+  grid-template-columns: 680px 380px;
+  justify-content: center;
+  column-gap: 60px;
+  align-items: start;
+  padding: var(--space-20) var(--space-20) var(--space-32);
+}
+.t-create__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+.t-create__title {
+  margin: var(--space-2) 0 0;
+  font: var(--type-title-l);
+  letter-spacing: var(--type-title-l-tracking);
+}
+.t-create__label {
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-create__game-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: calc(-1 * var(--space-6));
+}
+.t-create__game-head + .t-create__variants {
+  margin-top: 0;
+}
+.t-create__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.t-create__variants {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+.t-create__numbers {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.3fr 1fr;
+  gap: var(--space-5);
+}
+.t-create__note {
+  margin: calc(-1 * var(--space-8)) 0 0;
+  font: var(--type-caption);
+  color: var(--color-text3);
+}
+.t-create__timing {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-8);
+}
+.t-create__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.t-create__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-5);
+  min-height: var(--size-control-default);
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-create__error {
+  margin: 0;
+  font: var(--type-body-s);
+  color: var(--color-danger-text);
+}
+.t-create__summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin-top: var(--space-8);
+  padding: var(--space-12);
+  border: var(--border-hairline) solid var(--color-line);
+  border-radius: var(--radius-dialog);
+  background: var(--color-surface1);
+}
+.t-create__summary .c-section {
+  margin: 0;
+}
+.t-create__summary-title {
+  margin: calc(-1 * var(--space-4)) 0 0;
+  font: var(--type-title-m);
+  letter-spacing: var(--type-title-m-tracking);
+}
+.t-create__rows {
+  margin: 0;
+}
+.t-create__rows > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: 50px;
+  border-bottom: var(--border-hairline) solid var(--color-line);
+  font: var(--type-body);
+}
+.t-create__rows dt {
+  color: var(--color-text2);
+}
+.t-create__rows dd {
+  margin: 0;
+  color: var(--color-text1);
+}
+.t-create__fine {
+  margin: 0;
+  font: var(--type-caption);
+  color: var(--color-text2);
+}
+.t-create__sticky {
+  display: none;
+}
+@media (max-width: 999px) {
+  .t-create {
+    display: block;
+    padding: var(--space-8) var(--space-8) 140px;
+  }
+  /* SPEC-GAP: the phone title measures 26 px; title-m (22) is the nearest type token. */
+  .t-create__title {
+    margin: 0;
+    font: var(--type-title-m);
+    letter-spacing: var(--type-title-m-tracking);
+  }
+  .t-create__variants {
+    grid-template-columns: 1fr;
+    gap: var(--space-5);
+  }
+  .t-create__numbers {
+    grid-template-columns: 1fr 1fr;
+  }
+  .t-create__timing {
+    grid-template-columns: 1fr;
+  }
+  .t-create__sticky {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-4);
+    padding: var(--space-6) var(--space-8) var(--space-8);
+    border-top: var(--border-hairline) solid var(--color-line);
+    background: var(--color-bg);
+  }
+}

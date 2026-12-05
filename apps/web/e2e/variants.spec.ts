@@ -53,7 +53,7 @@ test("Pineapple: three cards, discard one in private with a timer, then two-card
 test("Double Board Omaha: two labelled boards and each board's winner", async ({ browser }) => {
   const ana = await newPlayer(browser, "Ana");
   const ben = await newPlayer(browser, "Ben");
-  const invite = await createTable(ana, { game: "Double Board Omaha" });
+  const invite = await createTable(ana, { game: "Double board PLO" });
   await joinAndSit(ben, ana, invite, 2);
   await startGame(ana);
   for (const p of [ana, ben]) await expect(heroCards(p)).toHaveCount(4);

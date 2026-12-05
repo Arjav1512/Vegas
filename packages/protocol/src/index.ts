@@ -73,6 +73,11 @@ export interface CreateTableRequest {
   readonly actionTimeoutSec: number;
   /** The game (default NLHE); changeable later in the Game settings. */
   readonly variant?: VariantKind;
+  /**
+   * House rules and other table settings chosen on Create table (E2): the same keys and rules as UPDATE_SETTINGS.
+   * The blinds, minimum buy-in, timer and game above take precedence.
+   */
+  readonly settings?: SettingsPatch;
 }
 
 export interface CreateTableResponse {
@@ -635,7 +640,7 @@ export function parseSettingsPatch(v: unknown): Parsed<SettingsPatch> {
 
 export function parseCreateTable(body: unknown): Parsed<CreateTableRequest> {
   if (!isObj(body)) return fail("body must be an object");
-  const extra = onlyKeys(body, ["tableName", "hostNickname", "smallBlind", "bigBlind", "maxSeats", "minBuyIn", "actionTimeoutSec", "variant"]);
+  const extra = onlyKeys(body, ["tableName", "hostNickname", "smallBlind", "bigBlind", "maxSeats", "minBuyIn", "actionTimeoutSec", "variant", "settings"]);
   if (extra) return fail(extra);
   const name = cleanName(body.tableName, LIMITS.tableName, "Table name");
   if (!name.ok) return name;
@@ -648,8 +653,14 @@ export function parseCreateTable(body: unknown): Parsed<CreateTableRequest> {
   if (!isInt(minBuyIn, bigBlind, LIMITS.buyIn.max)) return fail("minBuyIn must be at least the big blind");
   if (!isInt(actionTimeoutSec, LIMITS.actionTimeoutSec.min, LIMITS.actionTimeoutSec.max)) return fail("actionTimeoutSec must be 10–120");
   if (body.variant !== undefined && !VARIANT_KINDS.includes(body.variant as VariantKind)) return fail(`variant must be one of ${VARIANT_KINDS.join(", ")}`);
+  let settings: SettingsPatch | undefined;
+  if (body.settings !== undefined) {
+    const sp = parseSettingsPatch(body.settings);
+    if (!sp.ok) return sp;
+    settings = sp.value;
+  }
   const value: CreateTableRequest = { tableName: name.value, hostNickname: nick.value, smallBlind, bigBlind, maxSeats, minBuyIn, actionTimeoutSec };
-  return { ok: true, value: body.variant === undefined ? value : { ...value, variant: body.variant as VariantKind } };
+  return { ok: true, value: { ...value, ...(body.variant === undefined ? {} : { variant: body.variant as VariantKind }), ...(settings ? { settings } : {}) } };
 }
 
 export function parseJoin(body: unknown): Parsed<JoinRequest> {

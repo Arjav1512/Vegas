@@ -143,6 +143,11 @@ export function baseView(over: Partial<TableView> = {}): TableView {
   };
 }
 
+/** E1 landing preview: the S6 table (synthetic players), shown scaled and inert on the landing page. */
+export function previewTable(): TableView {
+  return s6(false);
+}
+
 /** S6: Maya is deciding on the flop (18 s left); you hold A♥ K♣ and have picked Check / Fold. */
 function s6(facingBet: boolean): TableView {
   const folded = [2, 3, 5, 7, 9];

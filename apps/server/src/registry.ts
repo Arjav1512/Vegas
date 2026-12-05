@@ -44,6 +44,7 @@ export class Registry {
       { maxSeats: req.maxSeats, betweenHandsSec: this.betweenHandsSec },
       this.deps,
       {
+        ...req.settings,
         variant: req.variant ?? "NLHE",
         smallBlind: req.smallBlind,
         bigBlind: req.bigBlind,

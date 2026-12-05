@@ -24,6 +24,12 @@ describe("parseCreateTable", () => {
   it("accepts a valid body", () => {
     expect(parseCreateTable(goodTable)).toEqual({ ok: true, value: goodTable });
   });
+  it("accepts house rules from Create table (E2), with the same rules as UPDATE_SETTINGS", () => {
+    const body = { ...goodTable, settings: { runItTwice: true, highHand: true, blindLevels: true } };
+    expect(parseCreateTable(body)).toEqual({ ok: true, value: body });
+    expect(parseCreateTable({ ...goodTable, settings: { godMode: true } }).ok).toBe(false);
+    expect(parseCreateTable({ ...goodTable, settings: { runItTwice: "yes" } }).ok).toBe(false);
+  });
   const bad: Array<[string, Record<string, unknown>]> = [
     ["unknown field", { ...goodTable, admin: true }],
     ["an age field (the age gate was removed, RQ-61)", { ...goodTable, ageConfirmed: true }],

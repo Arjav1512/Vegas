@@ -32,11 +32,11 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
   await ben.page.getByRole("button", { name: "Menu" }).click();
   await ben.page.getByRole("menuitem", { name: "Add chips" }).click();
   const add = ben.page.getByRole("dialog", { name: "Add chips" });
-  await add.getByLabel("Amount", { exact: true }).fill("80");
-  await add.getByRole("button", { name: "Add 80", exact: true }).click();
+  await add.getByLabel("Amount", { exact: true }).fill("100");
+  await add.getByRole("button", { name: "Add 100", exact: true }).click();
   // P7: buy-in (with chips added) and stack.
-  await expect(ledgerRow(cat.page, "Ben").getByRole("cell").nth(0)).toHaveText("280");
-  await expect(ledgerRow(cat.page, "Ben").getByRole("cell").nth(1)).toHaveText("280");
+  await expect(ledgerRow(cat.page, "Ben").getByRole("cell").nth(0)).toHaveText("300");
+  await expect(ledgerRow(cat.page, "Ben").getByRole("cell").nth(1)).toHaveText("300");
 
   // Hand 1: the button folds its small blind.
   await startGame(ana);
@@ -70,7 +70,7 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
   expect(download.suggestedFilename()).toMatch(/^vegas-ledger-e2e-game-\d{4}-\d{2}-\d{2}\.csv$/);
   const csv = await readFile((await download.path())!, "utf8");
   expect(csv).toContain("Player,Buy-in,Rebuys,Rebuy chips,Adjustments,Cash-out,Stack,Net");
-  expect(csv).toMatch(/\r\nTotal,400,1,80,0,\d+,\d+,0\r\n/);
+  expect(csv).toMatch(/\r\nTotal,400,1,100,0,\d+,\d+,0\r\n/);
   await sheet.getByRole("button", { name: "Close" }).click();
 
   // After the session ends: the final ledger opens on the settlement (Ana lost 1 + 2 to Ben).

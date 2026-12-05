@@ -1,4 +1,5 @@
 import { CreateTable } from "./pages/CreateTable";
+import { Landing } from "./pages/Landing";
 import { Join } from "./pages/Join";
 import { matchRoute, navigate, usePath } from "./lib/router";
 import { seatToken } from "./lib/session";
@@ -8,6 +9,8 @@ export function App() {
   const route = matchRoute(usePath());
   switch (route.name) {
     case "home":
+      return <Landing />;
+    case "new":
       return <CreateTable />;
     case "join":
       return <Join token={route.token} />;
