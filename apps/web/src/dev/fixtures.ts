@@ -591,6 +591,10 @@ export interface ScreenFixture {
   /** P2-P4: the settings window is open on this tab, with these edits not yet saved. */
   readonly settings?: "players" | "game" | "prefs";
   readonly edits?: Partial<GameDraft>;
+  /** P5: player management open, with this row's menu open. */
+  readonly roster?: { readonly menu?: string };
+  /** P6: the edit-stack dialog open for this player, already filled in. */
+  readonly editStack?: { readonly alias: string; readonly stack: string; readonly chip: "Correction" | "Missed payout" | "Prize" | "Other"; readonly note: string };
   /** P2: presets saved in this browser. */
   readonly presets?: readonly Preset[];
   /** Your turn: the raise amount already picked in the reference (V1: ½ pot 70). */
@@ -660,6 +664,18 @@ export const SCREENS: Record<string, ScreenFixture> = {
     edits: { minBuyIn: 100 },
   },
   P4SettingsPrefs: { view: s6(false), preAction: "checkFold", settings: "prefs" },
+  // P5: the host's players list: Kabir asks for seat 4; Maya co-host, Sam away, Ollie muted; Leo's menu open.
+  P5Players: {
+    view: { ...s6(false), requests: [{ alias: "sp_k", nickname: "Kabir", seat: 4, stack: 200, away: false }], players: roster([6]).map((p) => (p.seat === 9 ? { ...p, muted: true } : p)) },
+    preAction: "checkFold",
+    roster: { menu: "sp_8" },
+  },
+  // P6: editing Leo's stack: 265 → 300, a correction.
+  P6EditStack: {
+    view: { ...s6(false), players: roster([6]) },
+    preAction: "checkFold",
+    editStack: { alias: "sp_8", stack: "300", chip: "Correction", note: "Pot pushed to the wrong seat on hand #46" },
+  },
   P1Menu: { view: { ...s6(false), requests: [{ alias: "sp_k", nickname: "Kabir", seat: 4, stack: 200, away: false }] }, preAction: "checkFold", menu: true },
   H10HighHand: { view: highHand() },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },

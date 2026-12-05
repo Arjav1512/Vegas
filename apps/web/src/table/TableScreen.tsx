@@ -10,7 +10,7 @@ import { anchorSeat, stagePercentPositions } from "../game/seating";
 import { CounterTable } from "./counter/CounterTable";
 import { useStage } from "./counter/useStage";
 import { Button } from "../ui/controls";
-import { Dialog, Drawer } from "../ui/panels";
+import { Dialog } from "../ui/panels";
 import { navigate } from "../lib/router";
 import { buyInError } from "../lib/validate";
 import { CenterCard } from "./CenterCard";
@@ -21,7 +21,7 @@ import { FlightLayer, ReactionLayer } from "./Effects";
 import { REACTION_CHARS, ReactionTray as NewReactionTray } from "../ui/content";
 import { LedgerPanel } from "./LedgerPanel";
 import { SettingsWindow } from "./SettingsWindow";
-import { PlayersTab } from "./PlayersTab";
+import { PlayersPanel } from "./counter/PlayersPanel";
 import { ChatPanel } from "./ChatPanel";
 import { LiveLogBanner, LiveLogPanel } from "./LiveLog";
 import { unreadCount } from "../game/feed";
@@ -160,12 +160,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
       {view.config.liveLog && panel !== "log" && <LiveLogBanner onOpen={() => setPanel("log")} />}
       <CenterOverlay view={view} send={send} onLedger={() => setPanel("ledger")} />
       <Announcer view={view} />
-      {/* Players management (P5, from the menu): restyled at P5; for now the existing list in a drawer. */}
-      {panel === "roster" && (
-        <Drawer title="Players" sub={`${view.players.filter((p) => p.seat !== null).length} seated`} onClose={() => setPanel(null)}>
-          <PlayersTab view={view} send={send} />
-        </Drawer>
-      )}
+      {panel === "roster" && <PlayersPanel view={view} send={send} frame={fit.frame} onClose={() => setPanel(null)} />}
       {(panel === "players" || panel === "game" || panel === "prefs") && <SettingsWindow view={view} send={send} tab={panel} onTab={setPanel} onClose={() => setPanel(null)} frame={fit.frame} />}
       {panel === "chat" && (
         <ChatPanel

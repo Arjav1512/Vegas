@@ -149,6 +149,8 @@ export type ClientMessage =
   | { readonly type: "ANSWER_CHIPS_REQUEST"; readonly intentId: string; readonly alias: string; readonly accept: boolean }
   | { readonly type: "ADJUST_STACK"; readonly intentId: string; readonly alias: string; readonly stack: number; readonly reason: string }
   | { readonly type: "SET_COHOST"; readonly intentId: string; readonly alias: string; readonly on: boolean }
+  /** Host or co-host marks a seated player away (P5, NEW): they sit out from the next hand and sit back in themselves. */
+  | { readonly type: "MARK_AWAY"; readonly intentId: string; readonly alias: string }
   | { readonly type: "REMOVE_PLAYER"; readonly intentId: string; readonly alias: string }
   | { readonly type: "MUTE"; readonly intentId: string; readonly alias: string; readonly on: boolean }
   | { readonly type: "CHAT"; readonly intentId: string; readonly text: string }
@@ -749,6 +751,12 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       if (e) return fail(e);
       if (!intentOk || typeof data.on !== "boolean") return fail("TRIGGER_BOMB_POT needs intentId and on");
       return { ok: true, value: { type: "TRIGGER_BOMB_POT", intentId: data.intentId as string, on: data.on } };
+    }
+    case "MARK_AWAY": {
+      const e = check(["intentId", "alias"]);
+      if (e) return fail(e);
+      if (!intentOk || !str(data.alias, 1, 64)) return fail("MARK_AWAY needs intentId and alias");
+      return { ok: true, value: { type: "MARK_AWAY", intentId: data.intentId as string, alias: data.alias } };
     }
     case "SET_COHOST":
     case "MUTE": {

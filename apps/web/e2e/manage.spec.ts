@@ -24,32 +24,40 @@ test("Players tab: edit a stack with a reason, make a co-host, remove a player",
   // The menu's Players opens player management (P5).
   const settings = ana.page.getByRole("dialog", { name: "Players" });
   await expect(settings).toBeVisible();
-  await expect(playerItem(ana.page, "Ben")).toContainText("Playing · seat 2 · 200 chips");
+  await expect(playerItem(ana.page, "Ben")).toContainText("200");
+  const act = async (page: Page, who: string, item: string) => {
+    await playerItem(page, who).getByRole("button", { name: `Actions for ${who}` }).click();
+    await page.getByRole("menuitem", { name: item }).click();
+  };
 
-  // Edit Ben's stack: needs a reason; everyone is told.
-  await playerItem(ana.page, "Ben").getByRole("button", { name: "Edit stack" }).click();
-  await settings.getByLabel("New stack").fill("250");
-  await expect(settings.getByRole("button", { name: "Save stack" })).toBeDisabled();
-  await settings.getByLabel(/Reason/).fill("Paid in cash");
-  await settings.getByRole("button", { name: "Save stack" }).click();
+  // Edit Ben's stack (P6): needs a reason (chip and / or note); everyone is told.
+  await act(ana.page, "Ben", "Edit stack");
+  const edit = ana.page.getByRole("dialog", { name: "Edit stack" });
+  await edit.getByLabel("New stack").fill("250");
+  await expect(edit.getByRole("button", { name: /^Save/ })).toBeDisabled();
+  await edit.getByRole("radio", { name: "Other" }).click();
+  await edit.getByLabel("Note").fill("Paid in cash");
+  await edit.getByRole("button", { name: "Save · +50" }).click();
   await expect(ben.page.getByRole("alert")).toContainText("Ana set Ben's stack from 200 to 250 (Paid in cash).");
-  await expect(playerItem(ana.page, "Ben")).toContainText("250 chips");
+  await expect(playerItem(ana.page, "Ben")).toContainText("250");
 
-  // Make Cat a co-host: Cat now has the Players tab, but no co-host or End session powers.
-  await playerItem(ana.page, "Cat").getByRole("button", { name: "Make co-host" }).click();
-  await expect(playerItem(ana.page, "Cat")).toContainText("co-host");
+  // Make Cat a co-host: Cat now manages players, but has no co-host or End session powers.
+  await act(ana.page, "Cat", "Make co-host");
+  await expect(playerItem(ana.page, "Cat")).toContainText("Co-host");
   await ana.page.screenshot({ path: test.info().outputPath("players-tab.png") });
   await menu(cat.page, "Players");
   const catSettings = cat.page.getByRole("dialog", { name: "Players" });
-  await expect(playerItem(cat.page, "Ben").getByRole("button", { name: "Edit stack" })).toBeVisible();
-  await expect(playerItem(cat.page, "Ben").getByRole("button", { name: "Make co-host" })).toHaveCount(0);
-  await expect(playerItem(cat.page, "Ana").getByRole("button", { name: "Remove" })).toHaveCount(0);
+  await playerItem(cat.page, "Ben").getByRole("button", { name: "Actions for Ben" }).click();
+  await expect(cat.page.getByRole("menuitem", { name: "Edit stack" })).toBeVisible();
+  await expect(cat.page.getByRole("menuitem", { name: "Mark away" })).toBeVisible();
+  await expect(cat.page.getByRole("menuitem", { name: "Make co-host" })).toHaveCount(0);
+  await cat.page.keyboard.press("Escape");
   await catSettings.getByRole("button", { name: "Close" }).click();
   await expect(cat.page.getByRole("button", { name: "End session" })).toHaveCount(0);
 
   // Remove Ben (with confirmation): his tab shows he was removed; the seat frees up.
-  await playerItem(ana.page, "Ben").getByRole("button", { name: "Remove" }).click();
-  await ana.page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await act(ana.page, "Ben", "Remove from table");
+  await ana.page.getByRole("alertdialog", { name: "Remove Ben?" }).getByRole("button", { name: "Remove" }).click();
   await expect(ben.page.getByRole("heading", { name: "You were removed from this table" })).toBeVisible();
   await expect(playerItem(ana.page, "Ben")).toHaveCount(0);
   await expect(ana.page.getByRole("button", { name: "Sit in seat 2" })).toHaveCount(0); // Ana is seated: empty seats show numbers
@@ -81,7 +89,9 @@ test("chat with unread badge and mute; live log with banner; reactions reach eve
   // Ana mutes Ben from the Players tab: Ben can no longer write.
   await ana.page.keyboard.press("Escape");
   await menu(ana.page, "Players");
-  await playerItem(ana.page, "Ben").getByRole("button", { name: "Mute" }).click();
+  await playerItem(ana.page, "Ben").getByRole("button", { name: "Actions for Ben" }).click();
+  await ana.page.getByRole("menuitem", { name: "Mute in chat" }).click();
+  await expect(playerItem(ana.page, "Ben")).toContainText("Muted");
   await expect(ben.page.getByRole("dialog", { name: "Chat" })).toContainText("The host muted you.");
   await expect(ben.page.getByLabel("Message", { exact: true })).toHaveCount(0);
 

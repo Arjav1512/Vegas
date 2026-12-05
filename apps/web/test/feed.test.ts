@@ -27,11 +27,11 @@ describe("players tab", () => {
   const p = (o: Partial<ParticipantView>): ParticipantView => ({ alias: "b", nickname: "Ben", seat: 2, stack: 100, status: "PLAYING", connected: true, isHost: false, isCohost: false, muted: false, ...o });
   const view = (you: Partial<TableView["you"]>) => ({ ended: false, you: { alias: "a", isHost: true, canManage: true, ...you } }) as unknown as TableView;
   it("the host can do everything to others; a co-host cannot appoint; nobody acts on the host or themselves", () => {
-    expect(actionsFor(view({}), p({}))).toEqual({ editStack: true, cohost: true, mute: true, remove: true });
-    expect(actionsFor(view({ isHost: false }), p({}))).toEqual({ editStack: true, cohost: false, mute: true, remove: true });
-    expect(actionsFor(view({ isHost: false, alias: "c" }), p({ alias: "h", isHost: true }))).toEqual({ editStack: true, cohost: false, mute: false, remove: false });
-    expect(actionsFor(view({}), p({ alias: "a", isHost: true }))).toEqual({ editStack: true, cohost: false, mute: false, remove: false });
-    expect(actionsFor(view({ isHost: false, canManage: false }), p({}))).toEqual({ editStack: false, cohost: false, mute: false, remove: false });
+    expect(actionsFor(view({}), p({}))).toEqual({ editStack: true, cohost: true, mute: true, remove: true, markAway: true });
+    expect(actionsFor(view({ isHost: false }), p({}))).toEqual({ editStack: true, cohost: false, mute: true, remove: true, markAway: true });
+    expect(actionsFor(view({ isHost: false, alias: "c" }), p({ alias: "h", isHost: true }))).toEqual({ editStack: true, cohost: false, mute: false, remove: false, markAway: false });
+    expect(actionsFor(view({}), p({ alias: "a", isHost: true }))).toEqual({ editStack: true, cohost: false, mute: false, remove: false, markAway: false });
+    expect(actionsFor(view({ isHost: false, canManage: false }), p({}))).toEqual({ editStack: false, cohost: false, mute: false, remove: false, markAway: false });
     expect(actionsFor(view({}), p({ seat: null, nickname: "" })).editStack).toBe(false);
   });
   it("stack edits need a whole number that changes the stack, and a reason", () => {

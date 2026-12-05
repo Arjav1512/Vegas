@@ -219,3 +219,22 @@ describe("reactions", () => {
     await ben.until(() => ben.frames.some((f) => f.type === "ERROR" && f.code === "RATE_LIMITED"), "too soon");
   });
 });
+
+describe("mark away (P5, NEW)", () => {
+  it("the host or a co-host sits a player out; everyone is told; the player sits back in", async () => {
+    const { host, others } = await table(["Ben", "Cat"]);
+    const [ben, cat] = others as [TestClient, TestClient];
+    await sit(host, 1, 100, host);
+    await sit(ben, 2, 100, host);
+    await sit(cat, 3, 100, host);
+    expect(await cat.intent({ type: "MARK_AWAY", alias: alias(ben) })).toMatchObject(reject("NOT_HOST"));
+    expect(await host.intent({ type: "MARK_AWAY", alias: alias(host) })).toMatchObject(reject("VALIDATION")); // not yourself or the host
+    expect(await host.intent({ type: "MARK_AWAY", alias: alias(ben) })).toMatchObject({ type: "ACK" });
+    await ben.until(() => ben.latest!.seats[1]!.player!.status === "SITTING_OUT", "Ben is away");
+    await cat.until(() => chatOf(cat).some((m) => m.system && m.text === "Host marked Ben away."), "notice to everyone");
+    expect(await host.intent({ type: "MARK_AWAY", alias: alias(ben) })).toMatchObject(reject("NO_CHANGE"));
+    // Ben sits back in himself.
+    expect(await ben.intent({ type: "SIT_IN" })).toMatchObject({ type: "ACK" });
+    await ben.until(() => ben.latest!.seats[1]!.player!.status !== "SITTING_OUT", "Ben is back");
+  });
+});

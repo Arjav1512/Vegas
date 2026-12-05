@@ -356,6 +356,8 @@ export class Table {
         return this.act(p, msg.handNumber, msg.action, msg.amount);
       case "SIT_OUT":
         return this.sitOut(p);
+      case "MARK_AWAY":
+        return this.markAway(p, msg.alias);
       case "SIT_IN":
         return this.sitIn(p);
       case "LEAVE_SEAT":
@@ -581,6 +583,18 @@ export class Table {
     else p.sittingOut = true;
     this.record(this.sessionStream, [{ type: "SAT_OUT", visibility: "PUBLIC", payload: { alias: p.alias } }]);
     return ok;
+  }
+
+  /** Mark away (P5, NEW): the host or a co-host sits a player out, like the player's own "Sit out". */
+  private markAway(by: Participant, alias: string): Outcome {
+    if (!manages(by)) return no("NOT_HOST", "Only the host or a co-host can mark a player away.");
+    const target = this.participants.get(alias);
+    if (!target || target.removed || target.seat === null) return no("NOT_SEATED", "That player is not seated.");
+    if (target.isHost || target === by) return no("VALIDATION", "Pick another player.");
+    if (target.sittingOut || target.sitOutAfterHand) return no("NO_CHANGE", "Already away.");
+    const r = this.sitOut(target);
+    if (r === ok) this.system(`${by.nickname || "The host"} marked ${target.nickname} away.`);
+    return r;
   }
 
   private sitIn(p: Participant): Outcome {
