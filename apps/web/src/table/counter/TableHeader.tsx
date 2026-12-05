@@ -3,6 +3,7 @@
 import { blindsAtLevel, type TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { gameLabel, newHighHand, phoneGameLine } from "../../game/tableModel";
+import { formatDuration } from "../../game/ledger";
 import { copyText } from "../../lib/clipboard";
 import { invitePath } from "../../lib/session";
 import {
@@ -118,6 +119,8 @@ export interface TableHeaderProps {
   readonly onRequests?: (() => void) | undefined;
   /** Dev harness and visual tests only: the menu starts open (P1). */
   readonly initialMenuOpen?: boolean | undefined;
+  /** When the session started (server ms), for "You · host · 2h 14m" in the menu. */
+  readonly since?: number | null | undefined;
 }
 
 export function TableHeader({
@@ -136,6 +139,7 @@ export function TableHeader({
   requestsCollapsed,
   onRequests,
   initialMenuOpen,
+  since,
 }: TableHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(initialMenuOpen ?? false);
   const [menuKeyboard, setMenuKeyboard] = useState(false);
@@ -269,6 +273,7 @@ export function TableHeader({
           onEndSession={onEndSession}
           onClose={() => setMenuOpen(false)}
           focusFirst={menuKeyboard}
+          length={since ? formatDuration(now - since) : null}
         />
       )}
     </div>
@@ -284,8 +289,10 @@ function TableMenu({
   onEndSession,
   onClose,
   focusFirst,
+  length,
 }: {
   focusFirst: boolean;
+  length: string | null;
   view: TableView;
   frame: Frame;
   send: Send;
@@ -458,9 +465,8 @@ function TableMenu({
         )}
         <Menu
           label="Menu"
-          // SPEC-GAP: the design adds the session's length ("You · host · 2h 14m"); the server does not send when the
-          // session started, so it is left out.
-          head={{ name: view.name, sub: `You · ${role}` }}
+          // "You · host · 2h 14m": the length from the ledger's SESSION_STARTED row.
+          head={{ name: view.name, sub: length ? `You · ${role} · ${length}` : `You · ${role}` }}
           items={items}
         />
       </div>

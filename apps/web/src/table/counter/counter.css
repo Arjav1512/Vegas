@@ -1272,3 +1272,16 @@ p.t-felt-note {
 .t-addchips__new {
   font: 500 20px/24px var(--font-mono);
 }
+
+/* P14 end session: four tiles in two rows. */
+.t-endsession {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7);
+}
+.t-endsession .c-tiles {
+  grid-template-columns: 1fr 1fr;
+}
+.t-endsession__text {
+  color: var(--color-text1);
+}

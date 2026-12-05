@@ -15,12 +15,13 @@ import { LedgerPanel } from "../table/LedgerPanel";
 import { HandLog } from "../table/HandLog";
 import { ChatPanel } from "../table/ChatPanel";
 import { AddChips } from "../table/counter/AddChips";
+import { EndSession } from "../table/counter/EndSession";
 import { ActionBanner } from "../ui/panels";
 import { REACTION_CHARS, ReactionTray } from "../ui/content";
 import { PlayersPanel } from "../table/counter/PlayersPanel";
 import { StackEditor } from "../table/counter/EditStack";
 import { frameSize, type Frame } from "../game/seating";
-import { NOW, SCREENS } from "./fixtures";
+import { LEDGER_NOW, NOW, SCREENS } from "./fixtures";
 
 const name = decodeURIComponent(location.pathname.replace(/^\/dev\/screen\/?/, ""));
 const frame: Frame = new URLSearchParams(location.search).get("frame") === "phone" ? "phone" : "desktop";
@@ -50,7 +51,7 @@ createRoot(root).render(
         onResume={noop}
         reactions={fx.reactions ? new Map(fx.reactions.seats.map(([seat, ch]) => [seat, { emoji: REACTION_CHARS[ch]!, label: ch }])) : undefined}
         overlay={fx.reactions?.tray ? <div className={`t-react t-react--${frame}`}><ReactionTray onReact={noop} onPhrase={noop} /></div> : fx.seatRequest ? <SeatRequest view={fx.view} seat={fx.seatRequest} frame={frame} onClose={noop} send={send} /> : undefined}
-        header={{ send, unread: 0, open: null, onPanel: noop, onAddChips: noop, onReactions: noop, reactionsOpen: fx.reactions?.tray ?? false, onEndSession: noop, requestsCollapsed: fx.approvalCollapsed ?? false, onRequests: noop, initialMenuOpen: fx.menu }}
+        header={{ send, unread: 0, open: null, onPanel: noop, onAddChips: noop, onReactions: noop, reactionsOpen: fx.reactions?.tray ?? false, onEndSession: noop, requestsCollapsed: fx.approvalCollapsed ?? false, onRequests: noop, initialMenuOpen: fx.menu, since: NOW - (2 * 60 + 14) * 60_000 }}
         notices={fx.view.requests.length + fx.view.chipRequests.length > 0 ? <HostApproval view={fx.view} frame={frame} send={send} collapsed={fx.approvalCollapsed ?? false} onCollapse={noop} /> : <HighHand view={fx.view} frame={frame} />}
         effects={
           fx.banner ? (
@@ -64,9 +65,10 @@ createRoot(root).render(
       {fx.roster && <PlayersPanel view={fx.view} send={send} frame={frame} onClose={noop} initialMenu={fx.roster.menu} />}
       {fx.editStack && <StackEditor view={fx.view} player={fx.view.players.find((p) => p.alias === fx.editStack!.alias)!} send={send} frame={frame} onClose={noop} initial={fx.editStack} />}
       {fx.addChips !== undefined && <AddChips view={fx.view} frame={frame} send={send} onClose={noop} initial={fx.addChips} />}
+      {fx.endSession && <EndSession ledger={fx.endSession} now={LEDGER_NOW} frame={frame} onCancel={noop} onEnd={noop} />}
       {fx.chat && <ChatPanel view={fx.view} messages={fx.chat.messages} send={send} frame={frame} docked={false} unread={fx.chat.unread ?? 0} onClose={noop} onTakeSeat={noop} />}
       {fx.handLog && <HandLog view={fx.view} lines={fx.handLog.lines} ledger={fx.handLog.ledger} frame={frame} docked={false} onClose={noop} onSettings={noop} />}
-      {fx.ledger && <LedgerPanel ledger={fx.ledger.data} view={fx.view} send={send} frame={frame} onClose={noop} initialTab={fx.ledger.tab} />}
+      {fx.ledger && <LedgerPanel ledger={fx.ledger.data} view={fx.view} send={send} frame={frame} onClose={noop} initialTab={fx.ledger.tab} now={LEDGER_NOW} />}
       {fx.settings && <SettingsWindow view={fx.view} send={send} tab={fx.settings} onTab={noop} onClose={noop} frame={frame} initialEdits={fx.edits} />}
       </>
     ) : (

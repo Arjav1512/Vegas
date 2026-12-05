@@ -576,6 +576,9 @@ function doubleBoard(): TableView {
   return { ...v, config: { ...v.config, variant: "DBO" }, hand, nextHandAt: NOW + 5_000 };
 }
 
+/** The ledger screens' clock: 22:41, so the session (from 20:27) has run 2h 14m. */
+export const LEDGER_NOW = Date.parse("2026-12-04T22:41:00.000Z");
+
 /** P7-P9: the ledger after 48 hands: nine players, balanced; one payment already marked paid. */
 function ledgerFixture(): LedgerView {
   const p = [
@@ -704,6 +707,8 @@ export interface ScreenFixture {
   readonly reactions?: { readonly tray: boolean; readonly seats: ReadonlyArray<[number, string]> };
   /** P13: the add-chips dialog open with this amount. */
   readonly addChips?: number;
+  /** P14: the end-session dialog open, with this ledger. */
+  readonly endSession?: LedgerView;
   /** P2: presets saved in this browser. */
   readonly presets?: readonly Preset[];
   /** Your turn: the raise amount already picked in the reference (V1: ½ pot 70). */
@@ -797,6 +802,7 @@ export const SCREENS: Record<string, ScreenFixture> = {
   P11dChatWatching: { view: { ...s6(false), you: watcher(s6(false)) }, chat: { messages: chatMessages("sp_w") } },
   P12Reactions: { view: s6(false), preAction: "checkFold", reactions: { tray: true, seats: [[3, "🔥"], [8, "😂"]] } },
   P13AddChips: { view: s6(false), preAction: "checkFold", addChips: 200 },
+  P14EndSession: { view: s6(false), preAction: "checkFold", endSession: { ...ledgerFixture(), timeline: [...ledgerFixture().timeline, { at: "2026-12-04T21:40:00.000Z", handNumber: 30, kind: "HAND_WON", alias: "sp_1", nickname: "Ari", amount: 712, by: null, reason: null, detail: "Straight, king high" }] } },
   P1Menu: { view: { ...s6(false), requests: [{ alias: "sp_k", nickname: "Kabir", seat: 4, stack: 200, away: false }] }, preAction: "checkFold", menu: true },
   H10HighHand: { view: highHand() },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },

@@ -5,7 +5,7 @@
 import type { LedgerView, TableView } from "@vegas/protocol";
 import { useState } from "react";
 import type { Frame } from "../game/seating";
-import { csvFileName, inFilter, ledgerCsv, settleSummary, timelineLine, type TimelineFilter } from "../game/ledger";
+import { csvFileName, formatDuration, inFilter, ledgerCsv, sessionStart, settleSummary, timelineLine, type TimelineFilter } from "../game/ledger";
 import { copyText } from "../lib/clipboard";
 import { Button, Chip } from "../ui/controls";
 import { BalancedLine, LedgerTable, SettleRow, StatTiles, TimelineRow } from "../ui/content";
@@ -26,7 +26,7 @@ function download(name: string, text: string): void {
 
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 
-export function LedgerPanel({ ledger, view, send, frame, onClose, initialTab }: { ledger: LedgerView | null; view: TableView; send: Send; frame: Frame; onClose: () => void; initialTab?: LedgerTab | undefined }) {
+export function LedgerPanel({ ledger, view, send, frame, onClose, initialTab, now }: { ledger: LedgerView | null; view: TableView; send: Send; frame: Frame; onClose: () => void; initialTab?: LedgerTab | undefined; now?: number | undefined }) {
   const [tab, setTab] = useState<LedgerTab>(initialTab ?? (ledger?.final ? "settle" : "players"));
   const [filter, setFilter] = useState<TimelineFilter>("all");
   const [copied, setCopied] = useState(false);
@@ -63,8 +63,8 @@ export function LedgerPanel({ ledger, view, send, frame, onClose, initialTab }: 
     );
   const props = {
     title: ledger?.final ? "Final ledger" : "Ledger",
-    // SPEC-GAP: the design adds the session's length ("Friday Night · 2h 14m"); the server does not send it.
-    sub: view.name,
+    // "Friday Night · 2h 14m": the length from the ledger's SESSION_STARTED row.
+    sub: now !== undefined && sessionStart(ledger) !== null ? `${view.name} · ${formatDuration(now - sessionStart(ledger)!)}` : view.name,
     onClose,
     tabs: {
       options: [

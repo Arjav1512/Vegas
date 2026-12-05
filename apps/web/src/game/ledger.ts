@@ -150,3 +150,23 @@ export function csvFileName(tableName: string, now: Date): string {
   const slug = tableName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "table";
   return `vegas-ledger-${slug}-${now.toISOString().slice(0, 10)}.csv`;
 }
+
+/** When the session started (server ms), from the ledger timeline's first row; null before the ledger arrives. */
+export function sessionStart(l: LedgerView | null): number | null {
+  const e = l?.timeline.find((x) => x.kind === "SESSION_STARTED");
+  return e ? Date.parse(e.at) : null;
+}
+
+/** "2h 14m", "14m", "0m": a session's length. */
+export function formatDuration(ms: number): string {
+  const m = Math.max(0, Math.floor(ms / 60_000));
+  const h = Math.floor(m / 60);
+  return h > 0 ? `${h}h ${m % 60}m` : `${m}m`;
+}
+
+/** P14 tile: the biggest pot so far (the most won in one hand, all winners together). */
+export function biggestPot(l: LedgerView | null): number {
+  const byHand = new Map<number, number>();
+  for (const e of l?.timeline ?? []) if (e.kind === "HAND_WON") byHand.set(e.handNumber, (byHand.get(e.handNumber) ?? 0) + e.amount);
+  return Math.max(0, ...byHand.values());
+}

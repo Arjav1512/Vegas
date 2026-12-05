@@ -244,7 +244,8 @@ export interface DialogProps {
 }
 
 export function Dialog({ title, onClose, children, footer, variant = "default", width = 440, contained, hideTitle }: DialogProps) {
-  const ref = useModal(!contained, onClose);
+  // Alerts (End session, jackpot) focus themselves, so neither the destructive action nor Close starts focused.
+  const ref = useModal(!contained, onClose, variant === "default" ? "field" : "panel");
   return (
     <div className={cx("c-overlay", "c-overlay--center", contained && "is-contained")}>
       <div className="c-scrim" onClick={variant === "alert" ? undefined : onClose} aria-hidden="true" />

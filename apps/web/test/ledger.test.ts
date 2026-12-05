@@ -1,6 +1,6 @@
 import type { LedgerView } from "@vegas/protocol";
 import { describe, expect, it } from "vitest";
-import { csvCell, csvFileName, describeEvent, formatNet, inFilter, ledgerCsv, settleSummary, timelineLine } from "../src/game/ledger";
+import { biggestPot, csvCell, csvFileName, describeEvent, formatDuration, formatNet, inFilter, ledgerCsv, sessionStart, settleSummary, timelineLine } from "../src/game/ledger";
 
 const ledger: LedgerView = {
   rows: [
@@ -70,5 +70,15 @@ describe("ledger timeline and settle-up (P8, P9)", () => {
   });
   it("copy summary", () => {
     expect(settleSummary("Friday Night", [{ fromNickname: "Ollie", toNickname: "Raj", amount: 302, paid: true }, { fromNickname: "Nina", toNickname: "Maya", amount: 56, paid: false }], false)).toBe("Friday Night · settle up (so far)\nOllie pays Raj 302 (paid)\nNina pays Maya 56\nPlay chips only.");
+  });
+});
+
+describe("session summary (P1, P7, P14)", () => {
+  it("length from the SESSION_STARTED row; biggest pot by hand", () => {
+    const l = { ...ledger, timeline: [{ at: "2026-12-04T20:27:00.000Z", handNumber: 0, kind: "SESSION_STARTED" as const, alias: "", nickname: "", amount: 0, by: null, reason: null, detail: "NLH 1/2" }, { at: "2026-12-04T21:40:00.000Z", handNumber: 30, kind: "HAND_WON" as const, alias: "a", nickname: "Ana", amount: 400, by: null, reason: null, detail: null }, { at: "2026-12-04T21:40:00.000Z", handNumber: 30, kind: "HAND_WON" as const, alias: "b", nickname: "Ben", amount: 312, by: null, reason: null, detail: null }] };
+    expect(formatDuration(Date.parse("2026-12-04T22:41:00.000Z") - sessionStart(l)!)).toBe("2h 14m");
+    expect(formatDuration(14 * 60_000)).toBe("14m");
+    expect(biggestPot(l)).toBe(712);
+    expect(sessionStart(null)).toBeNull();
   });
 });

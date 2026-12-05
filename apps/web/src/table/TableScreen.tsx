@@ -8,8 +8,6 @@ import type { Point } from "../lib/layout";
 import { anchorSeat, stagePercentPositions } from "../game/seating";
 import { CounterTable } from "./counter/CounterTable";
 import { useStage } from "./counter/useStage";
-import { Button } from "../ui/controls";
-import { Dialog } from "../ui/panels";
 import { navigate } from "../lib/router";
 import { CenterCard } from "./CenterCard";
 import { HostApproval } from "./counter/HostApproval";
@@ -22,10 +20,12 @@ import { LedgerPanel } from "./LedgerPanel";
 import { SettingsWindow } from "./SettingsWindow";
 import { PlayersPanel } from "./counter/PlayersPanel";
 import { AddChips } from "./counter/AddChips";
+import { EndSession } from "./counter/EndSession";
 import { ChatPanel } from "./ChatPanel";
 import { HandLog } from "./HandLog";
 import { ActionBanner } from "../ui/panels";
 import { lastAction } from "../game/handlog";
+import { sessionStart } from "../game/ledger";
 import { unreadCount } from "../game/feed";
 import { useTableSocket } from "./useTableSocket";
 
@@ -136,6 +136,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
           onEndSession: () => setConfirmEnd(true),
           requestsCollapsed: approvalCollapsed,
           onRequests: () => setApprovalCollapsed(false),
+          since: sessionStart(ledger),
         }}
         notices={
           <>
@@ -204,31 +205,19 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
         />
       )}
       {panel === "log" && <HandLog view={view} lines={log} ledger={ledger} frame={fit.frame} docked={fit.wide} onClose={() => setPanel(null)} onSettings={() => setPanel("players")} />}
-      {panel === "ledger" && <LedgerPanel ledger={ledger} view={view} send={send} frame={fit.frame} onClose={() => setPanel(null)} />}
+      {panel === "ledger" && <LedgerPanel ledger={ledger} view={view} send={send} frame={fit.frame} now={now} onClose={() => setPanel(null)} />}
       {chipsOpen && <AddChips view={view} frame={fit.frame} onClose={() => setChipsOpen(false)} send={send} />}
       {confirmEnd && (
-        <Dialog
-          variant="alert"
-          title="End the session?"
-          onClose={() => setConfirmEnd(false)}
-          footer={
-            <>
-              <Button onClick={() => setConfirmEnd(false)}>Keep playing</Button>
-              <Button
-                variant="danger"
-                icon="power"
-                onClick={() => {
-                  setConfirmEnd(false);
-                  void send({ type: "END_SESSION" });
-                }}
-              >
-                End session
-              </Button>
-            </>
-          }
-        >
-          <p className="t-dialog-text">The current hand finishes first. Then everyone sees the final ledger and settle-up.</p>
-        </Dialog>
+        <EndSession
+          ledger={ledger}
+          now={now}
+          frame={fit.frame}
+          onCancel={() => setConfirmEnd(false)}
+          onEnd={() => {
+            setConfirmEnd(false);
+            void send({ type: "END_SESSION" });
+          }}
+        />
       )}
       {notice && (
         <div className="toast" role="alert" onClick={clearNotice}>
