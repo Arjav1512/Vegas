@@ -352,6 +352,136 @@
   inset: 0;
 }
 
+/* ------------------------------------------------------------------ Outlined action button (action-button.md) */
+/* One family for Fold / Check / Call / Bet / Raise and the pre-actions: coloured border and label on the console
+   ground, one bold line, wide and short, the shortcut key in a notch cut into the top border (desktop). */
+.c-act {
+  --act-border: var(--accent-border-50);
+  --act-label: var(--accent);
+  --act-fill: transparent;
+  --act-hover-border: var(--accent);
+  --act-hover-fill: var(--accent-tint-06);
+  --act-press-fill: var(--accent-tint-12);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-width: 0;
+  height: var(--layout-desktop-action-slots-height);
+  padding: 0 var(--space-2);
+  border: var(--border-medium) solid var(--act-border);
+  border-radius: var(--radius-panel-s);
+  background: var(--act-fill);
+  color: var(--act-label);
+  font: var(--type-body);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  transition:
+    background-color var(--t-s) var(--ease-standard),
+    border-color var(--t-s) var(--ease-standard),
+    color var(--t-s) var(--ease-standard);
+}
+.c-act--phone {
+  height: var(--layout-phone-action-row-height);
+}
+.c-act__label {
+  white-space: nowrap;
+}
+/* SPEC-GAP: "Fold, not check?" (design.md, free check) is wider than the slot at any size in the type scale; that
+   one transient label wraps to two lines inside the 56 px button. */
+.c-act--danger .c-act__label {
+  white-space: normal;
+  text-align: center;
+  line-height: 18px;
+}
+/* Fold: the danger colour only. The 60 % danger border clears 3:1 against the console. */
+.c-act--danger {
+  --act-border: var(--color-danger-border-hover);
+  --act-label: var(--color-danger-text);
+  --act-hover-border: var(--color-danger);
+  --act-hover-fill: var(--color-danger-surface);
+  --act-press-fill: var(--color-danger-surface-pressed);
+}
+/* The strongest action (Bet / Raise): full accent border and a light accent fill, still not a solid block. */
+.c-act--strong {
+  --act-border: var(--accent);
+  --act-fill: var(--accent-tint-14);
+  --act-hover-fill: var(--accent-tint-18);
+  --act-press-fill: var(--accent-tint-12);
+  border-width: var(--border-strong);
+}
+/* Pre-actions not chosen: neutral outline (text3 keeps it above 3:1; lineStrong is 1.4:1). */
+.c-act--neutral {
+  --act-border: var(--color-text3);
+  --act-label: var(--color-text1);
+  --act-hover-border: var(--accent-border-50);
+  --act-hover-fill: var(--accent-tint-06);
+  --act-press-fill: var(--accent-tint-08);
+}
+/* Chosen pre-action: accent border, fill and label, plus the check (never colour alone). */
+.c-act.is-on {
+  --act-border: var(--accent);
+  --act-label: var(--accent);
+  --act-fill: var(--accent-tint-14);
+  --act-hover-fill: var(--accent-tint-18);
+  border-width: var(--border-strong);
+}
+.c-act--danger.is-on {
+  --act-border: var(--color-danger);
+  --act-label: var(--color-danger-text);
+  --act-fill: var(--color-danger-tint14);
+  --act-hover-fill: var(--color-danger-surface-hover);
+}
+.c-act:hover:not(:disabled),
+.c-act[data-force="hover"] {
+  border-color: var(--act-hover-border);
+  background: var(--act-hover-fill);
+}
+.c-act.is-on:hover:not(:disabled),
+.c-act.is-on[data-force="hover"] {
+  border-color: var(--act-border);
+}
+.c-act:active:not(:disabled),
+.c-act[data-force="pressed"] {
+  background: var(--act-press-fill);
+}
+.c-act:focus-visible,
+.c-act[data-force="focus"] {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+.c-act:disabled {
+  --act-border: var(--color-line);
+  --act-label: var(--color-text3);
+  --act-fill: transparent;
+  cursor: not-allowed;
+}
+/* The key in a notch cut into the top border: the console ground behind it breaks the line. */
+.c-act__key {
+  position: absolute;
+  top: calc(-1 * var(--space-5));
+  right: var(--space-5);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  /* Its middle sits on the border: the console ground covers the top half and the line, the button's own fill shows
+     under the bottom half. */
+  background: linear-gradient(var(--color-surface1) calc(50% + var(--space-1)), transparent 0);
+  color: var(--act-label);
+  font: var(--type-kbd);
+}
+.c-act.is-on .c-act__check {
+  animation: c-check-in var(--t-s) var(--ease-standard);
+}
+@keyframes c-check-in {
+  from {
+    transform: scale(0.6);
+  }
+}
+
 /* ------------------------------------------------------------------ Time bank */
 .c-timebank {
   position: absolute;
@@ -400,53 +530,10 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--layout-desktop-action-slots-gap);
 }
-.c-pre__toggle {
-  height: var(--layout-desktop-action-slots-height);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-4);
-  padding: 0 var(--space-3);
-  border-radius: var(--radius-card-l);
-  border: var(--border-hairline) solid var(--color-line-strong);
-  background: var(--color-surface2);
-  color: var(--color-text1);
-  font: 600 16px/20px var(--font-sans);
-  cursor: pointer;
-  transition:
-    background-color var(--t-s) var(--ease-standard),
-    border-color var(--t-s) var(--ease-standard),
-    color var(--t-s) var(--ease-standard);
-}
-.c-pre__toggle:hover:not(:disabled):not(.is-on),
-.c-pre__toggle[data-force="hover"]:not(.is-on) {
-  background: var(--color-surface2-hover);
-  border-color: var(--color-line-popover);
-}
-.c-pre__toggle.is-on {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-}
-.c-pre__toggle.is-on .c-icon {
-  animation: c-check-in var(--t-s) var(--ease-standard);
-}
-@keyframes c-check-in {
-  from {
-    transform: scale(0.6);
-  }
-}
-.c-pre__toggle:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-.c-pre__label {
-  white-space: nowrap;
-}
 .c-pre__rule {
   position: absolute;
-  top: 166px;
+  /* Under the short buttons (action-button.md). */
+  top: calc(var(--layout-desktop-action-slots-top) + var(--layout-desktop-action-slots-height) + var(--space-6));
   left: 0;
   width: var(--layout-desktop-action-slots-width);
   margin: 0;
@@ -461,15 +548,6 @@
   top: var(--layout-phone-action-row-top);
   left: var(--layout-phone-action-row-left);
   width: var(--layout-phone-action-row-width);
-}
-.c-pre--phone .c-pre__toggle {
-  height: var(--layout-phone-action-row-height);
-  flex-direction: row;
-  gap: 3px;
-  padding: 0 var(--space-1);
-  border-radius: 28px;
-  font-size: 14px;
-  letter-spacing: -0.01em;
 }
 .c-pre--phone .c-pre__rule {
   top: 226px;
@@ -527,10 +605,6 @@
   margin: var(--space-6) 0 0;
   font: var(--type-caption);
   color: var(--color-text2);
-}
-.c-console.is-dimmed .c-pre__toggle:disabled {
-  /* The whole console dims to .4; the toggles do not dim again. */
-  opacity: 1;
 }
 .c-status {
   position: absolute;

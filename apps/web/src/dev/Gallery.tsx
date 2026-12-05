@@ -53,7 +53,8 @@ import {
   type EmojiName,
 } from "../ui/content";
 import { RefImage, SpecText, type RefSpec } from "./refs";
-import { BestHandProposal, ButtonsProposal, ButtonsProposalPhone } from "./proposals";
+import { BestHandProposal } from "./proposals";
+import { ActionButtonThemes } from "./actionButtons";
 
 type View = "desktop" | "phone" | "both";
 
@@ -339,23 +340,6 @@ function SettingsRows() {
 
 const SECTIONS: Section[] = [
   {
-    id: "proposal-buttons",
-    title: "PROPOSAL · Action and pre-action buttons (part 5)",
-    spec: null,
-    refs: [
-      { file: "S6PreActionsDesktop", crop: [940, 640, 380, 200], caption: "today: pre-actions" },
-      { file: "V1PLOTurnDesktop", crop: [940, 640, 380, 200], caption: "today: your turn" },
-    ],
-    gaps: [
-      "Proposal for approval, built only from existing tokens: outlined buttons (coloured border and label), one bold line (body 15/22 semibold), 106 x 56 desktop / 52 phone, the shortcut key in a notch cut into the top border (desktop only)",
-      "Fold uses the danger colours only; Check and Call the theme accent outline; Bet / Raise the full accent border at 2 px with a light accent fill (the most prominent, still not a solid block)",
-      "Pre-actions: neutral outline; chosen = accent border, fill and label with a check (Fold, when chosen facing a bet, uses the danger colours)",
-      "No new tokens needed. The pre-action rule line stays under the row as today; the time bank keeps its place",
-    ],
-    desktop: () => <ButtonsProposal />,
-    phone: () => <ButtonsProposalPhone />,
-  },
-  {
     id: "proposal-best-hand",
     title: "PROPOSAL · Best-hand display (part 3)",
     spec: null,
@@ -560,6 +544,19 @@ const SECTIONS: Section[] = [
     phone: () => <SegmentedDemo phone />,
   },
   { id: "switch", title: "Switch", spec: "switch.md", refs: [{ file: SC, crop: [500, 1100, 380, 160] }], gaps: ["Off-hover track colour: derived token in tokens.json, pending designer confirmation"], desktop: () => <SwitchDemo />, phone: "same" },
+  {
+    id: "action-button",
+    title: "Action button",
+    spec: "action-button.md",
+    refs: [{ file: "V1PLOTurnDesktop", crop: [940, 640, 380, 200], caption: "before: filled slots" }],
+    gaps: [
+      "Owner-approved 2026-12-06. Label 15/22 semibold: the next step up (title-xs 17) does not fit 'Check / Fold' (104 px against 95 px inside the button)",
+      "SPEC-GAP: 'Fold, not check?' is wider than the button at any size in the type scale; that one transient label wraps to two lines",
+      "Desktop slot height 56 (layout token, was 120): derived, pending designer confirmation",
+    ],
+    desktop: () => <ActionButtonThemes />,
+    phone: () => <ActionButtonThemes phone />,
+  },
   {
     id: "pre-action",
     title: "Pre-action toggle",

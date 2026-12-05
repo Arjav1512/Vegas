@@ -826,7 +826,7 @@ export const TOKENS = {
         "width": 336,
         "count": 3,
         "gap": 8,
-        "height": 120
+        "height": 56
       },
       "timeBank": {
         "left": 836,
@@ -1005,6 +1005,9 @@ export const TOKENS = {
       "duration": {
         "runoutPause": "the pause before each street of an all-in runout (flop, turn, river), driven by the server (RUNOUT_PAUSE_MS); added on the owner's decision of 2026-12-05, pending designer confirmation"
       }
+    },
+    "layout": {
+      "desktop.actionSlots.height": "56 (was 120): the outlined, wide and short action buttons the owner approved on 2026-12-06; pending designer confirmation"
     }
   }
 } as const;

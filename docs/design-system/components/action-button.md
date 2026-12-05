@@ -1,0 +1,49 @@
+# Action button
+
+Fold / Check / Call / Bet / Raise and the pre-actions: one outlined family (owner-approved 2026-12-06). A coloured border and coloured label on the console ground, one bold line, wide and short, the shortcut key in a notch cut into the top border.
+
+## Anatomy
+
+- Box: full width of its slot, height 56 (desktop `layout.desktop.actionSlots.height`, phone `layout.phone.actionRow.height`), radius `radius.panelS` (12), border `border.medium` (1.5) in the tone's border colour, padding 0 4, label centred
+- Label: `type.body` with weight 600 (15/22 semibold), one line, the tone's label colour. The next step up (`title-xs` 17) was checked at real size and does not fit 'Check / Fold' (104 px against 95 px inside the button), so 15 stays
+- Key notch (desktop only): `type.kbd` in the tone's label colour, 10 from the right, its middle on the top border; the console ground (`surface1`) covers the top half and the line, so the line looks cut. Padding 0 4
+- Chosen pre-action: a check icon 12 (stroke 2.6) in the notch before the key letter; on the phone (no key letters) the notch holds the check alone
+
+## Tones
+
+| Tone | Used for | Border | Label | Fill |
+|---|---|---|---|---|
+| danger | Fold | `color.dangerBorderHover` (60 %, clears 3:1) | `color.dangerText` | none |
+| accent | Check, Call N | `theme.accentBorder50` | `theme.accent` | none |
+| strong | Bet N, Raise N, All-in N (the most prominent) | `theme.accent`, `border.strong` (2) | `theme.accent` | `theme.accentTint14` |
+| neutral | pre-actions not chosen | `color.text3` (`lineStrong` is only 1.4:1) | `color.text1` | none |
+
+## States
+
+| State | Spec |
+|---|---|
+| hover | danger: border `color.danger`, fill `color.dangerSurface`; accent, strong: border `theme.accent`, fill `accentTint06` (strong `accentTint18`); neutral: border `accentBorder50`, fill `accentTint06` |
+| pressed | danger `color.dangerSurfacePressed`; accent `accentTint12`; strong `accentTint12`; neutral `accentTint08` |
+| focus | `shadow.focus` (2px `color.bg` gap + 2px `theme.focusRing`) |
+| disabled | border `color.line`, label `color.text3`, no fill (while paused or reconnecting the whole console also dims to .4) |
+| chosen (pre-action) | border `theme.accent` at `border.strong`, label accent, fill `accentTint14`, check in the notch; a chosen **Fold** (facing a bet) uses border `color.danger`, label `dangerText`, fill `color.dangerTint14` |
+
+Colour transitions `motion.t-s` `ease-standard`; the check scales in from .6 over `t-s`.
+
+## Contrast (measured in the gallery, all four themes)
+
+Every label is at least 4.5:1 against its own fill over the console, and every border at least 3:1 against the console ground (WCAG 2.1 AA text and non-text contrast). Touch targets are 56 high and at least 106 wide.
+
+## Labels
+
+- Your turn: Fold (F) · Check (K) or Call N (C) · Bet N / Raise N / All-in N (R)
+- Pre-actions: see [pre-action-toggle.md](pre-action-toggle.md)
+- `SPEC-GAP`: 'Fold, not check?' (design.md, free check) is wider than the button at any size in the type scale; that one transient label wraps to two lines (18 px line height) inside the 56 px box.
+
+## Accessibility
+
+- `aria-keyshortcuts` carries the key; the notch is `aria-hidden`. Pre-actions use `aria-pressed`, and the chosen state is shown by the check as well as colour.
+
+## Used in
+
+Action panel (V1, V1b and every your-turn console), pre-actions (S6, S6b, S3, S7, S8, H7). Not used for the run-it-twice vote (H3), which keeps the filled button.

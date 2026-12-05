@@ -203,7 +203,7 @@ Inside panels: 24px horizontal padding desktop drawers, 16px phone sheets, 20px 
 | seatCenters | `{"2": [94, 496], "3": [191, 318], "4": [367, 183], "5": [597, 109], "6": [843, 109], "7": [1073, 183], "8": [1249, 318], "9": [1346, 496]}` |
 | seatBox | `{"width": 128, "offsetX": -64, "offsetY": -28}` |
 | console | `{"left": 120, "top": 628, "width": 1200, "height": 248, "radius": 20, "columns": {"left": [28, 364], "mid": [420, 780], "right": [836, 1172]}, "dividersX": [392, 808]}` |
-| actionSlots | `{"left": 836, "top": 26, "width": 336, "count": 3, "gap": 8, "height": 120}` |
+| actionSlots | `{"left": 836, "top": 26, "width": 336, "count": 3, "gap": 8, "height": 56}` (height was 120; the outlined action buttons, owner-approved 2026-12-06; derived, pending designer confirmation) |
 | timeBank | `{"left": 836, "top": 166, "width": 336, "height": 52}` |
 | drawer | `{"width": 440}` |
 | float | `{"width": 400, "height": 548, "right": 20, "top": 72}` |

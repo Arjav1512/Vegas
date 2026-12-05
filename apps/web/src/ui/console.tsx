@@ -275,9 +275,9 @@ export function RaiseSizing(p: ActionPanelProps) {
 export function TurnActions(p: Pick<ActionPanelProps, "phone" | "toCall" | "raiseText" | "canRaise" | "onFold" | "onCall" | "onRaise" | "timeBank"> & { readonly foldLabel?: string | undefined; readonly disabled?: boolean | undefined }) {
   const actions = (
     <div className={cx("c-actions", p.phone && "c-actions--phone")}>
-      <ActionSlot variant="secondary" label={p.foldLabel ?? "Fold"} hint="F" phone={p.phone} onClick={p.onFold} disabled={p.disabled} />
-      <ActionSlot variant="secondary" label={p.toCall > 0 ? `Call ${p.toCall}` : "Check"} hint={p.toCall > 0 ? "C" : "K"} phone={p.phone} onClick={p.onCall} disabled={p.disabled} />
-      {p.canRaise === false && p.raiseText === "" ? <span aria-hidden="true" /> : <ActionSlot variant="primary" label={p.raiseText} hint="R" phone={p.phone} onClick={p.onRaise} disabled={p.canRaise === false || p.disabled} />}
+      <ActionButton tone="danger" label={p.foldLabel ?? "Fold"} hint="F" phone={p.phone} onClick={p.onFold} disabled={p.disabled} />
+      <ActionButton tone="accent" label={p.toCall > 0 ? `Call ${p.toCall}` : "Check"} hint={p.toCall > 0 ? "C" : "K"} phone={p.phone} onClick={p.onCall} disabled={p.disabled} />
+      {p.canRaise === false && p.raiseText === "" ? <span aria-hidden="true" /> : <ActionButton tone="strong" label={p.raiseText} hint="R" phone={p.phone} onClick={p.onRaise} disabled={p.canRaise === false || p.disabled} />}
     </div>
   );
   if (p.phone) return actions;
@@ -300,6 +300,39 @@ export function ActionPanel(p: ActionPanelProps) {
   );
 }
 
+export type ActionTone = "danger" | "accent" | "strong" | "neutral";
+
+/**
+ * The outlined action button (action-button.md): Fold / Check / Call / Bet / Raise and the pre-actions are one family.
+ * A coloured border and label on the console ground, one bold line, the shortcut key in a notch cut into the top
+ * border (desktop). Pre-actions pass `pressed`; a chosen one shows a check in the notch (beside the key on desktop,
+ * alone on phone), so being chosen never relies on colour alone.
+ */
+export function ActionButton({ tone, label, hint, phone, onClick, disabled, pressed, force }: { readonly tone: ActionTone; readonly label: string; readonly hint: string; readonly phone?: boolean | undefined; readonly onClick?: (() => void) | undefined; readonly disabled?: boolean | undefined; readonly pressed?: boolean | undefined; readonly force?: ForcedState | undefined }) {
+  const on = pressed === true;
+  return (
+    <button
+      type="button"
+      className={cx("c-act", `c-act--${tone}`, phone && "c-act--phone", on && "is-on")}
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={pressed}
+      aria-keyshortcuts={hint}
+      data-force={force}
+    >
+      <span className="c-act__label">{label}</span>
+      {/* Phone has no key letters, so a chosen pre-action's notch holds the check alone. */}
+      {(!phone || on) && (
+        <kbd className="c-act__key" aria-hidden="true">
+          {on && <Icon name="check" size={12} stroke={2.6} className="c-act__check" />}
+          {!phone && hint}
+        </kbd>
+      )}
+    </button>
+  );
+}
+
+/** Run it twice vote buttons (H3): the filled slot button. */
 export function ActionSlot({ variant, label, hint, phone, onClick, disabled }: { variant: "primary" | "secondary"; label: string; hint: string; phone?: boolean | undefined; onClick?: (() => void) | undefined; disabled?: boolean | undefined }) {
   return (
     <button type="button" className={cx("c-slot-btn", `c-btn--${variant}`, "c-btn", phone && "c-slot-btn--phone")} onClick={onClick} disabled={disabled} aria-keyshortcuts={hint}>
@@ -358,20 +391,17 @@ export function PreActions({ options, selected, onSelect, phone, disabled, force
         {options.map((o) => {
           const on = o.id === selected;
           return (
-            <button
+            <ActionButton
               key={o.id}
-              type="button"
-              className={cx("c-pre__toggle", on && "is-on")}
-              aria-pressed={on}
+              tone={o.id === "fold" && on ? "danger" : "neutral"}
+              label={o.label}
+              hint={o.key}
+              phone={phone}
+              pressed={on}
               disabled={disabled}
-              aria-keyshortcuts={o.key}
-              data-force={force?.id === o.id ? force.state : undefined}
+              force={force?.id === o.id ? force.state : undefined}
               onClick={() => onSelect?.(on ? null : o.id)}
-            >
-              {on && <Icon name="check" size={phone ? 16 : 20} stroke={2.2} />}
-              <span className="c-pre__label">{o.label}</span>
-              {!phone && <Kbd decorative>{o.key}</Kbd>}
-            </button>
+            />
           );
         })}
       </div>

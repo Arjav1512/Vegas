@@ -4,15 +4,16 @@ Queue an action while someone else acts. Occupies the exact footprint of the act
 
 ## Anatomy
 
-- Desktop: 1/3 of 336 minus gaps (106.67) x 120, radius 16, column flex, gap 8, padding 0 6; check icon 20 (selected only); label Geist 600 16; key hint `kbd`
-- Phone: height 56, radius 28 (pill), row flex, gap 3, padding 0 2; check icon 16 (selected only); label Geist 600 14, tracking −0.01em
-- Rule line under (desktop top 166) / above (phone top 226): Geist 14/20 `text2`, selected option name 600 `text1` + ': ' + rule
+- Neutral [action buttons](action-button.md) in the same slots as Fold / Call / Raise (owner-approved 2026-12-06)
+- Desktop: 106.67 x 56, key in the notch; chosen: check icon 12 in the notch before the key
+- Phone: 111.33 x 56, no key letters; chosen: the notch holds the check alone
+- Rule line under the row (desktop: slot top + 56 + 12) / above it (phone top 226): Geist 14/20 `text2`, selected option name 600 `text1` + ': ' + rule
 
 ## Sizes
 
 | Size | Dimensions | Details | Use |
 |---|---|---|---|
-| desktop | 106.67x120 | grid repeat(3, minmax(0,1fr)), slot left 836 top 26, width 336, gap 8 |  |
+| desktop | 106.67x56 | grid repeat(3, minmax(0,1fr)), slot left 836 top 26, width 336, gap 8 |  |
 | phone | 111.33x56 | grid repeat(3, minmax(0,1fr)), row left 12 top 264, width 350, gap 8 |  |
 
 ## Variants
@@ -28,11 +29,9 @@ Keys: K is the only key that checks; C always calls a specific amount ("Call 20"
 
 | State | Spec |
 |---|---|
-| off | bg `surface2`, border 1px `lineStrong`, text `text1` |
-| on | bg `theme.accent`, border 1px accent, text `theme.onAccent`, check icon |
-| hover (off) | bg `surface2Hover`, border `linePopover` |
-| focus | `shadow.focus` (2px `color.bg` gap + 2px `theme.focusRing`) |
-| disabled | opacity .4 (e.g. while paused or reconnecting the whole console dims to .4) |
+| off | neutral tone: border `text3`, label `text1`, no fill |
+| on | border accent at 2, label accent, fill `accentTint14`, check in the notch (Fold facing a bet: the danger colours) |
+| hover, pressed, focus, disabled | as [action-button.md](action-button.md) |
 
 ## Behaviour
 
