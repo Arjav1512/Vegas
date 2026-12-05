@@ -53,6 +53,7 @@ import {
   type EmojiName,
 } from "../ui/content";
 import { RefImage, SpecText, type RefSpec } from "./refs";
+import { BestHandProposal, ButtonsProposal, ButtonsProposalPhone } from "./proposals";
 
 type View = "desktop" | "phone" | "both";
 
@@ -337,6 +338,38 @@ function SettingsRows() {
 // ---------------------------------------------------------------- sections
 
 const SECTIONS: Section[] = [
+  {
+    id: "proposal-buttons",
+    title: "PROPOSAL · Action and pre-action buttons (part 5)",
+    spec: null,
+    refs: [
+      { file: "S6PreActionsDesktop", crop: [940, 640, 380, 200], caption: "today: pre-actions" },
+      { file: "V1PLOTurnDesktop", crop: [940, 640, 380, 200], caption: "today: your turn" },
+    ],
+    gaps: [
+      "Proposal for approval, built only from existing tokens: outlined buttons (coloured border and label), one bold line (body 15/22 semibold), 106 x 56 desktop / 52 phone, the shortcut key in a notch cut into the top border (desktop only)",
+      "Fold uses the danger colours only; Check and Call the theme accent outline; Bet / Raise the full accent border at 2 px with a light accent fill (the most prominent, still not a solid block)",
+      "Pre-actions: neutral outline; chosen = accent border, fill and label with a check (Fold, when chosen facing a bet, uses the danger colours)",
+      "No new tokens needed. The pre-action rule line stays under the row as today; the time bank keeps its place",
+    ],
+    desktop: () => <ButtonsProposal />,
+    phone: () => <ButtonsProposalPhone />,
+  },
+  {
+    id: "proposal-best-hand",
+    title: "PROPOSAL · Best-hand display (part 3)",
+    spec: null,
+    refs: [{ file: "S6PreActionsDesktop", crop: [120, 628, 420, 248], caption: "today: the label" }],
+    gaps: [
+      "Proposal for approval: the ranking as the headline (title-s; title-xs on the phone), a detail line (body-s), and your best five cards as minis (seat-show minis: 26 x 34 desktop, 19 x 32 phone)",
+      "The cards in use get the existing 'used' accent outline on the board and in your hand; the others stay as they are (dimming them during play would make the board harder to read)",
+      "Omaha uses exactly two hole cards and three board cards; Pineapple counts after the discard; two boards show one result per board",
+      "Your own made hand only: never draws, odds or anyone else's hand. Before the flop it stays the label it is today (e.g. 'Pair of aces')",
+      "Data: the server would add your best five cards per board to your private view (computed by the engine evaluator); nothing is computed in the client",
+    ],
+    desktop: () => <BestHandProposal />,
+    phone: () => <BestHandProposal phone />,
+  },
   {
     id: "foundations",
     title: "Foundations: icons, type, theme tokens",
