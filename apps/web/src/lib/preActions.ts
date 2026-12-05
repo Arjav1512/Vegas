@@ -45,7 +45,8 @@ export const PRE_ACTION_RULES: Readonly<Record<PreAction, string>> = {
 
 /**
  * The three pre-action toggles, in the same slots as Fold, Call and Raise. No bet facing: Check / Fold (F), Check (K),
- * Call any (C). Facing a bet: Fold (F), Call N (C), Call any (A).
+ * Call any (A). Facing a bet: Fold (F), Call N (C), Call any (A). C always calls a specific amount; A always means
+ * "Call any" (owner, 2026-12-05).
  */
 export function preActionOptions(toCall: number): Array<{ id: PreAction; label: string; key: string; rule: string }> {
   const opts: Array<[PreAction, string, string]> =
@@ -58,7 +59,7 @@ export function preActionOptions(toCall: number): Array<{ id: PreAction; label: 
       : [
           ["checkFold", "Check / Fold", "F"],
           ["check", "Check", "K"],
-          ["callAny", "Call any", "C"],
+          ["callAny", "Call any", "A"],
         ];
   return opts.map(([id, label, key]) => ({ id, label, key, rule: PRE_ACTION_RULES[id] }));
 }

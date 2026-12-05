@@ -327,7 +327,7 @@ Full design: `design.md`.
 | UI-006 | Per-viewer themes as tokens plus assets (`design.md` §8). | `[C]` |
 | UI-007 | Accessibility: four-colour deck, text alternatives, suits never by colour alone, 44 px targets, WCAG AA, reduced motion. | `[C]` |
 | UI-008 | Installable PWA (manifest, icons, app shell cached). Play requires a connection. | `[C]` |
-| UI-009 | Desktop keyboard shortcuts: F fold, K check, C call (including "Call any"), R bet/raise, Enter confirm, Esc cancel. K is the only key that checks; C never checks (owner, 2026-12-05). | `[C]` |
+| UI-009 | Desktop keyboard shortcuts: F fold, K check, C call (a specific amount), A "Call any" (pre-action), R bet/raise, Enter confirm, Esc cancel. K is the only key that checks; C never checks; A always means "Call any" (owner, 2026-12-05). | `[C]` |
 | UI-010 | Large, readable table: names, stacks, pot, bets, buttons and cards sized to the table and readable on laptop and phone (`design.md` §4.0). | `[C]` |
 | UI-011 | Motion: dealing, board and showdown flips, chip movement (bets, sweep into pot, uncalled return, winnings with "+N"), fold, turn indicator, winner moment; scalable and switchable off; respects reduced motion (`design.md` §10.1). | `[C]` |
 | UI-012 | Original synthesised sounds for every table moment in `design.md` §10.2, with mute and volume. | `[C]` |

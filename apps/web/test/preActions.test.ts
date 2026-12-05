@@ -34,13 +34,14 @@ describe("keepPreAction", () => {
   });
   it("offers three pills in the action-button slots, labels on one line", () => {
     expect(preActionOptions(0).map((o) => o.label)).toEqual(["Check / Fold", "Check", "Call any"]);
-    // Facing a bet (S6b): Fold · Call N · Call any, keys F / C / A; no bet: F / K / C.
+    // Facing a bet (S6b): Fold · Call N · Call any, keys F / C / A; no bet: F / K / A.
     expect(preActionOptions(20).map((o) => o.label)).toEqual(["Fold", "Call 20", "Call any"]);
     expect(preActionOptions(20).map((o) => o.key)).toEqual(["F", "C", "A"]);
-    expect(preActionOptions(0).map((o) => o.key)).toEqual(["F", "K", "C"]);
+    expect(preActionOptions(0).map((o) => o.key)).toEqual(["F", "K", "A"]);
     expect(preActionOptions(0)[0]!.rule).toBe("Checks if it can. Folds if anyone bets.");
     expect(preActionForKey("a", 20)).toBe("callAny");
-    expect(preActionForKey("c", 0)).toBe("callAny");
+    expect(preActionForKey("a", 0)).toBe("callAny");
+    expect(preActionForKey("c", 0)).toBeNull();
     expect(preActionForKey("k", 20)).toBeNull();
   });
   it("drops Check when someone bets, keeps Check / Fold and Call any", () => {
@@ -88,11 +89,13 @@ describe("K is the only key that checks; C never checks (owner, 2026-12-05)", ()
     expect(shortcutFor("c", facing, false)).toBe("CALL");
     expect(shortcutFor("k", facing, false)).toBeNull();
   });
-  it("K picks the Check pre-action when no bet is facing; C picks Call any, never a check", () => {
+  it("K picks the Check pre-action when no bet is facing; C only picks Call N; A always picks Call any", () => {
     expect(preActionForKey("k", 0)).toBe("check");
     expect(preActionForKey("K", 0)).toBe("check");
-    expect(preActionForKey("c", 0)).toBe("callAny");
+    expect(preActionForKey("c", 0)).toBeNull();
     expect(preActionForKey("c", 20)).toBe("call");
+    for (const owe of [0, 20]) expect(preActionForKey("a", owe)).toBe("callAny");
+    for (const owe of [0, 20]) expect(preActionOptions(owe).find((o) => o.id === "callAny")!.key).toBe("A");
     for (const owe of [0, 20]) expect(["check", "checkFold"]).not.toContain(preActionForKey("c", owe));
   });
   it("the key labels follow the labels: Check shows K, Call shows C", () => {

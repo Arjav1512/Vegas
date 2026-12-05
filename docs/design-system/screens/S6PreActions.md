@@ -7,7 +7,7 @@
 ## Behaviour and states
 
 - Mid column: 'Waiting · Maya is deciding', bar + 0:18, order line, pot.
-- Pre-action toggles in the Fold/Call/Raise footprint: Check / Fold (F) · Check (K) · Call any (C). Rule line for the selected option.
+- Pre-action toggles in the Fold/Call/Raise footprint: Check / Fold (F) · Check (K) · Call any (A). Rule line for the selected option.
 
 ## Base layout
 

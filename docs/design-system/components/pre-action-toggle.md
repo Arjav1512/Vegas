@@ -19,8 +19,10 @@ Queue an action while someone else acts. Occupies the exact footprint of the act
 
 | Variant | Spec |
 |---|---|
-| no bet facing | Check / Fold (F) · Check (K) · Call any (C) |
+| no bet facing | Check / Fold (F) · Check (K) · Call any (A) |
 | facing a bet | Fold (F) · Call N (C) · Call any (A) |
+
+Keys: K is the only key that checks; C always calls a specific amount ("Call 20"); A always means "Call any" (owner, 2026-12-05).
 
 ## States
 

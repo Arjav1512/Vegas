@@ -116,7 +116,7 @@ const STATES: Array<[string, ForcedState | "disabled" | "loading" | "selected" |
 const NO_BET: PreActionOption[] = [
   { id: "checkFold", label: "Check / Fold", key: "F", rule: "Checks if it can. Folds if anyone bets." },
   { id: "check", label: "Check", key: "K", rule: "Checks. Clears if anyone bets." },
-  { id: "callAny", label: "Call any", key: "C", rule: "Calls any bet, including all-in." },
+  { id: "callAny", label: "Call any", key: "A", rule: "Calls any bet, including all-in." },
 ];
 const FACING: PreActionOption[] = [
   { id: "fold", label: "Fold", key: "F", rule: "Folds on your turn." },
