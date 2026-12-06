@@ -62,13 +62,18 @@ describe("planCues", () => {
     expect(p.sounds.filter((s) => s.name === "deal")).toHaveLength(4);
     expect(p.flights[0]!.to).toEqual(positions.get(2)); // first card goes left of the button
     expect(p.seatCardDelays[1]).toBeGreaterThan(p.seatCardDelays[2]!);
+    // #2 tokens: deal 260 with the card ease, 60 ms between cards (stagger.dealCard).
+    expect(p.flights.slice(0, 2).map((f) => [f.at, f.duration, f.ease])).toEqual([
+      [0, 260, "enter"],
+      [60, 260, "enter"],
+    ]);
   });
 
   it("slides a raise from the seat to its bet spot with the amount added", () => {
     const prev = view({ bets: { 1: 1, 2: 2 } });
     const next = view({ bets: { 1: 6, 2: 2 }, cues: [{ kind: "ACTION", seat: 1, action: "RAISE", amount: 6, allIn: false, timeout: false }] });
     const p = planCues(prev, next, positions, 1);
-    expect(p.flights).toEqual([{ kind: "chips", from: positions.get(1), to: betPoint(positions.get(1)!, true, "landscape"), at: 0, duration: 360, amount: 5 }]);
+    expect(p.flights).toEqual([{ kind: "chips", from: positions.get(1), to: betPoint(positions.get(1)!, true, "landscape"), at: 0, duration: 200, ease: "standard", amount: 5 }]);
     expect(p.sounds.map((s) => s.name)).toEqual(["raise"]);
     expect(p.folds).toEqual([]);
   });
@@ -77,6 +82,10 @@ describe("planCues", () => {
     const p = planCues(view({}), view({ cues: [{ kind: "ACTION", seat: 2, action: "FOLD", amount: null, allIn: false, timeout: false }] }), positions, 1);
     expect(p.folds).toEqual([2]);
     expect(p.sounds.map((s) => s.name)).toEqual(["fold"]);
+    // #7 the opponent's card backs fly to the centre (m 200, exit); your own fold animates in the console.
+    expect(p.flights).toEqual([{ kind: "card", from: positions.get(2), to: POT_POINT, at: 0, duration: 200, ease: "exit" }]);
+    const mine = planCues(view({}), view({ cues: [{ kind: "ACTION", seat: 1, action: "FOLD", amount: null, allIn: false, timeout: false }] }), positions, 1);
+    expect(mine.flights).toEqual([]);
   });
 
   it("returns an uncalled bet, then sweeps the remaining bets into the pot, then deals the flop", () => {
@@ -98,12 +107,27 @@ describe("planCues", () => {
     expect(p.labels[0]).toMatchObject({ text: "+50 back", tone: "return" });
     expect(p.boardDelays.Ah!).toBeLessThan(p.boardDelays.Kd!);
     expect(p.boardDelays.Ah!).toBeGreaterThan(collect[0]!.at);
+    // #3 the gather: l 320, 40 ms between seats, and the pot counts up over it.
+    expect(collect.map((f) => f.duration)).toEqual([320, 320]);
+    expect(collect[1]!.at - collect[0]!.at).toBe(40);
+    expect(p.collect).toEqual({ at: collect[0]!.at, duration: 360 });
+    // #1 flop cards 90 ms apart (stagger.flop).
+    expect(p.boardDelays.Kd! - p.boardDelays.Ah!).toBe(90);
   });
 
-  it("awards each share from the pot with a +amount label and one win sound", () => {
+  it("awards each share with three chips, a counting stack and one win sound (no floating label)", () => {
     const next = view({ cues: [{ kind: "AWARD", pot: 0, run: 1, board: 1, shares: [{ seat: 1, amount: 4 }, { seat: 2, amount: 3 }] }] });
     const p = planCues(null, next, positions, 1);
-    expect(p.labels.map((l) => l.text)).toEqual(["+4", "+3"]);
+    expect(p.labels).toEqual([]);
+    expect(p.flights.filter((f) => f.to === positions.get(1)).map((f) => [f.at, f.duration])).toEqual([
+      [0, 420],
+      [40, 420],
+      [80, 420],
+    ]);
+    expect(p.awards).toEqual([
+      { seat: 1, amount: 4, at: 0, duration: 500 },
+      { seat: 2, amount: 3, at: 0, duration: 500 },
+    ]);
     expect(p.sounds.filter((s) => s.name === "win")).toHaveLength(1);
   });
 
@@ -115,6 +139,8 @@ describe("planCues", () => {
     const off = planCues(null, next, positions, speedFactor("off"));
     expect(off.flights).toEqual([]);
     expect(off.total).toBe(0);
+    expect(off.reduced).toBe(true);
+    expect(normal.reduced).toBe(false);
     expect(off.sounds).toHaveLength(4);
   });
 });

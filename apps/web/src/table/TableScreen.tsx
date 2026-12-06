@@ -1,12 +1,14 @@
 import { REACTION_COOLDOWN_MS, type QuickPhrase, type Reaction, type TableView } from "@vegas/protocol";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { planCues, type Plan } from "../lib/cuePlan";
-import { getPrefs, speedFactor, usePrefs } from "../lib/prefs";
+import { getPrefs, usePrefs } from "../lib/prefs";
+import { motionSpeed } from "../lib/motion";
 import { play } from "../lib/sound";
 import { cardsLabel } from "../lib/cards";
 import type { Point } from "../lib/layout";
 import { anchorSeat, stagePercentPositions } from "../game/seating";
 import { CounterTable } from "./counter/CounterTable";
+import { MotionPlanContext } from "./motionPlan";
 import { useStage } from "./counter/useStage";
 import { HostApproval } from "./counter/HostApproval";
 import { HighHand } from "./counter/HighHand";
@@ -39,7 +41,8 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
   const fit = useStage((panel === "chat" || panel === "log") && window.innerWidth >= 1656);
   const anchor = view ? anchorSeat(view) : 1;
   const positions = useMemo(() => (view ? stagePercentPositions(fit.frame, view.config.maxSeats, anchor) : new Map<number, Point>()), [view?.config.maxSeats, anchor, fit.frame]);
-  const { plan, planKey } = usePlan(view, positions, speedFactor(prefs.animation), fit.frame === "phone" ? "portrait" : "landscape");
+  const { plan, planKey } = usePlan(view, positions, prefs.animation === "off" ? 0 : motionSpeed(), fit.frame === "phone" ? "portrait" : "landscape");
+  const motionPlan = useMemo(() => (plan ? { plan, key: planKey } : null), [plan, planKey]);
   const [sitSeat, setSitSeat] = useState<number | null>(null);
   const [chipsOpen, setChipsOpen] = useState(false);
   const [reactOpen, setReactOpen] = useState(false);
@@ -107,6 +110,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
   const unread = panel === "chat" ? 0 : unreadCount(chat, seenChat, view.you.alias);
   return (
     <ToastProvider value={pushToast}>
+      <MotionPlanContext.Provider value={motionPlan}>
       <CounterTable
         view={view}
         fit={fit}
@@ -173,6 +177,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
           ) : null
         }
       />
+      </MotionPlanContext.Provider>
       <Announcer view={view} />
       {panel === "roster" && <PlayersPanel view={view} send={send} frame={fit.frame} onClose={() => setPanel(null)} />}
       {(panel === "players" || panel === "game" || panel === "prefs") && <SettingsWindow view={view} send={send} tab={panel} onTab={setPanel} onClose={() => setPanel(null)} frame={fit.frame} />}

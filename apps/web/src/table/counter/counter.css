@@ -1318,10 +1318,10 @@ p.t-felt-note {
   inset: 0;
   pointer-events: none;
 }
+/* Positioned and centred by lib/motion.ts (GSAP xPercent / yPercent). */
 .t-flights > .t-flight {
   position: absolute;
   opacity: 0;
-  transform: translate(-50%, -50%);
   pointer-events: none;
 }
 .t-flight__card {
