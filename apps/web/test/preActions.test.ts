@@ -6,7 +6,7 @@ const free: LegalView = { canCheck: true, callAmount: 0, raise: { kind: "BET", m
 const facing: LegalView = { canCheck: false, callAmount: 10, raise: { kind: "RAISE", min: 20, max: 100 }, allInTo: 100, presets: [] };
 
 describe("resolvePreAction", () => {
-  it("Check / Fold checks when free, folds facing a bet", () => {
+  it("Check/Fold checks when free, folds facing a bet", () => {
     expect(resolvePreAction("checkFold", free)).toBe("CHECK");
     expect(resolvePreAction("checkFold", facing)).toBe("FOLD");
   });
@@ -33,7 +33,7 @@ describe("keepPreAction", () => {
     expect(keepPreAction("call", s("1:FLOP", 10), s("1:FLOP", 30))).toBeNull();
   });
   it("offers three pills in the action-button slots, labels on one line", () => {
-    expect(preActionOptions(0).map((o) => o.label)).toEqual(["Check / Fold", "Check", "Call any"]);
+    expect(preActionOptions(0).map((o) => o.label)).toEqual(["Check/Fold", "Check", "Call any"]);
     // Facing a bet (S6b): Fold · Call N · Call any, keys F / C / A; no bet: F / K / A.
     expect(preActionOptions(20).map((o) => o.label)).toEqual(["Fold", "Call 20", "Call any"]);
     expect(preActionOptions(20).map((o) => o.key)).toEqual(["F", "C", "A"]);
@@ -44,7 +44,7 @@ describe("keepPreAction", () => {
     expect(preActionForKey("c", 0)).toBeNull();
     expect(preActionForKey("k", 20)).toBeNull();
   });
-  it("drops Check when someone bets, keeps Check / Fold and Call any", () => {
+  it("drops Check when someone bets, keeps Check/Fold and Call any", () => {
     expect(keepPreAction("check", s("1:FLOP", 0), s("1:FLOP", 10))).toBeNull();
     expect(keepPreAction("checkFold", s("1:FLOP", 0), s("1:FLOP", 10))).toBe("checkFold");
     expect(keepPreAction("callAny", s("1:FLOP", 10), s("1:FLOP", 40))).toBe("callAny");

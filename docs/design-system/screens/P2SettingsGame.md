@@ -52,7 +52,7 @@ _Game settings, Game tab · desktop_
 | switch:on |  | 1372 | 628 | 44 | 26 |
 | hand | Your cards | 149 | 655 | 218 | 146 |
 | group | Pre-actions | 957 | 655 | 336 | 120 |
-| toggle:on | Check / Fold F | 957 | 655 | 107 | 120 |
+| toggle:on | Check/Fold F | 957 | 655 | 107 | 120 |
 | toggle:off | Check K | 1072 | 655 | 107 | 120 |
 | toggle:off | Call any C | 1186 | 655 | 107 | 120 |
 | switch:on |  | 1372 | 678 | 44 | 26 |
@@ -101,7 +101,7 @@ _Game settings, Game tab · phone_
 | switch:on |  | 330 | 688 | 44 | 26 |
 | switch:on |  | 330 | 736 | 44 | 26 |
 | group | Pre-actions | 21 | 755 | 350 | 56 |
-| toggle:on | Check / Fold | 21 | 755 | 111 | 56 |
+| toggle:on | Check/Fold | 21 | 755 | 111 | 56 |
 | toggle:off | Check | 140 | 755 | 111 | 56 |
 | toggle:off | Call any | 260 | 755 | 111 | 56 |
 | button:secondary | Discard | 16 | 771 | 128 | 52 |

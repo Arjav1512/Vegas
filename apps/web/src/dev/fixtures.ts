@@ -186,7 +186,7 @@ function e4(): TableView {
   };
 }
 
-/** S6: Maya is deciding on the flop (18 s left); you hold A♥ K♣ and have picked Check / Fold. */
+/** S6: Maya is deciding on the flop (18 s left); you hold A♥ K♣ and have picked Check/Fold. */
 function s6(facingBet: boolean): TableView {
   const folded = [2, 3, 5, 7, 9];
   const seats: HandSeat[] = [1, 2, 3, 5, 6, 7, 8, 9].map((s) =>

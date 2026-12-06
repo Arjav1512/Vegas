@@ -116,7 +116,7 @@ const STATES: Array<[string, ForcedState | "disabled" | "loading" | "selected" |
 ];
 
 const NO_BET: PreActionOption[] = [
-  { id: "checkFold", label: "Check / Fold", key: "F", rule: "Checks if it can. Folds if anyone bets." },
+  { id: "checkFold", label: "Check/Fold", key: "F", rule: "Checks if it can. Folds if anyone bets." },
   { id: "check", label: "Check", key: "K", rule: "Checks. Clears if anyone bets." },
   { id: "callAny", label: "Call any", key: "A", rule: "Calls any bet, including all-in." },
 ];
@@ -550,9 +550,9 @@ const SECTIONS: Section[] = [
     spec: "action-button.md",
     refs: [{ file: "V1PLOTurnDesktop", crop: [940, 640, 380, 200], caption: "before: filled slots" }],
     gaps: [
-      "Owner-approved 2026-12-06. Label 15/22 semibold: the next step up (title-xs 17) does not fit 'Check / Fold' (104 px against 95 px inside the button)",
+      "Owner-approved 2026-12-06. Label title-xs 17/22 semibold, 72 px tall on desktop (56 on the phone); 'Check/Fold' without spaces so it fits",
       "SPEC-GAP: 'Fold, not check?' is wider than the button at any size in the type scale; that one transient label wraps to two lines",
-      "Desktop slot height 56 (layout token, was 120): derived, pending designer confirmation",
+      "Desktop slots top 64 / height 72 and time bank top 148 (layout tokens): derived, pending designer confirmation",
     ],
     desktop: () => <ActionButtonThemes />,
     phone: () => <ActionButtonThemes phone />,

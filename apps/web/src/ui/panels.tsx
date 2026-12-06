@@ -649,7 +649,7 @@ export function SeatRequestFrame({ seat, note, onClose, onRequest, busy, canRequ
 export const SHORTCUTS: ReadonlyArray<{ readonly context: string; readonly keys: ReadonlyArray<readonly [string, string]> }> = [
   { context: "Your turn", keys: [["F", "Fold"], ["K", "Check"], ["C", "Call"], ["R", "Bet or raise (focus moves to the amount)"], ["Enter", "Confirm the bet or raise"], ["Esc", "Cancel the bet or raise"]] },
   { context: "Raise amount", keys: [["← →  − +", "One big blind less or more"], ["PageDown PageUp", "Previous or next preset"], ["Home", "Minimum"], ["End", "Maximum (pot in PLO, all-in in NLH)"]] },
-  { context: "Pre-actions, no bet", keys: [["F", "Check / Fold"], ["K", "Check"], ["A", "Call any"]] },
+  { context: "Pre-actions, no bet", keys: [["F", "Check/Fold"], ["K", "Check"], ["A", "Call any"]] },
   { context: "Pre-actions, facing a bet", keys: [["F", "Fold"], ["C", "Call the amount"], ["A", "Call any"]] },
   { context: "Run it twice vote", keys: [["2", "Twice"], ["1", "Once"]] },
   { context: "Pineapple discard", keys: [["1 2 3", "Select a card"], ["D", "Discard"]] },

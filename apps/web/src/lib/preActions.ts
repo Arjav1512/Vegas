@@ -22,7 +22,7 @@ export function resolvePreAction(pre: PreAction | null, legal: LegalView): Actio
 
 /**
  * Keeps or drops a pending pre-action when the table changes: all reset on a new street or hand; "Check" and
- * "Call 20" are dropped as soon as someone bets or raises (you now face a different decision); "Check / Fold"
+ * "Call 20" are dropped as soon as someone bets or raises (you now face a different decision); "Check/Fold"
  * and "Call any" persist.
  */
 export function keepPreAction(pre: PreAction | null, before: { key: string; currentBet: number }, after: { key: string; currentBet: number }): PreAction | null {
@@ -44,7 +44,7 @@ export const PRE_ACTION_RULES: Readonly<Record<PreAction, string>> = {
 };
 
 /**
- * The three pre-action toggles, in the same slots as Fold, Call and Raise. No bet facing: Check / Fold (F), Check (K),
+ * The three pre-action toggles, in the same slots as Fold, Call and Raise. No bet facing: Check/Fold (F), Check (K),
  * Call any (A). Facing a bet: Fold (F), Call N (C), Call any (A). C always calls a specific amount; A always means
  * "Call any" (owner, 2026-12-05).
  */
@@ -57,7 +57,7 @@ export function preActionOptions(toCall: number): Array<{ id: PreAction; label: 
           ["callAny", "Call any", "A"],
         ]
       : [
-          ["checkFold", "Check / Fold", "F"],
+          ["checkFold", "Check/Fold", "F"],
           ["check", "Check", "K"],
           ["callAny", "Call any", "A"],
         ];

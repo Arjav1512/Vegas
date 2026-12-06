@@ -377,13 +377,13 @@
   --layout-desktop-console-dividers-x-0: 392px;
   --layout-desktop-console-dividers-x-1: 808px;
   --layout-desktop-action-slots-left: 836px;
-  --layout-desktop-action-slots-top: 26px;
+  --layout-desktop-action-slots-top: 64px;
   --layout-desktop-action-slots-width: 336px;
   --layout-desktop-action-slots-count: 3;
   --layout-desktop-action-slots-gap: 8px;
-  --layout-desktop-action-slots-height: 56px;
+  --layout-desktop-action-slots-height: 72px;
   --layout-desktop-time-bank-left: 836px;
-  --layout-desktop-time-bank-top: 166px;
+  --layout-desktop-time-bank-top: 148px;
   --layout-desktop-time-bank-width: 336px;
   --layout-desktop-time-bank-height: 52px;
   --layout-desktop-drawer-width: 440px;

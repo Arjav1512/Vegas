@@ -822,15 +822,15 @@ export const TOKENS = {
       },
       "actionSlots": {
         "left": 836,
-        "top": 26,
+        "top": 64,
         "width": 336,
         "count": 3,
         "gap": 8,
-        "height": 56
+        "height": 72
       },
       "timeBank": {
         "left": 836,
-        "top": 166,
+        "top": 148,
         "width": 336,
         "height": 52
       },
@@ -1007,7 +1007,9 @@ export const TOKENS = {
       }
     },
     "layout": {
-      "desktop.actionSlots.height": "56 (was 120): the outlined, wide and short action buttons the owner approved on 2026-12-06; pending designer confirmation"
+      "desktop.actionSlots.top": "64 (was 26): the action row is centred on the hole cards (console band 27-173); owner-requested rebalance 2026-12-06; pending designer confirmation",
+      "desktop.actionSlots.height": "72 (was 120): the outlined, wide and short action buttons the owner approved on 2026-12-06; pending designer confirmation",
+      "desktop.timeBank.top": "148 (was 166): 12 under the action row; pending designer confirmation"
     }
   }
 } as const;

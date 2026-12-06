@@ -370,13 +370,14 @@
   width: 100%;
   min-width: 0;
   height: var(--layout-desktop-action-slots-height);
-  padding: 0 var(--space-2);
+  padding: 0 var(--space-1);
   border: var(--border-medium) solid var(--act-border);
   border-radius: var(--radius-panel-s);
   background: var(--act-fill);
   color: var(--act-label);
-  font: var(--type-body);
-  font-weight: var(--font-weight-semibold);
+  /* title-xs 17/22 semibold: "Check/Fold" (96 px) fits the 98.7 px inside a desktop slot. */
+  font: var(--type-title-xs);
+  letter-spacing: var(--type-title-xs-tracking);
   cursor: pointer;
   transition:
     background-color var(--t-s) var(--ease-standard),
@@ -390,11 +391,10 @@
   white-space: nowrap;
 }
 /* SPEC-GAP: "Fold, not check?" (design.md, free check) is wider than the slot at any size in the type scale; that
-   one transient label wraps to two lines inside the 56 px button. */
+   one transient label wraps to two lines (2 x 22 fits the 56 and 72 px buttons). */
 .c-act--danger .c-act__label {
   white-space: normal;
   text-align: center;
-  line-height: 18px;
 }
 /* Fold: the danger colour only. The 60 % danger border clears 3:1 against the console. */
 .c-act--danger {

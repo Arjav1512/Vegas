@@ -4,8 +4,8 @@ Fold / Check / Call / Bet / Raise and the pre-actions: one outlined family (owne
 
 ## Anatomy
 
-- Box: full width of its slot, height 56 (desktop `layout.desktop.actionSlots.height`, phone `layout.phone.actionRow.height`), radius `radius.panelS` (12), border `border.medium` (1.5) in the tone's border colour, padding 0 4, label centred
-- Label: `type.body` with weight 600 (15/22 semibold), one line, the tone's label colour. The next step up (`title-xs` 17) was checked at real size and does not fit 'Check / Fold' (104 px against 95 px inside the button), so 15 stays
+- Box: full width of its slot, height 72 on desktop (`layout.desktop.actionSlots.height`) and 56 on the phone (`layout.phone.actionRow.height`), radius `radius.panelS` (12), border `border.medium` (1.5) in the tone's border colour, padding 0 2, label centred
+- Label: `type.titleXs` (17/22 semibold), one line, the tone's label colour. "Check/Fold" is written without spaces so it fits (96 px against 98.7 px inside a desktop slot). `SPEC-GAP`: a five-digit amount ("Raise 12000", 102 px) runs about 4 px into the padding on desktop
 - Key notch (desktop only): `type.kbd` in the tone's label colour, 10 from the right, its middle on the top border; the console ground (`surface1`) covers the top half and the line, so the line looks cut. Padding 0 4
 - Chosen pre-action: a check icon 12 (stroke 2.6) in the notch before the key letter; on the phone (no key letters) the notch holds the check alone
 
@@ -32,13 +32,13 @@ Colour transitions `motion.t-s` `ease-standard`; the check scales in from .6 ove
 
 ## Contrast (measured in the gallery, all four themes)
 
-Every label is at least 4.5:1 against its own fill over the console, and every border at least 3:1 against the console ground (WCAG 2.1 AA text and non-text contrast). Touch targets are 56 high and at least 106 wide.
+Every label is at least 4.5:1 against its own fill over the console, and every border at least 3:1 against the console ground (WCAG 2.1 AA text and non-text contrast). Touch targets are 72 high on desktop, 56 on the phone, and at least 106 wide.
 
 ## Labels
 
 - Your turn: Fold (F) · Check (K) or Call N (C) · Bet N / Raise N / All-in N (R)
 - Pre-actions: see [pre-action-toggle.md](pre-action-toggle.md)
-- `SPEC-GAP`: 'Fold, not check?' (design.md, free check) is wider than the button at any size in the type scale; that one transient label wraps to two lines (18 px line height) inside the 56 px box.
+- `SPEC-GAP`: 'Fold, not check?' (design.md, free check) is wider than the button at any size in the type scale; that one transient label wraps to two lines inside the box.
 
 ## Accessibility
 

@@ -32,7 +32,7 @@ test("action panel: amounts, key hints, pre-actions, raise sizing and keyboard",
 
   // The big blind gets pre-action toggles in the same footprint; choose "Check".
   const pre = prePanel(other);
-  for (const [i, name] of ["Check / Fold", "Check", "Call any"].entries()) await expect(pre.getByRole("button").nth(i)).toHaveAccessibleName(name);
+  for (const [i, name] of ["Check/Fold", "Check", "Call any"].entries()) await expect(pre.getByRole("button").nth(i)).toHaveAccessibleName(name);
   await pre.getByRole("button", { name: "Check", exact: true }).click();
   await expect(pre.getByRole("button", { name: "Check", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(other.page.getByText("Checks. Clears if anyone bets.")).toBeVisible();

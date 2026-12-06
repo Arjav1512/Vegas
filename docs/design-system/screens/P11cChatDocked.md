@@ -42,7 +42,7 @@ _Chat docked · wide desktop 1920_
 | console |  | 180 | 718 | 1200 | 248 |
 | hand | Your cards | 209 | 745 | 218 | 146 |
 | group | Pre-actions | 1017 | 745 | 336 | 120 |
-| toggle:on | Check / Fold F | 1017 | 745 | 107 | 120 |
+| toggle:on | Check/Fold F | 1017 | 745 | 107 | 120 |
 | toggle:off | Check K | 1132 | 745 | 107 | 120 |
 | toggle:off | Call any C | 1246 | 745 | 107 | 120 |
 | button:primary | Send | 1870 | 1019 | 30 | 48 |

@@ -41,7 +41,7 @@ _Chat · desktop 1440, overlay (acting seat visible)_
 | console |  | 120 | 628 | 1200 | 248 |
 | hand | Your cards | 149 | 655 | 218 | 146 |
 | group | Pre-actions | 957 | 655 | 336 | 120 |
-| toggle:on | Check / Fold F | 957 | 655 | 107 | 120 |
+| toggle:on | Check/Fold F | 957 | 655 | 107 | 120 |
 | toggle:off | Check K | 1072 | 655 | 107 | 120 |
 | toggle:off | Call any C | 1186 | 655 | 107 | 120 |
 
@@ -69,7 +69,7 @@ _Chat · phone_
 | console |  | 8 | 490 | 374 | 330 |
 | hand | Your cards | 21 | 503 | 134 | 90 |
 | group | Pre-actions | 21 | 755 | 350 | 56 |
-| toggle:on | Check / Fold | 21 | 755 | 111 | 56 |
+| toggle:on | Check/Fold | 21 | 755 | 111 | 56 |
 | toggle:off | Check | 140 | 755 | 111 | 56 |
 | toggle:off | Call any | 260 | 755 | 111 | 56 |
 | button:primary | Send | 326 | 773 | 48 | 48 |

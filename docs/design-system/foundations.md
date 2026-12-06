@@ -203,8 +203,8 @@ Inside panels: 24px horizontal padding desktop drawers, 16px phone sheets, 20px 
 | seatCenters | `{"2": [94, 496], "3": [191, 318], "4": [367, 183], "5": [597, 109], "6": [843, 109], "7": [1073, 183], "8": [1249, 318], "9": [1346, 496]}` |
 | seatBox | `{"width": 128, "offsetX": -64, "offsetY": -28}` |
 | console | `{"left": 120, "top": 628, "width": 1200, "height": 248, "radius": 20, "columns": {"left": [28, 364], "mid": [420, 780], "right": [836, 1172]}, "dividersX": [392, 808]}` |
-| actionSlots | `{"left": 836, "top": 26, "width": 336, "count": 3, "gap": 8, "height": 56}` (height was 120; the outlined action buttons, owner-approved 2026-12-06; derived, pending designer confirmation) |
-| timeBank | `{"left": 836, "top": 166, "width": 336, "height": 52}` |
+| actionSlots | `{"left": 836, "top": 64, "width": 336, "count": 3, "gap": 8, "height": 72}` (was top 26, height 120: the outlined action buttons, owner-approved 2026-12-06, centred on the hole cards; derived, pending designer confirmation) |
+| timeBank | `{"left": 836, "top": 148, "width": 336, "height": 52}` (was top 166: 12 under the action row; derived, pending designer confirmation) |
 | drawer | `{"width": 440}` |
 | float | `{"width": 400, "height": 548, "right": 20, "top": 72}` |
 | docked | `{"width": 360}` |
@@ -467,7 +467,7 @@ Inactive (by design, exempt as inactive UI): folded seats at opacity 0.38, unuse
 |---|---|
 | Your turn | F fold · K check · C call · R bet or raise (focus moves to amount) · Enter confirm · Esc cancel. K is the only key that checks; C never checks. Pre-actions: A always means "Call any". The middle button's key label follows its label: Check shows K, Call shows C. |
 | Raise amount | ←/→ or −/+ ±1 BB · PageDown/PageUp previous/next preset · Home min · End max (pot in PLO, all-in in NLH) |
-| Pre-actions (no bet) | F Check / Fold · K Check · C Call any |
+| Pre-actions (no bet) | F Check/Fold · K Check · A Call any |
 | Pre-actions (facing bet) | F Fold · C Call N · A Call any |
 | Run it twice vote | 2 twice · 1 once |
 | Pineapple discard | 1 / 2 / 3 select card · D discard |

@@ -134,7 +134,7 @@ function ThemePanel({ theme, phone }: { theme: ThemeName; phone?: boolean | unde
           <StateRow tone="neutral" label="Check" k="K" />
           <p className="ab-label">Longest labels at real size</p>
           <Row>
-            <ActionButton tone="neutral" label="Check / Fold" hint="F" pressed />
+            <ActionButton tone="neutral" label="Check/Fold" hint="F" pressed />
             <ActionButton tone="strong" label="All-in 12345" hint="R" />
             <ActionButton tone="danger" label="Fold, not check?" hint="F" />
           </Row>
