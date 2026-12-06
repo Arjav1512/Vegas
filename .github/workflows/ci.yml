@@ -21,6 +21,23 @@ jobs:
     name: lint · typecheck · test
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # A throwaway Postgres for the storage integration tests (ADR 0005). Pinned by digest: postgres 17.12 (alpine),
+    # built 2026-11-18. Never a real database: the tests drop and rebuild the vegas schema.
+    services:
+      postgres:
+        image: postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+        env:
+          POSTGRES_PASSWORD: ci-throwaway
+          POSTGRES_DB: vegas_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:ci-throwaway@127.0.0.1:5432/vegas_test
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
