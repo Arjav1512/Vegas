@@ -9,6 +9,16 @@ import { decryptPayload, encryptPayload } from "./crypto";
 import { ENDED_KEEP_MS, type Batch, type LoadedTable, type SnapshotRow, type Store } from "./store";
 
 type Sql = postgres.Sql;
+
+/**
+ * Stored private card data does not decrypt with EVENT_KEY: the key is not the one this database was written with.
+ * The server refuses to start rather than write new data under a second key.
+ */
+export class EventKeyMismatchError extends Error {
+  constructor(readonly streamId: string) {
+    super(`Stored private card data (${streamId.split(":")[0]}) cannot be decrypted with this EVENT_KEY. Use the key this database was written with (from your backup); never generate a new one for an existing database.`);
+  }
+}
 type Json = postgres.JSONValue;
 
 export function connect(url: string): Sql {
@@ -96,13 +106,21 @@ export class PostgresStore implements Store {
           visibility: e.visibility,
           ...(e.seat === null ? {} : { seat: e.seat }),
           schemaVersion: e.schema_version,
-          payload: e.visibility === "PUBLIC" ? (e.payload ?? {}) : decryptPayload(this.key, e.stream_id, e.seq, e.payload_enc!),
+          payload: e.visibility === "PUBLIC" ? (e.payload ?? {}) : this.decrypt(e.stream_id, e.seq, e.payload_enc!),
           occurredAt: e.occurred_at.toISOString(),
         })),
         snapshot: snap[0] ? ({ handNumber: snap[0].hand_number, sessionSeq: snap[0].session_seq, state: snap[0].state } satisfies SnapshotRow) : null,
       });
     }
     return out;
+  }
+
+  private decrypt(streamId: string, seq: number, data: Uint8Array): Record<string, unknown> {
+    try {
+      return decryptPayload(this.key, streamId, seq, data);
+    } catch {
+      throw new EventKeyMismatchError(streamId);
+    }
   }
 
   async close(): Promise<void> {

@@ -7,8 +7,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { seededRng } from "../../../packages/engine/test-support/seeded-rng";
 import type { StoredEvent } from "../src/eventlog";
 import { PostgresStore } from "../src/persist/postgres";
+import { actorReady, allUntil, createTable, joinTable, sit, startServer, sync, TestClient } from "./helpers";
 
 const URL_ = process.env.TEST_DATABASE_URL;
 const MIGRATIONS = join(__dirname, "../../../supabase/migrations");
@@ -29,6 +31,9 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
   let admin: postgres.Sql;
   let server: postgres.Sql;
   let store: PostgresStore;
+  let serverUrl = "";
+  /** A store with its own pool, for a test that closes it (an app closes its store on shutdown). */
+  const freshStore = () => new PostgresStore(postgres(serverUrl, { max: 2, onnotice: () => {} }), key);
 
   beforeAll(async () => {
     admin = postgres(URL_!, { max: 1, onnotice: () => {} });
@@ -39,7 +44,8 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     const u = new URL(URL_!);
     u.username = "vegas_server";
     u.password = "vegas-test-only";
-    server = postgres(u.toString(), { max: 2, onnotice: () => {} });
+    serverUrl = u.toString();
+    server = postgres(serverUrl, { max: 2, onnotice: () => {} });
     store = new PostgresStore(server, key);
   });
 
@@ -112,5 +118,43 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     expect(ids).toContain("tbl_pgopen");
     expect(ids).toContain("tbl_pgrecent");
     expect(ids).not.toContain("tbl_pgold");
+  });
+
+  it("a whole table survives a restart through Postgres: voided hand, stacks, ledger, seat links", async () => {
+    const srv = await startServer(seededRng(5), { store: freshStore() });
+    const t = await createTable(srv.base);
+    const benToken = await joinTable(srv.base, t.inviteToken, "Ben");
+    const host = await TestClient.connect(srv.port, t.tableId, t.hostToken);
+    const ben = await TestClient.connect(srv.port, t.tableId, benToken);
+    await sit(host, 1, 200, host);
+    await sit(ben, 2, 300, host);
+    await host.intent({ type: "START" });
+    await allUntil([host, ben], (v) => v.handNumber === 1, "hand 1");
+    const a = await actorReady([host, ben]);
+    await a.act("CALL");
+    await sync([host, ben]);
+    const before = srv.app.registry.table(t.tableId)!.ledgerSnapshot();
+    await host.close();
+    await ben.close();
+    await srv.close(); // closes this store's pool too
+
+    const store2 = freshStore();
+    const srv2 = await startServer(seededRng(6), { store: store2, restore: (await store2.loadOpen(Date.UTC(2026, 11, 2, 20, 0, 0))).filter((x) => x.table.id === t.tableId) });
+    const host2 = await TestClient.connect(srv2.port, t.tableId, t.hostToken);
+    const ben2 = await TestClient.connect(srv2.port, t.tableId, benToken);
+    expect(host2.latest!.paused).toBe(true);
+    expect(host2.latest!.seats.slice(0, 2).map((x) => x.player!.stack)).toEqual([200, 300]);
+    expect(ben2.latest!.you.seat).toBe(2);
+    const after = srv2.app.registry.table(t.tableId)!.ledgerSnapshot();
+    expect(after.rows.map((r) => [r.nickname, r.net])).toEqual(before.rows.map((r) => [r.nickname, r.net]));
+    // The hole cards dealt in the voided hand are stored, encrypted; the voided hand is recorded.
+    const rows = await admin<{ type: string; payload_enc: Uint8Array | null }[]>`select type, payload_enc from vegas.events where table_id = ${t.tableId}`;
+    expect(rows.some((r) => r.type === "HOLE_CARDS_DEALT" && r.payload_enc !== null)).toBe(true);
+    await srv2.app.registry.settled(t.tableId);
+    const voided = await admin`select 1 from vegas.events where table_id = ${t.tableId} and type = 'HAND_VOIDED'`;
+    expect(voided.length).toBe(1);
+    await host2.close();
+    await ben2.close();
+    await srv2.close();
   });
 });
