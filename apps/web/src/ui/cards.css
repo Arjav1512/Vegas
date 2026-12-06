@@ -127,8 +127,10 @@
   outline: var(--border-strong) solid var(--accent);
   outline-offset: var(--space-1);
 }
+/* Not in the winning hand: a solid card, darkened, rather than see-through over the felt (second-review finding 1). */
 .c-card.is-unused {
-  opacity: 0.32;
+  filter: brightness(0.42) saturate(0.55);
+  box-shadow: none;
 }
 .c-card.is-rabbit {
   opacity: 0.55;
