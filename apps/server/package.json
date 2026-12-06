@@ -11,6 +11,7 @@
   "dependencies": {
     "@vegas/engine": "workspace:*",
     "@vegas/protocol": "workspace:*",
+    "postgres": "4.1.1",
     "ws": "8.23.0"
   },
   "devDependencies": {
