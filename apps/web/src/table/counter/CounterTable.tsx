@@ -78,7 +78,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
   const bounty = bountyModel(view);
   const paused = view.paused && view.status !== "RUNNING" && !view.ended;
   const stageRef = useRef<HTMLDivElement>(null);
-  useTableMotion(stageRef);
+  useTableMotion(stageRef, view.you.seat);
   return (
     <div className={`t-app t-app--${frame}`} data-testid="table" data-hand={view.handNumber}>
       <div

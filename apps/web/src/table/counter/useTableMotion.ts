@@ -3,12 +3,12 @@
 // final place first. A newer snapshot finishes the previous moment at once. Without a plan (dev screens, tests)
 // nothing animates.
 import { useLayoutEffect, type RefObject } from "react";
-import { dealAndFlip, finish } from "../../lib/motion";
+import { appearAt, dealAndFlip, finish, riseIn } from "../../lib/motion";
 import { useMotionPlan } from "../motionPlan";
 
 type Anim = Parameters<typeof finish>[0][number];
 
-export function useTableMotion(stage: RefObject<HTMLElement | null>): void {
+export function useTableMotion(stage: RefObject<HTMLElement | null>, heroSeat: number | null): void {
   const mp = useMotionPlan();
   useLayoutEffect(() => {
     const root = stage.current;
@@ -27,6 +27,19 @@ export function useTableMotion(stage: RefObject<HTMLElement | null>): void {
       }
     }
 
+    // #2 Hole cards: as the deal reaches each seat, an opponent's backs appear and your own cards rise in.
+    for (const [seatKey, delay] of Object.entries(plan.seatCardDelays)) {
+      const seat = Number(seatKey);
+      if (plan.revealed.includes(seat)) continue;
+      if (seat === heroSeat) {
+        const cards = [...root.querySelectorAll<HTMLElement>('[data-testid="hero-cards"] .c-hand__cards > .c-card')];
+        if (cards.length > 0) anims.push(riseIn(cards, delay));
+      } else {
+        const backs = root.querySelector<HTMLElement>(`[data-testid="seat-${seat}"] .c-backs`);
+        if (backs) anims.push(appearAt(backs, delay));
+      }
+    }
+
     return () => finish(anims);
-  }, [mp, stage]);
+  }, [mp, stage, heroSeat]);
 }

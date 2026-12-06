@@ -47,6 +47,8 @@ export interface Plan {
   readonly winnerAt: number;
   /** Seats that folded in this change (their cards animate away). */
   readonly folds: number[];
+  /** Seats whose cards were revealed at showdown in this change (in seatCardDelays; the others there were dealt). */
+  readonly revealed: number[];
   /** #3 When the street's bets are gathered into the pot (the pot counts up over it), or null. */
   readonly collect: { readonly at: number; readonly duration: number } | null;
   /** #4 Pot shares landing on seats. */
@@ -73,6 +75,7 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
   const seatCardDelays: Record<number, number> = {};
   const folds: number[] = [];
   const awards: Award[] = [];
+  const revealed: number[] = [];
   let collect: Plan["collect"] = null;
   let t = 0;
   let winnerAt = 0;
@@ -179,6 +182,7 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
       case "REVEAL":
         // #5 Shown cards turn face up (flip).
         seatCardDelays[cue.seat] = t;
+        revealed.push(cue.seat);
         sounds.push({ name: "flip", at: t });
         t += T.flip;
         break;
@@ -211,6 +215,7 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
     seatCardDelays: Object.fromEntries(Object.entries(seatCardDelays).map(([s, d]) => [Number(s), scale(d)])),
     winnerAt: scale(winnerAt),
     folds,
+    revealed,
     collect: collect ? { at: scale(collect.at), duration: scale(collect.duration) } : null,
     awards: awards.map((a) => ({ ...a, at: scale(a.at), duration: scale(a.duration) })),
     reduced: k === 0,

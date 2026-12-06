@@ -62,6 +62,7 @@ describe("planCues", () => {
     expect(p.sounds.filter((s) => s.name === "deal")).toHaveLength(4);
     expect(p.flights[0]!.to).toEqual(positions.get(2)); // first card goes left of the button
     expect(p.seatCardDelays[1]).toBeGreaterThan(p.seatCardDelays[2]!);
+    expect(p.revealed).toEqual([]); // dealt, not revealed
     // #2 tokens: deal 260 with the card ease, 60 ms between cards (stagger.dealCard).
     expect(p.flights.slice(0, 2).map((f) => [f.at, f.duration, f.ease])).toEqual([
       [0, 260, "enter"],
