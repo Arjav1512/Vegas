@@ -57,7 +57,7 @@ describe("table model on S6", () => {
 
   it("reads the pot, the flop and the console", () => {
     expect(potModel(s6)).toMatchObject({ label: "Pot", amount: "60", tone: "pot" });
-    expect(boardModel(s6)).toEqual([{ cards: ["Kh", "9s", "4d"], states: { 0: "best", 1: "best", 2: "best" }, label: undefined, tag: undefined, winner: undefined }]);
+    expect(boardModel(s6)).toEqual([{ cards: ["Kh", "9s", "4d"], states: { 0: "best" }, label: undefined, tag: undefined, winner: undefined }]);
     expect(consoleMode(s6)).toBe("pre-actions");
     expect(orderLine(s6)).toBe("Then Leo, then you.");
     expect(toCall(s6)).toBe(0);
@@ -332,10 +332,10 @@ describe("best hand during play (you.handBest, option B)", () => {
   const bomb = SCREENS.H7BombPot!.view;
   it("highlights your best five on the board and in your hand while the hand is live", async () => {
     const { bestCards, bestBadges } = await import("../src/game/tableModel");
-    // Omaha: exactly two of A K Q J play (A and K); Q and J do not.
-    expect([...heroCards(plo).best].sort()).toEqual([0, 1]);
-    expect(Object.values(boardModel(plo)[0]!.states)).toEqual(["best", "best", "best"]);
-    expect(bestCards(plo)![0]!.has("Kh")).toBe(true);
+    // Omaha pair of kings: only the pair is highlighted (your K and the board's K), never the kickers.
+    expect([...heroCards(plo).best]).toEqual([1]);
+    expect(boardModel(plo)[0]!.states).toEqual({ 0: "best" });
+    expect([...bestCards(plo)![0]!]).toEqual(["Kc", "Kh"]);
     // Two boards: one set and one badge per board.
     expect(bestCards(bomb)).toHaveLength(2);
     expect(bestBadges(bomb.you.handLabel!)).toEqual([
@@ -343,6 +343,17 @@ describe("best hand during play (you.handBest, option B)", () => {
       { tag: "B2", rank: "Pair of nines" },
     ]);
     expect(bestBadges("Two pair, kings and nines")).toEqual([{ rank: "Two pair", detail: "Kings and nines" }]);
+  });
+  it("highlights the cards that make the ranking, not the kickers (owner, 2026-12-06)", async () => {
+    const { rankingCards } = await import("../src/game/tableModel");
+    expect(rankingCards(["Ah", "Kc", "Kh", "9s", "4d"])).toEqual(["Kc", "Kh"]); // pair
+    expect(rankingCards(["Ks", "Kh", "9d", "9c", "4d"])).toEqual(["Ks", "Kh", "9d", "9c"]); // two pair
+    expect(rankingCards(["Qd", "Qc", "Qh", "8s", "4d"])).toEqual(["Qd", "Qc", "Qh"]); // trips
+    expect(rankingCards(["9c", "9d", "9h", "9s", "Ks"])).toEqual(["9c", "9d", "9h", "9s"]); // quads
+    expect(rankingCards(["Qd", "Qc", "Qh", "8s", "8d"])).toHaveLength(5); // full house
+    expect(rankingCards(["Ah", "Kh", "Th", "7h", "4h"])).toHaveLength(5); // flush
+    expect(rankingCards(["5c", "4d", "3h", "2s", "Ac"])).toHaveLength(5); // wheel straight
+    expect(rankingCards(["Kh", "Js", "Th", "9s", "4d"])).toEqual(["Kh"]); // high card: its top card
   });
   it("shows nothing after the hand (the showdown highlight takes over), when folded, or without handBest", async () => {
     const { bestCards } = await import("../src/game/tableModel");

@@ -255,7 +255,29 @@ export function bestCards(view: TableView): ReadonlySet<string>[] | null {
   const hand = view.hand;
   const sets = view.you.handBest;
   if (!hand || hand.result || hand.status === "POST_HAND" || hand.status === "CLOSED" || !sets) return null;
-  return sets.map((five) => new Set(five ?? []));
+  return sets.map((five) => new Set(rankingCards(five ?? [])));
+}
+
+const RANK_ORDER = "23456789TJQKA";
+
+/**
+ * The cards that make the ranking, from your best five (owner, 2026-12-06): the pair, both pairs, the trips or the
+ * quads, never the kickers. A straight, flush, full house or straight flush is made by all five; a high card by its
+ * top card alone.
+ */
+export function rankingCards(five: readonly string[]): string[] {
+  if (five.length < 5) return [...five];
+  const counts = new Map<string, number>();
+  for (const c of five) counts.set(c[0]!, (counts.get(c[0]!) ?? 0) + 1);
+  const flush = new Set(five.map((c) => c[1])).size === 1;
+  const ranks = [...counts.keys()].map((r) => RANK_ORDER.indexOf(r)).sort((a, b) => a - b);
+  const straight = counts.size === 5 && (ranks[4]! - ranks[0]! === 4 || ranks.join() === "0,1,2,3,12");
+  const full = counts.size === 2 && [...counts.values()].includes(3);
+  if (flush || straight || full) return [...five];
+  const made = five.filter((c) => counts.get(c[0]!)! >= 2);
+  if (made.length > 0) return made;
+  const top = five.reduce((a, b) => (RANK_ORDER.indexOf(b[0]!) > RANK_ORDER.indexOf(a[0]!) ? b : a));
+  return [top];
 }
 
 /** Your hole cards and their state for the hand panel: winners lift after the hand, your best five during it. */

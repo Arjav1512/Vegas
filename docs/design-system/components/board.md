@@ -24,7 +24,7 @@ Community cards with empty slots.
 
 ## States
 
-During play your own best five (from the flop on) take the playing card's **best** state, per board; after a showdown the winner highlight (lifted / unused) replaces it.
+During play, from the flop on, the board cards that make the ranking of your own hand (the pair, both pairs, trips or quads; all five for a straight, flush, full house or straight flush) take the playing card's **best** state, per board; after a showdown the winner highlight (lifted / unused) replaces it.
 
 | State | Spec |
 |---|---|
