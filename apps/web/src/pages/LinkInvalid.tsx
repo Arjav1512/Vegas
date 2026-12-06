@@ -30,7 +30,11 @@ export function EntryNotice({ icon, title, children, attempted, join = true }: {
         <Button variant="primary" size="l" block onClick={() => navigate("/new")}>
           Create your own table
         </Button>
-        {attempted && <p className="t-notice-page__url">{attempted}</p>}
+        {attempted && (
+          <p className="t-notice-page__url">
+            You tried <span className="t-notice-page__url-value">{attempted}</span>
+          </p>
+        )}
       </main>
     </div>
   );

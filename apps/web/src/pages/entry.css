@@ -433,11 +433,14 @@
   height: var(--border-hairline);
   background: var(--color-line);
 }
+/* "You tried vegas.gg/t/…": a labelled caption, not stray mono text (second-review finding 8). */
 .t-notice-page__url {
   margin: var(--space-8) 0 0;
-  font: var(--type-num-s);
-  font-weight: var(--font-weight-regular);
+  font: var(--type-caption);
   color: var(--color-text3);
+}
+.t-notice-page__url-value {
+  color: var(--color-text2);
 }
 @media (max-width: 999px) {
   .t-notice-page {
