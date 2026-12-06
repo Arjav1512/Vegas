@@ -114,6 +114,8 @@ export function baseView(over: Partial<TableView> = {}): TableView {
       chipRequest: null,
       request: null,
       handLabel: "Pair of kings",
+      // Your best five on the K 9 4 flop (amended INV-8): with two hole cards on a flop, all five play.
+      handBest: [["Ah", "Kc", "Kh", "9s", "4d"]],
       timeBankSec: 30,
       isCohost: false,
       canManage: true,
@@ -358,7 +360,7 @@ function ritVote(): TableView {
     bounty: null,
   };
   const seats = base.seats.map((x) => (x.seat === 4 ? { ...x, player: player(4, { status: "SITTING_OUT", inHand: false }) } : x.seat === 1 || x.seat === 6 ? { ...x, player: player(x.seat, { stack: 0 }) } : x));
-  return { ...base, seats, hand, turn: null, legal: null, rit: { votes: [{ seat: 6, vote: true }, { seat: 1, vote: null }], deadline: NOW + 7_000 }, you: { ...base.you, handLabel: "King high", ritPending: true } };
+  return { ...base, seats, hand, turn: null, legal: null, rit: { votes: [{ seat: 6, vote: true }, { seat: 1, vote: null }], deadline: NOW + 7_000 }, you: { ...base.you, handLabel: "High card, king", handBest: [["Kh", "Js", "Th", "9s", "4d"]], ritPending: true } };
 }
 
 /** H4: run twice; Maya takes run 1 with a pair of kings, you take run 2 with a king-high straight. */
@@ -444,7 +446,7 @@ function bombPot(): TableView {
     seats: inHand.map((x) => handSeat(x, { cards: x === 1 ? ["Ah", "9c"] : null, stack: x === 1 ? 430 : NAMES[x]!.stack })),
   };
   const seats = base.seats.map((x) => (x.seat === 1 ? { ...x, player: player(1, { stack: 430 }) } : x));
-  return { ...base, seats, hand, turn: { seat: 2, deadline: NOW + 22_000, timeBank: false }, you: { ...base.you, handLabel: "Board 1: Pair of eights · Board 2: Pair of nines" } };
+  return { ...base, seats, hand, turn: { seat: 2, deadline: NOW + 22_000, timeBank: false }, you: { ...base.you, handLabel: "Board 1: Pair of eights · Board 2: Pair of nines", handBest: [["Ah", "9c", "8s", "8d", "3h"], ["Ah", "9c", "Kc", "9h", "5d"]] } };
 }
 
 /** H8: you win with 7-2 at showdown against Theo; the seven others dealt in pay the 5-chip bounty. */

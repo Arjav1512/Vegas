@@ -5,7 +5,7 @@ import { usePushToast } from "../toasts";
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { anchorSeat, type Frame } from "../../game/seating";
-import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, discardProgress, heroRunHands, jackpotShare, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, sitOutText, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
+import { bestBadges, bestCards, consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, discardProgress, heroRunHands, jackpotShare, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, sitOutText, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
 import { clampAmount } from "../../lib/amount";
 import { copyText } from "../../lib/clipboard";
 import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor, type PreAction } from "../../lib/preActions";
@@ -82,7 +82,7 @@ function Shell({ p, cols, timer }: { p: TableConsoleProps; cols: Columns; timer?
 }
 
 function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label: string; sub: string } | { runs: { name: string; hand: string }[] }): ReactNode {
-  const { cards, folded, lifted } = heroCards(view);
+  const { cards, folded, lifted, best } = heroCards(view);
   const stack = view.seats.find((s) => s.seat === view.you.seat)?.player?.stack ?? 0;
   if (cards.length === 0) return null;
   const label = view.you.handLabel ?? undefined;
@@ -91,8 +91,11 @@ function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label:
   const dbo = boards && view.hand?.result && !view.hand.secondRun ? runRows(view) : [];
   const won2 = dbo.length ? boards!.map((_, i) => Boolean(dbo.find((r) => r.board === i + 1)?.youWon)) : undefined;
   const phoneWon = won2 && phone ? boards!.map((b, i) => (won2[i] ? `B${i + 1} · ${b.split(", ")[0]}` : null)).filter(Boolean).join(" · ") : "";
-  const states: Record<number, "lifted"> = {};
+  const states: Record<number, "lifted" | "best"> = {};
   for (const i of lifted) states[i] = "lifted";
+  for (const i of best) states[i] = "best";
+  // During play, your made hand reads as ranking badges with your best five highlighted (option B, 2026-12-06).
+  const live = Boolean(label && !over && !folded && view.hand && !view.hand.result && bestCards(view));
   const won = heroWon(view);
   // After a showdown: "Pair of kings" over "Ace kicker" (H1).
   const kicker = seatKicker(view, view.you.seat);
@@ -100,7 +103,7 @@ function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label:
   const share = view.you.seat !== null && jackpotShare(view, view.you.seat).as === "table" ? "Table share" : undefined;
   return (
     <div data-testid="hero-cards" className="t-hand">
-      <HandPanel phone={phone} cards={cards} stack={stack} {...(over ? over : folded && share ? { sub: share } : phoneWon ? { label: phoneWon } : boards || !label ? {} : sub !== undefined ? { label, sub } : kicker && !label.includes(", ") ? { label, sub: kicker } : phone || cards.length > 3 ? { label } : splitHandLabel(label))} boards={phoneWon ? undefined : boards} boardsWon={won2} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
+      <HandPanel phone={phone} cards={cards} stack={stack} best={live ? bestBadges(label!) : undefined} {...(over ? over : folded && share ? { sub: share } : phoneWon ? { label: phoneWon } : boards || !label ? {} : sub !== undefined ? { label, sub } : kicker && !label.includes(", ") ? { label, sub: kicker } : phone || cards.length > 3 ? { label } : splitHandLabel(label))} boards={phoneWon ? undefined : boards} boardsWon={won2} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
     </div>
   );
 }

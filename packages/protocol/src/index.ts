@@ -480,6 +480,13 @@ export interface TableView {
      * twice in a row. Null while you are playing. Optional (added after protocol 1; older servers omit it).
      */
     readonly sitOutReason?: SitOutReason | null;
+    /**
+     * The five cards that make your own made hand, one entry per board (null for a board with fewer than three
+     * cards), sent with handLabel and under the same rule (amended INV-8: your own cards and the public board, your
+     * own frame only, host setting on, not folded). The client highlights them on the board and in your hand.
+     * Optional (added after protocol 1; older servers omit it).
+     */
+    readonly handBest?: readonly (readonly string[] | null)[] | null;
     /** You may show cards from the hand that just ended. */
     readonly canShow: boolean;
     /** You may ask for the rabbit hunt on the hand that just ended. */

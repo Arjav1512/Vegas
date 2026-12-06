@@ -24,6 +24,8 @@ Community cards with empty slots.
 
 ## States
 
+During play your own best five (from the flop on) take the playing card's **best** state, per board; after a showdown the winner highlight (lifted / unused) replaces it.
+
 | State | Spec |
 |---|---|
 | dealing | slots fill via flip |

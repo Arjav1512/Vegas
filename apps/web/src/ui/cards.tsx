@@ -56,7 +56,7 @@ const MINI_SIZES = {
 
 export type CardSize = keyof typeof CARD_SIZES;
 export type MiniSize = keyof typeof MINI_SIZES | "board-double-phone";
-export type CardState = "lifted" | "used" | "unused" | "rabbit" | "discard" | "folded" | "dealt" | "burn";
+export type CardState = "lifted" | "used" | "unused" | "rabbit" | "discard" | "folded" | "dealt" | "burn" | "best";
 
 export interface PlayingCardProps {
   readonly card: string;

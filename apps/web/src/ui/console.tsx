@@ -62,12 +62,79 @@ export interface HandPanelProps {
   readonly pill?: { readonly text: string; readonly variant: PillVariant } | undefined;
   readonly folded?: boolean | undefined;
   readonly cardStates?: Readonly<Record<number, CardState>> | undefined;
+  /**
+   * During play: your made hand as ranking badges (one per board; hand-panel.md "best hand"). Desktop: under your
+   * cards, the detail beside the stack; phone: above the stack.
+   */
+  readonly best?: readonly { readonly tag?: string | undefined; readonly rank: string; readonly detail?: string | undefined }[] | undefined;
   readonly className?: string | undefined;
 }
 
-export function HandPanel({ cards, stack, phone, label, sub, boards, boardsWon, runs, pill, folded, cardStates, className }: HandPanelProps) {
+function BestBadge({ tag, rank }: { readonly tag?: string | undefined; readonly rank: string }) {
+  return (
+    <span className="c-hand__badge">
+      {tag && <span className="c-hand__badge-tag">{tag}</span>}
+      {rank}
+    </span>
+  );
+}
+
+export function HandPanel({ cards, stack, phone, label, sub, boards, boardsWon, runs, pill, folded, cardStates, best, className }: HandPanelProps) {
   const four = cards.length > 3;
   const size = phone ? (four ? "plo-you-phone" : "you-phone") : four ? "plo-you-desktop" : "you-desktop";
+  if (best && best.length > 0 && !folded) {
+    const spoken = best.map((b) => `${b.tag ? `Board ${b.tag.slice(1)}: ` : ""}${b.rank}${b.detail ? `, ${b.detail.toLowerCase()}` : ""}`).join(". ");
+    const badges = best.map((b, i) =>
+      four && !phone ? (
+        <span className="c-hand__best-row" key={i}>
+          <BestBadge tag={b.tag} rank={b.rank} />
+          {b.detail && <span className="c-hand__sub">{b.detail}</span>}
+        </span>
+      ) : (
+        <BestBadge key={i} tag={b.tag} rank={b.rank} />
+      ),
+    );
+    const stackEl = (
+      <span className="c-hand__stack num" data-testid="hero-stack">
+        {stack}
+      </span>
+    );
+    const pillEl = pill && (
+      <span className="c-hand__pill">
+        <AmountPill variant={pill.variant} phone={phone}>
+          {pill.text}
+        </AmountPill>
+      </span>
+    );
+    return (
+      <div className={cx("c-hand", "c-hand--best", best.length > 1 && "c-hand--best-multi", phone && "c-hand--phone", four && "c-hand--four", className)}>
+        <div className="c-hand__cards" role="group" aria-label={`Your cards: ${cards.join(", ")}`}>
+          {cards.map((c, i) => (
+            <PlayingCard key={i} card={c} size={size} state={cardStates?.[i]} lift={phone ? -6 : -10} />
+          ))}
+        </div>
+        {phone ? (
+          <div className="c-hand__info" role="status" aria-label={`Your hand: ${spoken}`}>
+            <span className="c-hand__badges">{badges}</span>
+            {stackEl}
+            {pillEl}
+          </div>
+        ) : (
+          <>
+            <span className="c-hand__badges" role="status" aria-label={`Your hand: ${spoken}`}>
+              {badges}
+            </span>
+            <div className="c-hand__info">
+              {stackEl}
+              {pillEl}
+              {!four && best[0]?.detail && <span className="c-hand__sub">{best[0].detail}</span>}
+              {sub && <span className="c-hand__sub">{sub}</span>}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
   return (
     <div className={cx("c-hand", phone && "c-hand--phone", four && "c-hand--four", className)}>
       <div className="c-hand__cards" role="group" aria-label={`Your cards: ${cards.join(", ")}`}>

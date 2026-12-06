@@ -53,7 +53,6 @@ import {
   type EmojiName,
 } from "../ui/content";
 import { RefImage, SpecText, type RefSpec } from "./refs";
-import { BestHandProposal } from "./proposals";
 import { ActionButtonThemes } from "./actionButtons";
 
 type View = "desktop" | "phone" | "both";
@@ -339,21 +338,6 @@ function SettingsRows() {
 // ---------------------------------------------------------------- sections
 
 const SECTIONS: Section[] = [
-  {
-    id: "proposal-best-hand",
-    title: "PROPOSAL · Best-hand display (part 3), revision 2",
-    spec: null,
-    refs: [{ file: "S6PreActionsDesktop", crop: [120, 628, 420, 248], caption: "today: the label" }],
-    gaps: [
-      "The ranking is a badge in the theme accent directly under your hole cards (title-m 22 on desktop, title-s for four cards, title-xs on the phone): accent tint 14 fill, accent 50 % border, pill radius",
-      "Phone: nothing fits under the cards (the status or raise sizing starts 18 px below), so the badge leads the info column beside them, above the stack",
-      "Cards in use: the spec's lifted state (lift, 2 px accent ring, deep shadow) plus a second 2 px accent ring 2 px out, on the board and in your hand; cards not in use stay flat",
-      "The five cards: A shows them as a compact rank-and-suit text row (body 15 semibold, suits in their card colours); B drops them and relies on the highlight. Larger minis do not fit the console's left column (five 44 px minis are 236 px; the info column is 128)",
-      "Your own made hand only, never draws, odds or anyone else's hand. Data: the server adds your best five per board to your private view (engine evaluator); nothing is computed in the client",
-    ],
-    desktop: () => <BestHandProposal />,
-    phone: () => <BestHandProposal phone />,
-  },
   {
     id: "foundations",
     title: "Foundations: icons, type, theme tokens",
@@ -1334,7 +1318,7 @@ const SECTIONS: Section[] = [
       { file: "V1PLOTurnDesktop", crop: [120, 628, 420, 248], caption: "4 cards" },
       { file: "V4DoubleBoardOmahaDesktop", crop: [120, 628, 420, 248], caption: "double board" },
     ],
-    gaps: ["Own hand label shows made-hand names only (RQ-65): the references' board-relative label becomes 'Pair of kings'"],
+    gaps: ["Own hand label shows made-hand names only (RQ-65): the references' board-relative label becomes 'Pair of kings'", "Best hand during play (owner-approved option B, 2026-12-06): the ranking badge and the 'best' card state; the last three desktop boxes and the last two phone boxes"],
     desktop: () => (
       <div className="g-row g-row--wrap">
         <div className="g-hand-box">
@@ -1352,6 +1336,15 @@ const SECTIONS: Section[] = [
         <div className="g-hand-box">
           <HandPanel cards={["Ah", "Kc"]} stack={436} folded />
         </div>
+        <div className="g-hand-box">
+          <HandPanel cards={["Ks", "9d"]} stack={436} best={[{ rank: "Two pair", detail: "Kings and nines" }]} cardStates={{ 0: "best", 1: "best" }} />
+        </div>
+        <div className="g-hand-box">
+          <HandPanel cards={["Ah", "Kh", "Qs", "Jd"]} stack={436} best={[{ rank: "Flush", detail: "Ace high" }]} cardStates={{ 0: "best", 1: "best" }} />
+        </div>
+        <div className="g-hand-box">
+          <HandPanel cards={["Ah", "Ad", "Kc", "Qc"]} stack={436} best={[{ tag: "B1", rank: "Three of a kind", detail: "Aces" }, { tag: "B2", rank: "Flush", detail: "King high" }]} cardStates={{ 0: "best", 1: "best", 2: "best", 3: "best" }} />
+        </div>
       </div>
     ),
     phone: () => (
@@ -1361,6 +1354,12 @@ const SECTIONS: Section[] = [
         </div>
         <div className="g-hand-box g-hand-box--phone">
           <HandPanel phone cards={["Ah", "Kh", "Qs", "Jd"]} stack={436} boards={["Pair of eights", "Flush"]} />
+        </div>
+        <div className="g-hand-box g-hand-box--phone">
+          <HandPanel phone cards={["Ah", "Th"]} stack={436} best={[{ rank: "Flush", detail: "Ace high" }]} cardStates={{ 0: "best", 1: "best" }} />
+        </div>
+        <div className="g-hand-box g-hand-box--phone">
+          <HandPanel phone cards={["Ah", "Ad", "Kc", "Qc"]} stack={436} best={[{ tag: "B1", rank: "Three of a kind" }, { tag: "B2", rank: "Flush" }]} cardStates={{ 0: "best", 1: "best", 2: "best", 3: "best" }} />
         </div>
       </div>
     ),

@@ -57,7 +57,7 @@ describe("table model on S6", () => {
 
   it("reads the pot, the flop and the console", () => {
     expect(potModel(s6)).toMatchObject({ label: "Pot", amount: "60", tone: "pot" });
-    expect(boardModel(s6)).toEqual([{ cards: ["Kh", "9s", "4d"], states: {}, label: undefined, tag: undefined, winner: undefined }]);
+    expect(boardModel(s6)).toEqual([{ cards: ["Kh", "9s", "4d"], states: { 0: "best", 1: "best", 2: "best" }, label: undefined, tag: undefined, winner: undefined }]);
     expect(consoleMode(s6)).toBe("pre-actions");
     expect(orderLine(s6)).toBe("Then Leo, then you.");
     expect(toCall(s6)).toBe(0);
@@ -325,5 +325,33 @@ describe("paced runout", () => {
     const { TOKENS } = await import("../src/styles/tokens");
     const { RUNOUT_PAUSE_MS } = await import("@vegas/protocol");
     expect(TOKENS.motion.duration.runoutPause).toBe(RUNOUT_PAUSE_MS);
+  });
+});
+
+describe("best hand during play (you.handBest, option B)", () => {
+  const plo = SCREENS.V1PLOTurn!.view;
+  const bomb = SCREENS.H7BombPot!.view;
+  it("highlights your best five on the board and in your hand while the hand is live", async () => {
+    const { bestCards, bestBadges } = await import("../src/game/tableModel");
+    // Omaha: exactly two of A K Q J play (A and K); Q and J do not.
+    expect([...heroCards(plo).best].sort()).toEqual([0, 1]);
+    expect(Object.values(boardModel(plo)[0]!.states)).toEqual(["best", "best", "best"]);
+    expect(bestCards(plo)![0]!.has("Kh")).toBe(true);
+    // Two boards: one set and one badge per board.
+    expect(bestCards(bomb)).toHaveLength(2);
+    expect(bestBadges(bomb.you.handLabel!)).toEqual([
+      { tag: "B1", rank: "Pair of eights" },
+      { tag: "B2", rank: "Pair of nines" },
+    ]);
+    expect(bestBadges("Two pair, kings and nines")).toEqual([{ rank: "Two pair", detail: "Kings and nines" }]);
+  });
+  it("shows nothing after the hand (the showdown highlight takes over), when folded, or without handBest", async () => {
+    const { bestCards } = await import("../src/game/tableModel");
+    const done = SCREENS.H1Showdown!.view;
+    expect(bestCards({ ...done, you: { ...done.you, handBest: [["Kh", "Kc", "Ah", "9s", "7h"]] } })).toBeNull();
+    expect(bestCards({ ...plo, you: { ...plo.you, handBest: null } })).toBeNull();
+    const folded = { ...plo, hand: { ...plo.hand!, seats: plo.hand!.seats.map((x) => (x.seat === 1 ? { ...x, folded: true } : x)) } };
+    expect(heroCards(folded).best.size).toBe(0);
+    expect(Object.values(boardModel(done)[0]!.states)).not.toContain("best");
   });
 });

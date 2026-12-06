@@ -99,5 +99,13 @@ describe("Double Board Omaha", () => {
     await allUntil(all, (v) => v.hand!.street === "FLOP", "flop");
     expect(host.latest!.hand!.boards.map((b) => b.length)).toEqual([3, 3]);
     expect(host.latest!.you.handLabel).toMatch(/^Board 1: .+ · Board 2: .+$/);
+    // One best five per board, each exactly two of your cards and three of that board (Omaha).
+    const v = host.latest!;
+    const mine = v.hand!.seats.find((s) => s.seat === v.you.seat)!.cards!;
+    expect(v.you.handBest).toHaveLength(2);
+    v.you.handBest!.forEach((five, i) => {
+      expect(five!.filter((c) => mine.includes(c))).toHaveLength(2);
+      expect(five!.filter((c) => v.hand!.boards[i]!.includes(c))).toHaveLength(3);
+    });
   });
 });

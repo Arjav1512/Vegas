@@ -132,7 +132,7 @@ export function potModel(view: TableView): PotModel | null {
   return { label, amount: String(Math.max(0, total)), tone: "pot", hand: undefined };
 }
 
-export type CardState = "lifted" | "used" | "unused" | "rabbit";
+export type CardState = "lifted" | "used" | "unused" | "rabbit" | "best";
 
 export interface BoardRowModel {
   readonly cards: readonly string[];
@@ -150,6 +150,7 @@ export function boardModel(view: TableView): BoardRowModel[] {
   const runs = hand.secondRun ? [boards, hand.secondRun] : [boards];
   const win = winningCards(view);
   const showdown = hand.result?.endedBy === "SHOWDOWN";
+  const best = bestCards(view);
   const rows: BoardRowModel[] = [];
   runs.forEach((run, r) =>
     run.forEach((cards, b) => {
@@ -159,9 +160,11 @@ export function boardModel(view: TableView): BoardRowModel[] {
       // With more than one board or run, each row outlines the cards its own winners used (H4).
       const used = multi ? rowWinningCards(view, r, b) : win.cards;
       const states: Record<number, CardState> = {};
+      const mine = r === 0 ? best?.[b] : undefined;
       all.forEach((c, i) => {
         if (i >= cards.length) states[i] = "rabbit";
         else if (showdown) states[i] = used.has(c) ? "lifted" : "unused";
+        else if (mine?.has(c)) states[i] = "best";
       });
       const label = multi ? (runs.length > 1 ? `Run ${r + 1}` : `Board ${b + 1}`) : undefined;
       const tag = multi ? (runs.length > 1 ? `R${r + 1}` : `B${b + 1}`) : undefined;
@@ -244,15 +247,38 @@ export function toCall(view: TableView): number {
   return Math.max(0, hand.currentBet - mine.streetContribution);
 }
 
-/** Your hole cards and their state for the hand panel. */
-export function heroCards(view: TableView): { cards: readonly string[]; folded: boolean; lifted: ReadonlySet<number> } {
+/**
+ * Your best five per board while the hand is live (you.handBest, amended INV-8), as sets; null before the flop, after
+ * the hand (the showdown highlight takes over) or when the host setting is off.
+ */
+export function bestCards(view: TableView): ReadonlySet<string>[] | null {
+  const hand = view.hand;
+  const sets = view.you.handBest;
+  if (!hand || hand.result || hand.status === "POST_HAND" || hand.status === "CLOSED" || !sets) return null;
+  return sets.map((five) => new Set(five ?? []));
+}
+
+/** Your hole cards and their state for the hand panel: winners lift after the hand, your best five during it. */
+export function heroCards(view: TableView): { cards: readonly string[]; folded: boolean; lifted: ReadonlySet<number>; best: ReadonlySet<number> } {
   const mine = view.you.seat === null ? undefined : handSeat(view, view.you.seat);
   const cards = mine?.cards ?? [];
   const win = winningCards(view);
   // No lift for your cards with two runs (H4); with two boards the cards that played on a board you won lift (V4).
   const double = Boolean(view.hand?.secondRun);
   const lifted = new Set(double ? [] : cards.map((c, i) => (win.winners.has(view.you.seat ?? -1) && win.cards.has(c) ? i : -1)).filter((i) => i >= 0));
-  return { cards, folded: Boolean(mine?.folded), lifted };
+  const sets = mine?.folded ? null : bestCards(view);
+  const best = new Set(sets ? cards.map((c, i) => (sets.some((x) => x.has(c)) ? i : -1)).filter((i) => i >= 0) : []);
+  return { cards, folded: Boolean(mine?.folded), lifted, best };
+}
+
+/** One ranking badge per board from your hand label: "Two pair" with "Kings and nines" as its detail. */
+export function bestBadges(label: string): { tag?: string; rank: string; detail?: string }[] {
+  const parts = label.includes(" · Board 2") ? label.split(" · ") : [label];
+  return parts.map((part, i) => {
+    const text = part.replace(/^Board \d+: /, "");
+    const { label: rank, sub } = splitHandLabel(text);
+    return { ...(parts.length > 1 ? { tag: `B${i + 1}` } : {}), rank, ...(sub ? { detail: sub } : {}) };
+  });
 }
 
 /** "NLH 1/2" for the header: the game and the blinds now in force. */

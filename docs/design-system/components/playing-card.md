@@ -36,6 +36,7 @@ Face-up card for board and your hand.
 |---|---|
 | lifted (winning) | translateY −12 (−10 console, −8 seat/phone), `box-shadow: 0 0 0 2px accent, 0 16px 26px rgba(0,0,0,.55)` |
 | used, no lift | outline 2px accent only (double boards) |
+| best (in your best hand, during play) | the lifted state (translateY −12 board, −10 console, −8 default; ring 2px accent and the deep shadow) plus a second 2px accent outline 2px out (`outline-offset` `space-1`); owner-approved 2026-12-06. Cards not in use stay flat. |
 | unused | opacity .32 |
 | rabbit | opacity .55, outline 1.5px dashed `theme.potLabel`, offset 3 |
 | selected to discard | translateY −10, ring 2px `text1`, badge '✕ Discard' (bg `text1`, text `bg`, 600 12, h22) 36-40 above |

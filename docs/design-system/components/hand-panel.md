@@ -14,12 +14,14 @@ Your hole cards, stack and made-hand label.
 | Variant | Spec |
 |---|---|
 | double board | two lines 'Board 1 · Pair of eights' / 'Board 2 · …' (desktop label 13 `text2` + value 15 600; phone 'B1 · …') |
+| best hand (during play) | Owner-approved 2026-12-06 (option B). Your made hand as a solid ranking badge: bg `theme.accent`, text `theme.onAccent`, radius pill, padding 2 12. Desktop 2 cards: `title-m`, 12 under the cards (top 184); the detail ('Kings and nines') stays in the info column under the stack. Desktop 4 cards: `title-s`, one row per board at top 148 (badge, then the detail in 15/19 `text2`), the stack at the right. Two boards under two cards: `title-s`. Phone: `title-xs` badge at the top of the info column, above the stack (padding 0 8); 4 cards: caption 13 semibold, wraps inside the badge (radius 12) when the 108 px column is too narrow. Two boards: one badge per board with its tag ('B1', overline). Your best five carry the playing card's **best** state on the board and in your hand. Never draws, odds or anyone else's hand; after the hand the showdown highlight and labels take over. |
 
 ## States
 
 | State | Spec |
 |---|---|
 | lifted cards | winning cards lift −10 (phone −6) |
+| best cards | during play, the hole cards in your best five take the playing card's **best** state (lift −10, phone −6) |
 | folded | cards opacity .45, label 'Folded' |
 
 ## Behaviour
@@ -28,7 +30,7 @@ Your hole cards, stack and made-hand label.
 
 ## Accessibility
 
-- `aria-label='Your cards: …'`.
+- `aria-label='Your cards: …'`. The best-hand badges are a `role=status` group named 'Your hand: Two pair, kings and nines' (per board: 'Board 1: …').
 
 ## Used in
 

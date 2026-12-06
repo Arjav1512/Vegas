@@ -9,6 +9,7 @@ import {
   type ActionType,
   BAD_BEAT_QUALIFIERS,
   badBeatShares,
+  bestFive,
   describeHand,
   ENABLED_VARIANTS,
   highHandCandidate,
@@ -1386,9 +1387,13 @@ export class Table {
     }
     // Own made hand only (amended INV-8): computed from the viewer's own cards and the public board.
     let handLabel: string | null = null;
+    let handBest: (Card[] | null)[] | null = null;
     if (this.settings.showHandStrength && hand && viewerSeat !== null && hand.status !== "CLOSED") {
       const own = hand.seats.find((s) => s.seat === viewerSeat)!;
-      if (!own.folded) handLabel = handLabelFor(hand, own.holeCards);
+      if (!own.folded) {
+        handLabel = handLabelFor(hand, own.holeCards);
+        handBest = handBestFor(hand, own.holeCards);
+      }
     }
     const bankLeft = turn?.timeBank && turn.seat === p.seat ? Math.max(0, Math.ceil((turn.deadline - this.deps.clock.now()) / 1000)) : p.timeBank;
     const requests: SeatRequestView[] = manages(p)
@@ -1425,6 +1430,7 @@ export class Table {
         chipRequest: p.chipRequest,
         request: p.request ? { seat: p.request.seat, stack: p.request.stack } : null,
         handLabel,
+        handBest,
         timeBankSec: bankLeft,
         isCohost: p.isCohost,
         canManage: manages(p),
@@ -1596,6 +1602,12 @@ function handLabelFor(hand: HandState, hole: readonly Card[]): string | null {
   if (hand.boards.length === 1) return labels[0] ?? null;
   if (labels.every((l) => l === null)) return null;
   return labels.map((l, i) => `Board ${i + 1}: ${l ?? "—"}`).join(" · ");
+}
+
+/** The five cards that make the viewer's own hand, per board (same rule as handLabelFor); null before the flop. */
+function handBestFor(hand: HandState, hole: readonly Card[]): (Card[] | null)[] | null {
+  if (hand.boards.every((b) => b.length < 3)) return null;
+  return hand.boards.map((b) => (b.length < 3 ? null : bestFive(hand.handUse, hole, b)));
 }
 
 function canStillShow(hand: HandState, seat: number): boolean {
