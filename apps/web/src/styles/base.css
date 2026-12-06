@@ -110,6 +110,21 @@ textarea {
   position: absolute;
   inset: -6px;
 }
+/* Vertical-only 44 px hit area for controls that sit side by side (segmented options, tabs, switches, the entry
+   logo): grows above and below to the touch target, never into a neighbour (Taste finding 4). */
+.c-seg__item::after,
+.c-switch::after,
+.t-entry-head__brand::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: min(0px, calc((100% - var(--size-touch-target)) / 2));
+  bottom: min(0px, calc((100% - var(--size-touch-target)) / 2));
+}
+.t-entry-head__brand {
+  position: relative;
+}
 
 .c-icon {
   flex: none;

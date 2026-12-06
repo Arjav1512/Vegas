@@ -451,7 +451,7 @@ Inactive (by design, exempt as inactive UI): folded seats at opacity 0.38, unuse
 
 ### 7.2 Rules
 
-- **Targets:** every interactive element has a 44x44 hit area. Visual sizes below 44 (chips 32, Mark paid 30-32, close in toasts 36, phone tags) extend their hit area with a transparent `::after { inset: -6px }` (or equivalent) without changing layout.
+- **Targets:** every interactive element has a 44x44 hit area. Visual sizes below 44 (chips 32, Mark paid 30-32, close in toasts 36, phone tags) extend their hit area with a transparent `::after { inset: -6px }` (or equivalent) without changing layout. Controls that sit side by side (segmented options and tabs 32-36, switches 26, the entry logo link 28) extend only vertically, to 44, so a hit area never overlaps a neighbour (Taste finding 4, owner-approved 2026-12-06).
 - **Focus:** `:focus-visible` uses `shadow.focus` (2px `bg` gap + 2px theme accent) on every control; never remove outlines without this replacement. Focus order follows visual order: header, table (seats in seat order), console, panels.
 - **Suits:** glyph always present; colour reinforces. Four-colour deck and large index are user preferences.
 - **Colour never alone:** nets carry +/− signs; warning states carry the clock icon; selected toggles carry a check; folded seats carry "folded" in their name; winner seats carry the +amount pill.
