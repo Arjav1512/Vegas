@@ -2,16 +2,17 @@
 // board, the seats and the pot. Runs before paint (layout effect), so a card about to deal in never flashes at its
 // final place first. A newer snapshot finishes the previous moment at once. Without a plan (dev screens, tests)
 // nothing animates.
-import { useLayoutEffect, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { gsap } from "gsap";
 import { MOTION } from "../../styles/tokens";
-import { appearAt, dealAndFlip, finish, flipUp, riseIn } from "../../lib/motion";
+import { appearAt, dealAndFlip, finish, flipUp, riseIn, settle } from "../../lib/motion";
 import { useMotionPlan } from "../motionPlan";
 
 type Anim = Parameters<typeof finish>[0][number];
 
 export function useTableMotion(stage: RefObject<HTMLElement | null>, heroSeat: number | null): void {
   const mp = useMotionPlan();
+  const badge = useRef({ hand: -1, text: "" });
   useLayoutEffect(() => {
     const root = stage.current;
     if (!mp || !root) return;
@@ -52,6 +53,13 @@ export function useTableMotion(stage: RefObject<HTMLElement | null>, heroSeat: n
       for (const card of marked) card.style.transitionDelay = `${plan.winnerAt}ms`;
       anims.push(gsap.delayedCall((plan.winnerAt + 2 * MOTION.duration.m) / 1000, () => marked.forEach((card) => (card.style.transitionDelay = ""))));
     }
+
+    // #6 Your hand changed (a new ranking, e.g. pair to two pair on the turn): the badge settles in with its text.
+    const hand = Number(root.closest("[data-hand]")?.getAttribute("data-hand") ?? -1);
+    const badges = [...root.querySelectorAll<HTMLElement>('[data-testid="hero-cards"] .c-hand__badge')];
+    const text = badges.map((b) => b.textContent).join("|");
+    if (text && hand === badge.current.hand && text !== badge.current.text) for (const b of badges) anims.push(settle(b));
+    badge.current = { hand, text };
 
     // #4 Each winner's +amount pill appears as the award chips land (the stack counts up meanwhile).
     for (const award of plan.awards) {
