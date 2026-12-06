@@ -43,7 +43,8 @@ Browser storage survives but becomes useless: guest tokens and the host's invite
 
 **What must persist for a table to survive a restart mid-session:** the table row and config/settings; invite hashes; participants with guest token hashes (and account ids); the session stream and every closed hand stream; a between-hands snapshot (seats, stacks, statuses, button, blind level and its start time, time banks, jackpot, high hand, host/co-hosts, mutes, pending settings, settle-up marks). With those, the server reloads open tables, records `HAND_VOIDED` for any hand that never closed, restarts the between-hands countdown, and players' existing seat links reconnect.
 
-Write latency: Render (Singapore) to Supabase (Mumbai) is a cross-region round trip (tens of milliseconds). Awaiting a database write on every action would slow play; never awaiting risks losing the last seconds before a crash. Recommendation: money-moving and table-level events (`SEAT_TAKEN`, `REBUY`, `STACK_ADJUSTED`, `HAND_CLOSED` with its hand stream, `SEAT_LEFT`, `SESSION_ENDED`, settlement events) are flushed before the server acknowledges; in-hand public events stream through the outbox; the snapshot is written in the same transaction as `HAND_CLOSED` (decision D2). INV-13 still holds: projections never block live play.
+Write latency: Render and Supabase are both in Singapore (D1), so a write is a same-region round trip (a few
+milliseconds), but still a network call. Awaiting a database write on every action would slow play; never awaiting risks losing the last seconds before a crash. Recommendation: money-moving and table-level events (`SEAT_TAKEN`, `REBUY`, `STACK_ADJUSTED`, `HAND_CLOSED` with its hand stream, `SEAT_LEFT`, `SESSION_ENDED`, settlement events) are flushed before the server acknowledges; in-hand public events stream through the outbox; the snapshot is written in the same transaction as `HAND_CLOSED` (decision D2). INV-13 still holds: projections never block live play.
 
 ### 2.2 Vercel + Render + Supabase
 
@@ -100,7 +101,7 @@ Restart recovery: load open tables, invites and participants at startup; rebuild
 | Cross-origin WebSocket | Another site opening a socket in the player's browser | `Origin` allowlist on upgrade; tokens are sent explicitly, not as ambient cookies. |
 | Guest tokens in browser storage | Readable by page scripts (XSS) | Existing approved deviation (security.md §4.3). Keep a strict Content-Security-Policy on Vercel (`connect-src` limited to the Render and Supabase origins); move to HTTP-only cookies only with a custom domain. |
 | Render cold start and restarts | Lost in-flight events; a hand interrupted | Synchronous flush of money events, snapshot at hand boundaries, `HAND_VOIDED` on restore, graceful `SIGTERM` flush. |
-| Supabase pause after 7 idle days | Server cannot persist or authenticate | Detect at startup and on write failure: keep live tables in memory, retry the outbox, show hosts a warning; optional weekly keep-alive (D11). |
+| Supabase pause after 7 idle days | Server cannot persist or authenticate | Detect at startup and on write failure: keep live tables in memory, retry the outbox, show hosts a warning; the twice-weekly backup job also counts as activity (D11). |
 | No backups | Permanent loss of ledgers | Scheduled `pg_dump`, encrypted before it leaves the runner, kept privately (D11). |
 | Fairness | The protocol (seed commits and reveals) is not built yet (Phase 2 tasks 2.6, 3.5); the server alone shuffles today | Out of scope here, but when it lands, seeds and commitments persist as SYSTEM_RESTRICTED, encrypted, revealed only at session end (INV-10). |
 | Play money | Persistent "financial records" could drift toward real-money tracking | Chips only, integer amounts, the LEDG-004 wording on every settlement surface (INV-12). |
@@ -151,7 +152,7 @@ supabase-js is used only for sign-in.
 | D8 | Hosting is gated: only signed-in accounts can create tables. Guests can still join by invite. |
 | D9 | Settlements per session, with a cross-session summary. |
 | D10 | Guests stay within their session's settlements. |
-| D11 | A weekly automated job saves an encrypted backup (which also keeps Supabase from pausing). Backups never go into the repository. |
+| D11 | An automated job saves an encrypted backup twice a week, Mondays and Thursdays (which also keeps Supabase from pausing; twice leaves margin before the 7-day idle limit). Backups never go into the repository. |
 | D12 | PRD defaults for retention and account deletion (OQ-4, OQ-5). |
 | D13 | Approved dependencies: `postgres`, `jose`, `@supabase/supabase-js` (the last only in the web app, for sign-in), pinned per the 7-day rule (TD-022 to TD-024). |
 | D14 | Private card data is encrypted in the server. The key must be backed up outside the repository: losing it makes the encrypted history unreadable. |
@@ -368,7 +369,11 @@ Two files in `supabase/migrations/`. Supabase applies them, in this order, the f
   tables; see any other schema (`auth`, where Supabase keeps sign-in accounts, `public`, `storage`); set any other
   role. Checked on Supabase's own Postgres image (see 6.3).
 - **Supabase's API roles** (`anon`, `authenticated`, `service_role`) are refused at the schema door (no access to
-  `vegas` at all). The Data API is off for the project anyway; this is a second lock.
+  `vegas` at all). The Data API is off for the project anyway; this is a second lock. `anon` and `authenticated`
+  are revoked explicitly; `service_role` never receives access, because the schema is created with `public`
+  revoked and Supabase's default grants to its API roles cover only its own schemas (`public` and the like), not
+  new ones. Checked on Supabase's image (2026-12-06): no schema usage and no table privileges in `vegas` for any
+  of the three. `service_role` bypasses RLS, so this lock is what keeps it out; step B checks it.
 
 ### 6.2 `20261206130000_vegas_backup_role.sql`
 
@@ -436,10 +441,14 @@ goes only where a step says: the Supabase SQL editor, GitHub's secret settings, 
      (select count(*) from pg_trigger
         where tgrelid = 'vegas.events'::regclass and not tgisinternal)                 as append_only_triggers,
      has_schema_privilege('anon', 'vegas', 'usage')
-       or has_schema_privilege('authenticated', 'vegas', 'usage')                      as api_roles_can_see_vegas;
+       or has_schema_privilege('authenticated', 'vegas', 'usage')                      as api_roles_can_see_vegas,
+     has_schema_privilege('service_role', 'vegas', 'usage')                            as service_role_can_see_vegas;
    ```
    You should see exactly: `migrations_applied` **2**, `vegas_tables` **5**, `tables_with_rls` **5**,
-   `policies` **11**, `vegas_roles` **2**, `append_only_triggers` **2**, `api_roles_can_see_vegas` **false**.
+   `policies` **11**, `vegas_roles` **2**, `append_only_triggers` **2**, `api_roles_can_see_vegas` **false**,
+   `service_role_can_see_vegas` **false**.
+   `service_role` gets its own line because it bypasses row-level security: the schema lock is the only thing
+   keeping it out of `vegas`, so it must say **false**. (Without schema access a role cannot touch any table in it.)
 3. Optional, to see it visually:
    - **Database → Migrations** lists the two versions;
    - **Table Editor**, with the schema drop-down at the top set to `vegas`, shows the five (empty) tables;

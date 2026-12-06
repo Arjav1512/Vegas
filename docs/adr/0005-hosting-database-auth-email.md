@@ -45,7 +45,7 @@ Option 1 (owner's decision, 2026-12-06; details in `docs/persistence-audit.md` ย
   environment only; nothing secret is `VITE_`-prefixed or committed; `.env.example` lists names only. The event key
   is also backed up by the owner outside the repository (a password manager): losing it makes the encrypted card
   data in the history unreadable.
-- Backups: a weekly GitHub Actions job dumps the `vegas` schema with `pg_dump`, encrypts it with `age` to the
+- Backups: a GitHub Actions job, twice a week (Mondays and Thursdays), dumps the `vegas` schema with `pg_dump`, encrypts it with `age` to the
   owner's public key on the runner, and keeps it as a workflow artifact of this private repository for 90 days
   (never committed). Only the owner's private key can decrypt it. The job's query also keeps the project from
   pausing after 7 idle days.
@@ -57,8 +57,8 @@ Option 1 (owner's decision, 2026-12-06; details in `docs/persistence-audit.md` ย
 - Restarts: tables survive between hands; a hand in progress at a restart is voided and stacks restored, recorded
   as `HAND_VOIDED`.
 - Data at rest in Supabase: public events plain, private ones encrypted; the free tier has no backups, so the
-  weekly encrypted dump above.
-- Supabase pause after 7 idle days: the weekly backup job keeps it awake; if it pauses anyway, the server keeps live
+  twice-weekly encrypted dump above.
+- Supabase pause after 7 idle days: the twice-weekly backup job keeps it awake; if it pauses anyway, the server keeps live
   tables in memory and retries, and the owner resumes the project.
 - Cross-origin: CORS allowlist for the API and an Origin check on the WebSocket; HTTP-only guest cookies need a
   custom domain later (security.md ยง4.3 deviation stays until then).

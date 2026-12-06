@@ -120,6 +120,54 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     expect(ids).not.toContain("tbl_pgold");
   });
 
+  // pg_dump runs as vegas_backup with --enable-row-security: a table without a read policy for it is dumped with no
+  // rows and no error. Any new table in the vegas schema (accounts, lifetime ledger, …) must ship with one.
+  it("the backup role can read every row of every vegas table, and nothing else", async () => {
+    const id = "tbl_pgbackup";
+    await store.write(id, {
+      table: { id, name: "B", config: {}, settings: {}, createdAt: "2026-12-06T11:00:00.000Z" },
+      invites: [{ tokenHash: "c".repeat(64), tableId: id, expiresAt: Date.parse("2026-12-07T11:00:00.000Z"), revokedAt: null }],
+      participants: [{ tableId: id, alias: "sp_b", guestTokenHash: "d".repeat(64), isHost: true }],
+      events: [ev(`${id}:session`, 1, "SESSION_STARTED", "PUBLIC", {}), ev(`${id}:hand:1`, 1, "HOLE_CARDS_DEALT", "SEAT_PRIVATE", { cards: ["2c", "7d"] }, 1)],
+      snapshot: { handNumber: 0, sessionSeq: 1, state: {} },
+    });
+    const tables = (await admin<{ name: string }[]>`select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'vegas' and c.relkind in ('r', 'p') order by 1`).map((t) => t.name);
+    expect(tables.length).toBeGreaterThanOrEqual(5);
+
+    // Every table: RLS on, and a permissive, unconditional read policy for vegas_backup.
+    const missing = await admin<{ name: string }[]>`select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'vegas' and c.relkind in ('r', 'p') and not exists (
+        select from pg_policies p where p.schemaname = 'vegas' and p.tablename = c.relname and p.permissive = 'PERMISSIVE'
+          and p.cmd in ('SELECT', 'ALL') and p.qual = 'true' and ('vegas_backup' = any (p.roles) or 'public' = any (p.roles)))`;
+    expect(missing.map((t) => t.name), "tables with no read policy for vegas_backup").toEqual([]);
+    const noRls = await admin<{ name: string }[]>`select tablename as name from pg_tables where schemaname = 'vegas' and not rowsecurity`;
+    expect(noRls.map((t) => t.name), "tables without row-level security").toEqual([]);
+    // pg_dump also reads sequences (identity and serial columns): it fails without SELECT on them.
+    // (pg_class, not information_schema.sequences, which leaves out identity-column sequences.)
+    const seqs = await admin<{ name: string }[]>`select c.relname as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'vegas' and c.relkind = 'S' and not has_table_privilege('vegas_backup', c.oid, 'select')`;
+    expect(seqs.map((s) => s.name), "sequences vegas_backup cannot read").toEqual([]);
+
+    // And in practice: logged in as vegas_backup, the row counts match the admin's, table by table; writes are refused.
+    await admin.unsafe("alter role vegas_backup with password 'backup-test-only'");
+    const u = new URL(URL_!);
+    u.username = "vegas_backup";
+    u.password = "backup-test-only";
+    const backup = postgres(u.toString(), { max: 1, onnotice: () => {} });
+    try {
+      for (const t of tables) {
+        const [a] = await admin.unsafe<{ n: string }[]>(`select count(*) as n from vegas.${t}`);
+        const [b] = await backup.unsafe<{ n: string }[]>(`select count(*) as n from vegas.${t}`);
+        expect(b!.n, `rows of vegas.${t} visible to vegas_backup`).toBe(a!.n);
+      }
+      await expect(backup`update vegas.tables set name = 'X' where id = ${id}`).rejects.toMatchObject({ code: "42501" });
+      await expect(backup`delete from vegas.invites where table_id = ${id}`).rejects.toMatchObject({ code: "42501" });
+    } finally {
+      await backup.end({ timeout: 2 });
+    }
+  });
+
   it("a whole table survives a restart through Postgres: voided hand, stacks, ledger, seat links", async () => {
     const srv = await startServer(seededRng(5), { store: freshStore() });
     const t = await createTable(srv.base);
