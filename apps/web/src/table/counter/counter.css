@@ -1344,3 +1344,17 @@ p.t-felt-note {
   font: var(--type-body-s);
   color: var(--color-text2);
 }
+
+/* Every console state's right column is centred on the action row's line (centre = slots top + half the slot
+   height = 100, level with your hole cards), so the controls never jump when the hand ends or a state changes.
+   A single keyed action button keeps the action row's own position (t-col-pad--act). Second-review finding 3. */
+.c-console--desktop .c-console__col--right > .t-col-pad:not(.t-col-pad--act) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(2 * var(--layout-desktop-action-slots-top) + var(--layout-desktop-action-slots-height));
+  display: grid;
+  align-content: center;
+  padding-top: 0;
+}

@@ -32,3 +32,11 @@ Your seat: cards, stack, status and actions.
 ## Used in
 
 All table screens.
+
+## Right column alignment (owner-approved 2026-12-06)
+
+Every desktop console state centres its right-column content on the action row's line (centre = `actionSlots.top`
++ half `actionSlots.height` = 100, level with your hole cards), so the controls never jump when the hand ends or the
+state changes (second-review finding 3). Your turn and pre-actions use the action row itself; a single keyed action
+button (Discard, Sit back in) sits on the action row's top; every other state's block (Sit in seat, Start game, Sit
+out next hand with the next-hand row, Show cards, Open chat, Change buy-in) is centred on that line.
