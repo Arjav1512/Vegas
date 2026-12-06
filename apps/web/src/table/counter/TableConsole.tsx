@@ -1021,6 +1021,7 @@ function InviteLink({ view, phone }: { view: TableView; phone: boolean }) {
     <Field
       label="Invite link"
       hideLabel
+      className="t-invite"
       icon="link"
       mono
       readOnly

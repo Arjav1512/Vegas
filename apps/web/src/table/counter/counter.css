@@ -1333,3 +1333,8 @@ p.t-felt-note {
   position: static;
   display: block;
 }
+
+/* The invite link ends in an ellipsis rather than a hard cut mid-word (Taste finding 7). */
+.t-invite .c-field__input {
+  text-overflow: ellipsis;
+}
