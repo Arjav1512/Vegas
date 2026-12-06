@@ -5,7 +5,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { gsap } from "gsap";
 import { MOTION } from "../../styles/tokens";
-import { appearAt, dealAndFlip, finish, flipUp, foldAway, riseIn, settle } from "../../lib/motion";
+import { appearAt, crossFadeIn, dealAndFlip, finish, flipUp, foldAway, riseIn, settle } from "../../lib/motion";
 import { useMotionPlan } from "../motionPlan";
 
 type Anim = Parameters<typeof finish>[0][number];
@@ -13,6 +13,7 @@ type Anim = Parameters<typeof finish>[0][number];
 export function useTableMotion(stage: RefObject<HTMLElement | null>, heroSeat: number | null): void {
   const mp = useMotionPlan();
   const badge = useRef({ hand: -1, text: "" });
+  const waiting = useRef(false);
   useLayoutEffect(() => {
     const root = stage.current;
     if (!mp || !root) return;
@@ -67,6 +68,11 @@ export function useTableMotion(stage: RefObject<HTMLElement | null>, heroSeat: n
     const text = badges.map((b) => b.textContent).join("|");
     if (text && hand === badge.current.hand && text !== badge.current.text) for (const b of badges) anims.push(settle(b));
     badge.current = { hand, text };
+
+    // #8 Your turn: Fold / Call / Raise fade in exactly where the pre-actions were (nothing moves).
+    const actions = root.querySelector<HTMLElement>(".c-console .c-actions");
+    if (actions && waiting.current) anims.push(crossFadeIn(actions));
+    waiting.current = root.querySelector(".c-console .c-pre__group") !== null;
 
     // #4 Each winner's +amount pill appears as the award chips land (the stack counts up meanwhile).
     for (const award of plan.awards) {
