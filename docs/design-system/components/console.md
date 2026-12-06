@@ -19,7 +19,7 @@ Your seat: cards, stack, status and actions.
 | waiting room | host: invite link, Start game 96; guest: Change buy-in, Stand up |
 | after hand | result text + Next hand 0:0N + Sit out next hand (52) |
 | sitting out | dashed avatar + warning 'Sitting out' + Sit back in (120) |
-| dimmed | content opacity .4 when paused or reconnecting |
+| dimmed | content opacity .6 when paused or reconnecting (was .4; .6 keeps text at 6.3:1 and secondary lines at 4.1:1; Taste finding 2, owner-approved 2026-12-06) |
 
 ## Behaviour
 
@@ -32,3 +32,11 @@ Your seat: cards, stack, status and actions.
 ## Used in
 
 All table screens.
+
+## Right column alignment (owner-approved 2026-12-06)
+
+Every desktop console state centres its right-column content on the action row's line (centre = `actionSlots.top`
++ half `actionSlots.height` = 100, level with your hole cards), so the controls never jump when the hand ends or the
+state changes (second-review finding 3). Your turn and pre-actions use the action row itself; a single keyed action
+button (Discard, Sit back in) sits on the action row's top; every other state's block (Sit in seat, Start game, Sit
+out next hand with the next-hand row, Show cards, Open chat, Change buy-in) is centred on that line.

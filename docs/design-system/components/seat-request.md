@@ -20,7 +20,7 @@ Ask the host for a seat.
 
 ## Accessibility
 
-- Dialog labelled 'Take seat 4'.
+- Dialog labelled 'Sit in seat 4' (one verb with the console's 'Sit in seat N'; Taste finding 12).
 
 ## Used in
 

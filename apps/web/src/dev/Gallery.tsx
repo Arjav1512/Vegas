@@ -53,6 +53,7 @@ import {
   type EmojiName,
 } from "../ui/content";
 import { RefImage, SpecText, type RefSpec } from "./refs";
+import { ActionButtonThemes } from "./actionButtons";
 
 type View = "desktop" | "phone" | "both";
 
@@ -114,9 +115,9 @@ const STATES: Array<[string, ForcedState | "disabled" | "loading" | "selected" |
 ];
 
 const NO_BET: PreActionOption[] = [
-  { id: "checkFold", label: "Check / Fold", key: "F", rule: "Checks if it can. Folds if anyone bets." },
+  { id: "checkFold", label: "Check/Fold", key: "F", rule: "Checks if it can. Folds if anyone bets." },
   { id: "check", label: "Check", key: "K", rule: "Checks. Clears if anyone bets." },
-  { id: "callAny", label: "Call any", key: "C", rule: "Calls any bet, including all-in." },
+  { id: "callAny", label: "Call any", key: "A", rule: "Calls any bet, including all-in." },
 ];
 const FACING: PreActionOption[] = [
   { id: "fold", label: "Fold", key: "F", rule: "Folds on your turn." },
@@ -295,7 +296,7 @@ function DrawerDemo({ footer }: { readonly footer: "settings" | "ledger" | "none
             </>
           ) : footer === "ledger" ? (
             <>
-              <Button icon="download">Export CSV</Button>
+              <Button icon="download">Download CSV</Button>
               <span style={{ flex: 1 }} />
               <Button variant="primary" size="l">
                 Settle up
@@ -527,6 +528,19 @@ const SECTIONS: Section[] = [
     phone: () => <SegmentedDemo phone />,
   },
   { id: "switch", title: "Switch", spec: "switch.md", refs: [{ file: SC, crop: [500, 1100, 380, 160] }], gaps: ["Off-hover track colour: derived token in tokens.json, pending designer confirmation"], desktop: () => <SwitchDemo />, phone: "same" },
+  {
+    id: "action-button",
+    title: "Action button",
+    spec: "action-button.md",
+    refs: [{ file: "V1PLOTurnDesktop", crop: [940, 640, 380, 200], caption: "before: filled slots" }],
+    gaps: [
+      "Owner-approved 2026-12-06. Label title-xs 17/22 semibold, 72 px tall on desktop (56 on the phone); 'Check/Fold' without spaces so it fits",
+      "SPEC-GAP: 'Fold, not check?' is wider than the button at any size in the type scale; that one transient label wraps to two lines",
+      "Desktop slots top 64 / height 72 and time bank top 148 (layout tokens): derived, pending designer confirmation",
+    ],
+    desktop: () => <ActionButtonThemes />,
+    phone: () => <ActionButtonThemes phone />,
+  },
   {
     id: "pre-action",
     title: "Pre-action toggle",
@@ -1304,7 +1318,7 @@ const SECTIONS: Section[] = [
       { file: "V1PLOTurnDesktop", crop: [120, 628, 420, 248], caption: "4 cards" },
       { file: "V4DoubleBoardOmahaDesktop", crop: [120, 628, 420, 248], caption: "double board" },
     ],
-    gaps: ["Own hand label shows made-hand names only (RQ-65): 'Top pair' in the references becomes 'Pair of kings'"],
+    gaps: ["Own hand label shows made-hand names only (RQ-65): the references' board-relative label becomes 'Pair of kings'", "Best hand during play (owner-approved option B, 2026-12-06): the ranking badge and the 'best' card state; the last three desktop boxes and the last two phone boxes"],
     desktop: () => (
       <div className="g-row g-row--wrap">
         <div className="g-hand-box">
@@ -1322,6 +1336,15 @@ const SECTIONS: Section[] = [
         <div className="g-hand-box">
           <HandPanel cards={["Ah", "Kc"]} stack={436} folded />
         </div>
+        <div className="g-hand-box">
+          <HandPanel cards={["Ks", "9d"]} stack={436} best={[{ rank: "Two pair", detail: "Kings and nines" }]} cardStates={{ 0: "best", 1: "best" }} />
+        </div>
+        <div className="g-hand-box">
+          <HandPanel cards={["Ah", "Kh", "Qs", "Jd"]} stack={436} best={[{ rank: "Flush", detail: "Ace high" }]} cardStates={{ 0: "best", 1: "best" }} />
+        </div>
+        <div className="g-hand-box">
+          <HandPanel cards={["Ah", "Ad", "Kc", "Qc"]} stack={436} best={[{ tag: "B1", rank: "Three of a kind", detail: "Aces" }, { tag: "B2", rank: "Flush", detail: "King high" }]} cardStates={{ 0: "best", 1: "best", 2: "best", 3: "best" }} />
+        </div>
       </div>
     ),
     phone: () => (
@@ -1331,6 +1354,12 @@ const SECTIONS: Section[] = [
         </div>
         <div className="g-hand-box g-hand-box--phone">
           <HandPanel phone cards={["Ah", "Kh", "Qs", "Jd"]} stack={436} boards={["Pair of eights", "Flush"]} />
+        </div>
+        <div className="g-hand-box g-hand-box--phone">
+          <HandPanel phone cards={["Ah", "Th"]} stack={436} best={[{ rank: "Flush", detail: "Ace high" }]} cardStates={{ 0: "best", 1: "best" }} />
+        </div>
+        <div className="g-hand-box g-hand-box--phone">
+          <HandPanel phone cards={["Ah", "Ad", "Kc", "Qc"]} stack={436} best={[{ tag: "B1", rank: "Three of a kind" }, { tag: "B2", rank: "Flush" }]} cardStates={{ 0: "best", 1: "best", 2: "best", 3: "best" }} />
         </div>
       </div>
     ),
@@ -1550,7 +1579,7 @@ const SECTIONS: Section[] = [
         </FloatPanel>
         <PanelRail icon="chat" label="Chat" unread={3} />
         <div style={{ height: 548, display: "flex" }}>
-          <FloatPanel mode="docked" title="Hand log" sub="Updates live" onClose={() => {}} footer={<Button icon="download" block disabled>Download all hands</Button>}>
+          <FloatPanel mode="docked" title="Hand log" sub="Updates live" onClose={() => {}} footer={<Button icon="download" block disabled>Download hands</Button>}>
             <LiveLogNote>The live log is on: everyone at this table can read it.</LiveLogNote>
           </FloatPanel>
         </div>

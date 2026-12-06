@@ -20,7 +20,7 @@ Tags used in specs: `NEW` = needs new product or backend work. `DEFERRED` = desi
 | Ledger timeline filters (All / Chips / Hands / Seats) | Ledger > Timeline | P8 |
 | Action banner ("Leo checks") on the table, on even when the live log is off | Table | P10 |
 | Chat and hand log docked on wide desktop (>= 1656 px), overlay on narrower windows, collapses to a rail when the acting seat is under it | Desktop layout | P10, P11 |
-| "Start a new table with these settings" | Session ended | E7 |
+| "New table, same settings" | Session ended | E7 |
 
 ## Accepted as NEW at the Step 0 review (owner, 2026-12-04; PRD RQ-62 to RQ-81)
 | Element | Where | Screens |
@@ -32,7 +32,7 @@ Tags used in specs: `NEW` = needs new product or backend work. `DEFERRED` = desi
 ## Deferred (later phase, design shown but do not build now)
 | Element | Where | Screens |
 |---|---|---|
-| Download finished hands / all hands | Hand log footer | P10 |
+| Download hands | Hand log footer | P10 |
 | All sign-in prompts (also listed as NEW above) | see above | E1, E2, S1, E7 |
 
 ## Already built (not new)

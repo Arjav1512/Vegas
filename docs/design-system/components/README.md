@@ -8,6 +8,7 @@ One file per component. Values are tokens (see `../tokens.json`) or exact px fro
 | Icon button | [icon-button.md](icon-button.md) | Icon-only command (header, close, row actions, copy). |
 | Segmented control | [segmented-control.md](segmented-control.md) | Single choice among 2-5 short options; also tabs in panels. |
 | Switch | [switch.md](switch.md) | Binary setting that applies (or stages) immediately. |
+| Action button | [action-button.md](action-button.md) | Outlined Fold / Check / Call / Bet / Raise and pre-action buttons: one family, key in a notch. |
 | Pre-action toggle | [pre-action-toggle.md](pre-action-toggle.md) | Queue an action while someone else acts. Occupies the exact footprint of the action button it precedes, so nothing moves when your turn arrives. |
 | Chip (filter / preset / toggle chip) | [chip.md](chip.md) | Compact choice: presets, filters, reason chips, house-rule toggles, quick phrases. |
 | Tag | [tag.md](tag.md) | Static status label next to a name. |

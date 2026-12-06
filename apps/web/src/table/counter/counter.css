@@ -105,6 +105,10 @@
 .t-col-pad {
   padding-top: 26px;
 }
+/* A single action button (Discard, Sit back in) sits where the action row does (action-button.md). */
+.t-col-pad--act {
+  padding-top: var(--layout-desktop-action-slots-top);
+}
 .t-gap8 {
   display: grid;
   gap: var(--space-4);
@@ -433,25 +437,19 @@ p.t-felt-note {
   flex-direction: column;
   gap: var(--space-6);
 }
+/* Next-hand countdown, one style on every screen (Taste finding 8): the label left, the time right. */
 .t-next {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
 }
 .t-next .c-status__kicker {
   margin: 0;
 }
 .t-next__time {
-  font: var(--type-num-stack);
-  letter-spacing: var(--type-num-stack-tracking);
-}
-.t-next--phone {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-}
-.t-next--phone .t-next__time {
-  font: 500 20px/24px var(--font-mono);
+  font: var(--type-num-l);
+  letter-spacing: var(--type-num-l-tracking);
 }
 .t-phone-status--result {
   top: 124px;
@@ -553,13 +551,7 @@ p.t-felt-note {
   flex-direction: column;
   gap: 10px; /* H3: 64 + 10 + 64 */
 }
-/* Desktop: label left, key right, 64 high (H3), unlike the turn slots' stacked key. */
-.t-rit-buttons:not(.t-rit-buttons--phone) .c-slot-btn {
-  height: var(--size-control-hero);
-  flex-direction: row;
-  justify-content: space-between;
-  padding: 0 var(--space-7);
-}
+/* Desktop (H3): two action buttons (action-button.md), 72 + 10 + 72 from top 26, so the pair is centred on the hole cards. */
 .t-rit--phone {
   position: absolute;
   left: 17px;
@@ -766,10 +758,6 @@ p.t-felt-note {
   flex-direction: column;
   padding-top: 12px;
 }
-.t-discard__go .c-btn__content {
-  flex-direction: column;
-  gap: var(--space-5);
-}
 .t-discard__go .t-show__suit {
   color: currentColor;
 }
@@ -865,6 +853,7 @@ p.t-felt-note {
 }
 .t-settings__changes {
   flex: 1;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
@@ -1329,13 +1318,49 @@ p.t-felt-note {
   inset: 0;
   pointer-events: none;
 }
+/* Positioned and centred by lib/motion.ts (GSAP xPercent / yPercent). */
 .t-flights > .t-flight {
   position: absolute;
   opacity: 0;
-  transform: translate(-50%, -50%);
   pointer-events: none;
 }
 .t-flight__card {
   position: static;
   display: block;
+}
+
+/* The invite link ends in an ellipsis rather than a hard cut mid-word (Taste finding 7). */
+.t-invite .c-field__input {
+  text-overflow: ellipsis;
+}
+/* Panel loading line (Taste finding 10): the spinner and its words, as the table's own connecting screen shows. */
+.t-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-12) 0;
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+
+/* Every console state's right column is centred on the action row's line (centre = slots top + half the slot
+   height = 100, level with your hole cards), so the controls never jump when the hand ends or a state changes.
+   A single keyed action button keeps the action row's own position (t-col-pad--act). Second-review finding 3. */
+.c-console--desktop .c-console__col--right > .t-col-pad:not(.t-col-pad--act) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(2 * var(--layout-desktop-action-slots-top) + var(--layout-desktop-action-slots-height));
+  display: grid;
+  align-content: center;
+  padding-top: 0;
+}
+
+/* Start game (S4): the action row's 72 px with the icon inline, not a 96 px block with the icon stacked over the
+   label, so it no longer outweighs everything else on the screen (second-review finding 4). */
+.c-console--desktop .t-start {
+  height: var(--layout-desktop-action-slots-height);
 }

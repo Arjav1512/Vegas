@@ -17,7 +17,7 @@ export interface ConsoleProps {
   readonly right?: ReactNode;
   /** Phone: everything stacks in one column, positioned by its children. */
   readonly children?: ReactNode;
-  /** Paused or reconnecting: content opacity .4. */
+  /** Paused or reconnecting: content opacity .6. */
   readonly dimmed?: boolean | undefined;
   /** Your turn: 3px accent bar at the top. */
   readonly timer?: { readonly seconds: number; readonly total: number } | undefined;
@@ -49,6 +49,8 @@ export function Console({ phone, left, mid, right, children, dimmed, timer, clas
 export interface HandPanelProps {
   readonly cards: readonly string[];
   readonly stack: number;
+  /** Replaces the stack's text, e.g. your stack counting up as award chips land (#4). */
+  readonly stackNode?: ReactNode;
   readonly phone?: boolean | undefined;
   /** Your own made hand only ("Pair of kings"); null before cards or when the host setting is off. */
   readonly label?: string | null | undefined;
@@ -62,12 +64,79 @@ export interface HandPanelProps {
   readonly pill?: { readonly text: string; readonly variant: PillVariant } | undefined;
   readonly folded?: boolean | undefined;
   readonly cardStates?: Readonly<Record<number, CardState>> | undefined;
+  /**
+   * During play: your made hand as ranking badges (one per board; hand-panel.md "best hand"). Desktop: under your
+   * cards, the detail beside the stack; phone: above the stack.
+   */
+  readonly best?: readonly { readonly tag?: string | undefined; readonly rank: string; readonly detail?: string | undefined }[] | undefined;
   readonly className?: string | undefined;
 }
 
-export function HandPanel({ cards, stack, phone, label, sub, boards, boardsWon, runs, pill, folded, cardStates, className }: HandPanelProps) {
+function BestBadge({ tag, rank }: { readonly tag?: string | undefined; readonly rank: string }) {
+  return (
+    <span className="c-hand__badge">
+      {tag && <span className="c-hand__badge-tag">{tag}</span>}
+      {rank}
+    </span>
+  );
+}
+
+export function HandPanel({ cards, stack, stackNode, phone, label, sub, boards, boardsWon, runs, pill, folded, cardStates, best, className }: HandPanelProps) {
   const four = cards.length > 3;
   const size = phone ? (four ? "plo-you-phone" : "you-phone") : four ? "plo-you-desktop" : "you-desktop";
+  if (best && best.length > 0 && !folded) {
+    const spoken = best.map((b) => `${b.tag ? `Board ${b.tag.slice(1)}: ` : ""}${b.rank}${b.detail ? `, ${b.detail.toLowerCase()}` : ""}`).join(". ");
+    const badges = best.map((b, i) =>
+      four && !phone ? (
+        <span className="c-hand__best-row" key={i}>
+          <BestBadge tag={b.tag} rank={b.rank} />
+          {b.detail && <span className="c-hand__sub">{b.detail}</span>}
+        </span>
+      ) : (
+        <BestBadge key={i} tag={b.tag} rank={b.rank} />
+      ),
+    );
+    const stackEl = (
+      <span className="c-hand__stack num" data-testid="hero-stack">
+        {stackNode ?? stack}
+      </span>
+    );
+    const pillEl = pill && (
+      <span className="c-hand__pill">
+        <AmountPill variant={pill.variant} phone={phone}>
+          {pill.text}
+        </AmountPill>
+      </span>
+    );
+    return (
+      <div className={cx("c-hand", "c-hand--best", best.length > 1 && "c-hand--best-multi", phone && "c-hand--phone", four && "c-hand--four", className)}>
+        <div className="c-hand__cards" role="group" aria-label={`Your cards: ${cards.join(", ")}`}>
+          {cards.map((c, i) => (
+            <PlayingCard key={i} card={c} size={size} state={cardStates?.[i]} lift={phone ? -6 : -10} />
+          ))}
+        </div>
+        {phone ? (
+          <div className="c-hand__info" role="status" aria-label={`Your hand: ${spoken}`}>
+            <span className="c-hand__badges">{badges}</span>
+            {stackEl}
+            {pillEl}
+          </div>
+        ) : (
+          <>
+            <span className="c-hand__badges" role="status" aria-label={`Your hand: ${spoken}`}>
+              {badges}
+            </span>
+            <div className="c-hand__info">
+              {stackEl}
+              {pillEl}
+              {!four && best[0]?.detail && <span className="c-hand__sub">{best[0].detail}</span>}
+              {sub && <span className="c-hand__sub">{sub}</span>}
+            </div>
+          </>
+        )}
+      </div>
+    );
+  }
   return (
     <div className={cx("c-hand", phone && "c-hand--phone", four && "c-hand--four", className)}>
       <div className="c-hand__cards" role="group" aria-label={`Your cards: ${cards.join(", ")}`}>
@@ -77,7 +146,7 @@ export function HandPanel({ cards, stack, phone, label, sub, boards, boardsWon, 
       </div>
       <div className="c-hand__info">
         <span className="c-hand__stack num" data-testid="hero-stack">
-          {stack}
+          {stackNode ?? stack}
         </span>
         {/* Desktop keeps the 22 px amount-pill row even when empty, so the label never moves (hand-panel.md). */}
         {(pill || !phone) && (
@@ -275,9 +344,9 @@ export function RaiseSizing(p: ActionPanelProps) {
 export function TurnActions(p: Pick<ActionPanelProps, "phone" | "toCall" | "raiseText" | "canRaise" | "onFold" | "onCall" | "onRaise" | "timeBank"> & { readonly foldLabel?: string | undefined; readonly disabled?: boolean | undefined }) {
   const actions = (
     <div className={cx("c-actions", p.phone && "c-actions--phone")}>
-      <ActionSlot variant="secondary" label={p.foldLabel ?? "Fold"} hint="F" phone={p.phone} onClick={p.onFold} disabled={p.disabled} />
-      <ActionSlot variant="secondary" label={p.toCall > 0 ? `Call ${p.toCall}` : "Check"} hint="C" phone={p.phone} onClick={p.onCall} disabled={p.disabled} />
-      {p.canRaise === false && p.raiseText === "" ? <span aria-hidden="true" /> : <ActionSlot variant="primary" label={p.raiseText} hint="R" phone={p.phone} onClick={p.onRaise} disabled={p.canRaise === false || p.disabled} />}
+      <ActionButton tone="danger" label={p.foldLabel ?? "Fold"} hint="F" phone={p.phone} onClick={p.onFold} disabled={p.disabled} />
+      <ActionButton tone="accent" label={p.toCall > 0 ? `Call ${p.toCall}` : "Check"} hint={p.toCall > 0 ? "C" : "K"} phone={p.phone} onClick={p.onCall} disabled={p.disabled} />
+      {p.canRaise === false && p.raiseText === "" ? <span aria-hidden="true" /> : <ActionButton tone="strong" label={p.raiseText} hint="R" phone={p.phone} onClick={p.onRaise} disabled={p.canRaise === false || p.disabled} />}
     </div>
   );
   if (p.phone) return actions;
@@ -300,6 +369,40 @@ export function ActionPanel(p: ActionPanelProps) {
   );
 }
 
+export type ActionTone = "danger" | "accent" | "strong" | "neutral";
+
+/**
+ * The outlined action button (action-button.md): Fold / Check / Call / Bet / Raise and the pre-actions are one family.
+ * A coloured border and label on the console ground, one bold line, the shortcut key in a notch cut into the top
+ * border (desktop). Pre-actions pass `pressed`; a chosen one shows a check in the notch (beside the key on desktop,
+ * alone on phone), so being chosen never relies on colour alone.
+ */
+export function ActionButton({ tone, label, hint, phone, onClick, disabled, pressed, force, ariaLabel, className }: { readonly tone: ActionTone; readonly label: ReactNode; readonly hint: string; readonly phone?: boolean | undefined; readonly onClick?: (() => void) | undefined; readonly disabled?: boolean | undefined; readonly pressed?: boolean | undefined; readonly force?: ForcedState | undefined; readonly ariaLabel?: string | undefined; readonly className?: string | undefined }) {
+  const on = pressed === true;
+  return (
+    <button
+      type="button"
+      className={cx("c-act", `c-act--${tone}`, phone && "c-act--phone", on && "is-on", className)}
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={pressed}
+      aria-keyshortcuts={hint}
+      aria-label={ariaLabel}
+      data-force={force}
+    >
+      <span className="c-act__label">{label}</span>
+      {/* Phone has no key letters, so a chosen pre-action's notch holds the check alone. */}
+      {(!phone || on) && (
+        <kbd className="c-act__key" aria-hidden="true">
+          {on && <Icon name="check" size={12} stroke={2.6} className="c-act__check" />}
+          {!phone && hint}
+        </kbd>
+      )}
+    </button>
+  );
+}
+
+/** Run it twice vote buttons (H3): the filled slot button. */
 export function ActionSlot({ variant, label, hint, phone, onClick, disabled }: { variant: "primary" | "secondary"; label: string; hint: string; phone?: boolean | undefined; onClick?: (() => void) | undefined; disabled?: boolean | undefined }) {
   return (
     <button type="button" className={cx("c-slot-btn", `c-btn--${variant}`, "c-btn", phone && "c-slot-btn--phone")} onClick={onClick} disabled={disabled} aria-keyshortcuts={hint}>
@@ -358,20 +461,17 @@ export function PreActions({ options, selected, onSelect, phone, disabled, force
         {options.map((o) => {
           const on = o.id === selected;
           return (
-            <button
+            <ActionButton
               key={o.id}
-              type="button"
-              className={cx("c-pre__toggle", on && "is-on")}
-              aria-pressed={on}
+              tone={o.id === "fold" && on ? "danger" : "neutral"}
+              label={o.label}
+              hint={o.key}
+              phone={phone}
+              pressed={on}
               disabled={disabled}
-              aria-keyshortcuts={o.key}
-              data-force={force?.id === o.id ? force.state : undefined}
+              force={force?.id === o.id ? force.state : undefined}
               onClick={() => onSelect?.(on ? null : o.id)}
-            >
-              {on && <Icon name="check" size={phone ? 16 : 20} stroke={2.2} />}
-              <span className="c-pre__label">{o.label}</span>
-              {!phone && <Kbd decorative>{o.key}</Kbd>}
-            </button>
+            />
           );
         })}
       </div>

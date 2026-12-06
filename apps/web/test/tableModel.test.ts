@@ -2,7 +2,7 @@
 // screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
 import { describe, expect, it } from "vitest";
 import { anchorSeat, betCenter, seatSlots, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
-import { bets, bombIntro, discardProgress, phoneGameLine, jackpotRows, jackpotShare, seatKicker, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shortHandName, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
+import { bets, bombIntro, discardProgress, phoneGameLine, jackpotRows, jackpotShare, seatKicker, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
 import { sitOutText } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
 
@@ -57,7 +57,7 @@ describe("table model on S6", () => {
 
   it("reads the pot, the flop and the console", () => {
     expect(potModel(s6)).toMatchObject({ label: "Pot", amount: "60", tone: "pot" });
-    expect(boardModel(s6)).toEqual([{ cards: ["Kh", "9s", "4d"], states: {}, label: undefined, tag: undefined, winner: undefined }]);
+    expect(boardModel(s6)).toEqual([{ cards: ["Kh", "9s", "4d"], states: { 0: "best" }, label: undefined, tag: undefined, winner: undefined }]);
     expect(consoleMode(s6)).toBe("pre-actions");
     expect(orderLine(s6)).toBe("Then Leo, then you.");
     expect(toCall(s6)).toBe(0);
@@ -207,7 +207,6 @@ describe("7-2 bounty (H8)", () => {
     });
     expect(seatModel(v, 5, NOW).pill).toEqual({ text: "−5", variant: "neutral" });
     expect(seatModel(v, 3, NOW)).toMatchObject({ result: "lose", pill: { text: "−5" } });
-    expect(shortHandName("Two pair, sevens and twos")).toBe("Two pair, 7s and 2s");
   });
 });
 
@@ -317,5 +316,52 @@ describe("sitting out (E4)", () => {
     expect(sitOutText("host", true)).toBe("The host marked you away. Your seat and stack are safe.");
     expect(sitOutText("self", false)).toBe("Your seat and stack are safe. You're not dealt in until you come back.");
     expect(sitOutText(undefined, true)).toBe("Your seat and stack are safe.");
+  });
+});
+
+describe("paced runout", () => {
+  it("the runoutPause token matches the server's pause between streets", async () => {
+    const { TOKENS } = await import("../src/styles/tokens");
+    const { RUNOUT_PAUSE_MS } = await import("@vegas/protocol");
+    expect(TOKENS.motion.duration.runoutPause).toBe(RUNOUT_PAUSE_MS);
+  });
+});
+
+describe("best hand during play (you.handBest, option B)", () => {
+  const plo = SCREENS.V1PLOTurn!.view;
+  const bomb = SCREENS.H7BombPot!.view;
+  it("highlights your best five on the board and in your hand while the hand is live", async () => {
+    const { bestCards, bestBadges } = await import("../src/game/tableModel");
+    // Omaha pair of kings: only the pair is highlighted (your K and the board's K), never the kickers.
+    expect([...heroCards(plo).best]).toEqual([1]);
+    expect(boardModel(plo)[0]!.states).toEqual({ 0: "best" });
+    expect([...bestCards(plo)![0]!]).toEqual(["Kc", "Kh"]);
+    // Two boards: one set and one badge per board.
+    expect(bestCards(bomb)).toHaveLength(2);
+    expect(bestBadges(bomb.you.handLabel!)).toEqual([
+      { tag: "B1", rank: "Pair of eights" },
+      { tag: "B2", rank: "Pair of nines" },
+    ]);
+    expect(bestBadges("Two pair, kings and nines")).toEqual([{ rank: "Two pair", detail: "Kings and nines" }]);
+  });
+  it("highlights the cards that make the ranking, not the kickers (owner, 2026-12-06)", async () => {
+    const { rankingCards } = await import("../src/game/tableModel");
+    expect(rankingCards(["Ah", "Kc", "Kh", "9s", "4d"])).toEqual(["Kc", "Kh"]); // pair
+    expect(rankingCards(["Ks", "Kh", "9d", "9c", "4d"])).toEqual(["Ks", "Kh", "9d", "9c"]); // two pair
+    expect(rankingCards(["Qd", "Qc", "Qh", "8s", "4d"])).toEqual(["Qd", "Qc", "Qh"]); // trips
+    expect(rankingCards(["9c", "9d", "9h", "9s", "Ks"])).toEqual(["9c", "9d", "9h", "9s"]); // quads
+    expect(rankingCards(["Qd", "Qc", "Qh", "8s", "8d"])).toHaveLength(5); // full house
+    expect(rankingCards(["Ah", "Kh", "Th", "7h", "4h"])).toHaveLength(5); // flush
+    expect(rankingCards(["5c", "4d", "3h", "2s", "Ac"])).toHaveLength(5); // wheel straight
+    expect(rankingCards(["Kh", "Js", "Th", "9s", "4d"])).toEqual(["Kh"]); // high card: its top card
+  });
+  it("shows nothing after the hand (the showdown highlight takes over), when folded, or without handBest", async () => {
+    const { bestCards } = await import("../src/game/tableModel");
+    const done = SCREENS.H1Showdown!.view;
+    expect(bestCards({ ...done, you: { ...done.you, handBest: [["Kh", "Kc", "Ah", "9s", "7h"]] } })).toBeNull();
+    expect(bestCards({ ...plo, you: { ...plo.you, handBest: null } })).toBeNull();
+    const folded = { ...plo, hand: { ...plo.hand!, seats: plo.hand!.seats.map((x) => (x.seat === 1 ? { ...x, folded: true } : x)) } };
+    expect(heroCards(folded).best.size).toBe(0);
+    expect(Object.values(boardModel(done)[0]!.states)).not.toContain("best");
   });
 });

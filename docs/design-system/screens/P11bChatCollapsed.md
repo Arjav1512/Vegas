@@ -42,6 +42,6 @@ _Chat collapsed to a rail while the acting seat is under it · desktop 1440_
 | console |  | 120 | 628 | 1200 | 248 |
 | hand | Your cards | 149 | 655 | 218 | 146 |
 | group | Pre-actions | 957 | 655 | 336 | 120 |
-| toggle:on | Check / Fold F | 957 | 655 | 107 | 120 |
+| toggle:on | Check/Fold F | 957 | 655 | 107 | 120 |
 | toggle:off | Check K | 1072 | 655 | 107 | 120 |
 | toggle:off | Call any C | 1186 | 655 | 107 | 120 |

@@ -15,19 +15,36 @@ export function start(setup: Setup): { state: HandState; events: DomainEvent[] }
   const seats = Object.entries(setup.stacks).map(([seat, stack]) => ({ seat: Number(seat), stack }));
   const r = newHand({ ...CFG, ...setup.config }, setup.modifiers ?? {}, seats, setup.button, setup.rng ?? seededRng(1));
   if (!r.ok) throw new Error(`newHand failed: ${r.error.code} ${r.error.message}`);
-  return { state: r.state, events: r.events };
+  // A bomb pot where everyone is short starts with betting already closed.
+  return runOut(r.state, [...r.events]);
+}
+
+/**
+ * Deals a paced runout to the end (the server sends RUNOUT_NEXT on a timer; rules tests just want the result).
+ * Returns the state and every event the runout produced. The pacing itself is tested in flow.test.ts.
+ */
+export function runOut(state: HandState, events: DomainEvent[] = []): { state: HandState; events: DomainEvent[] } {
+  let s = state;
+  for (let guard = 0; s.status === "RUNOUT"; guard++) {
+    if (guard > 20) throw new Error("runout did not finish");
+    const r = apply(s, { type: "RUNOUT_NEXT" });
+    if (!r.ok) throw new Error(`RUNOUT_NEXT failed: ${r.error.code} ${r.error.message}`);
+    s = r.state;
+    events.push(...r.events);
+  }
+  return { state: s, events };
 }
 
 export function act(state: HandState, seat: number, action: ActionType, amount?: number): HandState {
   const r = apply(state, amount === undefined ? { type: "ACTION", seat, action } : { type: "ACTION", seat, action, amount });
   if (!r.ok) throw new Error(`seat ${seat} ${action} ${amount ?? ""} failed: ${r.error.code} ${r.error.message}`);
-  return r.state;
+  return runOut(r.state).state;
 }
 
 export function actEvents(state: HandState, seat: number, action: ActionType, amount?: number): { state: HandState; events: DomainEvent[] } {
   const r = apply(state, amount === undefined ? { type: "ACTION", seat, action } : { type: "ACTION", seat, action, amount });
   if (!r.ok) throw new Error(`seat ${seat} ${action} failed: ${r.error.code}`);
-  return { state: r.state, events: r.events };
+  return runOut(r.state, [...r.events]);
 }
 
 export function seatOf(state: HandState, seat: number) {

@@ -34,6 +34,15 @@ Microsoft Fluent Emoji, **Flat** style, from https://github.com/microsoft/fluent
 | `clown.svg` | Clown face / Flat | Reaction |
 | `pizza.svg` | Pizza / Flat | Chat |
 
+## Libraries under a non-open-source licence
+
+Code libraries are recorded in `docs/technical-decisions.md`; the ones below are also listed here because their
+licence is not an open-source licence.
+
+| Package | Version | Licence | Notes |
+|---|---|---|---|
+| `gsap` (GreenSock Animation Platform), `apps/web` only | 3.15.1 (exact pin, released 2026-11-04) | Webflow "Standard 'No Charge' GSAP License", effective 2025-04-30, last modified 2025-05-30, https://gsap.com/standard-license | Commercial use permitted at no charge, plugins included; no attribution required; keep its proprietary notices. Prohibited: tools that build visual no-code animations competing with Webflow (not Vegas). Webflow may amend the licence (earlier versions keep their terms) or revoke it for non-compliance; we pin 3.15.1 and keep all use behind `lib/motion.ts` (ADR 0004, TD-021). |
+
 ## Not third-party
 
 - The Vegas mark (variation C) and lockups in `docs/design-system/icons/` (served copies in `apps/web/public/icons/`)

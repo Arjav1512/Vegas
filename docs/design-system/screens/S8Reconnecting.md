@@ -7,7 +7,7 @@
 ## Behaviour and states
 
 - Desktop banner at top-left (300x56); phone banner takes the header slot. 'Reconnecting…' + Retry.
-- Console dims to .4. Your seat is kept; your turns time out as normal; two timeouts in a row sit you out (E4).
+- Console dims to .6 (Taste finding 2). Your seat is kept; your turns time out as normal; two timeouts in a row sit you out (E4).
 
 ## Base layout
 
@@ -39,7 +39,7 @@ _Reconnecting · desktop_
 | console |  | 120 | 628 | 1200 | 248 |
 | hand | Your cards | 149 | 655 | 218 | 146 |
 | group | Pre-actions | 957 | 655 | 336 | 120 |
-| toggle:on | Check / Fold F | 957 | 655 | 107 | 120 |
+| toggle:on | Check/Fold F | 957 | 655 | 107 | 120 |
 | toggle:off | Check K | 1072 | 655 | 107 | 120 |
 | toggle:off | Call any C | 1186 | 655 | 107 | 120 |
 
@@ -63,6 +63,6 @@ _Reconnecting · phone_
 | console |  | 8 | 490 | 374 | 330 |
 | hand | Your cards | 21 | 503 | 134 | 90 |
 | group | Pre-actions | 21 | 755 | 350 | 56 |
-| toggle:on | Check / Fold | 21 | 755 | 111 | 56 |
+| toggle:on | Check/Fold | 21 | 755 | 111 | 56 |
 | toggle:off | Check | 140 | 755 | 111 | 56 |
 | toggle:off | Call any | 260 | 755 | 111 | 56 |

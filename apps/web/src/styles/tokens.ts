@@ -247,6 +247,14 @@ export const TOKENS = {
         "tracking": "-0.02em",
         "use": "Create table h1 desktop"
       },
+      "title-l-phone": {
+        "family": "sans",
+        "size": 26,
+        "line": 32,
+        "weight": 600,
+        "tracking": "-0.02em",
+        "use": "Entry page h1 phone (E2 Create table, E5 Link invalid, E7 Session ended); derived, pending designer confirmation"
+      },
       "title-m": {
         "family": "sans",
         "size": 22,
@@ -643,7 +651,8 @@ export const TOKENS = {
       "toastHold": 4000,
       "reactionHold": 2600,
       "bannerHold": 2000,
-      "rittPause": 800
+      "rittPause": 800,
+      "runoutPause": 1000
     },
     "easing": {
       "standard": "cubic-bezier(0.2, 0, 0, 1)",
@@ -813,15 +822,15 @@ export const TOKENS = {
       },
       "actionSlots": {
         "left": 836,
-        "top": 26,
+        "top": 64,
         "width": 336,
         "count": 3,
         "gap": 8,
-        "height": 120
+        "height": 72
       },
       "timeBank": {
         "left": 836,
-        "top": 166,
+        "top": 148,
         "width": 336,
         "height": 52
       },
@@ -986,6 +995,21 @@ export const TOKENS = {
       "accentTint12": "pending designer confirmation (per theme: the accent at this alpha)",
       "accentTint14": "pending designer confirmation (per theme: the accent at this alpha)",
       "accentBorder30": "pending designer confirmation (per theme: the accent at this alpha)"
+    },
+    "font": {
+      "style": {
+        "title-l-phone": "pending designer confirmation (E2, E5 and E7 phone titles measure 26 px; added on the owner's decision of 2026-12-05)"
+      }
+    },
+    "motion": {
+      "duration": {
+        "runoutPause": "the pause before each street of an all-in runout (flop, turn, river), driven by the server (RUNOUT_PAUSE_MS); added on the owner's decision of 2026-12-05, pending designer confirmation"
+      }
+    },
+    "layout": {
+      "desktop.actionSlots.top": "64 (was 26): the action row is centred on the hole cards (console band 27-173); owner-requested rebalance 2026-12-06; pending designer confirmation",
+      "desktop.actionSlots.height": "72 (was 120): the outlined, wide and short action buttons the owner approved on 2026-12-06; pending designer confirmation",
+      "desktop.timeBank.top": "148 (was 166): 12 under the action row; pending designer confirmation"
     }
   }
 } as const;

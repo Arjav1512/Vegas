@@ -6,7 +6,7 @@
 
 ## Behaviour and states
 
-- Presets (already built: saved in the host's browser), variant, blinds, rising blinds, action timer, time bank, house rules. Changed rows get an accent dot; footer '● N changes · Discard · Update on next hand'.
+- Presets (already built: saved in the host's browser), variant, blinds, rising blinds, action timer, time bank, house rules. Changed rows get an accent dot; footer '● N changes · Reset · Update on next hand' ('Reset', not 'Discard', so it never reads like the Pineapple discard; Taste finding 14).
 
 ## Base layout
 
@@ -52,7 +52,7 @@ _Game settings, Game tab · desktop_
 | switch:on |  | 1372 | 628 | 44 | 26 |
 | hand | Your cards | 149 | 655 | 218 | 146 |
 | group | Pre-actions | 957 | 655 | 336 | 120 |
-| toggle:on | Check / Fold F | 957 | 655 | 107 | 120 |
+| toggle:on | Check/Fold F | 957 | 655 | 107 | 120 |
 | toggle:off | Check K | 1072 | 655 | 107 | 120 |
 | toggle:off | Call any C | 1186 | 655 | 107 | 120 |
 | switch:on |  | 1372 | 678 | 44 | 26 |
@@ -60,7 +60,7 @@ _Game settings, Game tab · desktop_
 | switch:on |  | 1372 | 731 | 44 | 26 |
 | switch:on |  | 1372 | 783 | 44 | 26 |
 | switch:on |  | 1372 | 834 | 44 | 26 |
-| button:ghost | Discard | 1137 | 839 | 89 | 44 |
+| button:ghost | Reset | 1137 | 839 | 89 | 44 |
 | button:primary | Update on next hand | 1234 | 839 | 182 | 44 |
 
 ## Phone · 390x844 · `P2SettingsGamePhone`
@@ -101,10 +101,10 @@ _Game settings, Game tab · phone_
 | switch:on |  | 330 | 688 | 44 | 26 |
 | switch:on |  | 330 | 736 | 44 | 26 |
 | group | Pre-actions | 21 | 755 | 350 | 56 |
-| toggle:on | Check / Fold | 21 | 755 | 111 | 56 |
+| toggle:on | Check/Fold | 21 | 755 | 111 | 56 |
 | toggle:off | Check | 140 | 755 | 111 | 56 |
 | toggle:off | Call any | 260 | 755 | 111 | 56 |
-| button:secondary | Discard | 16 | 771 | 128 | 52 |
+| button:secondary | Reset | 16 | 771 | 128 | 52 |
 | button:primary | Update on next hand | 152 | 771 | 222 | 52 |
 | switch:on |  | 330 | 786 | 44 | 26 |
 | field | 5 | 259 | 789 | 15 | 19 |

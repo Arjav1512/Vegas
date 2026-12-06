@@ -14,6 +14,10 @@ import "./panels.css";
  * (settings, ledger, log), so nothing inside starts with a focus ring. */
 export function useModal<T extends HTMLElement = HTMLDivElement>(active: boolean, onClose: (() => void) | undefined, focus: "field" | "panel" = "field") {
   const ref = useRef<T>(null);
+  // Callers pass a new onClose on every render (each server frame re-renders the table). Reading it through a ref
+  // keeps the effect from re-running, which would move focus back to the first field while someone is typing.
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
     if (!active) return;
     const opener = document.activeElement as HTMLElement | null;
@@ -25,7 +29,7 @@ export function useModal<T extends HTMLElement = HTMLDivElement>(active: boolean
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.stopPropagation();
-        onClose?.();
+        close.current?.();
       } else if (e.key === "Tab") {
         const f = focusables();
         if (f.length === 0) return;
@@ -45,7 +49,7 @@ export function useModal<T extends HTMLElement = HTMLDivElement>(active: boolean
       document.removeEventListener("keydown", onKey);
       opener?.focus?.();
     };
-  }, [active, onClose]);
+  }, [active, focus]);
   return ref;
 }
 
@@ -609,7 +613,7 @@ export function SeatRequestFrame({ seat, note, onClose, onRequest, busy, canRequ
       className={cx("c-seatreq", phone && "c-seatreq--phone")}
       style={style}
       role="dialog"
-      aria-label={`Take seat ${seat}`}
+      aria-label={`Sit in seat ${seat}`}
       tabIndex={-1}
       onSubmit={(e) => {
         e.preventDefault();
@@ -619,7 +623,7 @@ export function SeatRequestFrame({ seat, note, onClose, onRequest, busy, canRequ
       {phone && <span className="c-sheet__handle" aria-hidden="true" />}
       {arrow && !phone && <span className={cx("c-seatreq__arrow", arrow.side === "right" && "is-right")} style={{ top: arrow.top }} aria-hidden="true" />}
       <div className="c-seatreq__head">
-        <h2 className="c-panel-head__title">Take seat {seat}</h2>
+        <h2 className="c-panel-head__title">Sit in seat {seat}</h2>
         {onClose && <IconButton icon="x" label="Close" onClick={onClose} />}
       </div>
       {children}
@@ -643,9 +647,9 @@ export function SeatRequestFrame({ seat, note, onClose, onRequest, busy, canRequ
 // SPEC-GAP: the '?' shortcut sheet is not designed (foundations §7.3). Built from the Dialog and key labels (kbd),
 // desktop only, listing exactly the keys in foundations §7.3. Owner decision 2026-12-04.
 export const SHORTCUTS: ReadonlyArray<{ readonly context: string; readonly keys: ReadonlyArray<readonly [string, string]> }> = [
-  { context: "Your turn", keys: [["F", "Fold"], ["C", "Check or call"], ["R", "Raise (focus moves to the amount)"], ["Enter", "Confirm raise"], ["Esc", "Cancel raise"]] },
+  { context: "Your turn", keys: [["F", "Fold"], ["K", "Check"], ["C", "Call"], ["R", "Bet or raise (focus moves to the amount)"], ["Enter", "Confirm the bet or raise"], ["Esc", "Cancel the bet or raise"]] },
   { context: "Raise amount", keys: [["← →  − +", "One big blind less or more"], ["PageDown PageUp", "Previous or next preset"], ["Home", "Minimum"], ["End", "Maximum (pot in PLO, all-in in NLH)"]] },
-  { context: "Pre-actions, no bet", keys: [["F", "Check / Fold"], ["K", "Check"], ["C", "Call any"]] },
+  { context: "Pre-actions, no bet", keys: [["F", "Check/Fold"], ["K", "Check"], ["A", "Call any"]] },
   { context: "Pre-actions, facing a bet", keys: [["F", "Fold"], ["C", "Call the amount"], ["A", "Call any"]] },
   { context: "Run it twice vote", keys: [["2", "Twice"], ["1", "Once"]] },
   { context: "Pineapple discard", keys: [["1 2 3", "Select a card"], ["D", "Discard"]] },

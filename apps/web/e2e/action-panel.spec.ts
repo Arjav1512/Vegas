@@ -32,7 +32,7 @@ test("action panel: amounts, key hints, pre-actions, raise sizing and keyboard",
 
   // The big blind gets pre-action toggles in the same footprint; choose "Check".
   const pre = prePanel(other);
-  for (const [i, name] of ["Check / Fold", "Check", "Call any"].entries()) await expect(pre.getByRole("button").nth(i)).toHaveAccessibleName(name);
+  for (const [i, name] of ["Check/Fold", "Check", "Call any"].entries()) await expect(pre.getByRole("button").nth(i)).toHaveAccessibleName(name);
   await pre.getByRole("button", { name: "Check", exact: true }).click();
   await expect(pre.getByRole("button", { name: "Check", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(other.page.getByText("Checks. Clears if anyone bets.")).toBeVisible();
@@ -58,6 +58,11 @@ test("action panel: amounts, key hints, pre-actions, raise sizing and keyboard",
   // Postflop the big blind acts first. Folding when checking is free asks first.
   const flopActor = await actor([ana, ben]);
   expect(flopActor).toBe(other);
+  // K is the only Check key: the button shows K, and C does nothing when there is nothing to call.
+  await expect(actionPanel(flopActor).getByRole("button", { name: "Check" })).toHaveAttribute("aria-keyshortcuts", "K");
+  await flopActor.page.keyboard.press("c");
+  await expect(actionPanel(flopActor).getByRole("button", { name: "Check" })).toBeEnabled();
+  await expect.poll(() => boardCount(flopActor)).toBe(3);
   await actionPanel(flopActor).getByRole("button", { name: "Fold" }).click();
   await expect(actionPanel(flopActor).getByRole("button", { name: "Fold, not check?" })).toBeVisible();
   // Pick the Pot preset, then R and Enter bet it.

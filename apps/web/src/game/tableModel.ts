@@ -132,7 +132,7 @@ export function potModel(view: TableView): PotModel | null {
   return { label, amount: String(Math.max(0, total)), tone: "pot", hand: undefined };
 }
 
-export type CardState = "lifted" | "used" | "unused" | "rabbit";
+export type CardState = "lifted" | "used" | "unused" | "rabbit" | "best";
 
 export interface BoardRowModel {
   readonly cards: readonly string[];
@@ -150,6 +150,7 @@ export function boardModel(view: TableView): BoardRowModel[] {
   const runs = hand.secondRun ? [boards, hand.secondRun] : [boards];
   const win = winningCards(view);
   const showdown = hand.result?.endedBy === "SHOWDOWN";
+  const best = bestCards(view);
   const rows: BoardRowModel[] = [];
   runs.forEach((run, r) =>
     run.forEach((cards, b) => {
@@ -159,9 +160,11 @@ export function boardModel(view: TableView): BoardRowModel[] {
       // With more than one board or run, each row outlines the cards its own winners used (H4).
       const used = multi ? rowWinningCards(view, r, b) : win.cards;
       const states: Record<number, CardState> = {};
+      const mine = r === 0 ? best?.[b] : undefined;
       all.forEach((c, i) => {
         if (i >= cards.length) states[i] = "rabbit";
         else if (showdown) states[i] = used.has(c) ? "lifted" : "unused";
+        else if (mine?.has(c)) states[i] = "best";
       });
       const label = multi ? (runs.length > 1 ? `Run ${r + 1}` : `Board ${b + 1}`) : undefined;
       const tag = multi ? (runs.length > 1 ? `R${r + 1}` : `B${b + 1}`) : undefined;
@@ -244,15 +247,60 @@ export function toCall(view: TableView): number {
   return Math.max(0, hand.currentBet - mine.streetContribution);
 }
 
-/** Your hole cards and their state for the hand panel. */
-export function heroCards(view: TableView): { cards: readonly string[]; folded: boolean; lifted: ReadonlySet<number> } {
+/**
+ * Your best five per board while the hand is live (you.handBest, amended INV-8), as sets; null before the flop, after
+ * the hand (the showdown highlight takes over) or when the host setting is off.
+ */
+export function bestCards(view: TableView): ReadonlySet<string>[] | null {
+  const hand = view.hand;
+  const sets = view.you.handBest;
+  if (!hand || hand.result || hand.status === "POST_HAND" || hand.status === "CLOSED" || !sets) return null;
+  return sets.map((five) => new Set(rankingCards(five ?? [])));
+}
+
+const RANK_ORDER = "23456789TJQKA";
+
+/**
+ * The cards that make the ranking, from your best five (owner, 2026-12-06): the pair, both pairs, the trips or the
+ * quads, never the kickers. A straight, flush, full house or straight flush is made by all five; a high card by its
+ * top card alone.
+ */
+export function rankingCards(five: readonly string[]): string[] {
+  if (five.length < 5) return [...five];
+  const counts = new Map<string, number>();
+  for (const c of five) counts.set(c[0]!, (counts.get(c[0]!) ?? 0) + 1);
+  const flush = new Set(five.map((c) => c[1])).size === 1;
+  const ranks = [...counts.keys()].map((r) => RANK_ORDER.indexOf(r)).sort((a, b) => a - b);
+  const straight = counts.size === 5 && (ranks[4]! - ranks[0]! === 4 || ranks.join() === "0,1,2,3,12");
+  const full = counts.size === 2 && [...counts.values()].includes(3);
+  if (flush || straight || full) return [...five];
+  const made = five.filter((c) => counts.get(c[0]!)! >= 2);
+  if (made.length > 0) return made;
+  const top = five.reduce((a, b) => (RANK_ORDER.indexOf(b[0]!) > RANK_ORDER.indexOf(a[0]!) ? b : a));
+  return [top];
+}
+
+/** Your hole cards and their state for the hand panel: winners lift after the hand, your best five during it. */
+export function heroCards(view: TableView): { cards: readonly string[]; folded: boolean; lifted: ReadonlySet<number>; best: ReadonlySet<number> } {
   const mine = view.you.seat === null ? undefined : handSeat(view, view.you.seat);
   const cards = mine?.cards ?? [];
   const win = winningCards(view);
   // No lift for your cards with two runs (H4); with two boards the cards that played on a board you won lift (V4).
   const double = Boolean(view.hand?.secondRun);
   const lifted = new Set(double ? [] : cards.map((c, i) => (win.winners.has(view.you.seat ?? -1) && win.cards.has(c) ? i : -1)).filter((i) => i >= 0));
-  return { cards, folded: Boolean(mine?.folded), lifted };
+  const sets = mine?.folded ? null : bestCards(view);
+  const best = new Set(sets ? cards.map((c, i) => (sets.some((x) => x.has(c)) ? i : -1)).filter((i) => i >= 0) : []);
+  return { cards, folded: Boolean(mine?.folded), lifted, best };
+}
+
+/** One ranking badge per board from your hand label: "Two pair" with "Kings and nines" as its detail. */
+export function bestBadges(label: string): { tag?: string; rank: string; detail?: string }[] {
+  const parts = label.includes(" · Board 2") ? label.split(" · ") : [label];
+  return parts.map((part, i) => {
+    const text = part.replace(/^Board \d+: /, "");
+    const { label: rank, sub } = splitHandLabel(text);
+    return { ...(parts.length > 1 ? { tag: `B${i + 1}` } : {}), rank, ...(sub ? { detail: sub } : {}) };
+  });
 }
 
 /** "NLH 1/2" for the header: the game and the blinds now in force. */
@@ -653,13 +701,6 @@ export function bombIntro(view: TableView): { ante: number; double: boolean } | 
   if (!hand || !hand.bombPot || hand.street !== "FLOP" || hand.status !== "BETTING" || hand.currentBet > 0) return null;
   if (hand.seats.some((s) => s.lastAction !== null || s.streetContribution > 0)) return null;
   return { ante: Math.round(hand.potTotal / Math.max(1, hand.seats.length)), double: hand.boards.length > 1 };
-}
-
-const RANK_WORDS: Record<string, string> = { twos: "2s", threes: "3s", fours: "4s", fives: "5s", sixes: "6s", sevens: "7s", eights: "8s", nines: "9s", tens: "10s", jacks: "Js", queens: "Qs", kings: "Ks", aces: "As" };
-
-/** Phone pot: "Two pair, sevens and twos" -> "Two pair, 7s and 2s" (H8 phone). */
-export function shortHandName(name: string): string {
-  return name.replace(/\b(twos|threes|fours|fives|sixes|sevens|eights|nines|tens|jacks|queens|kings|aces)\b/g, (w) => RANK_WORDS[w] ?? w);
 }
 
 /** H10: the high hand of the session was made in the hand just played. */

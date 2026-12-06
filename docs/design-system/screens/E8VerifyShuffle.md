@@ -43,7 +43,7 @@ _Verify shuffle, hand #47, after the session · desktop_
 | button:secondary | Verify a hand | 1183 | 750 | 128 | 40 |
 | button:secondary | Proof file | 840 | 755 | 126 | 44 |
 | button:primary | Done | 974 | 755 | 71 | 44 |
-| button:primary | Start a new table with these settings | 1022 | 812 | 298 | 52 |
+| button:primary | New table, same settings | 1022 | 812 | 298 | 52 |
 
 ## Phone · 390x844 · `E8VerifyShufflePhone`
 

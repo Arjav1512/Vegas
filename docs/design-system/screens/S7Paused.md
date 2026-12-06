@@ -6,7 +6,7 @@
 
 ## Behaviour and states
 
-- Scrim over the table; console dims to .4; timers frozen (no countdown).
+- Scrim over the table; console dims to .6 (Taste finding 2); timers frozen (no countdown).
 - Card: pause disc, 'Game paused', 'You paused it 2:14 ago. Chat stays open.', Resume (host/co-host only), 'Only you and co-hosts can resume'. Guests see the card without Resume.
 
 ## Base layout
@@ -39,7 +39,7 @@ _Paused, host view · desktop_
 | console |  | 120 | 628 | 1200 | 248 |
 | hand | Your cards | 149 | 655 | 218 | 146 |
 | group | Pre-actions | 957 | 655 | 336 | 120 |
-| toggle:on | Check / Fold F | 957 | 655 | 107 | 120 |
+| toggle:on | Check/Fold F | 957 | 655 | 107 | 120 |
 | toggle:off | Check K | 1072 | 655 | 107 | 120 |
 | toggle:off | Call any C | 1186 | 655 | 107 | 120 |
 
@@ -67,6 +67,6 @@ _Paused, host view · phone_
 | console |  | 8 | 490 | 374 | 330 |
 | hand | Your cards | 21 | 503 | 134 | 90 |
 | group | Pre-actions | 21 | 755 | 350 | 56 |
-| toggle:on | Check / Fold | 21 | 755 | 111 | 56 |
+| toggle:on | Check/Fold | 21 | 755 | 111 | 56 |
 | toggle:off | Check | 140 | 755 | 111 | 56 |
 | toggle:off | Call any | 260 | 755 | 111 | 56 |

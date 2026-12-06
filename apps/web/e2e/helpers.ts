@@ -49,7 +49,7 @@ export async function createTable(host: Player, opts: { seat?: number; tableName
 /** Open the seat popover for an empty seat (the console's "Sit in seat N", or the seat itself) and request it. */
 export async function requestSeat(p: Player, seat: number, stack?: number): Promise<void> {
   await p.page.getByRole("button", { name: new RegExp(`^(Sit in seat ${seat}|Seat ${seat}, open\\. Sit here)$`) }).first().click();
-  const dialog = p.page.getByRole("dialog", { name: `Take seat ${seat}` });
+  const dialog = p.page.getByRole("dialog", { name: `Sit in seat ${seat}` });
   await dialog.getByLabel("Your name").fill(p.name);
   if (stack !== undefined) await dialog.getByLabel("Buy-in").fill(String(stack));
   await dialog.getByRole("button", { name: "Request seat" }).click();
@@ -127,4 +127,18 @@ export async function checkDown(players: readonly Player[], maxActions = 12): Pr
     await panel.waitFor({ state: "hidden", timeout: 1500 }).catch(() => undefined);
     if (await players[0]!.page.getByTestId("result").isVisible()) return;
   }
+}
+
+/**
+ * Runs `check` against a float panel (chat, hand log) that may be collapsed to its rail: on desktop it collapses while
+ * the acting seat is under it (P11b) and the rail comes and goes as turns change, so a check-then-click can lose the
+ * race. Reopens it from the rail until the check passes.
+ */
+export async function withFloatOpen(page: Page, name: "Chat" | "Hand log", check: (panel: Locator) => Promise<void>): Promise<void> {
+  const rail = page.getByRole("button", { name: `Open ${name.toLowerCase()}` });
+  const panel = page.getByRole("complementary", { name, exact: true });
+  await expect(async () => {
+    if (await rail.isVisible()) await rail.click({ timeout: 1_000 });
+    await check(panel);
+  }).toPass({ timeout: 20_000 });
 }

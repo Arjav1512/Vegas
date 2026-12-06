@@ -114,6 +114,8 @@ export function baseView(over: Partial<TableView> = {}): TableView {
       chipRequest: null,
       request: null,
       handLabel: "Pair of kings",
+      // Your best five on the K 9 4 flop (amended INV-8): with two hole cards on a flop, all five play.
+      handBest: [["Ah", "Kc", "Kh", "9s", "4d"]],
       timeBankSec: 30,
       isCohost: false,
       canManage: true,
@@ -186,7 +188,7 @@ function e4(): TableView {
   };
 }
 
-/** S6: Maya is deciding on the flop (18 s left); you hold A♥ K♣ and have picked Check / Fold. */
+/** S6: Maya is deciding on the flop (18 s left); you hold A♥ K♣ and have picked Check/Fold. */
 function s6(facingBet: boolean): TableView {
   const folded = [2, 3, 5, 7, 9];
   const seats: HandSeat[] = [1, 2, 3, 5, 6, 7, 8, 9].map((s) =>
@@ -358,7 +360,7 @@ function ritVote(): TableView {
     bounty: null,
   };
   const seats = base.seats.map((x) => (x.seat === 4 ? { ...x, player: player(4, { status: "SITTING_OUT", inHand: false }) } : x.seat === 1 || x.seat === 6 ? { ...x, player: player(x.seat, { stack: 0 }) } : x));
-  return { ...base, seats, hand, turn: null, legal: null, rit: { votes: [{ seat: 6, vote: true }, { seat: 1, vote: null }], deadline: NOW + 7_000 }, you: { ...base.you, handLabel: "King high", ritPending: true } };
+  return { ...base, seats, hand, turn: null, legal: null, rit: { votes: [{ seat: 6, vote: true }, { seat: 1, vote: null }], deadline: NOW + 7_000 }, you: { ...base.you, handLabel: "High card, king", handBest: [["Kh", "Js", "Th", "9s", "4d"]], ritPending: true } };
 }
 
 /** H4: run twice; Maya takes run 1 with a pair of kings, you take run 2 with a king-high straight. */
@@ -424,7 +426,7 @@ function uncontested(o: { board: string[]; pot: number; stack: number; rabbit?: 
     bounty: null,
   };
   const seats = base.seats.map((x) => (x.seat === 4 ? { ...x, player: player(4, { status: "SITTING_OUT", inHand: false }) } : x.seat === 1 ? { ...x, player: player(1, { stack: o.stack }) } : x));
-  return { ...base, config: { ...base.config, rabbitHunt: Boolean(o.rabbit) }, seats, hand, turn: null, legal: null, nextHandAt: NOW + 5_000, you: { ...base.you, handLabel: "Top pair, kings", canShow: true, canRabbit: false } };
+  return { ...base, config: { ...base.config, rabbitHunt: Boolean(o.rabbit) }, seats, hand, turn: null, legal: null, nextHandAt: NOW + 5_000, you: { ...base.you, handLabel: "Pair of kings", canShow: true, canRabbit: false } };
 }
 
 /** H7: a double-board bomb pot on the flop; everyone put in 10, Nina acts first. */
@@ -444,7 +446,7 @@ function bombPot(): TableView {
     seats: inHand.map((x) => handSeat(x, { cards: x === 1 ? ["Ah", "9c"] : null, stack: x === 1 ? 430 : NAMES[x]!.stack })),
   };
   const seats = base.seats.map((x) => (x.seat === 1 ? { ...x, player: player(1, { stack: 430 }) } : x));
-  return { ...base, seats, hand, turn: { seat: 2, deadline: NOW + 22_000, timeBank: false }, you: { ...base.you, handLabel: "Board 1: Pair of eights · Board 2: Pair of nines" } };
+  return { ...base, seats, hand, turn: { seat: 2, deadline: NOW + 22_000, timeBank: false }, you: { ...base.you, handLabel: "Board 1: Pair of eights · Board 2: Pair of nines", handBest: [["Ah", "9c", "8s", "8d", "3h"], ["Ah", "9c", "Kc", "9h", "5d"]] } };
 }
 
 /** H8: you win with 7-2 at showdown against Theo; the seven others dealt in pay the 5-chip bounty. */
@@ -537,7 +539,7 @@ function ploTurn(stack: number): TableView {
     hand,
     turn: { seat: 1, deadline: NOW + 18_000, timeBank: false },
     legal: { canCheck: false, callAmount: 20, raise: { kind: "RAISE", min: 40, max }, allInTo: stack, presets },
-    you: { ...base.you, handLabel: "Top pair, kings" },
+    you: { ...base.you, handLabel: "Pair of kings" },
   };
 }
 

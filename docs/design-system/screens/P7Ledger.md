@@ -6,7 +6,7 @@
 
 ## Behaviour and states
 
-- Stat tiles, balanced check, per-player buy-in / stack / net. Export CSV, Settle up.
+- Stat tiles, balanced check, per-player buy-in / stack / net. Download CSV, Settle up.
 
 ## Base layout
 
@@ -36,7 +36,7 @@ _Ledger, Players · desktop_
 | seat | Nina, 188, seated | 30 | 468 | 128 | 98 |
 | seat | Ollie, 87, seated | 1282 | 468 | 128 | 98 |
 | console |  | 120 | 628 | 1200 | 248 |
-| button:secondary | Export CSV | 1025 | 839 | 192 | 44 |
+| button:secondary | Download CSV | 1025 | 839 | 192 | 44 |
 | button:primary | Settle up | 1225 | 839 | 192 | 44 |
 
 ## Phone · 390x844 · `P7LedgerPhone`

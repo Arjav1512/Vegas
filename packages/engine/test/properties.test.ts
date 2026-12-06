@@ -28,8 +28,17 @@ function playRandomHand(seed: number, check?: (s: HandState) => void): Played {
   const events = [...started.events];
   check?.(state);
   let guard = 0;
-  while (state.status === "BETTING") {
+  while (state.status === "BETTING" || state.status === "RUNOUT") {
     if (++guard > 500) throw new Error("hand did not terminate");
+    if (state.status === "RUNOUT") {
+      const res = apply(state, { type: "RUNOUT_NEXT" });
+      if (!res.ok) throw new Error(`RUNOUT_NEXT rejected: ${res.error.code}`);
+      state = res.state;
+      states.push(state);
+      events.push(...res.events);
+      check?.(state);
+      continue;
+    }
     const seat = state.toAct!;
     const legal = legalActions(state, seat)!;
     const roll = uniformInt(r, 100);
@@ -104,6 +113,11 @@ describe("properties over seeded random NLHE hands", () => {
                 ? { type: "ACTION", seat: p.seat, action: p.action, amount: p.amount }
                 : { type: "ACTION", seat: p.seat, action: p.action as "FOLD" | "CHECK" | "CALL" };
             const res = apply(state, input);
+            if (!res.ok) throw new Error(`replay rejected ${res.error.code}`);
+            state = res.state;
+          } else if (e.type === "STREET_DEALT" && (e.payload as { board: number }).board === 1 && state.status === "RUNOUT") {
+            // A paced runout: each street (all boards at once) came from one RUNOUT_NEXT.
+            const res = apply(state, { type: "RUNOUT_NEXT" });
             if (!res.ok) throw new Error(`replay rejected ${res.error.code}`);
             state = res.state;
           } else if (e.type === "HAND_CLOSED") {

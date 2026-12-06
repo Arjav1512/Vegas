@@ -6,7 +6,7 @@
 
 ## Behaviour and states
 
-- Explanation, paste another link, Create your own table, the attempted URL in mono.
+- Explanation, paste another link, Create your own table, the attempted URL as a labelled caption: 'You tried' (13/18 `text3`) then the address in `text2` (was bare mono text that read like stray debug output; second-review finding 8).
 
 ## Base layout
 

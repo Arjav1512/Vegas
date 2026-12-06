@@ -352,7 +352,8 @@ export interface HandResultView {
 export interface HandPublicView {
   readonly variant: string;
   readonly street: "PREFLOP" | "FLOP" | "TURN" | "RIVER";
-  readonly status: "BETTING" | "RIT_DECISION" | "DISCARD" | "POST_HAND" | "CLOSED";
+  /** RUNOUT: betting is closed and the server deals the rest of the board one street every RUNOUT_PAUSE_MS. */
+  readonly status: "BETTING" | "RIT_DECISION" | "DISCARD" | "RUNOUT" | "POST_HAND" | "CLOSED";
   readonly button: number;
   readonly sbSeat: number;
   readonly bbSeat: number;
@@ -402,6 +403,12 @@ export interface LegalView {
   readonly allInTo: number;
   readonly presets: readonly { readonly label: string; readonly amount: number }[];
 }
+
+/**
+ * The pause before each street of an all-in runout (flop, turn, river), so every player sees each card at the same
+ * moment, like a dealer. Matches the runoutPause motion token (docs/design-system/tokens.json).
+ */
+export const RUNOUT_PAUSE_MS = 1000;
 
 export type SitOutReason = "self" | "host" | "timeouts";
 
@@ -473,6 +480,13 @@ export interface TableView {
      * twice in a row. Null while you are playing. Optional (added after protocol 1; older servers omit it).
      */
     readonly sitOutReason?: SitOutReason | null;
+    /**
+     * The five cards that make your own made hand, one entry per board (null for a board with fewer than three
+     * cards), sent with handLabel and under the same rule (amended INV-8: your own cards and the public board, your
+     * own frame only, host setting on, not folded). The client highlights them on the board and in your hand.
+     * Optional (added after protocol 1; older servers omit it).
+     */
+    readonly handBest?: readonly (readonly string[] | null)[] | null;
     /** You may show cards from the hand that just ended. */
     readonly canShow: boolean;
     /** You may ask for the rabbit hunt on the hand that just ended. */

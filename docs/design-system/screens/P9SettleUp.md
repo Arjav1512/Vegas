@@ -6,7 +6,7 @@
 
 ## Behaviour and states
 
-- Greedy minimum transfers (8 here). Mark paid per row (NEW). Copy summary (NEW), Export CSV.
+- Greedy minimum transfers (8 here). Mark paid per row (NEW). Copy summary (NEW), Download CSV.
 
 ## New functionality
 
@@ -49,7 +49,7 @@ _Ledger, Settle up · desktop_
 | toggle:off | Mark paid | 1333 | 575 | 83 | 32 |
 | console |  | 120 | 628 | 1200 | 248 |
 | button:secondary | Copy summary | 1025 | 839 | 192 | 44 |
-| button:secondary | Export CSV | 1225 | 839 | 192 | 44 |
+| button:secondary | Download CSV | 1225 | 839 | 192 | 44 |
 
 ## Phone · 390x844 · `P9SettleUpPhone`
 

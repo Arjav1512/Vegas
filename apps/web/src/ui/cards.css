@@ -17,7 +17,8 @@
   transition:
     transform var(--t-m) var(--ease-standard),
     opacity var(--t-m) var(--ease-standard),
-    box-shadow var(--t-m) var(--ease-standard);
+    box-shadow var(--t-m) var(--ease-standard),
+    filter var(--t-m) var(--ease-standard);
 }
 .c-card[data-suit="s"] {
   color: var(--suit-spades);
@@ -120,8 +121,17 @@
 .c-card.is-used {
   outline: var(--border-strong) solid var(--accent);
 }
+/* In your best hand during play (playing-card.md): the lifted state plus a second accent ring 2 px out. */
+.c-card.is-best {
+  transform: translateY(var(--lift, calc(-1 * var(--space-4))));
+  box-shadow: var(--shadow-card-lift);
+  outline: var(--border-strong) solid var(--accent);
+  outline-offset: var(--space-1);
+}
+/* Not in the winning hand: a solid card, darkened, rather than see-through over the felt (second-review finding 1). */
 .c-card.is-unused {
-  opacity: 0.32;
+  filter: brightness(0.42) saturate(0.55);
+  box-shadow: none;
 }
 .c-card.is-rabbit {
   opacity: 0.55;
@@ -343,4 +353,22 @@
 }
 [data-motion="off"] .c-trail {
   display: none;
+}
+
+/* The card back shown while a card turns face up (#1, #5; lib/motion.ts). Invisible at rest. */
+.c-card__cover {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: var(--border-medium) solid var(--card-back-border);
+  background:
+    repeating-linear-gradient(45deg, transparent 0 6px, var(--color-card-back-stripe) 6px 9px),
+    var(--card-back);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* #5 Reduced motion at a live table: the winning cards keep their outline but do not lift. */
+[data-motion="off"] [data-live] .c-card.is-lifted {
+  transform: none;
 }

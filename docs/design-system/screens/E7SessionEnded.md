@@ -6,7 +6,7 @@
 
 ## Behaviour and states
 
-- Final standings with nets; settle-up with Mark paid (NEW), Copy summary (NEW), CSV; 'Shuffles are now verifiable' + Verify a hand (NEW); Start a new table with these settings (NEW); guest sign-in line (NEW, DEFERRED).
+- Final standings with nets; settle-up with Mark paid (NEW), Copy summary (NEW), CSV; 'Shuffles are now verifiable' + Verify a hand (NEW); New table, same settings (NEW); guest sign-in line (NEW, DEFERRED).
 
 ## Base layout
 
@@ -31,7 +31,7 @@ _Session ended, results · desktop_
 | button:secondary | Copy summary | 765 | 660 | 261 | 44 |
 | button:secondary | Download CSV | 1034 | 660 | 261 | 44 |
 | button:secondary | Verify a hand | 1183 | 750 | 128 | 40 |
-| button:primary | Start a new table with these settings | 1022 | 812 | 298 | 52 |
+| button:primary | New table, same settings | 1022 | 812 | 298 | 52 |
 
 ## Phone · 390x844 · `E7SessionEndedPhone`
 

@@ -22,7 +22,7 @@ export function resolvePreAction(pre: PreAction | null, legal: LegalView): Actio
 
 /**
  * Keeps or drops a pending pre-action when the table changes: all reset on a new street or hand; "Check" and
- * "Call 20" are dropped as soon as someone bets or raises (you now face a different decision); "Check / Fold"
+ * "Call 20" are dropped as soon as someone bets or raises (you now face a different decision); "Check/Fold"
  * and "Call any" persist.
  */
 export function keepPreAction(pre: PreAction | null, before: { key: string; currentBet: number }, after: { key: string; currentBet: number }): PreAction | null {
@@ -44,8 +44,9 @@ export const PRE_ACTION_RULES: Readonly<Record<PreAction, string>> = {
 };
 
 /**
- * The three pre-action toggles, in the same slots as Fold, Call and Raise. No bet facing: Check / Fold (F), Check (K),
- * Call any (C). Facing a bet: Fold (F), Call N (C), Call any (A).
+ * The three pre-action toggles, in the same slots as Fold, Call and Raise. No bet facing: Check/Fold (F), Check (K),
+ * Call any (A). Facing a bet: Fold (F), Call N (C), Call any (A). C always calls a specific amount; A always means
+ * "Call any" (owner, 2026-12-05).
  */
 export function preActionOptions(toCall: number): Array<{ id: PreAction; label: string; key: string; rule: string }> {
   const opts: Array<[PreAction, string, string]> =
@@ -56,9 +57,9 @@ export function preActionOptions(toCall: number): Array<{ id: PreAction; label: 
           ["callAny", "Call any", "A"],
         ]
       : [
-          ["checkFold", "Check / Fold", "F"],
+          ["checkFold", "Check/Fold", "F"],
           ["check", "Check", "K"],
-          ["callAny", "Call any", "C"],
+          ["callAny", "Call any", "A"],
         ];
   return opts.map(([id, label, key]) => ({ id, label, key, rule: PRE_ACTION_RULES[id] }));
 }
@@ -69,7 +70,10 @@ export function preActionForKey(key: string, toCall: number): PreAction | null {
   return preActionOptions(toCall).find((o) => o.key.toLowerCase() === k)?.id ?? null;
 }
 
-/** Your turn: F fold, C check or call (K also checks), R raise (focus moves to the amount), Enter confirm, Esc cancel. */
+/**
+ * Your turn: F fold, K check, C call, R bet or raise (focus moves to the amount), Enter confirm, Esc cancel.
+ * K is the only key that checks; C only ever calls, so it does nothing when there is nothing to call.
+ */
 export function shortcutFor(key: string, legal: LegalView, raiseOpen: boolean): ShortcutCommand | null {
   const k = key.length === 1 ? key.toLowerCase() : key;
   if (raiseOpen) {
@@ -79,7 +83,7 @@ export function shortcutFor(key: string, legal: LegalView, raiseOpen: boolean): 
   }
   if (k === "f") return "FOLD";
   if (k === "k" && legal.canCheck) return "CHECK";
-  if (k === "c") return legal.canCheck ? "CHECK" : "CALL";
+  if (k === "c" && !legal.canCheck) return "CALL";
   if (k === "r" && legal.raise) return "OPEN_RAISE";
   return null;
 }

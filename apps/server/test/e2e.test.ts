@@ -3,6 +3,7 @@
  * sit with different stacks, hand 1 goes to showdown, hand 2 is a three-way all-in with a side pot, and one
  * player refreshes mid-hand. Decks are stacked through the engine's real shuffle (test-only RNG).
  */
+import { RUNOUT_PAUSE_MS } from "@vegas/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { rngForDecks, stackedDeck } from "../../../packages/engine/test-support/decks";
 import { seededRng } from "../../../packages/engine/test-support/seeded-rng";
@@ -88,6 +89,7 @@ describe("full session end to end", () => {
     expect(ana.latest!.seats.map((s) => s.player?.stack ?? null)).toEqual([196, null, 58, null, 123, null]);
     expect(ana.latest!.hand!.button).toBe(3);
 
+    const hand2From = new Map<TestClient, number>(all.map((c) => [c, c.frames.length]));
     // Ben shoves 58, Cat shoves 124.
     await ben.act("ALL_IN");
     await sync(all);
@@ -107,6 +109,25 @@ describe("full session end to end", () => {
     const legal = (await actorReady(all)).latest!.legal!;
     expect(legal.callAmount).toBe(122); // 124 minus her 2 big blind
     await ana2.act("CALL");
+
+    // Paced runout: betting is closed, nothing is dealt yet; the flop, turn and river come one every RUNOUT_PAUSE_MS,
+    // the same moment for everyone, and no frame to any client ever holds a board card before its street.
+    const board = ["2s", "7c", "Kd", "3h", "4c"];
+    // Frames since hand 2 began (hand 1's hole cards included a king of diamonds); Ana's new connection started then.
+    const leaked = (from: number) =>
+      all.some((c) => c.frames.slice(hand2From.get(c) ?? 0).some((f) => board.slice(from).some((card) => JSON.stringify(f).includes(`"${card}"`))));
+    await allUntil(all, (v) => v.hand?.status === "RUNOUT", "runout");
+    for (const c of all) expect(c.latest!.hand!.boards[0]).toEqual([]);
+    expect(leaked(0)).toBe(false);
+    for (const n of [3, 4, 5]) {
+      srv.time.advance(RUNOUT_PAUSE_MS - 1);
+      await sync(all);
+      for (const c of all) expect(c.latest!.hand!.boards[0]).toHaveLength(n === 3 ? 0 : n - 1);
+      srv.time.advance(1);
+      await allUntil(all, (v) => (v.hand?.boards[0]?.length ?? 0) === n, `board ${n}`);
+      for (const c of all) expect(c.latest!.hand!.boards[0]).toEqual(board.slice(0, n));
+      if (n < 5) expect(leaked(n)).toBe(false);
+    }
 
     await allUntil(all, (v) => v.hand?.status === "POST_HAND", "hand 2 settled");
     const r2 = ana2.latest!.hand!.result!;

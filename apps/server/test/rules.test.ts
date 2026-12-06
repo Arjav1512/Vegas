@@ -1,4 +1,5 @@
 // Step 3: every table setting changes the game (game-rules.md §3, §3.1, §15, §16; PRD HOME-001…005, HOST-004, HOST-010).
+import { RUNOUT_PAUSE_MS } from "@vegas/protocol";
 import type { ChatMessage, TableView } from "@vegas/protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import { rngForDecks, stackedDeck } from "../../../packages/engine/test-support/decks";
@@ -146,6 +147,9 @@ describe("run it twice (live votes, 10 s, asked every time)", () => {
     await host.intent({ type: "RIT_VOTE", handNumber: h, vote: true });
     await ben.until(() => ben.latest!.rit!.votes.some((v) => v.seat === 1 && v.vote === true), "vote shows live");
     await ben.intent({ type: "RIT_VOTE", handNumber: h, vote: true });
+    // The runout waits for the decision, then deals run 1 and run 2 one street per pause.
+    await allUntil(all, (v) => v.hand!.status === "RUNOUT", "runout after the vote");
+    for (let street = 0; street < 6; street++) srv.time.advance(RUNOUT_PAUSE_MS);
     await allUntil(all, (v) => v.hand!.status === "POST_HAND", "ran out");
     expect(host.latest!.hand!.secondRun).not.toBeNull();
     expect(host.latest!.hand!.result!.runs).toBe(2);
@@ -156,6 +160,8 @@ describe("run it twice (live votes, 10 s, asked every time)", () => {
     const { host, all } = await allIn({ runItTwice: true });
     await host.intent({ type: "RIT_VOTE", handNumber: host.latest!.handNumber, vote: true });
     srv.time.advance(10_000);
+    await allUntil(all, (v) => v.hand!.status === "RUNOUT", "one run");
+    for (let street = 0; street < 3; street++) srv.time.advance(RUNOUT_PAUSE_MS);
     await allUntil(all, (v) => v.hand!.status === "POST_HAND", "timed out");
     expect(host.latest!.hand!.result!.runs).toBe(1);
   });

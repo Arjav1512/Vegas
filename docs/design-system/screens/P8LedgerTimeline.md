@@ -44,7 +44,7 @@ _Ledger, Timeline · desktop_
 | seat | Nina, 188, seated | 30 | 468 | 128 | 98 |
 | seat | Ollie, 87, seated | 1282 | 468 | 128 | 98 |
 | console |  | 120 | 628 | 1200 | 248 |
-| button:secondary | Export CSV | 1025 | 839 | 391 | 44 |
+| button:secondary | Download CSV | 1025 | 839 | 391 | 44 |
 
 ## Phone · 390x844 · `P8LedgerTimelinePhone`
 
@@ -72,4 +72,4 @@ _Ledger, Timeline · phone_
 | seat-plate | Nina, 188, seated | 10 | 274 | 80 | 72 |
 | seat-plate | Ollie, 87, seated | 300 | 274 | 80 | 72 |
 | console |  | 8 | 490 | 374 | 330 |
-| button:secondary | Export CSV | 16 | 771 | 358 | 52 |
+| button:secondary | Download CSV | 16 | 771 | 358 | 52 |

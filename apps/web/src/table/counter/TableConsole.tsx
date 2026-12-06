@@ -5,19 +5,21 @@ import { usePushToast } from "../toasts";
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { anchorSeat, type Frame } from "../../game/seating";
-import { consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, discardProgress, heroRunHands, jackpotShare, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, sitOutText, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
+import { bestBadges, bestCards, consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, discardProgress, heroRunHands, jackpotShare, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, sitOutText, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
 import { clampAmount } from "../../lib/amount";
 import { copyText } from "../../lib/clipboard";
 import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor, type PreAction } from "../../lib/preActions";
 import { usePrefs } from "../../lib/prefs";
 import { invitePath } from "../../lib/session";
 import { Button, Field, IconButton, Kbd, cx } from "../../ui/controls";
-import { ActionSlot, Console, ConsoleFootnote, ConsoleStatus, HandPanel, PreActions, RaiseSizing, TimeBankButton, TurnActions, YouBlock, type ActionPanelProps } from "../../ui/console";
+import { ActionButton, Console, ConsoleFootnote, ConsoleStatus, HandPanel, PreActions, RaiseSizing, TimeBankButton, TurnActions, YouBlock, type ActionPanelProps } from "../../ui/console";
 import { Avatar, VoteRing } from "../../ui/table";
 import { PlayingCard, SuitGlyph } from "../../ui/cards";
 import { cardLabel } from "../../lib/cards";
 import { Icon } from "../../ui/Icon";
 import type { useTableSocket } from "../useTableSocket";
+import { useMotionPlan } from "../motionPlan";
+import { CountingNumber } from "./CountingNumber";
 
 type Send = ReturnType<typeof useTableSocket>["send"];
 type Act = (action: "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN", amount?: number) => void;
@@ -81,8 +83,17 @@ function Shell({ p, cols, timer }: { p: TableConsoleProps; cols: Columns; timer?
   );
 }
 
+/** #4 Your stack counts up as your award chips land. */
+function HeroStack({ seat, stack }: { readonly seat: number | null; readonly stack: number }) {
+  const mp = useMotionPlan();
+  const won = mp?.plan.awards.filter((a) => a.seat === seat) ?? [];
+  if (!mp || won.length === 0) return <>{stack}</>;
+  const amount = won.reduce((a, w) => a + w.amount, 0);
+  return <CountingNumber value={String(stack)} count={{ from: stack - amount, delayMs: won[0]!.at, durationMs: won[0]!.duration, key: mp.key }} />;
+}
+
 function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label: string; sub: string } | { runs: { name: string; hand: string }[] }): ReactNode {
-  const { cards, folded, lifted } = heroCards(view);
+  const { cards, folded, lifted, best } = heroCards(view);
   const stack = view.seats.find((s) => s.seat === view.you.seat)?.player?.stack ?? 0;
   if (cards.length === 0) return null;
   const label = view.you.handLabel ?? undefined;
@@ -91,8 +102,11 @@ function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label:
   const dbo = boards && view.hand?.result && !view.hand.secondRun ? runRows(view) : [];
   const won2 = dbo.length ? boards!.map((_, i) => Boolean(dbo.find((r) => r.board === i + 1)?.youWon)) : undefined;
   const phoneWon = won2 && phone ? boards!.map((b, i) => (won2[i] ? `B${i + 1} · ${b.split(", ")[0]}` : null)).filter(Boolean).join(" · ") : "";
-  const states: Record<number, "lifted"> = {};
+  const states: Record<number, "lifted" | "best"> = {};
   for (const i of lifted) states[i] = "lifted";
+  for (const i of best) states[i] = "best";
+  // During play, your made hand reads as ranking badges with your best five highlighted (option B, 2026-12-06).
+  const live = Boolean(label && !over && !folded && view.hand && !view.hand.result && bestCards(view));
   const won = heroWon(view);
   // After a showdown: "Pair of kings" over "Ace kicker" (H1).
   const kicker = seatKicker(view, view.you.seat);
@@ -100,7 +114,7 @@ function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label:
   const share = view.you.seat !== null && jackpotShare(view, view.you.seat).as === "table" ? "Table share" : undefined;
   return (
     <div data-testid="hero-cards" className="t-hand">
-      <HandPanel phone={phone} cards={cards} stack={stack} {...(over ? over : folded && share ? { sub: share } : phoneWon ? { label: phoneWon } : boards || !label ? {} : sub !== undefined ? { label, sub } : kicker && !label.includes(", ") ? { label, sub: kicker } : phone || cards.length > 3 ? { label } : splitHandLabel(label))} boards={phoneWon ? undefined : boards} boardsWon={won2} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
+      <HandPanel phone={phone} cards={cards} stack={stack} stackNode={<HeroStack seat={view.you.seat} stack={stack} />} best={live ? bestBadges(label!) : undefined} {...(over ? over : folded && share ? { sub: share } : phoneWon ? { label: phoneWon } : boards || !label ? {} : sub !== undefined ? { label, sub } : kicker && !label.includes(", ") ? { label, sub: kicker } : phone || cards.length > 3 ? { label } : splitHandLabel(label))} boards={phoneWon ? undefined : boards} boardsWon={won2} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
     </div>
   );
 }
@@ -115,7 +129,8 @@ function ConsoleContent(p: StateProps & { mode: ReturnType<typeof consoleMode> }
       return <PreActionConsole {...p} />;
     case "folded":
     case "all-in":
-      return <WaitingConsole {...p} kicker={mode === "folded" ? "Folded" : "All in"} />;
+      // A runout (betting closed) also lands here: the player who covered the all-in is waiting, not all in.
+      return <WaitingConsole {...p} kicker={mode === "folded" ? "Folded" : view.hand?.seats.find((h) => h.seat === view.you.seat)?.allIn ? "All in" : "Waiting"} />;
     case "after-hand":
       return <AfterHandConsole {...p} />;
     case "rit-vote":
@@ -133,12 +148,8 @@ function ConsoleContent(p: StateProps & { mode: ReturnType<typeof consoleMode> }
             left: <YouBlock avatar={<Avatar name={view.you.nickname} size={72} variant="away" />} who="You" stack={stackOf(view)} note="Sitting out" tone="warning" />,
             mid: <ConsoleStatus kicker="Away" title="You're sitting out" line={sitOutText(view.you.sitOutReason, false)} />,
             right: (
-              <div className="t-col-pad">
-                <Button size="hero120" variant="primary" block onClick={() => void p.send({ type: "SIT_IN" })} aria-keyshortcuts="Enter">
-                  <span className="t-stack-center">
-                    Sit back in <Kbd>Enter</Kbd>
-                  </span>
-                </Button>
+              <div className="t-col-pad t-col-pad--act">
+                <ActionButton tone="strong" label="Sit back in" hint="Enter" onClick={() => void p.send({ type: "SIT_IN" })} />
                 <ConsoleFootnote>You'll be dealt in from the next hand.</ConsoleFootnote>
               </div>
             ),
@@ -265,9 +276,7 @@ function SittingOutPhone(p: TableConsoleProps) {
       </div>
       <div className="t-phone-action">
         <p className="c-footnote t-phone-footnote">Dealt in from the next hand</p>
-        <Button size="xl" variant="primary" block onClick={() => void p.send({ type: "SIT_IN" })}>
-          Sit back in
-        </Button>
+        <ActionButton tone="strong" phone label="Sit back in" hint="Enter" onClick={() => void p.send({ type: "SIT_IN" })} />
       </div>
     </>
   );
@@ -563,7 +572,8 @@ function AfterHandConsole(p: StateProps) {
   ) : null;
   const time = left !== null ? <span className="t-next__time num">{mmss(left)}</span> : null;
   const next = time ? (
-    <div className={phone || rabbitState ? "t-next t-next--phone" : "t-next"}>
+    // One style everywhere (Taste finding 8): the label left, the time right, on one row under the buttons.
+    <div className="t-next">
       <span className="c-status__kicker">Next hand</span>
       {time}
     </div>
@@ -682,8 +692,8 @@ function AfterHandConsole(p: StateProps) {
                 ))}
               </ul>
               <div className="t-phone-after t-phone-after--runs">
-                {next}
                 {sitOut}
+                {next}
               </div>
             </>
           ) : rabbitState ? (
@@ -704,9 +714,9 @@ function AfterHandConsole(p: StateProps) {
               {/* H10 phone: the high-hand notice covers the console bottom, so the result moves up and Sit out gives way. */}
               <div className={cx("t-phone-status t-phone-status--result", high && "t-phone-status--high")}>{status}</div>
               <div className={cx("t-phone-after", high && "t-phone-after--high")}>
-                {next}
                 {showBtn}
                 {!high && sitOut}
+                {next}
               </div>
             </>
           ),
@@ -729,9 +739,9 @@ function AfterHandConsole(p: StateProps) {
         ) : (
           // SPEC-GAP: "Show cards" after a showdown (cards mucked) is not drawn; the H5 button sits above Sit out.
           <div className="t-col-pad t-after">
-            {next}
             {showBtn}
             {sitOut}
+            {next}
           </div>
         ),
       }}
@@ -777,13 +787,13 @@ function RitVoteConsole(p: StateProps) {
     <div role="group" aria-label="Run it twice vote" className={phone ? "t-rit-buttons t-rit-buttons--phone" : "t-rit-buttons"}>
       {phone ? (
         <>
-          <ActionSlot variant="secondary" label="Once" hint="1" phone onClick={() => vote(false)} disabled={!canVote} />
-          <ActionSlot variant="primary" label="Twice" hint="2" phone onClick={() => vote(true)} disabled={!canVote} />
+          <ActionButton tone="accent" label="Once" hint="1" phone onClick={() => vote(false)} disabled={!canVote} />
+          <ActionButton tone="strong" label="Twice" hint="2" phone onClick={() => vote(true)} disabled={!canVote} />
         </>
       ) : (
         <>
-          <ActionSlot variant="primary" label="Run it twice" hint="2" onClick={() => vote(true)} disabled={!canVote} />
-          <ActionSlot variant="secondary" label="Run it once" hint="1" onClick={() => vote(false)} disabled={!canVote} />
+          <ActionButton tone="strong" label="Run it twice" hint="2" onClick={() => vote(true)} disabled={!canVote} />
+          <ActionButton tone="accent" label="Run it once" hint="1" onClick={() => vote(false)} disabled={!canVote} />
         </>
       )}
     </div>
@@ -808,7 +818,7 @@ function RitVoteConsole(p: StateProps) {
                 </p>
               </div>
               {buttons}
-              <p className="t-rit__foot">No answer in 10 seconds counts as once</p>
+              <p className="t-rit__foot">No answer in 10 seconds counts as once.</p>
             </>
           ),
         }}
@@ -921,10 +931,7 @@ function DiscardConsole(p: StateProps) {
   );
   // SPEC-GAP: after you discard and others are still choosing is not drawn: the button is replaced by the status.
   const button = pending ? (
-    <Button variant="primary" size={phone ? "xl" : "hero120"} block onClick={discard} disabled={!picked} aria-label={picked ? `Discard ${cardLabel(picked)}` : "Discard"} aria-keyshortcuts="D" className="t-discard__go">
-      <span className="t-discard__label">{label}</span>
-      {!phone && <Kbd decorative>D</Kbd>}
-    </Button>
+    <ActionButton tone="strong" phone={phone} label={<span className="t-discard__label">{label}</span>} hint="D" onClick={discard} disabled={!picked} ariaLabel={picked ? `Discard ${cardLabel(picked)}` : "Discard"} className="t-discard__go" />
   ) : null;
   const title = pending ? "Discard one card" : "Waiting for the others to discard";
   if (phone) {
@@ -972,7 +979,7 @@ function DiscardConsole(p: StateProps) {
           />
         ),
         right: (
-          <div className="t-col-pad">
+          <div className="t-col-pad t-col-pad--act">
             {button}
             {pending && (
               <ConsoleFootnote>
@@ -1026,6 +1033,7 @@ function InviteLink({ view, phone }: { view: TableView; phone: boolean }) {
     <Field
       label="Invite link"
       hideLabel
+      className="t-invite"
       icon="link"
       mono
       readOnly
@@ -1053,8 +1061,8 @@ function WaitingRoomConsole(p: StateProps) {
   const foot = `${seated} seated · needs 2 to start`;
   if (view.you.canManage) {
     const start = (
-      <Button size={phone ? "hero64" : "hero96"} variant="primary" block disabled={!view.canStart} onClick={() => void send({ type: "START" })}>
-        <span className={phone ? "t-row-center" : "t-stack-center"}>
+      <Button size={phone ? "hero64" : "hero96"} variant="primary" block disabled={!view.canStart} onClick={() => void send({ type: "START" })} className="t-start">
+        <span className="t-row-center">
           <Icon name="play" size={18} />
           Start game
         </span>

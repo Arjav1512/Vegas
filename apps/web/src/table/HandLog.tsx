@@ -1,7 +1,7 @@
 // Hand log (docs/design-system/screens/P10HandLogOff.md, P10HandLogOn.md): with the live log off, a note (and, for
 // the host, "Turn on in settings"); with it on, the current hand by street with a LIVE marker. Finished hands are
 // always listed, with "Verifiable when the session ends" (Verify ships later). Desktop: a float panel at the right
-// (docked at >= 1656 px, NEW); phone: a sheet. "Download finished hands" is deferred, so it shows disabled.
+// (docked at >= 1656 px, NEW); phone: a sheet. "Download hands" is deferred, so it shows disabled.
 import type { LedgerView, LogLine, TableView } from "@vegas/protocol";
 import { useEffect } from "react";
 import type { Frame } from "../game/seating";
@@ -91,7 +91,7 @@ export function HandLog({ view, lines, ledger, frame, docked, onClose, onSetting
         </section>
       )}
       <SectionHeader>Finished hands</SectionHeader>
-      {finished.length === 0 && <p className="t-settings__note">No finished hands yet.</p>}
+      {finished.length === 0 && <EmptyState icon="log" title="No finished hands yet" body="Each hand is listed here when it ends." />}
       {finished.map((h, i) =>
         i === 0 ? (
           <section key={h.handNumber} className="t-log__hand" aria-label={`Hand ${h.handNumber}`}>
@@ -123,10 +123,10 @@ export function HandLog({ view, lines, ledger, frame, docked, onClose, onSetting
       )}
     </div>
   );
-  // Download finished hands: DEFERRED (NEW-FUNCTIONALITY.md), shown disabled.
+  // Download hands: DEFERRED (NEW-FUNCTIONALITY.md), shown disabled.
   const footer = (
     <Button icon="download" size="l" block disabled title="Coming later">
-      {live ? "Download all hands" : "Download finished hands"}
+      Download hands
     </Button>
   );
   if (collapsed) return <PanelRail icon="log" label="Hand log" onExpand={expand} style={{ position: "fixed", right: 12, top: 72 }} />;

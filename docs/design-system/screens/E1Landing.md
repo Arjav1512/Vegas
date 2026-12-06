@@ -44,7 +44,7 @@ _Landing · desktop_
 | console |  | 749 | 430 | 576 | 119 |
 | hand | Your cards | 763 | 443 | 105 | 70 |
 | group | Pre-actions | 1150 | 443 | 161 | 58 |
-| toggle:on | Check / Fold F | 1150 | 443 | 51 | 58 |
+| toggle:on | Check/Fold F | 1150 | 443 | 51 | 58 |
 | toggle:off | Check K | 1205 | 443 | 51 | 58 |
 | toggle:off | Call any C | 1260 | 443 | 51 | 58 |
 | button:secondary | Join | 475 | 489 | 65 | 52 |
@@ -79,6 +79,6 @@ _Landing · phone_
 | console |  | 50 | 632 | 292 | 60 |
 | hand | Your cards | 57 | 638 | 53 | 35 |
 | group | Pre-actions | 254 | 638 | 82 | 29 |
-| toggle:on | Check / Fold F | 254 | 638 | 26 | 29 |
+| toggle:on | Check/Fold F | 254 | 638 | 26 | 29 |
 | toggle:off | Check K | 281 | 638 | 26 | 29 |
 | toggle:off | Call any C | 309 | 638 | 26 | 29 |

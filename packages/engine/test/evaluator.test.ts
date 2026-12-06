@@ -175,4 +175,20 @@ describe("madeHandName (own hand label, amended INV-8: made hand only, never dra
   it("follows the Omaha two-plus-three rule", () => {
     expect(madeHandName("EXACTLY_TWO_PLUS_THREE", h("Ac Ad Kc Kd"), h("5c 6d 7h 8s 9c"))).toBe("Pair of aces");
   });
+  it("names the made hand, never a board-relative term like 'Top pair' (RQ-65)", () => {
+    // The V1 frame: A K Q J on K 9 4 pairs the board's king; Hold'em A K on the same flop too.
+    expect(madeHandName("EXACTLY_TWO_PLUS_THREE", h("Ah Kc Qh Jd"), h("Kh 9s 4d"))).toBe("Pair of kings");
+    expect(madeHandName("ANY_FIVE", h("Ah Kc"), h("Kh 9s 4d"))).toBe("Pair of kings");
+    const relative = /\b(top|second|middle|bottom|over|under)[ -]?(pair|two|set)\b|\bnuts?\b/i;
+    fc.assert(
+      fc.property(fc.shuffledSubarray(canonicalDeck(), { minLength: 5, maxLength: 7 }), fc.boolean(), (cards, omaha) => {
+        const hole = omaha ? cards.slice(0, 4) : cards.slice(0, 2);
+        const board = cards.slice(hole.length);
+        if (omaha && board.length < 3) return;
+        const name = madeHandName(omaha ? "EXACTLY_TWO_PLUS_THREE" : "ANY_FIVE", hole, board);
+        expect(name ?? "").not.toMatch(relative);
+      }),
+      { numRuns: 500 },
+    );
+  });
 });

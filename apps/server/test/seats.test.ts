@@ -187,6 +187,31 @@ describe("own hand strength (amended INV-8)", () => {
     }
   });
 
+  it("sends your best five per board, made only of your own cards and the board; none before the flop", async () => {
+    const { host, others } = await table(["Ben"]);
+    await sit(host, 1, 200, host);
+    await sit(others[0]!, 2, 200, host);
+    await host.intent({ type: "START" });
+    const all = [host, ...others];
+    await allUntil(all, (v) => v.handNumber === 1, "hand 1");
+    for (const c of all) expect(c.latest!.you.handBest ?? null).toBeNull();
+    const a = await actorReady(all);
+    await a.act("CALL");
+    await sync(all);
+    const b = await actorReady(all);
+    await b.act("CHECK");
+    await allUntil(all, (v) => v.hand?.street === "FLOP", "flop");
+    for (const c of all) {
+      const v = c.latest!;
+      const mine = v.hand!.seats.find((s) => s.seat === v.you.seat)!.cards!;
+      const best = v.you.handBest!;
+      expect(best).toHaveLength(1);
+      expect(best[0]).toHaveLength(5);
+      // Only your own hole cards and the public board: never a card of anyone else's.
+      for (const card of best[0]!) expect([...mine, ...v.hand!.boards[0]!]).toContain(card);
+    }
+  });
+
   it("is off when the host turns the setting off", async () => {
     const { host, others } = await table(["Ben"]);
     const tableObj = [...(srv.app.registry as unknown as { tables: Map<string, { settings: { showHandStrength: boolean } }> }).tables.values()][0]!;
@@ -197,5 +222,6 @@ describe("own hand strength (amended INV-8)", () => {
     await allUntil([host, ...others], (v) => v.handNumber === 1, "hand 1");
     expect(host.latest!.config.showHandStrength).toBe(false);
     expect(host.latest!.you.handLabel).toBeNull();
+    expect(host.latest!.you.handBest ?? null).toBeNull();
   });
 });

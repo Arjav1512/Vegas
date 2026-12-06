@@ -347,11 +347,10 @@
     display: block;
     padding: var(--space-8) var(--space-8) 140px;
   }
-  /* SPEC-GAP: the phone title measures 26 px; title-m (22) is the nearest type token. */
   .t-create__title {
     margin: 0;
-    font: var(--type-title-m);
-    letter-spacing: var(--type-title-m-tracking);
+    font: var(--type-title-l-phone);
+    letter-spacing: var(--type-title-l-phone-tracking);
   }
   .t-create__variants {
     grid-template-columns: 1fr;
@@ -362,6 +361,11 @@
   }
   .t-create__timing {
     grid-template-columns: 1fr;
+  }
+  /* Keyboard focus never lands under the fixed Create bar: the page scrolls it clear by the bar's 140 px
+     allowance (the same padding the form keeps at its foot; Taste finding 5). */
+  html:has(.t-create__sticky) {
+    scroll-padding-bottom: 140px;
   }
   .t-create__sticky {
     position: fixed;
@@ -429,22 +433,24 @@
   height: var(--border-hairline);
   background: var(--color-line);
 }
+/* "You tried vegas.gg/t/…": a labelled caption, not stray mono text (second-review finding 8). */
 .t-notice-page__url {
   margin: var(--space-8) 0 0;
-  font: var(--type-num-s);
-  font-weight: var(--font-weight-regular);
+  font: var(--type-caption);
   color: var(--color-text3);
+}
+.t-notice-page__url-value {
+  color: var(--color-text2);
 }
 @media (max-width: 999px) {
   .t-notice-page {
     width: auto;
     padding: 80px var(--space-12) 0;
   }
-  /* SPEC-GAP: the phone title measures 26 px; title-m (22) is the nearest type token. */
   .t-notice-page__title {
     margin-top: var(--space-8);
-    font: var(--type-title-m);
-    letter-spacing: var(--type-title-m-tracking);
+    font: var(--type-title-l-phone);
+    letter-spacing: var(--type-title-l-phone-tracking);
   }
 }
 
@@ -581,11 +587,10 @@
   .t-ended__head {
     display: block;
   }
-  /* SPEC-GAP: the phone title measures 26 px; title-m (22) is the nearest type token. */
   .t-ended__title {
     margin-top: var(--space-6);
-    font: var(--type-title-m);
-    letter-spacing: var(--type-title-m-tracking);
+    font: var(--type-title-l-phone);
+    letter-spacing: var(--type-title-l-phone-tracking);
   }
   .t-ended__stats {
     display: grid;

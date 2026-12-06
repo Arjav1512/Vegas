@@ -13,6 +13,7 @@
   "dependencies": {
     "@vegas/engine": "workspace:*",
     "@vegas/protocol": "workspace:*",
+    "gsap": "3.15.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

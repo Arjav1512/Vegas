@@ -63,3 +63,7 @@ _Showdown and winner · phone_
 | console |  | 8 | 490 | 374 | 330 |
 | hand | Your cards | 21 | 505 | 134 | 90 |
 | button:secondary | Sit out next hand | 25 | 741 | 342 | 52 |
+
+## Refinements (owner-approved 2026-12-06)
+
+- The next-hand countdown uses the one style every after-hand screen uses (H5, phone): "NEXT HAND" left, the time right (`num-l`) on one row, under the buttons (Taste finding 8).

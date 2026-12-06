@@ -16,12 +16,13 @@ import {
   type HandState,
 } from "../src/index";
 import { rngForDeck, stackedDeck, stackedRng, type StackSpec } from "../test-support/decks";
-import { act, actEvents, chipTotal, seatOf, stacks, start } from "./helpers";
+import { act, actEvents, chipTotal, runOut, seatOf, stacks, start } from "./helpers";
 
 function input(state: HandState, i: HandInput): { state: HandState; events: { type: string; payload: Record<string, unknown> }[] } {
   const r = apply(state, i);
   if (!r.ok) throw new Error(`${i.type} failed: ${r.error.code} ${r.error.message}`);
-  return { state: r.state, events: r.events as { type: string; payload: Record<string, unknown> }[] };
+  const done = runOut(r.state, [...r.events]);
+  return { state: done.state, events: done.events as { type: string; payload: Record<string, unknown> }[] };
 }
 
 function err(state: HandState, i: HandInput): string {

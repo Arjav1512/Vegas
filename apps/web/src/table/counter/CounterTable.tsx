@@ -2,9 +2,9 @@
 // stage (desktop 1440x900, phone 390x844) and scaled to the window (foundations §3). Presentation only: everything
 // comes from the TableView and the models in game/, and every action goes out through the callbacks.
 import type { TableView } from "@vegas/protocol";
-import type { CSSProperties, ReactNode } from "react";
+import { useRef, type CSSProperties, type ReactNode } from "react";
 import { anchorSeat, betCenter, consoleCenter, seatSlots, slotCenter, type Frame } from "../../game/seating";
-import { bets, boardModel, bountyModel, gameLabel, potModel, seatModel, shortHandName, winnings } from "../../game/tableModel";
+import { bets, boardModel, bountyModel, gameLabel, potModel, seatModel, winnings } from "../../game/tableModel";
 import { LAYOUT } from "../../styles/tokens";
 import { BetChip, Board, ChipTrail } from "../../ui/cards";
 import { Pot, Seat, SeatPlate, TableFelt, type SeatReaction } from "../../ui/table";
@@ -14,6 +14,9 @@ import { PausedCard, ReconnectingBanner } from "../../ui/panels";
 import { TableConsole, type TableConsoleProps } from "./TableConsole";
 import { TableHeader, type TableHeaderProps } from "./TableHeader";
 import type { StageFit } from "./useStage";
+import { useTableMotion } from "./useTableMotion";
+import { CountingNumber } from "./CountingNumber";
+import { useMotionPlan } from "../motionPlan";
 import "./counter.css";
 
 export interface CounterTableProps {
@@ -76,9 +79,13 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
   const result = pot && pot.tone !== "pot";
   const bounty = bountyModel(view);
   const paused = view.paused && view.status !== "RUNNING" && !view.ended;
+  const stageRef = useRef<HTMLDivElement>(null);
+  useTableMotion(stageRef, view.you.seat);
+  const mp = useMotionPlan();
   return (
-    <div className={`t-app t-app--${frame}`} data-testid="table" data-hand={view.handNumber}>
+    <div className={`t-app t-app--${frame}`} data-testid="table" data-hand={view.handNumber} data-live={mp ? "" : undefined}>
       <div
+        ref={stageRef}
         className="t-stage"
         style={{ left: fit.left, top: fit.top, width: phone ? LAYOUT.frame.phone[0] : LAYOUT.frame.desktop[0], height: phone ? LAYOUT.frame.phone[1] : LAYOUT.frame.desktop[1], transform: `scale(${fit.scale})` }}
       >
@@ -86,7 +93,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
         {pot && (
           <div data-testid="pot" className="t-pot" style={result || (phone && double) ? at(L.pot.centerX, phone ? (double ? 216 : bounty ? 221 : 229) : 252, { transform: "translateX(-50%)" }) : at(L.pot.centerX, L.pot.centerY, { transform: "translate(-50%, -50%)" })}>
             {/* H4, H7 phone: with two rows or in a bomb pot the pot label is in the accent colour. */}
-            <Pot phone={phone} label={pot.label} amount={pot.amount} tone={phone && pot.tone === "pot" && (double || view.hand?.bombPot) ? "win" : pot.tone} hand={phone && bounty && pot.hand ? shortHandName(pot.hand) : pot.hand} />
+            <Pot phone={phone} label={pot.label} amount={mp?.plan.collect && pot.tone === "pot" ? <CountingNumber value={pot.amount} count={{ from: mp.plan.collect.from, delayMs: mp.plan.collect.at, durationMs: mp.plan.collect.duration, key: mp.key }} /> : pot.amount} tone={phone && pot.tone === "pot" && (double || view.hand?.bombPot) ? "win" : pot.tone} hand={pot.hand} />
           </div>
         )}
         {!view.started && !view.ended &&
@@ -138,6 +145,13 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
             used: m.used,
             // H8: the phone shows the bounty total only, so folded seats drop their "−5".
             pill: phone && m.state === "folded" ? undefined : m.pill,
+            // #4 the stack counts up as this seat's award chips land.
+            stackNode: (() => {
+              const won = mp?.plan.awards.filter((a) => a.seat === seat) ?? [];
+              if (!mp || won.length === 0) return undefined;
+              const amount = won.reduce((a, w) => a + w.amount, 0);
+              return <CountingNumber value={String(m.stack)} count={{ from: m.stack - amount, delayMs: won[0]!.at, durationMs: won[0]!.duration, key: mp.key }} />;
+            })(),
             reaction: reactions?.get(seat),
             onClick: pick,
             selected: selectedSeat === seat,

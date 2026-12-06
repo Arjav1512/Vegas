@@ -90,7 +90,7 @@ function withoutRequestFields(s: SettingsPatch): SettingsPatch {
 
 const SEED_KEY = "vegas.newtable.v1";
 
-/** E7 "Start a new table with these settings": what the next Create table starts from (this tab only). */
+/** E7 "New table, same settings": what the next Create table starts from (this tab only). */
 interface NewTableSeed {
   readonly form: Omit<TableForm, "hostNickname">;
   readonly hostNickname: string;
@@ -189,7 +189,7 @@ export function CreateTable({ initialName = "" }: { initialName?: string } = {})
       setBusy(false);
     }
   };
-  const nameField = <Field label="Your name" maxLength={20} placeholder="What friends call you" {...field("hostNickname")} />;
+  const nameField = <Field label="Your name" maxLength={20} placeholder="What friends call you" autoComplete="nickname" {...field("hostNickname")} />;
   const create = (label: string) => (
     <Button variant="primary" size="xl" block type="submit" form="create-table" disabled={busy}>
       {label}

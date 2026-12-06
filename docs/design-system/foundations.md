@@ -124,6 +124,7 @@ Families: `font.family.sans` = Geist, `font.family.mono` = Geist Mono (SIL OFL 1
 | `display-l` | sans | 40 / 44 | 600 | -0.03em | Landing h1 phone |
 | `title-xl` | sans | 36 / 40 | 600 | -0.02em | Session ended h1 |
 | `title-l` | sans | 32 / 38 | 600 | -0.02em | Create table h1 desktop |
+| `title-l-phone` | sans | 26 / 32 | 600 | -0.02em | Entry page h1 phone (E2, E5, E7). Derived, pending designer confirmation |
 | `title-m` | sans | 22 / 28 | 600 | -0.01em | Console mid-column title, center notes |
 | `title-s` | sans | 19 / 24 | 600 | -0.01em | Drawer and dialog titles |
 | `title-xs` | sans | 17 / 22 | 600 | 0 | Float panel titles, made-hand label |
@@ -202,8 +203,8 @@ Inside panels: 24px horizontal padding desktop drawers, 16px phone sheets, 20px 
 | seatCenters | `{"2": [94, 496], "3": [191, 318], "4": [367, 183], "5": [597, 109], "6": [843, 109], "7": [1073, 183], "8": [1249, 318], "9": [1346, 496]}` |
 | seatBox | `{"width": 128, "offsetX": -64, "offsetY": -28}` |
 | console | `{"left": 120, "top": 628, "width": 1200, "height": 248, "radius": 20, "columns": {"left": [28, 364], "mid": [420, 780], "right": [836, 1172]}, "dividersX": [392, 808]}` |
-| actionSlots | `{"left": 836, "top": 26, "width": 336, "count": 3, "gap": 8, "height": 120}` |
-| timeBank | `{"left": 836, "top": 166, "width": 336, "height": 52}` |
+| actionSlots | `{"left": 836, "top": 64, "width": 336, "count": 3, "gap": 8, "height": 72}` (was top 26, height 120: the outlined action buttons, owner-approved 2026-12-06, centred on the hole cards; derived, pending designer confirmation) |
+| timeBank | `{"left": 836, "top": 148, "width": 336, "height": 52}` (was top 166: 12 under the action row; derived, pending designer confirmation) |
 | drawer | `{"width": 440}` |
 | float | `{"width": 400, "height": 548, "right": 20, "top": 72}` |
 | docked | `{"width": 360}` |
@@ -356,6 +357,7 @@ Borders: `border.hairline` 1px (default), `border.medium` 1.5px (selected pre-ac
 | `motion.duration.reactionHold` | 2600 |
 | `motion.duration.bannerHold` | 2000 |
 | `motion.duration.rittPause` | 800 |
+| `motion.duration.runoutPause` | 1000 (derived, pending designer confirmation) |
 
 | Easing token | Curve |
 |---|---|
@@ -367,17 +369,21 @@ Borders: `border.hairline` 1px (default), `border.medium` 1.5px (selected pre-ac
 
 Animation speed preference multiplies every duration: Off = reduced-motion behaviour, Normal x1, Fast x0.6. `prefers-reduced-motion: reduce` forces Off. Timers are information, not decoration: their progress always updates.
 
+Table moments are planned from each server snapshot (`lib/cuePlan.ts`) and played by `lib/motion.ts` (GSAP with the token curves, ADR 0004): the board deal and flip, the hole-card deal, bets and the gather with the pot counting up, chips to the winner with the stack counting up, the showdown order, your hand improving, folds, your turn and the dealer button (owner-approved animations 1-9, 2026-12-06). Nothing waits on an animation: buttons are live from the first frame and the server's timers never pause (a Playwright test acts mid-animation).
+
 | Animation | Trigger | Property | Duration (ms) | Easing | Delay / stagger | Reduced motion |
 |---|---|---|---|---|---|---|
 | Deal hole card | hand start | transform translate from dealer button to seat (+ rotate 0) | 260 deal | enter | 60 ms per card, clockwise from small blind | Appear in place, opacity 0→1 120 ms |
 | Your hole cards | deal reaches you | translateY 24→0, opacity 0→1 | 260 | enter | 60 ms between your cards | Opacity 120 ms |
-| Board flop / turn / river | street dealt | rotateY 180→0 (face down to face up), slot fill | 300 flip | standard | flop 90 ms per card | Opacity 120 ms |
+| Board flop / turn / river | street dealt | drops 16 px into its slot (260 deal, enter), then turns face up: narrows to its edge over a card back and widens face up | 260 deal + 300 flip | enter / standard | flop 90 ms per card | Opacity 120 ms |
 | Bet chip to bet spot | bet/call/raise | translate seat → bet pill position, pill amount counts up | 200 m | standard | - | Pill appears |
 | Gather to pot | street ends | bet pills translate to pot centre, pot number counts up | 320 l | standard | 40 ms per seat | Pot updates |
-| Chips to winner | pot awarded | 3 chips translate pot → winner stack along a straight line, ghosts at 30/50/70% | 420 chips | standard | 40 ms per chip; split pots run in parallel | Stack + pill update |
+| Chips to winner | pot awarded | 3 chips translate pot → winner stack along a straight line; the stack counts up over the flight and the +amount pill appears as they land | 420 chips | standard | 40 ms per chip; split pots run in parallel | Stack + pill update |
 | Winning cards lift | showdown result | translateY 0→-12 (board/console), -8 (seat), outline 2px accent | 200 m | standard | after result label, 0 | Outline only |
-| Unused cards dim | showdown result | opacity 1→0.32 | 200 m | standard | with lift | Instant |
-| Fold | player folds | seat opacity 1→0.38; card backs fly to muck (centre) 200 ms | 200 m | exit | - | Opacity only |
+| Unused cards dim | showdown result | darken: filter brightness 1→0.42, saturate 1→0.55 (solid card; second-review finding 1) | 200 m | standard | with lift | Instant |
+| Fold | player folds | seat opacity 1→0.38; card backs fly to muck (centre) 200 ms; your own cards slide down 24 and fade, then settle back dimmed (120) | 200 m | exit | - | Opacity only |
+| Your hand improves | your ranking changes during a hand | the ranking badge settles in from scale 0.96 with its new text; newly highlighted cards lift | 120 s | standard | - | Instant swap |
+| Dealer button | new hand | glides from the last dealer's seat to the new one (to or from your own seat it appears) | 200 m | standard | - | Moves instantly |
 | Timer ring | turn starts | stroke-dasharray 207→0 over action time | = action time | linear | - | Same (information) |
 | Timer warning | <= 5 s left | ring + pill colour accent→warning, pill pulse scale 1→1.06→1 | 200 + 1000 loop | standard | - | Colour change only |
 | Pre-action toggle | tap/press | background + border colour, check icon scale 0.6→1 | 120 s | standard | - | Colour only |
@@ -393,7 +399,8 @@ Animation speed preference multiplies every duration: Off = reduced-motion behav
 | Reaction bubble | reaction received | scale 0.6→1 + opacity; hold; fade | 320 l | spring | hold 2600 | Opacity, no scale |
 | Seat request pending | request open | dashed ring opacity 1→0.5→1 | 1600 loop | standard | - | Static |
 | Reconnecting spinner | disconnected | rotate 360 | 900 loop | linear | - | Static icon |
-| Run it twice second board | after run 1 dealt | run 2 board deals with flip | 300 flip | standard | rittPause 800 after run 1 | Opacity |
+| All-in runout | betting closed, streets to come | the server deals one street at a time (flop together, then turn, then river), each with the board deal and flip; everyone sees each street at the same moment | 260 deal + 300 flip | standard | runoutPause 1000 before each street | Instant reveal with a short fade |
+| Run it twice second board | after run 1 dealt | run 2 board deals with flip | 300 flip | standard | runoutPause 1000 before each street of run 2 | Opacity |
 | Rabbit cards | rabbit hunt | flip at 0.55 opacity with dashed outline | 300 flip | standard | 90 ms between | Opacity |
 | Prize moment (jackpot / high hand) | trigger | dialog scale 0.9→1 + gold glow ring 0→6px | 480 xl | spring | - | Opacity 200 |
 | Reconnect / paused card | state change | opacity + scale 0.96→1; scrim | 200 | enter | - | Opacity |
@@ -448,7 +455,7 @@ Inactive (by design, exempt as inactive UI): folded seats at opacity 0.38, unuse
 
 ### 7.2 Rules
 
-- **Targets:** every interactive element has a 44x44 hit area. Visual sizes below 44 (chips 32, Mark paid 30-32, close in toasts 36, phone tags) extend their hit area with a transparent `::after { inset: -6px }` (or equivalent) without changing layout.
+- **Targets:** every interactive element has a 44x44 hit area. Visual sizes below 44 (chips 32, Mark paid 30-32, close in toasts 36, phone tags) extend their hit area with a transparent `::after { inset: -6px }` (or equivalent) without changing layout. Controls that sit side by side (segmented options and tabs 32-36, switches 26, the entry logo link 28) extend only vertically, to 44, so a hit area never overlaps a neighbour (Taste finding 4, owner-approved 2026-12-06).
 - **Focus:** `:focus-visible` uses `shadow.focus` (2px `bg` gap + 2px theme accent) on every control; never remove outlines without this replacement. Focus order follows visual order: header, table (seats in seat order), console, panels.
 - **Suits:** glyph always present; colour reinforces. Four-colour deck and large index are user preferences.
 - **Colour never alone:** nets carry +/− signs; warning states carry the clock icon; selected toggles carry a check; folded seats carry "folded" in their name; winner seats carry the +amount pill.
@@ -462,9 +469,9 @@ Inactive (by design, exempt as inactive UI): folded seats at opacity 0.38, unuse
 
 | Context | Keys |
 |---|---|
-| Your turn | F fold · C check or call · R raise (focus moves to amount) · Enter confirm raise · Esc cancel raise |
+| Your turn | F fold · K check · C call · R bet or raise (focus moves to amount) · Enter confirm · Esc cancel. K is the only key that checks; C never checks. Pre-actions: A always means "Call any". The middle button's key label follows its label: Check shows K, Call shows C. |
 | Raise amount | ←/→ or −/+ ±1 BB · PageDown/PageUp previous/next preset · Home min · End max (pot in PLO, all-in in NLH) |
-| Pre-actions (no bet) | F Check / Fold · K Check · C Call any |
+| Pre-actions (no bet) | F Check/Fold · K Check · A Call any |
 | Pre-actions (facing bet) | F Fold · C Call N · A Call any |
 | Run it twice vote | 2 twice · 1 once |
 | Pineapple discard | 1 / 2 / 3 select card · D discard |

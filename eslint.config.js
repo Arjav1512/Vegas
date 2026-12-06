@@ -59,7 +59,7 @@ const TEST_FILES = ["**/*.test.ts", "**/*.test.tsx", "**/test/**", "**/test-supp
 
 export default tseslint.config(
   {
-    ignores: ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/.vite/**", "**/e2e-results/**", "**/e2e-report/**", "**/e2e-dist/**"],
+    ignores: ["**/node_modules/**", "**/dist/**", "**/coverage/**", "**/.vite/**", "**/e2e-results/**", "**/e2e-report/**", "**/e2e-dist/**", ".claude/**"],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

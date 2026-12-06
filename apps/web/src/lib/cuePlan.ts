@@ -1,9 +1,11 @@
 /**
  * Turns one snapshot's cues into a timeline: chip and card flights, floating amounts, sounds and appearance
  * delays for newly dealt or revealed cards. Pure (no DOM), so it is unit-tested. Times are in ms at normal speed
- * and then scaled by the personal animation speed (design.md §10).
+ * and then scaled by the personal animation speed (design.md §10). Every duration, stagger and curve is a motion
+ * token (foundations §6); lib/motion.ts plays the plan (ADR 0004).
  */
 import type { TableView } from "@vegas/protocol";
+import { MOTION } from "../styles/tokens";
 import { betPoint, dealerPoint, type Orientation, type Point } from "./layout";
 import type { SoundName } from "./sound";
 
@@ -13,7 +15,17 @@ export interface Flight {
   readonly to: Point;
   readonly at: number;
   readonly duration: number;
+  /** Motion token curve for the travel. */
+  readonly ease: "standard" | "enter" | "exit";
   readonly amount?: number;
+}
+
+/** #4 A pot share landing on a seat: its stack counts up over the flight, then its +amount pill appears. */
+export interface Award {
+  readonly seat: number;
+  readonly amount: number;
+  readonly at: number;
+  readonly duration: number;
 }
 
 export interface FloatLabel {
@@ -35,12 +47,23 @@ export interface Plan {
   readonly winnerAt: number;
   /** Seats that folded in this change (their cards animate away). */
   readonly folds: number[];
+  /** Seats whose cards were revealed at showdown in this change (in seatCardDelays; the others there were dealt). */
+  readonly revealed: number[];
+  /** #3 When the street's bets are gathered into the pot, with the pot shown before and after (it counts up). */
+  readonly collect: { readonly at: number; readonly duration: number; readonly from: number; readonly to: number } | null;
+  /** #4 Pot shares landing on seats. */
+  readonly awards: Award[];
+  /** Animation speed Off (or reduced motion in the system): items run their reduced variants. */
+  readonly reduced: boolean;
   readonly total: number;
 }
 
 export const POT_POINT: Point = { x: 50, y: 36 };
 
-const DUR = { deal: 260, dealGap: 85, chip: 360, collect: 440, card: 160, street: 650, reveal: 380, award: 640 };
+const T = MOTION.duration;
+const ST = MOTION.stagger;
+/** Award chips per pot share (foundations §6: three chips along a straight line). */
+const AWARD_CHIPS = 3;
 
 export { betPoint };
 
@@ -51,6 +74,9 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
   const boardDelays: Record<string, number> = {};
   const seatCardDelays: Record<number, number> = {};
   const folds: number[] = [];
+  const awards: Award[] = [];
+  const revealed: number[] = [];
+  let collect: Plan["collect"] = null;
   let t = 0;
   let winnerAt = 0;
   const hero = next.you.seat;
@@ -66,6 +92,10 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
   const prevBoards = sameHand ? prev!.hand!.boards : [];
   const newCards: string[][] = (next.hand?.boards ?? []).map((b, i) => b.filter((c) => !(prevBoards[i] ?? []).includes(c)));
   const boardCursor = newCards.map(() => 0);
+  // Run it twice: run 2's board, dealt after run 1 (keys "r2:<card>" in boardDelays; run 1's keys are the card).
+  const prevRun2 = sameHand ? (prev!.hand!.secondRun ?? []) : [];
+  const newRun2: string[][] = (next.hand?.secondRun ?? []).map((b, i) => b.filter((c) => !(prevRun2[i] ?? []).includes(c)));
+  const run2Cursor = newRun2.map(() => 0);
   let wonSound = false;
 
   for (const cue of next.cues) {
@@ -76,86 +106,99 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
         const rounds = 2;
         for (let r = 0; r < rounds; r++) {
           order.forEach((s, i) => {
-            const at = t + (r * order.length + i) * DUR.dealGap;
-            flights.push({ kind: "card", from: dealer, to: seatPos(s), at, duration: DUR.deal });
+            const at = t + (r * order.length + i) * ST.dealCard;
+            flights.push({ kind: "card", from: dealer, to: seatPos(s), at, duration: T.deal, ease: "enter" });
             sounds.push({ name: "deal", at });
           });
         }
-        order.forEach((s, i) => (seatCardDelays[s] = t + (order.length + i) * DUR.dealGap + DUR.deal));
-        t += rounds * order.length * DUR.dealGap + DUR.deal;
+        order.forEach((s, i) => (seatCardDelays[s] = t + (order.length + i) * ST.dealCard + T.deal));
+        t += rounds * order.length * ST.dealCard + T.deal;
         break;
       }
       case "BLIND": {
         if (cue.dead) {
-          flights.push({ kind: "chips", from: seatPos(cue.seat), to: POT_POINT, at: t, duration: DUR.chip, amount: cue.amount });
+          flights.push({ kind: "chips", from: seatPos(cue.seat), to: POT_POINT, at: t, duration: T.m, ease: "standard", amount: cue.amount });
         } else {
-          flights.push({ kind: "chips", from: seatPos(cue.seat), to: betPos(cue.seat), at: t, duration: DUR.chip, amount: cue.amount });
+          flights.push({ kind: "chips", from: seatPos(cue.seat), to: betPos(cue.seat), at: t, duration: T.m, ease: "standard", amount: cue.amount });
           bets.set(cue.seat, (bets.get(cue.seat) ?? 0) + cue.amount);
         }
         sounds.push({ name: "chips", at: t });
-        t += 120;
+        t += T.s;
         break;
       }
       case "ACTION": {
         if (cue.action === "FOLD") {
           sounds.push({ name: "fold", at: t });
           folds.push(cue.seat);
+          // #7 An opponent's card backs fly to the centre (the muck); your own cards animate in the console.
+          if (cue.seat !== hero) flights.push({ kind: "card", from: seatPos(cue.seat), to: POT_POINT, at: t, duration: T.m, ease: "exit" });
         }
         else if (cue.action === "CHECK") sounds.push({ name: "check", at: t });
         else {
           const added = cue.action === "CALL" ? (cue.amount ?? 0) : (cue.amount ?? 0) - (bets.get(cue.seat) ?? 0);
           bets.set(cue.seat, cue.action === "CALL" ? (bets.get(cue.seat) ?? 0) + (cue.amount ?? 0) : (cue.amount ?? 0));
-          if (added > 0) flights.push({ kind: "chips", from: seatPos(cue.seat), to: betPos(cue.seat), at: t, duration: DUR.chip, amount: added });
+          if (added > 0) flights.push({ kind: "chips", from: seatPos(cue.seat), to: betPos(cue.seat), at: t, duration: T.m, ease: "standard", amount: added });
           sounds.push({ name: cue.allIn ? "allIn" : cue.action === "RAISE" ? "raise" : "chips", at: t });
         }
-        t += DUR.chip;
+        t += T.m;
         break;
       }
       case "UNCALLED": {
-        flights.push({ kind: "chips", from: betPos(cue.seat), to: seatPos(cue.seat), at: t, duration: DUR.chip, amount: cue.amount });
-        labels.push({ pos: seatPos(cue.seat), text: `+${cue.amount.toLocaleString("en-US")} back`, at: t + DUR.chip, tone: "return" });
+        flights.push({ kind: "chips", from: betPos(cue.seat), to: seatPos(cue.seat), at: t, duration: T.m, ease: "standard", amount: cue.amount });
+        labels.push({ pos: seatPos(cue.seat), text: `+${cue.amount.toLocaleString("en-US")} back`, at: t + T.m, tone: "return" });
         bets.set(cue.seat, Math.max(0, (bets.get(cue.seat) ?? 0) - cue.amount));
         sounds.push({ name: "chips", at: t });
-        t += DUR.chip;
+        t += T.m;
         break;
       }
       case "COLLECT": {
         const moving = [...bets.entries()].filter(([, a]) => a > 0);
-        for (const [s, amount] of moving) flights.push({ kind: "chips", from: betPos(s), to: POT_POINT, at: t, duration: DUR.collect, amount });
+        // #3 The bet pills move to the pot 40 ms apart (stagger.chip) while the pot counts up.
+        moving.forEach(([s, amount], i) => flights.push({ kind: "chips", from: betPos(s), to: POT_POINT, at: t + i * ST.chip, duration: T.l, ease: "standard", amount }));
         if (moving.length > 0) {
           sounds.push({ name: "sweep", at: t });
-          t += DUR.collect;
+          const span = T.l + (moving.length - 1) * ST.chip;
+          collect = { at: t, duration: span, from: sameHand ? potShown(prev!) : 0, to: potShown(next) };
+          t += span;
         }
         bets.clear();
         break;
       }
       case "STREET": {
         const b = cue.board - 1;
-        const cards = (newCards[b] ?? []).slice(boardCursor[b], (boardCursor[b] ?? 0) + cue.count);
-        boardCursor[b] = (boardCursor[b] ?? 0) + cue.count;
+        const second = cue.run === 2;
+        const pool = second ? newRun2 : newCards;
+        const cursor = second ? run2Cursor : boardCursor;
+        const cards = (pool[b] ?? []).slice(cursor[b], (cursor[b] ?? 0) + cue.count);
+        cursor[b] = (cursor[b] ?? 0) + cue.count;
+        // #1 Each card drops in (deal) and turns face up (flip); flop cards 90 ms apart (stagger.flop).
         cards.forEach((c, i) => {
-          boardDelays[c] = t + i * DUR.card;
-          sounds.push({ name: "flip", at: t + i * DUR.card });
+          boardDelays[second ? `r2:${c}` : c] = t + i * ST.flop;
+          sounds.push({ name: "flip", at: t + i * ST.flop + T.deal });
         });
-        t += cards.length * DUR.card + DUR.street;
+        if (cards.length > 0) t += (cards.length - 1) * ST.flop + T.deal + T.flip;
         break;
       }
       case "REVEAL":
+        // #5 Shown cards turn face up (flip).
         seatCardDelays[cue.seat] = t;
+        revealed.push(cue.seat);
         sounds.push({ name: "flip", at: t });
-        t += DUR.reveal;
+        t += T.flip;
         break;
       case "MUCK":
         break;
       case "AWARD": {
         winnerAt = winnerAt || t;
+        // #4 Three chips per share along a straight line, 40 ms apart; split pots run in parallel. The stack counts
+        // up over the flight and the seat's +amount pill appears when the chips land (no floating label).
         for (const share of cue.shares) {
-          flights.push({ kind: "chips", from: POT_POINT, to: seatPos(share.seat), at: t, duration: DUR.award, amount: share.amount });
-          labels.push({ pos: seatPos(share.seat), text: `+${share.amount.toLocaleString("en-US")}`, at: t + DUR.award, tone: "win" });
+          for (let c = 0; c < AWARD_CHIPS; c++) flights.push({ kind: "chips", from: POT_POINT, to: seatPos(share.seat), at: t + c * ST.chip, duration: T.chips, ease: "standard", ...(c === 0 ? { amount: share.amount } : {}) });
+          awards.push({ seat: share.seat, amount: share.amount, at: t, duration: T.chips + (AWARD_CHIPS - 1) * ST.chip });
         }
         if (!wonSound) sounds.push({ name: "win", at: t });
         wonSound = true;
-        t += DUR.award;
+        t += T.chips + (AWARD_CHIPS - 1) * ST.chip;
         break;
       }
     }
@@ -172,8 +215,19 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
     seatCardDelays: Object.fromEntries(Object.entries(seatCardDelays).map(([s, d]) => [Number(s), scale(d)])),
     winnerAt: scale(winnerAt),
     folds,
+    revealed,
+    collect: collect ? { ...collect, at: scale(collect.at), duration: scale(collect.duration) } : null,
+    awards: awards.map((a) => ({ ...a, at: scale(a.at), duration: scale(a.duration) })),
+    reduced: k === 0,
     total: scale(t),
   };
+}
+
+/** The pot as the table shows it during a hand: everything in, less the bets still in front of the seats. */
+function potShown(view: TableView): number {
+  const hand = view.hand;
+  if (!hand) return 0;
+  return Math.max(0, hand.potTotal - hand.seats.reduce((a, s) => a + s.streetContribution, 0));
 }
 
 /** Cards that make each winning hand: winners' best five on the board their portion was won on. */

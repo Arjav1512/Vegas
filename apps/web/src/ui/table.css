@@ -277,8 +277,13 @@
 }
 /* Folded: the seat dims to .38; the dealer button stays readable (S6: Ollie folded, dealer button bright). */
 /* H8: the "−5" bounty pill under a folded seat stays bright. */
-.c-seat--folded > :not(.c-seat__dealer):not(.c-seat__under):not(.c-seat__reaction) {
+.c-seat--folded > :not(.c-seat__dealer):not(.c-seat__under):not(.c-seat__reaction):not(.c-seat__name):not(.c-seat__stack) {
   opacity: 0.38;
+}
+/* Folded: the name and stack stay readable in text3 (6.1:1; Taste finding 3); the avatar and cards dim. */
+.c-seat--folded > .c-seat__name,
+.c-seat--folded > .c-seat__stack {
+  color: var(--color-text3);
 }
 .c-seat--away .c-seat__name,
 .c-seat--away .c-seat__stack {
@@ -409,8 +414,12 @@
   box-shadow: var(--shadow-plate-acting);
 }
 /* A folded player's reaction stays bright (P12). */
-.c-plate--folded > :not(.c-plate__dealer):not(.c-plate__reaction) {
+.c-plate--folded > :not(.c-plate__dealer):not(.c-plate__reaction):not(.c-plate__name):not(.c-plate__stack) {
   opacity: 0.42;
+}
+.c-plate--folded > .c-plate__name,
+.c-plate--folded > .c-plate__stack {
+  color: var(--color-text3);
 }
 .c-plate--away {
   border-style: dashed;

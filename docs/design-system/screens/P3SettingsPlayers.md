@@ -46,12 +46,12 @@ _Game settings, Players tab · desktop_
 | console |  | 120 | 628 | 1200 | 248 |
 | hand | Your cards | 149 | 655 | 218 | 146 |
 | group | Pre-actions | 957 | 655 | 336 | 120 |
-| toggle:on | Check / Fold F | 957 | 655 | 107 | 120 |
+| toggle:on | Check/Fold F | 957 | 655 | 107 | 120 |
 | toggle:off | Check K | 1072 | 655 | 107 | 120 |
 | toggle:off | Call any C | 1186 | 655 | 107 | 120 |
 | segmented/radio | [Everyone] of 2 | 1265 | 706 | 151 | 36 |
 | switch:off |  | 1372 | 771 | 44 | 26 |
-| button:ghost | Discard | 1137 | 839 | 89 | 44 |
+| button:ghost | Reset | 1137 | 839 | 89 | 44 |
 | button:primary | Update on next hand | 1234 | 839 | 182 | 44 |
 
 ## Phone · 390x844 · `P3SettingsPlayersPhone`
@@ -87,9 +87,9 @@ _Game settings, Players tab · phone_
 | button:ghost | Add co-host | 16 | 643 | 116 | 44 |
 | segmented/radio | [Everyone] of 2 | 223 | 739 | 151 | 36 |
 | group | Pre-actions | 21 | 755 | 350 | 56 |
-| toggle:on | Check / Fold | 21 | 755 | 111 | 56 |
+| toggle:on | Check/Fold | 21 | 755 | 111 | 56 |
 | toggle:off | Check | 140 | 755 | 111 | 56 |
 | toggle:off | Call any | 260 | 755 | 111 | 56 |
-| button:secondary | Discard | 16 | 771 | 128 | 52 |
+| button:secondary | Reset | 16 | 771 | 128 | 52 |
 | button:primary | Update on next hand | 152 | 771 | 222 | 52 |
 | switch:off |  | 330 | 804 | 44 | 26 |
