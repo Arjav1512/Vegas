@@ -14,7 +14,7 @@ Fold / Check / Call / Bet / Raise and the pre-actions: one outlined family (owne
 | Tone | Used for | Border | Label | Fill |
 |---|---|---|---|---|
 | danger | Fold | `color.dangerBorderHover` (60 %, clears 3:1) | `color.dangerText` | none |
-| accent | Check, Call N | `theme.accentBorder50` | `theme.accent` | none |
+| accent | Check, Call N | `theme.accent` (was `accentBorder50`, which read weaker than Fold's red; second-review finding 5) | `theme.accent` | none |
 | strong | Bet N, Raise N, All-in N (the most prominent) | `theme.accent`, `border.strong` (2) | `theme.accent` | `theme.accentTint14` |
 | neutral | pre-actions not chosen | `color.text3` (`lineStrong` is only 1.4:1) | `color.text1` | none |
 
@@ -22,7 +22,7 @@ Fold / Check / Call / Bet / Raise and the pre-actions: one outlined family (owne
 
 | State | Spec |
 |---|---|
-| hover | danger: border `color.danger`, fill `color.dangerSurface`; accent, strong: border `theme.accent`, fill `accentTint06` (strong `accentTint18`); neutral: border `accentBorder50`, fill `accentTint06` |
+| hover | danger: border `color.danger`, fill `color.dangerSurface`; accent, strong: border stays `theme.accent`, fill `accentTint06` (strong `accentTint18`); neutral: border `accentBorder50`, fill `accentTint06` |
 | pressed | danger `color.dangerSurfacePressed`; accent `accentTint12`; strong `accentTint12`; neutral `accentTint08` |
 | focus | `shadow.focus` (2px `color.bg` gap + 2px `theme.focusRing`) |
 | disabled | border `color.line`, label `color.text3`, no fill (while paused or reconnecting the whole console also dims to .6) |

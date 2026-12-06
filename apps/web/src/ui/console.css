@@ -357,7 +357,8 @@
 /* One family for Fold / Check / Call / Bet / Raise and the pre-actions: coloured border and label on the console
    ground, one bold line, wide and short, the shortcut key in a notch cut into the top border (desktop). */
 .c-act {
-  --act-border: var(--accent-border-50);
+  /* Full accent border: at 50 % Call / Check looked weaker than Fold's red (second-review finding 5). */
+  --act-border: var(--accent);
   --act-label: var(--accent);
   --act-fill: transparent;
   --act-hover-border: var(--accent);
