@@ -3,7 +3,9 @@
 // final place first. A newer snapshot finishes the previous moment at once. Without a plan (dev screens, tests)
 // nothing animates.
 import { useLayoutEffect, type RefObject } from "react";
-import { appearAt, dealAndFlip, finish, riseIn } from "../../lib/motion";
+import { gsap } from "gsap";
+import { MOTION } from "../../styles/tokens";
+import { appearAt, dealAndFlip, finish, flipUp, riseIn } from "../../lib/motion";
 import { useMotionPlan } from "../motionPlan";
 
 type Anim = Parameters<typeof finish>[0][number];
@@ -38,6 +40,17 @@ export function useTableMotion(stage: RefObject<HTMLElement | null>, heroSeat: n
         const backs = root.querySelector<HTMLElement>(`[data-testid="seat-${seat}"] .c-backs`);
         if (backs) anims.push(appearAt(backs, delay));
       }
+    }
+
+    // #5 Showdown: shown hands turn face up at their moment; then, once the result is named, the winning cards lift
+    // and the unused ones darken together (their CSS transitions, m 200 standard, held until that moment).
+    for (const seat of plan.revealed) {
+      for (const card of root.querySelectorAll<HTMLElement>(`[data-testid="seat-${seat}"] .c-card`)) anims.push(flipUp(card, card.querySelector(".c-card__cover"), plan.seatCardDelays[seat] ?? 0));
+    }
+    if (plan.winnerAt > 0) {
+      const marked = [...root.querySelectorAll<HTMLElement>(".c-card.is-lifted, .c-card.is-unused")];
+      for (const card of marked) card.style.transitionDelay = `${plan.winnerAt}ms`;
+      anims.push(gsap.delayedCall((plan.winnerAt + 2 * MOTION.duration.m) / 1000, () => marked.forEach((card) => (card.style.transitionDelay = ""))));
     }
 
     // #4 Each winner's +amount pill appears as the award chips land (the stack counts up meanwhile).

@@ -17,7 +17,8 @@
   transition:
     transform var(--t-m) var(--ease-standard),
     opacity var(--t-m) var(--ease-standard),
-    box-shadow var(--t-m) var(--ease-standard);
+    box-shadow var(--t-m) var(--ease-standard),
+    filter var(--t-m) var(--ease-standard);
 }
 .c-card[data-suit="s"] {
   color: var(--suit-spades);
@@ -365,4 +366,9 @@
     var(--card-back);
   opacity: 0;
   pointer-events: none;
+}
+
+/* #5 Reduced motion at a live table: the winning cards keep their outline but do not lift. */
+[data-motion="off"] [data-live] .c-card.is-lifted {
+  transform: none;
 }

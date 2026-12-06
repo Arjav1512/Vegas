@@ -83,7 +83,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
   useTableMotion(stageRef, view.you.seat);
   const mp = useMotionPlan();
   return (
-    <div className={`t-app t-app--${frame}`} data-testid="table" data-hand={view.handNumber}>
+    <div className={`t-app t-app--${frame}`} data-testid="table" data-hand={view.handNumber} data-live={mp ? "" : undefined}>
       <div
         ref={stageRef}
         className="t-stage"
