@@ -22,8 +22,12 @@ export class EventKeyMismatchError extends Error {
 type Json = postgres.JSONValue;
 
 export function connect(url: string): Sql {
-  // Supavisor session pooler (or a direct connection): one small pool for the single game server.
-  return postgres(url, { max: 4, idle_timeout: 60, connect_timeout: 15, onnotice: () => {} });
+  // Supavisor session pooler (or a direct connection): one small pool for the single game server. Anything but a
+  // local database is reached over TLS unless the URL says otherwise (sslmode=…).
+  const u = new URL(url);
+  const local = u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "::1";
+  const ssl = u.searchParams.has("sslmode") ? {} : { ssl: local ? false : ("require" as const) };
+  return postgres(url, { max: 4, idle_timeout: 60, connect_timeout: 15, onnotice: () => {}, ...ssl });
 }
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
