@@ -7,8 +7,8 @@ import { useState } from "react";
 import type { Frame } from "../game/seating";
 import { csvFileName, formatDuration, inFilter, ledgerCsv, sessionStart, settleSummary, timelineLine, type TimelineFilter } from "../game/ledger";
 import { copyText } from "../lib/clipboard";
-import { Button, Chip } from "../ui/controls";
-import { BalancedLine, LedgerTable, SettleRow, StatTiles, TimelineRow } from "../ui/content";
+import { Button, Chip, Spinner } from "../ui/controls";
+import { BalancedLine, EmptyState, LedgerTable, SettleRow, StatTiles, TimelineRow } from "../ui/content";
 import { Drawer, Sheet } from "../ui/panels";
 import type { useTableSocket } from "./useTableSocket";
 
@@ -78,7 +78,12 @@ export function LedgerPanel({ ledger, view, send, frame, onClose, initialTab, no
     footer,
     className: "t-ledger",
   };
-  const body = !ledger ? <p className="t-settings__note">Loading…</p> : tab === "players" ? <Players ledger={ledger} you={you} /> : tab === "timeline" ? <Timeline ledger={ledger} you={you} filter={filter} onFilter={setFilter} /> : <Settle ledger={ledger} view={view} send={send} />;
+  const body = !ledger ? (
+    <p className="t-loading" role="status">
+      <Spinner size={20} />
+      Loading the ledger…
+    </p>
+  ) : tab === "players" ? <Players ledger={ledger} you={you} /> : tab === "timeline" ? <Timeline ledger={ledger} you={you} filter={filter} onFilter={setFilter} /> : <Settle ledger={ledger} view={view} send={send} />;
   return frame === "phone" ? <Sheet {...props}>{body}</Sheet> : <Drawer {...props}>{body}</Drawer>;
 }
 
@@ -96,7 +101,7 @@ function Players({ ledger, you }: { ledger: LedgerView; you: string }) {
       />
       {t.net === 0 ? <BalancedLine>Balanced. Net adds up to 0.</BalancedLine> : <p className="t-ledger__warn">Not balanced yet: net {t.net}.</p>}
       {rows.length === 0 ? (
-        <p className="t-settings__note">Nobody has sat down yet.</p>
+        <EmptyState icon="user" title="Nobody has sat down yet" body="Buy-ins, stacks and nets appear here once players take a seat." />
       ) : (
         <LedgerTable
           caption="Ledger by player"
@@ -131,7 +136,7 @@ function Timeline({ ledger, you, filter, onFilter }: { ledger: LedgerView; you: 
         ))}
       </div>
       {list.length === 0 ? (
-        <p className="t-settings__note">Nothing here yet.</p>
+        <EmptyState icon="clock" title="Nothing here yet" body="Buy-ins, prizes and level changes are listed here as the session goes." />
       ) : (
         <ol className="t-ledger__timeline" aria-label="Timeline">
           {list.map((e, i) => {
@@ -148,7 +153,7 @@ function Settle({ ledger, view, send }: { ledger: LedgerView; view: TableView; s
   const list = ledger.settlement ?? ledger.preview;
   const you = view.you.alias;
   if (!list) return <p className="t-settings__note">Settle up is ready once the session jackpot has paid out or gone back to the players.</p>;
-  if (list.length === 0) return <p className="t-settings__note">Everyone is square. Nothing to settle.</p>;
+  if (list.length === 0) return <EmptyState icon="check" title="Everyone is square" body="Nothing to settle." />;
   const paid = list.filter((t) => t.paid).length;
   return (
     <div className="t-ledger__body">

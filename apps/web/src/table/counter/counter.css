@@ -1332,3 +1332,14 @@ p.t-felt-note {
 .t-invite .c-field__input {
   text-overflow: ellipsis;
 }
+/* Panel loading line (Taste finding 10): the spinner and its words, as the table's own connecting screen shows. */
+.t-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  margin: 0;
+  padding: var(--space-12) 0;
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}

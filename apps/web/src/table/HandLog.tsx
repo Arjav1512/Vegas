@@ -91,7 +91,7 @@ export function HandLog({ view, lines, ledger, frame, docked, onClose, onSetting
         </section>
       )}
       <SectionHeader>Finished hands</SectionHeader>
-      {finished.length === 0 && <p className="t-settings__note">No finished hands yet.</p>}
+      {finished.length === 0 && <EmptyState icon="log" title="No finished hands yet" body="Each hand is listed here when it ends." />}
       {finished.map((h, i) =>
         i === 0 ? (
           <section key={h.handNumber} className="t-log__hand" aria-label={`Hand ${h.handNumber}`}>

@@ -4,7 +4,7 @@
 import type { ChatMessage, TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState } from "react";
 import type { Frame } from "../game/seating";
-import { ChatBubble, ChatReadOnly, Composer, SystemLine } from "../ui/content";
+import { ChatBubble, ChatReadOnly, Composer, EmptyState, SystemLine } from "../ui/content";
 import { FloatPanel, PanelRail, Sheet } from "../ui/panels";
 import { usePushToast } from "./toasts";
 import { useFloatCollapse } from "./useFloatCollapse";
@@ -58,7 +58,11 @@ export function ChatPanel({ view, messages, send, frame, docked, unread, onClose
   const seated = view.seats.filter((s) => s.player).length;
   const list = (
     <ol className="t-chat" aria-label="Messages">
-      {messages.length === 0 && <SystemLine>No messages yet. Chat is not saved: it is deleted when the session ends.</SystemLine>}
+      {messages.length === 0 && (
+        <li>
+          <EmptyState icon="chat" title="No messages yet" body="Chat is not saved: it is deleted when the session ends." />
+        </li>
+      )}
       {messages.map((m) => (m.system ? <SystemLine key={m.id}>{m.text}</SystemLine> : <ChatBubble key={m.id} name={m.nickname} text={m.text} time={hhmm(m.at)} mine={m.alias === view.you.alias} />))}
       <li ref={end} aria-hidden="true" />
     </ol>
