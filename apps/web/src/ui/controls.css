@@ -472,7 +472,8 @@
   box-shadow: inset 0 0 0 1px var(--color-line-strong);
 }
 .c-pill--label.c-pill--phone {
-  font-size: 11px;
+  /* 12, the floor of the type scale (was 11; Taste finding 11). */
+  font-size: 12px;
   line-height: 18px;
 }
 

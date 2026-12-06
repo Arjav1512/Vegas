@@ -11,7 +11,7 @@ Chip deltas and short labels on seats and next to stacks.
 | Size | Dimensions | Details | Use |
 |---|---|---|---|
 | desktop | 22 high |  |  |
-| phone | 18 high |  |  |
+| phone | 18 high | label variant text 12 (was 11; Taste finding 11) |  |
 
 ## Variants
 
