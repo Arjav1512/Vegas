@@ -1,0 +1,44 @@
+# Render Blueprint for the game server (ADR 0005; setup steps in docs/deployment.md).
+#
+# Free web service in Singapore, next to the Supabase database. Secrets are never in this file: Render asks for each
+# `sync: false` value once, when the Blueprint is first applied, and keeps it in the service's environment.
+services:
+  - type: web
+    name: vegas-server
+    runtime: node
+    region: singapore # cannot be changed after creation
+    plan: free
+    branch: main
+    # Deploy only after CI passes on main. Every deploy restarts the server and voids a hand in progress, so the
+    # build filter below also skips deploys for changes that cannot affect it (web app, docs).
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths:
+        - apps/server/**
+        - packages/**
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - .npmrc
+        - .nvmrc
+        - render.yaml
+      ignoredPaths:
+        - "**/*.md"
+        - "**/test/**"
+    # Node version: .nvmrc. Only the server and the packages it uses are installed; tsx (a dev dependency) runs it.
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --filter "@vegas/server..." --prod=false
+    startCommand: pnpm --filter @vegas/server start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Render's proxy appends the client's address to X-Forwarded-For (per-IP limits use it).
+      - key: TRUST_PROXY
+        value: "1"
+      # Secrets and per-deployment values, entered in the Render dashboard (docs/deployment.md):
+      - key: DATABASE_URL # Supabase session pooler, as vegas_server
+        sync: false
+      - key: EVENT_KEY # the key in your password manager; never a new one
+        sync: false
+      - key: ALLOWED_ORIGINS # the Vercel production URL, for example https://vegas.vercel.app
+        sync: false

@@ -4,6 +4,7 @@ import { play } from "../lib/sound";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { messageFor } from "../lib/copy";
 import { randomId } from "../lib/session";
+import { wsUrl } from "../lib/server";
 
 export type SocketStatus = "connecting" | "open" | "reconnecting" | "denied" | "removed";
 type IntentInput = ClientMessage extends infer M ? (M extends { intentId: string } ? Omit<M, "intentId"> : never) : never;
@@ -53,7 +54,7 @@ export function useTableSocket(tableId: string, guestToken: string) {
       if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
     };
     const connect = () => {
-      const ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+      const ws = new WebSocket(wsUrl());
       wsRef.current = ws;
       ws.onopen = () => {
         attempt = 0;
@@ -127,11 +128,20 @@ export function useTableSocket(tableId: string, guestToken: string) {
       connect();
     };
     connect();
+    // The PING also keeps a free Render server awake: it counts WebSocket messages as traffic.
     const ping = setInterval(() => sendRaw({ type: "PING", t: Date.now() }), 15_000);
+    // A phone waking up or a network coming back: reconnect now instead of waiting out the back-off.
+    const wake = () => {
+      if (document.visibilityState === "visible") retryNow.current();
+    };
+    window.addEventListener("online", wake);
+    document.addEventListener("visibilitychange", wake);
     return () => {
       stopped = true;
       clearTimeout(retry);
       clearInterval(ping);
+      window.removeEventListener("online", wake);
+      document.removeEventListener("visibilitychange", wake);
       wsRef.current?.close();
     };
   }, [tableId, guestToken]);

@@ -1,5 +1,6 @@
 import type { CreateTableRequest, CreateTableResponse, ErrorBody, InvitePreview, JoinResponse } from "@vegas/protocol";
 import { messageFor } from "./copy";
+import { apiUrl } from "./server";
 
 export class ApiError extends Error {
   constructor(
@@ -13,9 +14,9 @@ export class ApiError extends Error {
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path, { ...init, headers: { "content-type": "application/json", ...init?.headers } });
+    res = await fetch(apiUrl(path), { ...init, headers: { "content-type": "application/json", ...init?.headers } });
   } catch {
-    throw new ApiError("NETWORK", "Can't reach the game server. Is it running?");
+    throw new ApiError("NETWORK", "Can't reach the table server. Check your connection and try again.");
   }
   const body = (await res.json().catch(() => null)) as unknown;
   if (!res.ok) {
@@ -23,6 +24,21 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(err?.code ?? "INTERNAL", messageFor(err?.code ?? "INTERNAL", err?.message));
   }
   return body as T;
+}
+
+/**
+ * True when the game server answers its health check with JSON. While a sleeping Render server wakes up, the request
+ * hangs or Render answers with its own loading page (HTML, no CORS headers): both count as not awake.
+ */
+export async function serverAwake(signal?: AbortSignal): Promise<boolean> {
+  try {
+    const res = await fetch(apiUrl("/api/health"), { cache: "no-store", ...(signal ? { signal } : {}) });
+    if (!res.ok) return false;
+    const body = (await res.json()) as { ok?: unknown };
+    return body.ok === true;
+  } catch {
+    return false;
+  }
 }
 
 export const api = {
