@@ -5,7 +5,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { gsap } from "gsap";
 import { MOTION } from "../../styles/tokens";
-import { appearAt, dealAndFlip, finish, flipUp, riseIn, settle } from "../../lib/motion";
+import { appearAt, dealAndFlip, finish, flipUp, foldAway, riseIn, settle } from "../../lib/motion";
 import { useMotionPlan } from "../motionPlan";
 
 type Anim = Parameters<typeof finish>[0][number];
@@ -52,6 +52,13 @@ export function useTableMotion(stage: RefObject<HTMLElement | null>, heroSeat: n
       const marked = [...root.querySelectorAll<HTMLElement>(".c-card.is-lifted, .c-card.is-unused")];
       for (const card of marked) card.style.transitionDelay = `${plan.winnerAt}ms`;
       anims.push(gsap.delayedCall((plan.winnerAt + 2 * MOTION.duration.m) / 1000, () => marked.forEach((card) => (card.style.transitionDelay = ""))));
+    }
+
+    // #7 You folded: your cards slide down and fade, then settle back in their dimmed folded state. (An opponent's
+    // card backs fly to the centre as a flight.)
+    if (heroSeat !== null && plan.folds.includes(heroSeat)) {
+      const cards = [...root.querySelectorAll<HTMLElement>('[data-testid="hero-cards"] .c-hand__cards > .c-card')];
+      if (cards.length > 0) anims.push(foldAway(cards));
     }
 
     // #6 Your hand changed (a new ranking, e.g. pair to two pair on the turn): the badge settles in with its text.
