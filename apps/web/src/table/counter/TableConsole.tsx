@@ -12,7 +12,7 @@ import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, sho
 import { usePrefs } from "../../lib/prefs";
 import { invitePath } from "../../lib/session";
 import { Button, Field, IconButton, Kbd, cx } from "../../ui/controls";
-import { ActionSlot, Console, ConsoleFootnote, ConsoleStatus, HandPanel, PreActions, RaiseSizing, TimeBankButton, TurnActions, YouBlock, type ActionPanelProps } from "../../ui/console";
+import { ActionButton, Console, ConsoleFootnote, ConsoleStatus, HandPanel, PreActions, RaiseSizing, TimeBankButton, TurnActions, YouBlock, type ActionPanelProps } from "../../ui/console";
 import { Avatar, VoteRing } from "../../ui/table";
 import { PlayingCard, SuitGlyph } from "../../ui/cards";
 import { cardLabel } from "../../lib/cards";
@@ -137,12 +137,8 @@ function ConsoleContent(p: StateProps & { mode: ReturnType<typeof consoleMode> }
             left: <YouBlock avatar={<Avatar name={view.you.nickname} size={72} variant="away" />} who="You" stack={stackOf(view)} note="Sitting out" tone="warning" />,
             mid: <ConsoleStatus kicker="Away" title="You're sitting out" line={sitOutText(view.you.sitOutReason, false)} />,
             right: (
-              <div className="t-col-pad">
-                <Button size="hero120" variant="primary" block onClick={() => void p.send({ type: "SIT_IN" })} aria-keyshortcuts="Enter">
-                  <span className="t-stack-center">
-                    Sit back in <Kbd>Enter</Kbd>
-                  </span>
-                </Button>
+              <div className="t-col-pad t-col-pad--act">
+                <ActionButton tone="strong" label="Sit back in" hint="Enter" onClick={() => void p.send({ type: "SIT_IN" })} />
                 <ConsoleFootnote>You'll be dealt in from the next hand.</ConsoleFootnote>
               </div>
             ),
@@ -269,9 +265,7 @@ function SittingOutPhone(p: TableConsoleProps) {
       </div>
       <div className="t-phone-action">
         <p className="c-footnote t-phone-footnote">Dealt in from the next hand</p>
-        <Button size="xl" variant="primary" block onClick={() => void p.send({ type: "SIT_IN" })}>
-          Sit back in
-        </Button>
+        <ActionButton tone="strong" phone label="Sit back in" hint="Enter" onClick={() => void p.send({ type: "SIT_IN" })} />
       </div>
     </>
   );
@@ -781,13 +775,13 @@ function RitVoteConsole(p: StateProps) {
     <div role="group" aria-label="Run it twice vote" className={phone ? "t-rit-buttons t-rit-buttons--phone" : "t-rit-buttons"}>
       {phone ? (
         <>
-          <ActionSlot variant="secondary" label="Once" hint="1" phone onClick={() => vote(false)} disabled={!canVote} />
-          <ActionSlot variant="primary" label="Twice" hint="2" phone onClick={() => vote(true)} disabled={!canVote} />
+          <ActionButton tone="accent" label="Once" hint="1" phone onClick={() => vote(false)} disabled={!canVote} />
+          <ActionButton tone="strong" label="Twice" hint="2" phone onClick={() => vote(true)} disabled={!canVote} />
         </>
       ) : (
         <>
-          <ActionSlot variant="primary" label="Run it twice" hint="2" onClick={() => vote(true)} disabled={!canVote} />
-          <ActionSlot variant="secondary" label="Run it once" hint="1" onClick={() => vote(false)} disabled={!canVote} />
+          <ActionButton tone="strong" label="Run it twice" hint="2" onClick={() => vote(true)} disabled={!canVote} />
+          <ActionButton tone="accent" label="Run it once" hint="1" onClick={() => vote(false)} disabled={!canVote} />
         </>
       )}
     </div>
@@ -925,10 +919,7 @@ function DiscardConsole(p: StateProps) {
   );
   // SPEC-GAP: after you discard and others are still choosing is not drawn: the button is replaced by the status.
   const button = pending ? (
-    <Button variant="primary" size={phone ? "xl" : "hero120"} block onClick={discard} disabled={!picked} aria-label={picked ? `Discard ${cardLabel(picked)}` : "Discard"} aria-keyshortcuts="D" className="t-discard__go">
-      <span className="t-discard__label">{label}</span>
-      {!phone && <Kbd decorative>D</Kbd>}
-    </Button>
+    <ActionButton tone="strong" phone={phone} label={<span className="t-discard__label">{label}</span>} hint="D" onClick={discard} disabled={!picked} ariaLabel={picked ? `Discard ${cardLabel(picked)}` : "Discard"} className="t-discard__go" />
   ) : null;
   const title = pending ? "Discard one card" : "Waiting for the others to discard";
   if (phone) {
@@ -976,7 +967,7 @@ function DiscardConsole(p: StateProps) {
           />
         ),
         right: (
-          <div className="t-col-pad">
+          <div className="t-col-pad t-col-pad--act">
             {button}
             {pending && (
               <ConsoleFootnote>

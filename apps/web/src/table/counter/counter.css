@@ -105,6 +105,10 @@
 .t-col-pad {
   padding-top: 26px;
 }
+/* A single action button (Discard, Sit back in) sits where the action row does (action-button.md). */
+.t-col-pad--act {
+  padding-top: var(--layout-desktop-action-slots-top);
+}
 .t-gap8 {
   display: grid;
   gap: var(--space-4);
@@ -553,13 +557,7 @@ p.t-felt-note {
   flex-direction: column;
   gap: 10px; /* H3: 64 + 10 + 64 */
 }
-/* Desktop: label left, key right, 64 high (H3), unlike the turn slots' stacked key. */
-.t-rit-buttons:not(.t-rit-buttons--phone) .c-slot-btn {
-  height: var(--size-control-hero);
-  flex-direction: row;
-  justify-content: space-between;
-  padding: 0 var(--space-7);
-}
+/* Desktop (H3): two action buttons (action-button.md), 72 + 10 + 72 from top 26, so the pair is centred on the hole cards. */
 .t-rit--phone {
   position: absolute;
   left: 17px;
@@ -765,10 +763,6 @@ p.t-felt-note {
   display: flex;
   flex-direction: column;
   padding-top: 12px;
-}
-.t-discard__go .c-btn__content {
-  flex-direction: column;
-  gap: var(--space-5);
 }
 .t-discard__go .t-show__suit {
   color: currentColor;

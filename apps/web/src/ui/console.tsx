@@ -375,16 +375,17 @@ export type ActionTone = "danger" | "accent" | "strong" | "neutral";
  * border (desktop). Pre-actions pass `pressed`; a chosen one shows a check in the notch (beside the key on desktop,
  * alone on phone), so being chosen never relies on colour alone.
  */
-export function ActionButton({ tone, label, hint, phone, onClick, disabled, pressed, force }: { readonly tone: ActionTone; readonly label: string; readonly hint: string; readonly phone?: boolean | undefined; readonly onClick?: (() => void) | undefined; readonly disabled?: boolean | undefined; readonly pressed?: boolean | undefined; readonly force?: ForcedState | undefined }) {
+export function ActionButton({ tone, label, hint, phone, onClick, disabled, pressed, force, ariaLabel, className }: { readonly tone: ActionTone; readonly label: ReactNode; readonly hint: string; readonly phone?: boolean | undefined; readonly onClick?: (() => void) | undefined; readonly disabled?: boolean | undefined; readonly pressed?: boolean | undefined; readonly force?: ForcedState | undefined; readonly ariaLabel?: string | undefined; readonly className?: string | undefined }) {
   const on = pressed === true;
   return (
     <button
       type="button"
-      className={cx("c-act", `c-act--${tone}`, phone && "c-act--phone", on && "is-on")}
+      className={cx("c-act", `c-act--${tone}`, phone && "c-act--phone", on && "is-on", className)}
       onClick={onClick}
       disabled={disabled}
       aria-pressed={pressed}
       aria-keyshortcuts={hint}
+      aria-label={ariaLabel}
       data-force={force}
     >
       <span className="c-act__label">{label}</span>

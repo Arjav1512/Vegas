@@ -46,4 +46,8 @@ Every label is at least 4.5:1 against its own fill over the console, and every b
 
 ## Used in
 
-Action panel (V1, V1b and every your-turn console), pre-actions (S6, S6b, S3, S7, S8, H7). Not used for the run-it-twice vote (H3), which keeps the filled button.
+Action panel (V1, V1b and every your-turn console), pre-actions (S6, S6b, S3, S7, S8, H7), and every other console
+command that has a key (Taste finding 1, owner-approved 2026-12-06): Run it twice (strong, 2) / Run it once
+(accent, 1) in H3, two rows 72 + 10 + 72 from top 26 (phone: Once / Twice side by side); Discard (strong, D) in V3
+and Sit back in (strong, Enter) in E4, at the action row's top (64) with the footnote under them. Commands without a
+key (Start game, Sit in seat N, Sit out next hand) keep the filled or secondary [button](button.md).
