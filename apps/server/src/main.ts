@@ -1,52 +1,86 @@
 /** Production entry point. Always uses the platform CSPRNG; there is no way to inject a test RNG here (security.md §5.9). */
 import { createApp } from "./app";
+import { loadConfig } from "./config";
 import { lanAddresses } from "./net";
-import { parseEventKey } from "./persist/crypto";
-import { connect, EventKeyMismatchError, PostgresStore } from "./persist/postgres";
-import type { LoadedTable, Store } from "./persist/store";
+import { connect, EventKeyMismatchError } from "./persist/postgres";
+import { startDurable } from "./persist/writer";
 import { cryptoRng } from "./rng";
 
-const PORT = Number(process.env.PORT ?? 8787);
-const HOST = process.env.HOST ?? "0.0.0.0";
-const WEB_PORT = Number(process.env.WEB_PORT ?? 5173);
+// Every setting is checked before anything starts; messages name variables, never values (docs/deployment.md).
+const loaded = loadConfig(process.env);
+if (!loaded.ok) {
+  for (const e of loaded.errors) console.error(`[vegas] config: ${e}`);
+  console.error("[vegas] not starting: fix the settings above (docs/deployment.md lists every variable).");
+  process.exit(1);
+}
+const config = loaded.config;
 
-// The end-to-end test server (Playwright, many browser contexts on one address) may raise the per-IP limits.
-// Only an explicit environment variable does this; the defaults stay at security.md §6.
-const e2eLimit = Number(process.env.VEGAS_E2E_RATE_LIMIT ?? 0);
-const limits = e2eLimit > 0 ? { createPerMinute: e2eLimit, joinPerMinute: e2eLimit } : {};
+const limits = config.e2eRateLimit ? { createPerMinute: config.e2eRateLimit, joinPerMinute: config.e2eRateLimit } : {};
+const common = {
+  rng: cryptoRng(),
+  logger: (line: string) => console.log(line),
+  limits,
+  allowedOrigins: config.allowedOrigins,
+  trustProxy: config.trustProxy,
+  ...(config.e2eBetweenHandsSec ? { betweenHandsSec: config.e2eBetweenHandsSec } : {}),
+};
 
-// The end-to-end test server may also lengthen the pause between hands, so post-hand steps (show cards, rabbit hunt)
-// fit on a slow CI machine. Only an explicit environment variable does this; the default stays 5 s.
-const e2eBetween = Number(process.env.VEGAS_E2E_BETWEEN_HANDS_SEC ?? 0);
-
-// Durable storage (ADR 0005): Supabase Postgres when DATABASE_URL is set, which then requires EVENT_KEY (the key
-// for private card data). Without DATABASE_URL everything stays in memory, as in local development. Neither value
-// is ever logged.
-let store: Store | undefined;
-let restore: readonly LoadedTable[] = [];
-if (process.env.DATABASE_URL) {
-  const key = parseEventKey(process.env.EVENT_KEY);
-  store = new PostgresStore(connect(process.env.DATABASE_URL), key);
-  try {
-    restore = await store.loadOpen(Date.now());
-  } catch (err) {
-    // A wrong key, or a database that cannot be reached: stop here rather than run without the stored tables.
-    console.error(`[vegas] could not load stored tables: ${err instanceof EventKeyMismatchError ? err.message : `database error (${(err as { code?: string }).code ?? "unknown"})`}`);
-    process.exit(1);
-  }
-  console.log(`[vegas] storage: Postgres (${restore.length} table(s) to restore)`);
-} else {
-  console.log("[vegas] storage: in memory (set DATABASE_URL and EVENT_KEY to keep tables across restarts)");
+/** Stops the process when the stored tables cannot be loaded: never run without them. */
+function fatal(err: unknown): never {
+  const code = (err as { code?: unknown } | null)?.code;
+  const reason = err instanceof EventKeyMismatchError ? err.message : typeof code === "string" ? `database error (${code})` : "a stored table could not be put back";
+  console.error(`[vegas] could not load stored tables: ${reason}`);
+  process.exit(1);
 }
 
-const app = createApp({ rng: cryptoRng(), logger: (line) => console.log(line), limits, ...(e2eBetween > 0 ? { betweenHandsSec: e2eBetween } : {}), ...(store ? { store, restore } : {}) });
+let shutdown: () => Promise<void>;
 
-app.server.listen(PORT, HOST, () => {
-  console.log(`[vegas] game server on http://localhost:${PORT} (API + WebSocket)`);
-  console.log(`[vegas] open the app at   http://localhost:${WEB_PORT}`);
-  for (const ip of lanAddresses()) console.log(`[vegas] from a phone on your Wi-Fi: http://${ip}:${WEB_PORT}`);
-});
+if (config.databaseUrl && config.eventKey) {
+  // Durable storage (ADR 0005) with one writer at a time (persist/writer.ts): this server answers health checks at
+  // once, so Render can switch traffic to it, and loads the tables only once it holds the lease. Neither the
+  // connection string nor the key is ever logged.
+  const durable = startDurable(connect(config.databaseUrl), config.eventKey, {
+    logger: common.logger,
+    takeover: config.production,
+    // Another server holds the lease: this one has been replaced, and its writes already fail (the fence).
+    onLost: () => process.exit(1),
+  });
+  const app = createApp({ ...common, store: durable.store, restore: durable.restore, onDemand: durable.onDemand });
+  // Loading or putting back the stored tables failed: stop rather than answer "restarting" forever.
+  app.ready.catch((err: unknown) => {
+    if (!stopping) fatal(err); // stopped while waiting for the lease: nothing to report
+  });
+  durable.attach(app);
+  listen(app.server);
+  shutdown = () => durable.shutdown();
+} else {
+  console.log("[vegas] storage: in memory (set DATABASE_URL and EVENT_KEY to keep tables across restarts)");
+  const app = createApp(common);
+  listen(app.server);
+  shutdown = () => app.close();
+}
 
-const shutdown = () => void app.close().then(() => process.exit(0));
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+function listen(server: ReturnType<typeof createApp>["server"]): void {
+  server.listen(config.port, config.host, () => {
+    if (config.production) {
+      console.log(`[vegas] game server listening on port ${config.port} (production)`);
+      return;
+    }
+    console.log(`[vegas] game server on http://localhost:${config.port} (API + WebSocket)`);
+    console.log(`[vegas] open the app at   http://localhost:${config.webPort}`);
+    for (const ip of lanAddresses()) console.log(`[vegas] from a phone on your Wi-Fi: http://${ip}:${config.webPort}`);
+  });
+}
+
+// Render sends SIGTERM on every redeploy and spin-down: store what is queued, let go of the lease, then exit.
+let stopping = false;
+const stop = () => {
+  if (stopping) return;
+  stopping = true;
+  void shutdown().then(
+    () => process.exit(0),
+    () => process.exit(1),
+  );
+};
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);

@@ -2,7 +2,7 @@ import type { AddressInfo } from "node:net";
 import type { Rng } from "@vegas/engine";
 import type { ClientMessage, CreateTableRequest, LedgerView, ServerMessage, TableView } from "@vegas/protocol";
 import WebSocket from "ws";
-import { createApp, type App } from "../src/app";
+import { createApp, type App, type AppDeps } from "../src/app";
 import type { Clock, Timers } from "../src/clock";
 import { InMemoryEventLog } from "../src/eventlog";
 import type { LoadedTable, Store } from "../src/persist/store";
@@ -46,10 +46,13 @@ export interface TestServer {
   close(): Promise<void>;
 }
 
-export async function startServer(rng: Rng = seededRng(7), opts: { store?: Store; restore?: readonly LoadedTable[]; time?: ManualTime } = {}): Promise<TestServer> {
+export async function startServer(
+  rng: Rng = seededRng(7),
+  opts: { store?: Store; restore?: readonly LoadedTable[] | Promise<readonly LoadedTable[]>; time?: ManualTime; deps?: Partial<Omit<AppDeps, "rng" | "store" | "restore">> } = {},
+): Promise<TestServer> {
   const time = opts.time ?? new ManualTime();
   const log = new InMemoryEventLog();
-  const app = createApp({ rng, clock: time, timers: time, log, retryDelayMs: () => 1, ...(opts.store ? { store: opts.store } : {}), ...(opts.restore ? { restore: opts.restore } : {}) });
+  const app = createApp({ rng, clock: time, timers: time, log, retryDelayMs: () => 1, ...opts.deps, ...(opts.store ? { store: opts.store } : {}), ...(opts.restore ? { restore: opts.restore } : {}) });
   await new Promise<void>((r) => app.server.listen(0, "127.0.0.1", r));
   const port = (app.server.address() as AddressInfo).port;
   return { app, time, log, port, base: `http://127.0.0.1:${port}`, close: () => app.close() };

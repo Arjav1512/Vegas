@@ -1,0 +1,157 @@
+/**
+ * One writer at a time (docs/deployment.md, "One writer during a deploy"). Render overlaps the old and the new
+ * server for about a minute on every deploy; both would otherwise write the same tables. The lease is a single row
+ * in vegas.server_lease:
+ *
+ * - A starting server waits until the lease is free (released, or expired after a crash) and only then loads the
+ *   tables, so it sees everything the previous server stored.
+ * - Once players reach the new server (`demand`), it asks the holder to hand over; the holder notices within
+ *   `renewMs`, stores what is queued, closes its connections (clients reconnect to the new server) and releases.
+ * - The holder renews every `renewMs`. If a renewal finds someone else holding the lease, the server has been
+ *   replaced and must stop (`onLost`).
+ * - Every write checks the lease inside its own transaction (PostgresStore's fence), so a replaced server cannot
+ *   write even before it notices.
+ *
+ * Only SQLSTATE codes are logged.
+ */
+import { randomUUID } from "node:crypto";
+import type postgres from "postgres";
+
+export interface LeaseTimings {
+  /** How long a lease lasts without renewal (a crashed holder is replaced after this). */
+  readonly ttlMs: number;
+  /** How often the holder renews and checks for a takeover request. */
+  readonly renewMs: number;
+  /** How often a waiting server retries. */
+  readonly pollMs: number;
+}
+
+export const DEFAULT_LEASE_TIMINGS: LeaseTimings = { ttlMs: 15_000, renewMs: 2_000, pollMs: 1_000 };
+
+export interface LeaseEvents {
+  /** A newer server asked for the lease: store everything, close connections, then call release(). */
+  onTakeover(): void;
+  /** Another server holds the lease: this one must stop at once. */
+  onLost(): void;
+}
+
+export class PgLease {
+  readonly holder = randomUUID();
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private stopped = false;
+  private handingOver = false;
+  private lost = false;
+
+  constructor(
+    private readonly sql: postgres.Sql,
+    private readonly opts: { readonly timings?: LeaseTimings; readonly logger?: (line: string) => void } = {},
+  ) {}
+
+  private get t(): LeaseTimings {
+    return this.opts.timings ?? DEFAULT_LEASE_TIMINGS;
+  }
+
+  /** Tries once to take the lease: free, expired, or already ours. */
+  async tryAcquire(): Promise<boolean> {
+    const rows = await this.sql`
+      insert into vegas.server_lease as l (id, holder, expires_at, takeover_by, acquired_at)
+      values (1, ${this.holder}, now() + ${this.t.ttlMs} * interval '1 millisecond', null, now())
+      on conflict (id) do update set holder = excluded.holder, expires_at = excluded.expires_at, takeover_by = null, acquired_at = now()
+        where l.expires_at < now() or l.holder = excluded.holder
+      returning holder`;
+    return rows.length === 1;
+  }
+
+  /**
+   * Waits until this server holds the lease. Once `demand` resolves (players are reaching this server), asks the
+   * current holder to hand over, unless `ask` is false: a development server pointed at the production database
+   * must never take the tables from the live server, so it only waits for a free lease. Database errors are
+   * retried: the table may not exist yet if this server started before Supabase applied the migration.
+   */
+  async acquire(demand: Promise<void>, ask = true): Promise<void> {
+    let wanted = false;
+    let asked = false;
+    let failing = "";
+    void demand.then(() => (wanted = true));
+    for (;;) {
+      if (this.stopped) throw new Error("lease: stopped while waiting");
+      try {
+        if (await this.tryAcquire()) {
+          if (failing) this.opts.logger?.("[vegas] lease: database reachable again");
+          return;
+        }
+        failing = "";
+        if (wanted && !asked && !ask) {
+          asked = true;
+          this.opts.logger?.("[vegas] lease: another server is using this database; waiting (a development server never takes over)");
+        }
+        if (wanted && !asked) {
+          await this.sql`update vegas.server_lease set takeover_by = ${this.holder} where id = 1 and holder <> ${this.holder}`;
+          asked = true;
+          this.opts.logger?.("[vegas] lease: players are arriving; asked the previous server to hand over");
+        }
+      } catch (err) {
+        const code = sqlState(err);
+        if (code !== failing) this.opts.logger?.(`[vegas] lease: waiting for the database (${code})`);
+        failing = code;
+      }
+      await sleep(this.t.pollMs);
+    }
+  }
+
+  /** Starts renewing (after acquire). */
+  start(events: LeaseEvents): void {
+    this.timer = setInterval(() => void this.renew(events), this.t.renewMs);
+    this.timer.unref();
+  }
+
+  private async renew(events: LeaseEvents): Promise<void> {
+    if (this.stopped || this.lost) return;
+    try {
+      const rows = await this.sql<{ takeover_by: string | null }[]>`
+        update vegas.server_lease set expires_at = now() + ${this.t.ttlMs} * interval '1 millisecond'
+        where id = 1 and holder = ${this.holder} returning takeover_by`;
+      if (rows.length === 0) {
+        this.lost = true;
+        this.stop();
+        events.onLost();
+      } else if (rows[0]!.takeover_by && !this.handingOver) {
+        this.handingOver = true;
+        events.onTakeover();
+      }
+    } catch {
+      // The database is unreachable: keep trying. The write fence keeps the data safe meanwhile.
+    }
+  }
+
+  /** Lets go of the lease (after everything is stored). The waiting server takes it within its poll interval. */
+  async release(): Promise<void> {
+    this.stop();
+    if (this.lost) return;
+    try {
+      await this.sql`update vegas.server_lease set expires_at = now() - interval '1 second', takeover_by = null where id = 1 and holder = ${this.holder}`;
+    } catch (err) {
+      this.opts.logger?.(`[vegas] lease: could not release (${sqlState(err)}); the next server takes over when it expires`);
+    }
+  }
+
+  stop(): void {
+    this.stopped = true;
+    clearInterval(this.timer);
+  }
+}
+
+/** A write by a server that no longer holds the lease (it has been replaced). */
+export class LeaseLostError extends Error {
+  readonly code = "LEASE_LOST";
+  constructor() {
+    super("This server no longer holds the write lease.");
+  }
+}
+
+function sqlState(err: unknown): string {
+  const code = err && typeof err === "object" && "code" in err ? String((err as { code: unknown }).code) : "";
+  return /^[A-Z0-9_]{1,32}$/.test(code) ? code : "error";
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref());

@@ -95,6 +95,10 @@ jobs:
         env:
           CI: "true"
 
+      # The production-build tests above built the web app; nothing secret may be in it (Vercel runs the same check).
+      - name: No secrets in the web bundle
+        run: node scripts/scan-bundle.mjs apps/web/e2e-dist
+
       - name: Keep the report and failure traces
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

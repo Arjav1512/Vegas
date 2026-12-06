@@ -559,9 +559,15 @@ Your Supabase account password and the project's own `postgres` password are sep
 Just say the setup is done (no values). If any step showed something different from what is described here, tell me
 which step and what you saw. P2 (deployment) starts only after that.
 
-## 8. P1 status (database and persistence)
+## 8. Status
 
-Built on branch `feat/persistence`, not merged (merging applies the migrations to the Supabase project):
+**P2 (deployment readiness):** see `docs/deployment.md`. It covers settings, cross-origin, waking up, one writer
+during a deploy (a third migration, `vegas.server_lease`), the Render and Vercel config, and the owner's setup and
+smoke test. Two changes from the plan in §3:
+- No 5-minute HTTP heartbeat: Render counts WebSocket messages as traffic, and the client already pings every 15 s.
+- GitHub secret scanning isn't available on this private personal repository (deployment.md §7).
+
+**P1 (database and persistence)**, merged 2026-12-06 (PR #6); setup steps A–G done:
 - Migrations: the `vegas` schema, `vegas_server` and `vegas_backup` roles, tables, invites, participants, the
   append-only event log, snapshots, RLS and grants (§6).
 - The game server stores every table to Postgres when `DATABASE_URL` and `EVENT_KEY` are set:

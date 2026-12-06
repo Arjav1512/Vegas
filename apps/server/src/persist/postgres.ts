@@ -6,6 +6,7 @@
 import postgres from "postgres";
 import type { StoredEvent } from "../eventlog";
 import { decryptPayload, encryptPayload } from "./crypto";
+import { LeaseLostError } from "./lease";
 import { ENDED_KEEP_MS, type Batch, type LoadedTable, type SnapshotRow, type Store } from "./store";
 
 type Sql = postgres.Sql;
@@ -33,13 +34,23 @@ export function connect(url: string): Sql {
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 
 export class PostgresStore implements Store {
+  /**
+   * @param fence the lease holder id (lease.ts). When given, every write first checks, in the same transaction, that
+   *   this server still holds the lease, and fails with LeaseLostError otherwise. The row lock (FOR SHARE) also makes a
+   *   takeover wait for writes in flight.
+   */
   constructor(
     private readonly sql: Sql,
     private readonly key: Buffer,
+    private readonly fence?: string,
   ) {}
 
   async write(tableId: string, b: Batch): Promise<void> {
     await this.sql.begin(async (tx) => {
+      if (this.fence !== undefined) {
+        const [lease] = await tx<{ holder: string }[]>`select holder from vegas.server_lease where id = 1 for share`;
+        if (lease?.holder !== this.fence) throw new LeaseLostError();
+      }
       if (b.table) {
         await tx`insert into vegas.tables (id, name, config, settings, created_at)
                  values (${b.table.id}, ${b.table.name}, ${tx.json(b.table.config as Json)}, ${tx.json(b.table.settings as Json)}, ${b.table.createdAt})

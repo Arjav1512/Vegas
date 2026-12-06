@@ -3,6 +3,7 @@
 // points, and the games and house rules.
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useState } from "react";
+import { serverAwake } from "../lib/api";
 import { navigate } from "../lib/router";
 import { useNarrow } from "../lib/useNarrow";
 import { CounterTable } from "../table/counter/CounterTable";
@@ -83,6 +84,8 @@ export function JoinForm() {
 export function Landing() {
   const view = usePreviewView();
   const narrow = useNarrow();
+  // Start waking a sleeping game server while the visitor reads (it takes about a minute); nothing waits for it.
+  useEffect(() => void serverAwake(), []);
   return (
     <div className="t-entry">
       <EntryHeader create />

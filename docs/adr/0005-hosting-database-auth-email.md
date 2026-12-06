@@ -55,7 +55,8 @@ Option 1 (owner's decision, 2026-12-06; details in `docs/persistence-audit.md` Â
 ## Consequences
 - Cold starts: a "waking up the server" screen; a client heartbeat keeps the server awake during a session.
 - Restarts: tables survive between hands; a hand in progress at a restart is voided and stacks restored, recorded
-  as `HAND_VOIDED`.
+  as `HAND_VOIDED`. Render overlaps the old and new server on each deploy, so a database lease keeps one writer
+  and the new server takes over only once the old one has stored everything (P2, `docs/deployment.md`).
 - Data at rest in Supabase: public events plain, private ones encrypted; the free tier has no backups, so the
   twice-weekly encrypted dump above.
 - Supabase pause after 7 idle days: the twice-weekly backup job keeps it awake; if it pauses anyway, the server keeps live

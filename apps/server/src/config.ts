@@ -1,0 +1,111 @@
+/**
+ * The game server's configuration, read once from the environment and checked before anything starts
+ * (docs/deployment.md lists every variable). Error messages name the variable, never its value: several are secrets.
+ *
+ * Production (NODE_ENV=production) is strict: it needs a database and the event key (tables must survive restarts),
+ * an explicit list of allowed web origins, and it refuses the end-to-end test overrides.
+ */
+import { parseEventKey } from "./persist/crypto";
+
+export interface Config {
+  readonly production: boolean;
+  readonly port: number;
+  readonly host: string;
+  /** Only for the startup banner in development (the Vite dev server's port). */
+  readonly webPort: number;
+  readonly databaseUrl: string | null;
+  readonly eventKey: Buffer | null;
+  /** Web origins allowed to call the API and open the WebSocket. Null: not checked (development only). */
+  readonly allowedOrigins: readonly string[] | null;
+  /** Proxies in front of the server whose X-Forwarded-For entries are trusted (Render: 1). 0 = use the socket. */
+  readonly trustProxy: number;
+  /** End-to-end test server only: per-IP limit per minute for creating tables and following invites. */
+  readonly e2eRateLimit: number | null;
+  /** End-to-end test server only: seconds between hands. */
+  readonly e2eBetweenHandsSec: number | null;
+}
+
+export type ConfigResult = { readonly ok: true; readonly config: Config } | { readonly ok: false; readonly errors: readonly string[] };
+
+export function loadConfig(env: Readonly<Record<string, string | undefined>>): ConfigResult {
+  const errors: string[] = [];
+  const value = (name: string) => {
+    const v = env[name]?.trim();
+    return v ? v : undefined;
+  };
+  const production = value("NODE_ENV") === "production";
+
+  const int = (name: string, fallback: number, min: number, max: number): number => {
+    const v = value(name);
+    if (v === undefined) return fallback;
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < min || n > max) {
+      errors.push(`${name} must be a whole number from ${min} to ${max}.`);
+      return fallback;
+    }
+    return n;
+  };
+
+  const port = int("PORT", 8787, 1, 65535);
+  const webPort = int("WEB_PORT", 5173, 1, 65535);
+  const host = value("HOST") ?? "0.0.0.0";
+  const trustProxy = int("TRUST_PROXY", 0, 0, 5);
+
+  let databaseUrl: string | null = null;
+  let eventKey: Buffer | null = null;
+  const db = value("DATABASE_URL");
+  if (db !== undefined) {
+    let protocol = "";
+    try {
+      protocol = new URL(db).protocol;
+    } catch {
+      /* reported below */
+    }
+    if (protocol !== "postgres:" && protocol !== "postgresql:") errors.push("DATABASE_URL must be a postgres:// or postgresql:// connection string.");
+    else databaseUrl = db;
+    try {
+      eventKey = parseEventKey(env.EVENT_KEY);
+    } catch {
+      errors.push("EVENT_KEY must be set with DATABASE_URL: 32 random bytes, base64-encoded (openssl rand -base64 32).");
+    }
+  } else if (production) {
+    errors.push("DATABASE_URL is required in production: without it every table is lost on restart.");
+  }
+
+  let allowedOrigins: string[] | null = null;
+  const origins = value("ALLOWED_ORIGINS");
+  if (origins !== undefined) {
+    allowedOrigins = [];
+    for (const raw of origins.split(",").map((o) => o.trim()).filter(Boolean)) {
+      let origin = "";
+      try {
+        origin = new URL(raw).origin;
+      } catch {
+        /* reported below */
+      }
+      if (!origin || origin === "null" || origin !== raw) {
+        errors.push(`ALLOWED_ORIGINS: "${raw}" is not an origin (scheme and host only, for example https://vegas.vercel.app, no path or trailing slash).`);
+      } else if (production && !origin.startsWith("https://")) {
+        errors.push(`ALLOWED_ORIGINS: "${raw}" must use https in production.`);
+      } else allowedOrigins.push(origin);
+    }
+    if (allowedOrigins.length === 0 && !errors.some((e) => e.startsWith("ALLOWED_ORIGINS"))) errors.push("ALLOWED_ORIGINS is empty.");
+  } else if (production) {
+    errors.push("ALLOWED_ORIGINS is required in production: the web app's origin, for example https://vegas.vercel.app.");
+  }
+
+  const e2e = (name: string, max: number): number | null => {
+    if (value(name) === undefined) return null;
+    if (production) {
+      errors.push(`${name} is a test-only setting and is refused in production.`);
+      return null;
+    }
+    const n = int(name, 0, 1, max);
+    return n > 0 ? n : null;
+  };
+  const e2eRateLimit = e2e("VEGAS_E2E_RATE_LIMIT", 10_000);
+  const e2eBetweenHandsSec = e2e("VEGAS_E2E_BETWEEN_HANDS_SEC", 60);
+
+  if (errors.length > 0) return { ok: false, errors };
+  return { ok: true, config: { production, port, host, webPort, databaseUrl, eventKey, allowedOrigins, trustProxy, e2eRateLimit, e2eBetweenHandsSec } };
+}
