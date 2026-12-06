@@ -111,7 +111,8 @@ describe("planCues", () => {
     // #3 the gather: l 320, 40 ms between seats, and the pot counts up over it.
     expect(collect.map((f) => f.duration)).toEqual([320, 320]);
     expect(collect[1]!.at - collect[0]!.at).toBe(40);
-    expect(p.collect).toEqual({ at: collect[0]!.at, duration: 360 });
+    expect(p.collect).toMatchObject({ at: collect[0]!.at, duration: 360 });
+    expect(p.collect!.to).toBeGreaterThan(p.collect!.from); // the pot counts up over the gather
     // #1 flop cards 90 ms apart (stagger.flop).
     expect(p.boardDelays.Kd! - p.boardDelays.Ah!).toBe(90);
   });

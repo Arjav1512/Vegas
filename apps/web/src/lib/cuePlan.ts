@@ -49,8 +49,8 @@ export interface Plan {
   readonly folds: number[];
   /** Seats whose cards were revealed at showdown in this change (in seatCardDelays; the others there were dealt). */
   readonly revealed: number[];
-  /** #3 When the street's bets are gathered into the pot (the pot counts up over it), or null. */
-  readonly collect: { readonly at: number; readonly duration: number } | null;
+  /** #3 When the street's bets are gathered into the pot, with the pot shown before and after (it counts up). */
+  readonly collect: { readonly at: number; readonly duration: number; readonly from: number; readonly to: number } | null;
   /** #4 Pot shares landing on seats. */
   readonly awards: Award[];
   /** Animation speed Off (or reduced motion in the system): items run their reduced variants. */
@@ -158,7 +158,7 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
         if (moving.length > 0) {
           sounds.push({ name: "sweep", at: t });
           const span = T.l + (moving.length - 1) * ST.chip;
-          collect = { at: t, duration: span };
+          collect = { at: t, duration: span, from: sameHand ? potShown(prev!) : 0, to: potShown(next) };
           t += span;
         }
         bets.clear();
@@ -216,11 +216,18 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
     winnerAt: scale(winnerAt),
     folds,
     revealed,
-    collect: collect ? { at: scale(collect.at), duration: scale(collect.duration) } : null,
+    collect: collect ? { ...collect, at: scale(collect.at), duration: scale(collect.duration) } : null,
     awards: awards.map((a) => ({ ...a, at: scale(a.at), duration: scale(a.duration) })),
     reduced: k === 0,
     total: scale(t),
   };
+}
+
+/** The pot as the table shows it during a hand: everything in, less the bets still in front of the seats. */
+function potShown(view: TableView): number {
+  const hand = view.hand;
+  if (!hand) return 0;
+  return Math.max(0, hand.potTotal - hand.seats.reduce((a, s) => a + s.streetContribution, 0));
 }
 
 /** Cards that make each winning hand: winners' best five on the board their portion was won on. */
