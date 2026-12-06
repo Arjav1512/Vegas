@@ -53,7 +53,7 @@ const D = MOTION.duration;
 
 /** Reduced variant shared by most items: opacity 0 → 1 over `s` (120 ms), never scaled away. */
 export function fadeIn(el: Element, delayMs = 0): gsap.core.Tween {
-  return gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: D.s / 1000, delay: delayMs / 1000, ease: ease("standard"), clearProps: "opacity" });
+  return gsap.fromTo(el, { opacity: 0, transition: "none" }, { opacity: 1, duration: D.s / 1000, delay: delayMs / 1000, ease: ease("standard"), clearProps: "opacity,transition" });
 }
 
 /**
@@ -63,14 +63,16 @@ export function fadeIn(el: Element, delayMs = 0): gsap.core.Tween {
 export function dealAndFlip(card: Element, cover: Element | null, delayMs: number): gsap.core.Timeline | gsap.core.Tween {
   if (reducedMotion()) return fadeIn(card, 0);
   const tl = gsap.timeline({ delay: delayMs / 1000 });
-  tl.fromTo(card, { y: -16, opacity: 0 }, { y: 0, opacity: 1, duration: seconds(D.deal), ease: ease("enter") });
+  // The card's own CSS transitions would fight the per-frame updates: off while it moves, restored after.
+  gsap.set(card, { transition: "none", y: -16, opacity: 0 });
+  tl.to(card, { y: 0, opacity: 1, duration: seconds(D.deal), ease: ease("enter") });
   if (cover) {
     tl.set(cover, { opacity: 1 }, 0);
     tl.to(card, { scaleX: 0, duration: seconds(D.flip / 2), ease: ease("standard") });
     tl.set(cover, { opacity: 0 });
     tl.to(card, { scaleX: 1, duration: seconds(D.flip / 2), ease: ease("standard") });
   }
-  tl.set(card, { clearProps: "transform,opacity" });
+  tl.set(card, { clearProps: "transform,opacity,transition" });
   if (cover) tl.set(cover, { clearProps: "opacity" });
   return tl;
 }
@@ -79,11 +81,12 @@ export function dealAndFlip(card: Element, cover: Element | null, delayMs: numbe
 export function flipUp(card: Element, cover: Element | null, delayMs: number): gsap.core.Timeline | gsap.core.Tween {
   if (reducedMotion() || !cover) return fadeIn(card, reducedMotion() ? 0 : delayMs);
   const tl = gsap.timeline({ delay: delayMs / 1000 });
-  tl.set(cover, { opacity: 1 }, 0);
+  gsap.set(card, { transition: "none" });
+  gsap.set(cover, { opacity: 1 });
   tl.to(card, { scaleX: 0, duration: seconds(D.flip / 2), ease: ease("standard") });
   tl.set(cover, { opacity: 0 });
   tl.to(card, { scaleX: 1, duration: seconds(D.flip / 2), ease: ease("standard") });
-  tl.set(card, { clearProps: "transform" });
+  tl.set(card, { clearProps: "transform,transition" });
   tl.set(cover, { clearProps: "opacity" });
   return tl;
 }
@@ -93,15 +96,15 @@ export function riseIn(cards: readonly Element[], delayMs: number): gsap.core.Tw
   if (reducedMotion()) return fadeIn(cards[0]!.parentElement ?? cards[0]!, 0);
   return gsap.fromTo(
     cards,
-    { y: 24, opacity: 0 },
-    { y: 0, opacity: 1, duration: seconds(D.deal), ease: ease("enter"), delay: delayMs / 1000, stagger: seconds(MOTION.stagger.dealCard), clearProps: "transform,opacity" },
+    { y: 24, opacity: 0, transition: "none" },
+    { y: 0, opacity: 1, duration: seconds(D.deal), ease: ease("enter"), delay: delayMs / 1000, stagger: seconds(MOTION.stagger.dealCard), clearProps: "transform,opacity,transition" },
   );
 }
 
 /** Appear at a moment (opponents' card backs when the deal reaches them, a pill when the chips land). */
 export function appearAt(el: Element, delayMs: number): gsap.core.Tween {
   if (reducedMotion()) return fadeIn(el, 0);
-  return gsap.fromTo(el, { opacity: 0 }, { opacity: 1, duration: seconds(D.s), delay: delayMs / 1000, ease: ease("standard"), clearProps: "opacity" });
+  return gsap.fromTo(el, { opacity: 0, transition: "none" }, { opacity: 1, duration: seconds(D.s), delay: delayMs / 1000, ease: ease("standard"), clearProps: "opacity,transition" });
 }
 
 /**
@@ -161,9 +164,10 @@ export function settle(el: Element): gsap.core.Tween | null {
 export function foldAway(cards: readonly Element[]): gsap.core.Timeline | null {
   if (reducedMotion()) return null;
   const tl = gsap.timeline();
+  gsap.set(cards, { transition: "none" });
   tl.to(cards, { y: 24, opacity: 0, duration: seconds(D.m), ease: ease("exit") });
   tl.to(cards, { y: 0, opacity: 1, duration: seconds(D.s), ease: ease("standard") });
-  tl.set(cards, { clearProps: "transform,opacity" });
+  tl.set(cards, { clearProps: "transform,opacity,transition" });
   return tl;
 }
 
@@ -179,7 +183,7 @@ export function glideFrom(el: HTMLElement, dx: number, dy: number): gsap.core.Tw
   return gsap.fromTo(el, { x: dx, y: dy }, { x: 0, y: 0, duration: seconds(D.m), ease: ease("standard"), clearProps: "transform" });
 }
 
-/** Stop everything on these elements (unmount, or a newer snapshot replacing the moment). */
-export function stop(targets: gsap.TweenTarget): void {
-  gsap.killTweensOf(targets);
+/** A newer snapshot replaces the moment: jump each animation to its end state, then drop it. */
+export function finish(anims: readonly (gsap.core.Animation | null)[]): void {
+  for (const a of anims) a?.progress(1).kill();
 }

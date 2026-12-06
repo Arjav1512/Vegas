@@ -76,9 +76,10 @@ export function PlayingCard({ card, size = "board-desktop", mini, state, lift, l
   const label = cardLabel(card) + (state === "rabbit" ? ", rabbit card" : state === "discard" ? ", selected to discard" : "");
   if (mini === "board-double-phone") {
     return (
-      <div className={cx("c-card", "c-card--double-phone", state && `is-${state}`, className)} data-suit={suit} role="img" aria-label={label} style={style}>
+      <div className={cx("c-card", "c-card--double-phone", state && `is-${state}`, className)} data-suit={suit} data-card={card} role="img" aria-label={label} style={style}>
         <span className="c-card__rank">{rankText(card)}</span>
         <SuitGlyph suit={suit} className="c-card__suit" />
+        <span className="c-card__cover" aria-hidden="true" />
       </div>
     );
   }
@@ -88,12 +89,14 @@ export function PlayingCard({ card, size = "board-desktop", mini, state, lift, l
       <div
         className={cx("c-card", "c-card--mini", state && `is-${state}`, className)}
         data-suit={suit}
+        data-card={card}
         role="img"
         aria-label={label}
         style={{ "--w": `${m.w}px`, "--h": `${m.h}px`, "--font": `${m.font}px`, "--r": `${m.r}px`, ...(lift ? { "--lift": `${lift}px` } : {}), ...style } as CSSProperties}
       >
         <span className="c-card__rank">{rankText(card)}</span>
         <SuitGlyph suit={suit} className="c-card__suit" />
+        <span className="c-card__cover" aria-hidden="true" />
       </div>
     );
   }
@@ -116,6 +119,7 @@ export function PlayingCard({ card, size = "board-desktop", mini, state, lift, l
     <div
       className={cx("c-card", state && `is-${state}`, largeIndex === true && "is-large", largeIndex === false && "no-large", className)}
       data-suit={suit}
+      data-card={card}
       role="img"
       aria-label={label}
       style={vars}
@@ -130,6 +134,7 @@ export function PlayingCard({ card, size = "board-desktop", mini, state, lift, l
           ✕ Discard
         </span>
       )}
+      <span className="c-card__cover" aria-hidden="true" />
     </div>
   );
 }

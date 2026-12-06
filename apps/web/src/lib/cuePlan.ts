@@ -89,6 +89,10 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
   const prevBoards = sameHand ? prev!.hand!.boards : [];
   const newCards: string[][] = (next.hand?.boards ?? []).map((b, i) => b.filter((c) => !(prevBoards[i] ?? []).includes(c)));
   const boardCursor = newCards.map(() => 0);
+  // Run it twice: run 2's board, dealt after run 1 (keys "r2:<card>" in boardDelays; run 1's keys are the card).
+  const prevRun2 = sameHand ? (prev!.hand!.secondRun ?? []) : [];
+  const newRun2: string[][] = (next.hand?.secondRun ?? []).map((b, i) => b.filter((c) => !(prevRun2[i] ?? []).includes(c)));
+  const run2Cursor = newRun2.map(() => 0);
   let wonSound = false;
 
   for (const cue of next.cues) {
@@ -159,11 +163,14 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
       }
       case "STREET": {
         const b = cue.board - 1;
-        const cards = (newCards[b] ?? []).slice(boardCursor[b], (boardCursor[b] ?? 0) + cue.count);
-        boardCursor[b] = (boardCursor[b] ?? 0) + cue.count;
+        const second = cue.run === 2;
+        const pool = second ? newRun2 : newCards;
+        const cursor = second ? run2Cursor : boardCursor;
+        const cards = (pool[b] ?? []).slice(cursor[b], (cursor[b] ?? 0) + cue.count);
+        cursor[b] = (cursor[b] ?? 0) + cue.count;
         // #1 Each card drops in (deal) and turns face up (flip); flop cards 90 ms apart (stagger.flop).
         cards.forEach((c, i) => {
-          boardDelays[c] = t + i * ST.flop;
+          boardDelays[second ? `r2:${c}` : c] = t + i * ST.flop;
           sounds.push({ name: "flip", at: t + i * ST.flop + T.deal });
         });
         if (cards.length > 0) t += (cards.length - 1) * ST.flop + T.deal + T.flip;

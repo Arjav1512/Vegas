@@ -353,3 +353,16 @@
 [data-motion="off"] .c-trail {
   display: none;
 }
+
+/* The card back shown while a card turns face up (#1, #5; lib/motion.ts). Invisible at rest. */
+.c-card__cover {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: var(--border-medium) solid var(--card-back-border);
+  background:
+    repeating-linear-gradient(45deg, transparent 0 6px, var(--color-card-back-stripe) 6px 9px),
+    var(--card-back);
+  opacity: 0;
+  pointer-events: none;
+}

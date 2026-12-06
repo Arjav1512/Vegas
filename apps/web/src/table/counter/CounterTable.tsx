@@ -2,7 +2,7 @@
 // stage (desktop 1440x900, phone 390x844) and scaled to the window (foundations §3). Presentation only: everything
 // comes from the TableView and the models in game/, and every action goes out through the callbacks.
 import type { TableView } from "@vegas/protocol";
-import type { CSSProperties, ReactNode } from "react";
+import { useRef, type CSSProperties, type ReactNode } from "react";
 import { anchorSeat, betCenter, consoleCenter, seatSlots, slotCenter, type Frame } from "../../game/seating";
 import { bets, boardModel, bountyModel, gameLabel, potModel, seatModel, winnings } from "../../game/tableModel";
 import { LAYOUT } from "../../styles/tokens";
@@ -14,6 +14,7 @@ import { PausedCard, ReconnectingBanner } from "../../ui/panels";
 import { TableConsole, type TableConsoleProps } from "./TableConsole";
 import { TableHeader, type TableHeaderProps } from "./TableHeader";
 import type { StageFit } from "./useStage";
+import { useTableMotion } from "./useTableMotion";
 import "./counter.css";
 
 export interface CounterTableProps {
@@ -76,9 +77,12 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
   const result = pot && pot.tone !== "pot";
   const bounty = bountyModel(view);
   const paused = view.paused && view.status !== "RUNNING" && !view.ended;
+  const stageRef = useRef<HTMLDivElement>(null);
+  useTableMotion(stageRef);
   return (
     <div className={`t-app t-app--${frame}`} data-testid="table" data-hand={view.handNumber}>
       <div
+        ref={stageRef}
         className="t-stage"
         style={{ left: fit.left, top: fit.top, width: phone ? LAYOUT.frame.phone[0] : LAYOUT.frame.desktop[0], height: phone ? LAYOUT.frame.phone[1] : LAYOUT.frame.desktop[1], transform: `scale(${fit.scale})` }}
       >
