@@ -24,3 +24,4 @@ Each significant technical decision for Vegas is recorded here as one Markdown f
 
 Expected next: durable stores (`TD-005`–`TD-007`) before Phase 3 recovery work; fairness crypto (`TD-013`) and restricted-field encryption (`TD-014`) for Phase 2.
 | [0004](0004-gsap-for-table-motion.md) | GSAP for table motion | TD-021 | Accepted |
+| [0005](0005-hosting-database-auth-email.md) | Hosting, database, authentication and email for the pilot | TD-005, TD-006, TD-007, TD-011, TD-012, TD-014, TD-022–TD-024 | Accepted |

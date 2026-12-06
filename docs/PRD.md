@@ -749,6 +749,13 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-79 | Create table settings (2026-12-04) | Create table sends rising blinds and house rules through the existing settings update right after creating; no protocol change |
 | RQ-80 | Buy-in wording (2026-12-04) | Waiting room shows "min N", never a range (RQ-44) |
 | RQ-81 | Assets (2026-12-04) | Geist and Geist Mono (SIL OFL) and Microsoft Fluent Emoji Flat (MIT), self-hosted, recorded in `docs/asset-licenses.md` |
+| RQ-82 | Sign-in method (2026-12-06, was OQ-1) | Pilot: Supabase Auth email + password, email confirmation off, public sign-up closed; passwords reset by the owner in the Supabase dashboard until custom SMTP (Resend) is set up (ADR 0005) |
+| RQ-83 | Guest hosting (2026-12-06, was OQ-2) | Only signed-in accounts can create tables; guests still join by invite |
+| RQ-84 | Retention (2026-12-06, was OQ-4) | Guest-only sessions purged after 30 days; account sessions kept until account deletion |
+| RQ-85 | Account deletion (2026-12-06, was OQ-5) | Anonymize: the player becomes a pseudonym in others' histories |
+| RQ-86 | Allowlist management (2026-12-06, was OQ-7) | The owner creates pilot accounts in the Supabase dashboard; that is the allowlist |
+| RQ-87 | Server restart mid-hand (2026-12-06) | The hand in progress is cancelled (`HAND_VOIDED`) and every stack returns to its value before the hand; the deck is never stored. The table comes back paused until the host resumes |
+| RQ-88 | Settlements across sessions (2026-12-06) | Settlements stay per session (with partial payments), plus a cross-session summary for accounts; guests stay within their session's settlements |
 
 ---
 
@@ -758,13 +765,8 @@ Interim defaults are `[A]` and configurable.
 
 | ID | Question | Interim default | Needed by |
 |---|---|---|---|
-| OQ-1 | Sign-in method(s): email magic link, OAuth providers, passkeys? (`TD-012`) | — | Phase 7 |
-| OQ-2 | With allowlist-only sign-up, guest hosting lets anyone with the app URL create tables. Keep it open, or gate hosting during the MVP (for example a deployment-level host code)? | Guest hosting on, behind a platform switch `hostAccess = OPEN \| HOST_CODE` | Phase 3 |
 | OQ-3 | How long can guest participants open an ended session's summary, ledger and verify page? | 30 days via browser token | Phase 3 |
-| OQ-4 | Retention: how long are sessions kept where every participant was a guest, and account sessions? | Guest-only sessions purged after 30 days; account sessions kept until account deletion | Phase 3 |
-| OQ-5 | Account deletion: anonymize or delete hands? | Anonymize (pseudonym in others' histories) | Phase 7 |
 | OQ-6 | Jackpot default values: qualifiers per family, drop size, cap, payout split | Hold'em: quad 8s or better; Omaha: quad 8s or better; drop 1 BB; cap 100 BB per session; split 50/25/25 | Phase 9 |
-| OQ-7 | Allowlist management: admin screen or command-line only? | Admin API + minimal admin screen | Phase 7 |
 
 ---
 
