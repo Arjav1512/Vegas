@@ -40,6 +40,15 @@ export function useTableMotion(stage: RefObject<HTMLElement | null>, heroSeat: n
       }
     }
 
+    // #4 Each winner's +amount pill appears as the award chips land (the stack counts up meanwhile).
+    for (const award of plan.awards) {
+      const pill =
+        award.seat === heroSeat
+          ? root.querySelector<HTMLElement>('[data-testid="hero-cards"] .c-hand__pill')
+          : root.querySelector<HTMLElement>(`[data-testid="seat-${award.seat}"] .c-seat__under, [data-testid="seat-${award.seat}"] .c-plate__under`);
+      if (pill) anims.push(appearAt(pill, award.at + award.duration));
+    }
+
     return () => finish(anims);
   }, [mp, stage, heroSeat]);
 }

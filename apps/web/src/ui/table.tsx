@@ -120,6 +120,8 @@ export interface SeatProps {
   readonly state: SeatState;
   readonly name?: string | undefined;
   readonly stack?: number | undefined;
+  /** Replaces the stack's text, e.g. a stack counting up as award chips land (#4). */
+  readonly stackNode?: ReactNode;
   readonly seatNumber?: number | undefined;
   /** Opponent card backs while in the hand (2, 3 Pineapple, 4 Omaha). */
   readonly backs?: number | undefined;
@@ -155,7 +157,7 @@ function seatLabel(p: SeatProps): string {
 }
 
 export function Seat(props: SeatProps) {
-  const { state, name = "", stack, seatNumber, backs, secondsLeft = 0, totalSeconds = 30, paused, dealer, cards, result, used, pill, reaction, onClick, selected, className, style } = props;
+  const { state, name = "", stack, stackNode, seatNumber, backs, secondsLeft = 0, totalSeconds = 30, paused, dealer, cards, result, used, pill, reaction, onClick, selected, className, style } = props;
   const label = seatLabel(props);
   const avatarVariant: AvatarVariant = state === "acting" ? (paused ? "in" : "acting") : state === "in" ? "in" : state === "away" ? "away" : state === "pending" ? "pending" : state === "empty" ? "empty" : state === "wait" ? "wait" : "plain";
   const body = (
@@ -190,7 +192,7 @@ export function Seat(props: SeatProps) {
       ) : (
         <>
           <span className="c-seat__name">{name}</span>
-          {state === "pending" ? <span className="c-seat__note">Requested</span> : <span className="c-seat__stack num">{stack}</span>}
+          {state === "pending" ? <span className="c-seat__note">Requested</span> : <span className="c-seat__stack num">{stackNode ?? stack}</span>}
         </>
       )}
       {state === "acting" && !paused && (
@@ -250,7 +252,7 @@ export interface SeatPlateProps extends Omit<SeatProps, "state"> {
 }
 
 export function SeatPlate(props: SeatPlateProps) {
-  const { state, name = "", stack, seatNumber, backs, secondsLeft = 0, paused, dealer, cards, result, used, pill, reaction, selected, onClick, className, style } = props;
+  const { state, name = "", stack, stackNode, seatNumber, backs, secondsLeft = 0, paused, dealer, cards, result, used, pill, reaction, selected, onClick, className, style } = props;
   const label = seatLabel(props);
   // S3: the requested plate is dashed in the accent; its avatar stays plain.
   const avatarVariant: AvatarVariant = state === "acting" || state === "in" ? "in" : state === "away" ? "away" : "plain";
@@ -276,7 +278,7 @@ export function SeatPlate(props: SeatPlateProps) {
             {backs && (state === "in" || state === "acting") ? <CardBacks count={backs} phone /> : null}
           </span>
           <span className="c-plate__name">{name}</span>
-          {state === "pending" ? <span className="c-plate__note">Requested</span> : <span className="c-plate__stack num">{stack}</span>}
+          {state === "pending" ? <span className="c-plate__note">Requested</span> : <span className="c-plate__stack num">{stackNode ?? stack}</span>}
         </>
       )}
       {state === "acting" && !paused && (

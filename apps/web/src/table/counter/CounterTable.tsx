@@ -145,6 +145,13 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
             used: m.used,
             // H8: the phone shows the bounty total only, so folded seats drop their "−5".
             pill: phone && m.state === "folded" ? undefined : m.pill,
+            // #4 the stack counts up as this seat's award chips land.
+            stackNode: (() => {
+              const won = mp?.plan.awards.filter((a) => a.seat === seat) ?? [];
+              if (!mp || won.length === 0) return undefined;
+              const amount = won.reduce((a, w) => a + w.amount, 0);
+              return <CountingNumber value={String(m.stack)} count={{ from: m.stack - amount, delayMs: won[0]!.at, durationMs: won[0]!.duration, key: mp.key }} />;
+            })(),
             reaction: reactions?.get(seat),
             onClick: pick,
             selected: selectedSeat === seat,

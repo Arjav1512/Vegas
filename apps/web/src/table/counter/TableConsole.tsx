@@ -18,6 +18,8 @@ import { PlayingCard, SuitGlyph } from "../../ui/cards";
 import { cardLabel } from "../../lib/cards";
 import { Icon } from "../../ui/Icon";
 import type { useTableSocket } from "../useTableSocket";
+import { useMotionPlan } from "../motionPlan";
+import { CountingNumber } from "./CountingNumber";
 
 type Send = ReturnType<typeof useTableSocket>["send"];
 type Act = (action: "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN", amount?: number) => void;
@@ -81,6 +83,15 @@ function Shell({ p, cols, timer }: { p: TableConsoleProps; cols: Columns; timer?
   );
 }
 
+/** #4 Your stack counts up as your award chips land. */
+function HeroStack({ seat, stack }: { readonly seat: number | null; readonly stack: number }) {
+  const mp = useMotionPlan();
+  const won = mp?.plan.awards.filter((a) => a.seat === seat) ?? [];
+  if (!mp || won.length === 0) return <>{stack}</>;
+  const amount = won.reduce((a, w) => a + w.amount, 0);
+  return <CountingNumber value={String(stack)} count={{ from: stack - amount, delayMs: won[0]!.at, durationMs: won[0]!.duration, key: mp.key }} />;
+}
+
 function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label: string; sub: string } | { runs: { name: string; hand: string }[] }): ReactNode {
   const { cards, folded, lifted, best } = heroCards(view);
   const stack = view.seats.find((s) => s.seat === view.you.seat)?.player?.stack ?? 0;
@@ -103,7 +114,7 @@ function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label:
   const share = view.you.seat !== null && jackpotShare(view, view.you.seat).as === "table" ? "Table share" : undefined;
   return (
     <div data-testid="hero-cards" className="t-hand">
-      <HandPanel phone={phone} cards={cards} stack={stack} best={live ? bestBadges(label!) : undefined} {...(over ? over : folded && share ? { sub: share } : phoneWon ? { label: phoneWon } : boards || !label ? {} : sub !== undefined ? { label, sub } : kicker && !label.includes(", ") ? { label, sub: kicker } : phone || cards.length > 3 ? { label } : splitHandLabel(label))} boards={phoneWon ? undefined : boards} boardsWon={won2} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
+      <HandPanel phone={phone} cards={cards} stack={stack} stackNode={<HeroStack seat={view.you.seat} stack={stack} />} best={live ? bestBadges(label!) : undefined} {...(over ? over : folded && share ? { sub: share } : phoneWon ? { label: phoneWon } : boards || !label ? {} : sub !== undefined ? { label, sub } : kicker && !label.includes(", ") ? { label, sub: kicker } : phone || cards.length > 3 ? { label } : splitHandLabel(label))} boards={phoneWon ? undefined : boards} boardsWon={won2} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
     </div>
   );
 }

@@ -49,6 +49,8 @@ export function Console({ phone, left, mid, right, children, dimmed, timer, clas
 export interface HandPanelProps {
   readonly cards: readonly string[];
   readonly stack: number;
+  /** Replaces the stack's text, e.g. your stack counting up as award chips land (#4). */
+  readonly stackNode?: ReactNode;
   readonly phone?: boolean | undefined;
   /** Your own made hand only ("Pair of kings"); null before cards or when the host setting is off. */
   readonly label?: string | null | undefined;
@@ -79,7 +81,7 @@ function BestBadge({ tag, rank }: { readonly tag?: string | undefined; readonly 
   );
 }
 
-export function HandPanel({ cards, stack, phone, label, sub, boards, boardsWon, runs, pill, folded, cardStates, best, className }: HandPanelProps) {
+export function HandPanel({ cards, stack, stackNode, phone, label, sub, boards, boardsWon, runs, pill, folded, cardStates, best, className }: HandPanelProps) {
   const four = cards.length > 3;
   const size = phone ? (four ? "plo-you-phone" : "you-phone") : four ? "plo-you-desktop" : "you-desktop";
   if (best && best.length > 0 && !folded) {
@@ -96,7 +98,7 @@ export function HandPanel({ cards, stack, phone, label, sub, boards, boardsWon, 
     );
     const stackEl = (
       <span className="c-hand__stack num" data-testid="hero-stack">
-        {stack}
+        {stackNode ?? stack}
       </span>
     );
     const pillEl = pill && (
@@ -144,7 +146,7 @@ export function HandPanel({ cards, stack, phone, label, sub, boards, boardsWon, 
       </div>
       <div className="c-hand__info">
         <span className="c-hand__stack num" data-testid="hero-stack">
-          {stack}
+          {stackNode ?? stack}
         </span>
         {/* Desktop keeps the 22 px amount-pill row even when empty, so the label never moves (hand-panel.md). */}
         {(pill || !phone) && (
