@@ -335,3 +335,71 @@ Notes on the schema:
 - `settlement_payments` writes also emit an event (`SETTLEMENT_PAYMENT_RECORDED`) into the session stream, so the ledger stays derivable from the log (INV-4); the table is the projection.
 - Purges (OQ-4) delete whole sessions' streams as one audited operation run by a separate admin role, never single events.
 
+
+## 6. Setup (owner)
+
+Never paste a password, key or connection string into a chat, an issue or a commit. Every value below is typed only
+into the Supabase SQL editor, Render, GitHub's secret settings or your own git-ignored `.env`.
+
+### 6.1 After the migrations are applied (they apply when the persistence work is merged to `main`)
+
+1. Generate two passwords on your computer, one for each database role. Hex avoids characters that need escaping
+   in a URL: `openssl rand -hex 32` (run it twice).
+2. Supabase dashboard → project "Vegas" → **SQL Editor** → new query, with your two passwords in place of the
+   placeholders, then **Run**:
+   ```sql
+   alter role vegas_server with password 'PASTE-FIRST-PASSWORD-HERE';
+   alter role vegas_backup with password 'PASTE-SECOND-PASSWORD-HERE';
+   ```
+   Clear the editor afterwards. Keep both passwords in your password manager.
+3. Generate the event key on your computer: `openssl rand -base64 32`. Store it in your password manager straight
+   away: **losing it makes the stored hole cards and discards unreadable**, and the server refuses to start with a
+   different key once data exists. Use this one key everywhere that reads this database (Render, and your `.env`
+   if you point it at Supabase).
+
+### 6.2 Your local `.env` (copy `.env.example` to `.env` in the repo root)
+
+| Variable | What to put | Where it comes from |
+|---|---|---|
+| `DATABASE_URL` | Optional. Leave empty to develop with in-memory storage (recommended day to day). To run your local server against Supabase: the session-pooler connection string with the `vegas_server` role. | Dashboard → **Connect** (top bar) → **Session pooler** → copy the URI. It looks like `postgresql://postgres.<project-ref>:[YOUR-PASSWORD]@aws-…-ap-southeast-1.pooler.supabase.com:5432/postgres`. Change the user `postgres.<project-ref>` to `vegas_server.<project-ref>`, put the `vegas_server` password in place of `[YOUR-PASSWORD]`, and add `?sslmode=require` at the end. |
+| `EVENT_KEY` | Required with `DATABASE_URL`. | Not from Supabase: the key you generated in 6.1 step 3. |
+| `TEST_DATABASE_URL` | Optional, for running the storage integration tests locally. | Not Supabase, ever (the tests drop the schema). A local Docker Postgres: `docker run -d --name vegas-pg -e POSTGRES_PASSWORD=pick-a-local-password -e POSTGRES_DB=vegas_test -p 55432:5432 postgres:17-alpine`, then `postgres://postgres:pick-a-local-password@127.0.0.1:55432/vegas_test`. |
+
+Later phases add `ALLOWED_ORIGINS` (P2), `SUPABASE_URL` (P3; your project URL, `https://<project-ref>.supabase.co`,
+also shown under **Connect**) and, for the web app, `VITE_SERVER_URL` (P2) and `VITE_SUPABASE_URL` /
+`VITE_SUPABASE_ANON_KEY` (P3; the publishable key under **Project Settings → API Keys**). Nothing to fill for them
+yet.
+
+If the server cannot connect as `vegas_server` through the pooler it stops at startup with a database error code;
+the code (never the connection string) is in the log.
+
+### 6.3 Backups (decision D11)
+
+1. Install age (`brew install age`) and create a key pair on your computer: `age-keygen -o vegas-backup.agekey`.
+   It prints the public key (`age1…`). Store the whole file in your password manager, then delete the local copy.
+   The private key never goes to GitHub.
+2. GitHub → this repository → **Settings → Secrets and variables → Actions**:
+   - **Secrets** → New repository secret `BACKUP_DATABASE_URL`: the same session-pooler URI as above, but with user
+     `vegas_backup.<project-ref>` and the `vegas_backup` password, ending in `?sslmode=require`.
+   - **Variables** → New repository variable `BACKUP_AGE_RECIPIENT`: the public key `age1…`.
+3. Run the **Backup** workflow once by hand (Actions → Backup → Run workflow) to check it. After that it runs on
+   Mondays and Thursdays.
+
+**Where backups are stored:** as workflow artifacts of this private GitHub repository (Actions → a Backup run →
+Artifacts), kept 90 days, each one `vegas-<UTC time>.dump.age`, encrypted on the runner before it is saved. They
+are never committed to the repository. To restore: download the artifact, then
+`age --decrypt -i vegas-backup.agekey vegas-….dump.age > vegas.dump` and `pg_restore` into a database. The private
+card data inside stays encrypted with the event key, so keep that key too.
+
+## 7. P1 status (database and persistence)
+
+Built on branch `feat/persistence`, not merged (merging applies the migrations to the Supabase project):
+- Migrations: the `vegas` schema, `vegas_server` and `vegas_backup` roles, tables, invites, participants, the
+  append-only event log, snapshots, RLS and grants.
+- The game server stores every table to Postgres when `DATABASE_URL` and `EVENT_KEY` are set: an ordered retrying
+  outbox, chip-moving events stored before they are announced (bounded), private card data encrypted, snapshots,
+  restart recovery with voided hands, graceful shutdown.
+- Twice-weekly encrypted backups (skipped until 6.3 is done).
+- Tests: unit and restart tests in memory, integration tests against Postgres 17 locally and in CI.
+
+Not in P1: deployment configuration (P2), accounts (P3), lifetime ledger and settlements (P4).

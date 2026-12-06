@@ -342,6 +342,15 @@ Before pots are built, the part of the highest contribution that no other seat m
 
 ---
 
+### 11.4 Server restart mid-hand `[C]` RQ-87
+- If the game server restarts while a hand is in progress, that hand is cancelled: the Table records
+  `HAND_VOIDED {handNumber, reason: "SERVER_RESTART"}` in the session stream, every stack returns to its value
+  before the hand (blinds, antes, bets and any jackpot drop included), and nothing from the hand reaches the ledger
+  (it only moves at `HAND_CLOSED`). The deck is never stored, so a hand cannot be resumed.
+- A hand that had already closed keeps its result. The button stays where it was before the cancelled hand; the
+  hand number is not reused (the next hand is the following number).
+- A running game comes back paused, so nobody is timed out before they reconnect; the host or a co-host resumes.
+
 ## 12. Pots
 
 ### 12.1 Side-pot construction `[D]`
@@ -546,6 +555,7 @@ Every transition emits events consumed by the event log (`PRD.md` §10). Visibil
 | `RABBIT_DEALT` | PUBLIC | requestedBy, board, street, cards |
 | `BOUNTY_PAID` | PUBLIC | winner, payers, amounts |
 | `HAND_CLOSED` | PUBLIC | final stacks |
+| `HAND_VOIDED` | PUBLIC (session stream, Table service) | handNumber, reason `SERVER_RESTART`: the hand was cancelled at a restart and stacks returned to before it (§11.4) |
 
 ---
 

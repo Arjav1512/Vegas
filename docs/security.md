@@ -251,8 +251,8 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
 
 | Data | At rest | In logs/traces | Exposed via API |
 |---|---|---|---|
-| Hole cards, discards | Restricted (`SEAT_PRIVATE`), encrypted `TD-014` | Never | Owner only; others per reveal rules |
-| Seeds, deck order | Restricted, encrypted | Never | Participants after session end only |
+| Hole cards, discards | Restricted (`SEAT_PRIVATE`). Stored in `vegas.events` only as AES-256-GCM ciphertext made in the game server (`TD-014`, ADR 0005); the database never holds them in plaintext | Never | Owner only; others per reveal rules |
+| Seeds, deck order | Restricted, encrypted. The deck is never stored (a hand in progress at a restart is voided, RQ-87) | Never | Participants after session end only |
 | Invite and guest tokens | Hash only | Never | Plaintext only to the creator, once |
 | Session secrets | Hashed or managed | Never | Never |
 | Email / sign-in identifier, allowlist | Restricted | Never | Self and platform admin only |
@@ -262,6 +262,20 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
 
 - Transport: HTTPS/WSS only. `[C]`
 - Secrets live in a managed secret store or environment config, never in the repository. `[C]`
+- **Storage secrets (ADR 0005):** `DATABASE_URL` (the `vegas_server` role) and `EVENT_KEY` live only in Render's
+  environment and the owner's local `.env` (git-ignored); the backup connection string only as a GitHub Actions
+  secret. None is ever `VITE_`-prefixed, committed or logged; database error messages are not logged either (they
+  can echo row contents), only their codes. The Supabase service role key is not used by the game server.
+- **The event key must be backed up outside the repository** (for example in a password manager). Losing it makes
+  every stored hole card and discard unreadable; the server refuses to start with a key that cannot decrypt the
+  stored data, so a lost key is never silently replaced. Rotating it needs a re-encryption step (not built yet).
+- **Least privilege in the database:** the game server connects as `vegas_server` (read and write on the `vegas`
+  schema, INSERT and SELECT only on `vegas.events`, which triggers keep append-only even for the owner); backups
+  run as `vegas_backup` (read only). The Data API is disabled and the schema is never exposed; RLS is on for every
+  table with policies for these two roles only.
+- **Backups:** encrypted on the GitHub runner with `age` to the owner's public key before they are kept (as 90-day
+  workflow artifacts of the private repository); only the owner's private age key, kept outside GitHub, can
+  decrypt them. They never enter the repository.
 - An automated log-scrubber test fails the build if logs or traces contain card patterns tied to private fields, seeds, tokens or secrets. `[C]`
 
 ---
