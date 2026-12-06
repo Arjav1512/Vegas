@@ -681,8 +681,8 @@ function AfterHandConsole(p: StateProps) {
                 ))}
               </ul>
               <div className="t-phone-after t-phone-after--runs">
-                {next}
                 {sitOut}
+                {next}
               </div>
             </>
           ) : rabbitState ? (
