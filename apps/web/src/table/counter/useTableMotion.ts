@@ -5,7 +5,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { gsap } from "gsap";
 import { MOTION } from "../../styles/tokens";
-import { appearAt, crossFadeIn, dealAndFlip, finish, flipUp, foldAway, riseIn, settle } from "../../lib/motion";
+import { appearAt, crossFadeIn, dealAndFlip, finish, flipUp, foldAway, glideFrom, riseIn, settle } from "../../lib/motion";
 import { useMotionPlan } from "../motionPlan";
 
 type Anim = Parameters<typeof finish>[0][number];
@@ -14,11 +14,13 @@ export function useTableMotion(stage: RefObject<HTMLElement | null>, heroSeat: n
   const mp = useMotionPlan();
   const badge = useRef({ hand: -1, text: "" });
   const waiting = useRef(false);
+  const dealer = useRef<{ hand: number; x: number; y: number } | null>(null);
   useLayoutEffect(() => {
     const root = stage.current;
     if (!mp || !root) return;
     const { plan } = mp;
     const anims: Anim[] = [];
+    const hand = Number(root.closest("[data-hand]")?.getAttribute("data-hand") ?? -1);
 
     // #1 Board: each new card drops into its slot and turns face up (run 2's cards are keyed "r2:<card>").
     const board = root.querySelector<HTMLElement>('[data-testid="board"]');
@@ -63,11 +65,21 @@ export function useTableMotion(stage: RefObject<HTMLElement | null>, heroSeat: n
     }
 
     // #6 Your hand changed (a new ranking, e.g. pair to two pair on the turn): the badge settles in with its text.
-    const hand = Number(root.closest("[data-hand]")?.getAttribute("data-hand") ?? -1);
     const badges = [...root.querySelectorAll<HTMLElement>('[data-testid="hero-cards"] .c-hand__badge')];
     const text = badges.map((b) => b.textContent).join("|");
     if (text && hand === badge.current.hand && text !== badge.current.text) for (const b of badges) anims.push(settle(b));
     badge.current = { hand, text };
+
+    // #9 A new hand: the dealer button glides from the last dealer's seat to the new one. Measured in stage pixels
+    // (the stage is scaled to the window). Your own seat has no button on the table, so to or from you it appears.
+    const button = root.querySelector<HTMLElement>(".c-dealer");
+    const stageBox = root.getBoundingClientRect();
+    const scale = stageBox.width / (root.offsetWidth || 1);
+    const box = button?.getBoundingClientRect();
+    const at = button && box ? { hand, x: (box.left - stageBox.left) / scale, y: (box.top - stageBox.top) / scale } : null;
+    const was = dealer.current;
+    if (button && at && was && was.hand !== hand && (at.x !== was.x || at.y !== was.y)) anims.push(glideFrom(button, was.x - at.x, was.y - at.y));
+    dealer.current = at;
 
     // #8 Your turn: Fold / Call / Raise fade in exactly where the pre-actions were (nothing moves).
     const actions = root.querySelector<HTMLElement>(".c-console .c-actions");
