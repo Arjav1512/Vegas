@@ -424,7 +424,7 @@ function uncontested(o: { board: string[]; pot: number; stack: number; rabbit?: 
     bounty: null,
   };
   const seats = base.seats.map((x) => (x.seat === 4 ? { ...x, player: player(4, { status: "SITTING_OUT", inHand: false }) } : x.seat === 1 ? { ...x, player: player(1, { stack: o.stack }) } : x));
-  return { ...base, config: { ...base.config, rabbitHunt: Boolean(o.rabbit) }, seats, hand, turn: null, legal: null, nextHandAt: NOW + 5_000, you: { ...base.you, handLabel: "Top pair, kings", canShow: true, canRabbit: false } };
+  return { ...base, config: { ...base.config, rabbitHunt: Boolean(o.rabbit) }, seats, hand, turn: null, legal: null, nextHandAt: NOW + 5_000, you: { ...base.you, handLabel: "Pair of kings", canShow: true, canRabbit: false } };
 }
 
 /** H7: a double-board bomb pot on the flop; everyone put in 10, Nina acts first. */
@@ -537,7 +537,7 @@ function ploTurn(stack: number): TableView {
     hand,
     turn: { seat: 1, deadline: NOW + 18_000, timeBank: false },
     legal: { canCheck: false, callAmount: 20, raise: { kind: "RAISE", min: 40, max }, allInTo: stack, presets },
-    you: { ...base.you, handLabel: "Top pair, kings" },
+    you: { ...base.you, handLabel: "Pair of kings" },
   };
 }
 

@@ -1334,7 +1334,7 @@ const SECTIONS: Section[] = [
       { file: "V1PLOTurnDesktop", crop: [120, 628, 420, 248], caption: "4 cards" },
       { file: "V4DoubleBoardOmahaDesktop", crop: [120, 628, 420, 248], caption: "double board" },
     ],
-    gaps: ["Own hand label shows made-hand names only (RQ-65): 'Top pair' in the references becomes 'Pair of kings'"],
+    gaps: ["Own hand label shows made-hand names only (RQ-65): the references' board-relative label becomes 'Pair of kings'"],
     desktop: () => (
       <div className="g-row g-row--wrap">
         <div className="g-hand-box">
