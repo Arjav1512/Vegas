@@ -369,17 +369,21 @@ Borders: `border.hairline` 1px (default), `border.medium` 1.5px (selected pre-ac
 
 Animation speed preference multiplies every duration: Off = reduced-motion behaviour, Normal x1, Fast x0.6. `prefers-reduced-motion: reduce` forces Off. Timers are information, not decoration: their progress always updates.
 
+Table moments are planned from each server snapshot (`lib/cuePlan.ts`) and played by `lib/motion.ts` (GSAP with the token curves, ADR 0004): the board deal and flip, the hole-card deal, bets and the gather with the pot counting up, chips to the winner with the stack counting up, the showdown order, your hand improving, folds, your turn and the dealer button (owner-approved animations 1-9, 2026-12-06). Nothing waits on an animation: buttons are live from the first frame and the server's timers never pause (a Playwright test acts mid-animation).
+
 | Animation | Trigger | Property | Duration (ms) | Easing | Delay / stagger | Reduced motion |
 |---|---|---|---|---|---|---|
 | Deal hole card | hand start | transform translate from dealer button to seat (+ rotate 0) | 260 deal | enter | 60 ms per card, clockwise from small blind | Appear in place, opacity 0→1 120 ms |
 | Your hole cards | deal reaches you | translateY 24→0, opacity 0→1 | 260 | enter | 60 ms between your cards | Opacity 120 ms |
-| Board flop / turn / river | street dealt | rotateY 180→0 (face down to face up), slot fill | 300 flip | standard | flop 90 ms per card | Opacity 120 ms |
+| Board flop / turn / river | street dealt | drops 16 px into its slot (260 deal, enter), then turns face up: narrows to its edge over a card back and widens face up | 260 deal + 300 flip | enter / standard | flop 90 ms per card | Opacity 120 ms |
 | Bet chip to bet spot | bet/call/raise | translate seat → bet pill position, pill amount counts up | 200 m | standard | - | Pill appears |
 | Gather to pot | street ends | bet pills translate to pot centre, pot number counts up | 320 l | standard | 40 ms per seat | Pot updates |
-| Chips to winner | pot awarded | 3 chips translate pot → winner stack along a straight line, ghosts at 30/50/70% | 420 chips | standard | 40 ms per chip; split pots run in parallel | Stack + pill update |
+| Chips to winner | pot awarded | 3 chips translate pot → winner stack along a straight line; the stack counts up over the flight and the +amount pill appears as they land | 420 chips | standard | 40 ms per chip; split pots run in parallel | Stack + pill update |
 | Winning cards lift | showdown result | translateY 0→-12 (board/console), -8 (seat), outline 2px accent | 200 m | standard | after result label, 0 | Outline only |
 | Unused cards dim | showdown result | darken: filter brightness 1→0.42, saturate 1→0.55 (solid card; second-review finding 1) | 200 m | standard | with lift | Instant |
-| Fold | player folds | seat opacity 1→0.38; card backs fly to muck (centre) 200 ms | 200 m | exit | - | Opacity only |
+| Fold | player folds | seat opacity 1→0.38; card backs fly to muck (centre) 200 ms; your own cards slide down 24 and fade, then settle back dimmed (120) | 200 m | exit | - | Opacity only |
+| Your hand improves | your ranking changes during a hand | the ranking badge settles in from scale 0.96 with its new text; newly highlighted cards lift | 120 s | standard | - | Instant swap |
+| Dealer button | new hand | glides from the last dealer's seat to the new one (to or from your own seat it appears) | 200 m | standard | - | Moves instantly |
 | Timer ring | turn starts | stroke-dasharray 207→0 over action time | = action time | linear | - | Same (information) |
 | Timer warning | <= 5 s left | ring + pill colour accent→warning, pill pulse scale 1→1.06→1 | 200 + 1000 loop | standard | - | Colour change only |
 | Pre-action toggle | tap/press | background + border colour, check icon scale 0.6→1 | 120 s | standard | - | Colour only |
