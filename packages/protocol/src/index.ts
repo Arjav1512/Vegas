@@ -36,6 +36,8 @@ export type ErrorCode =
   | "CHAT_OFF"
   | "MUTED"
   | "REBUYS_OFF"
+  | "FORBIDDEN_ORIGIN"
+  | "UNAVAILABLE"
   | "INTERNAL";
 
 export interface ErrorBody {

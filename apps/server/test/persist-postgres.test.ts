@@ -9,12 +9,17 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { seededRng } from "../../../packages/engine/test-support/seeded-rng";
 import type { StoredEvent } from "../src/eventlog";
+import type { LoadedTable } from "../src/persist/store";
+import { LeaseLostError, PgLease } from "../src/persist/lease";
 import { PostgresStore } from "../src/persist/postgres";
+import { startDurable } from "../src/persist/writer";
 import { actorReady, allUntil, createTable, joinTable, sit, startServer, sync, TestClient } from "./helpers";
 
 const URL_ = process.env.TEST_DATABASE_URL;
 const MIGRATIONS = join(__dirname, "../../../supabase/migrations");
 const key = randomBytes(32);
+/** Lease timings for tests: a crashed holder expires in 1.5 s, renewals and retries every 50-100 ms. */
+const FAST = { ttlMs: 1500, renewMs: 100, pollMs: 50 };
 
 const ev = (streamId: string, seq: number, type: string, visibility: StoredEvent["visibility"], payload: Record<string, unknown>, seat?: number): StoredEvent => ({
   streamId,
@@ -204,5 +209,119 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     await host2.close();
     await ben2.close();
     await srv2.close();
+  });
+  // ---------------------------------------------------------------- one writer at a time (deploys)
+
+  it("one writer: a second server waits, and a replaced server can no longer write (the fence)", async () => {
+    const id = "tbl_pglease1";
+    const a = new PgLease(server, { timings: FAST });
+    const b = new PgLease(server, { timings: FAST });
+    const storeA = new PostgresStore(server, key, a.holder);
+    const storeB = new PostgresStore(server, key, b.holder);
+    expect(await a.tryAcquire()).toBe(true);
+    expect(await b.tryAcquire()).toBe(false);
+    await storeA.write(id, { table: { id, name: "L", config: {}, settings: {}, createdAt: "2026-12-06T11:00:00.000Z" } });
+    await expect(storeB.write(id, { events: [ev(`${id}:session`, 1, "SESSION_STARTED", "PUBLIC", {})] })).rejects.toBeInstanceOf(LeaseLostError);
+    await a.release();
+    expect(await b.tryAcquire()).toBe(true);
+    await expect(storeA.write(id, { events: [ev(`${id}:session`, 1, "SESSION_STARTED", "PUBLIC", {})] })).rejects.toBeInstanceOf(LeaseLostError);
+    await storeB.write(id, { events: [ev(`${id}:session`, 1, "SESSION_STARTED", "PUBLIC", {})] });
+    const rows = await admin`select 1 from vegas.events where table_id = ${id}`;
+    expect(rows.length).toBe(1);
+    await b.release();
+  });
+
+  it("a crashed holder is replaced once its lease expires, and then finds out it was replaced", async () => {
+    const a = new PgLease(server, { timings: FAST });
+    const b = new PgLease(server, { timings: FAST });
+    expect(await a.tryAcquire()).toBe(true); // a never renews: it has "crashed"
+    const t0 = Date.now();
+    await b.acquire(new Promise(() => {}));
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(1000);
+    let lost = false;
+    a.start({ onTakeover: () => {}, onLost: () => (lost = true) });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(lost).toBe(true);
+    await b.release();
+  });
+
+  it("a development server never takes over: it waits for a free lease even when players reach it", async () => {
+    const live = new PgLease(server, { timings: FAST });
+    expect(await live.tryAcquire()).toBe(true);
+    let tookOver = false;
+    live.start({ onTakeover: () => (tookOver = true), onLost: () => {} });
+    const laptop = new PgLease(server, { timings: FAST });
+    let acquired = false;
+    void laptop.acquire(Promise.resolve(), false).then(() => (acquired = true), () => {});
+    await new Promise((r) => setTimeout(r, 500));
+    expect(tookOver).toBe(false);
+    expect(acquired).toBe(false);
+    const [row] = await admin<{ takeover_by: string | null }[]>`select takeover_by from vegas.server_lease`;
+    expect(row!.takeover_by).toBeNull();
+    laptop.stop();
+    await live.release();
+  });
+
+  it("a deploy mid-session: the new server waits, takes over when players arrive, and has everything the old one stored", async () => {
+    const lost: string[] = [];
+    const now = () => Date.UTC(2026, 11, 2, 20, 0, 0);
+    const mk = (name: string) => startDurable(postgres(serverUrl, { max: 3, onnotice: () => {} }), key, { logger: () => {}, onLost: () => lost.push(name), timings: FAST, now });
+
+    // Earlier tests' tables (some with synthetic snapshots) stay out of this one.
+    const earlier = new Set((await admin<{ id: string }[]>`select id from vegas.tables`).map((r) => r.id));
+    const own = (p: Promise<readonly LoadedTable[]>) => p.then((ts) => ts.filter((x) => !earlier.has(x.table.id)));
+
+    // The old server, holding the lease, with a game in progress.
+    const dA = mk("old");
+    const srvA = await startServer(seededRng(5), { store: dA.store, restore: own(dA.restore), deps: { onDemand: dA.onDemand } });
+    dA.attach(srvA.app);
+    await dA.restore;
+    const t = await createTable(srvA.base);
+    const benToken = await joinTable(srvA.base, t.inviteToken, "Ben");
+    const host = await TestClient.connect(srvA.port, t.tableId, t.hostToken);
+    const ben = await TestClient.connect(srvA.port, t.tableId, benToken);
+    await sit(host, 1, 200, host);
+    await sit(ben, 2, 300, host);
+    await host.intent({ type: "START" });
+    await allUntil([host, ben], (v) => v.handNumber === 1, "hand 1");
+
+    // The new server starts (Render: new instance up, traffic switched, old one still serving its sockets).
+    const dB = mk("new");
+    const srvB = await startServer(seededRng(6), { store: dB.store, restore: own(dB.restore), deps: { onDemand: dB.onDemand } });
+    dB.attach(srvB.app);
+    expect((await fetch(`${srvB.base}/api/health`)).status).toBe(200);
+
+    // Play continues on the old server after the new one started: hand 1 closes, hand 2 begins.
+    const a = await actorReady([host, ben]);
+    await a.act("FOLD");
+    srvA.time.advance(5_000);
+    await allUntil([host, ben], (v) => v.handNumber === 2 && v.hand !== null, "hand 2");
+    const closed = srvA.app.registry.table(t.tableId)!.ledgerSnapshot();
+    expect(closed.hands).toBe(1);
+
+    // A player reaches the new server: it asks for a handover; the old server stores everything and lets go.
+    const codes: number[] = [];
+    host.ws.once("close", (c) => codes.push(c));
+    ben.ws.once("close", (c) => codes.push(c));
+    const host2 = await TestClient.connect(srvB.port, t.tableId, t.hostToken);
+    expect(codes).toEqual([1012, 1012]);
+    expect((await fetch(`${srvA.base}/api/health`)).status).toBe(503);
+
+    // The new server has hand 1's result (stored after it started); hand 2 was in progress, so it is voided.
+    expect(host2.latest!.paused).toBe(true);
+    expect(host2.latest!.hand).toBeNull();
+    const after = srvB.app.registry.table(t.tableId)!.ledgerSnapshot();
+    expect(after.hands).toBe(1);
+    expect(after.rows.map((r) => [r.nickname, r.stack, r.net])).toEqual(closed.rows.map((r) => [r.nickname, r.stack, r.net]));
+    await srvB.app.registry.settled(t.tableId);
+    const voided = await admin<{ payload: { handNumber: number } }[]>`select payload from vegas.events where table_id = ${t.tableId} and type = 'HAND_VOIDED'`;
+    expect(voided.map((v) => v.payload.handNumber)).toEqual([2]);
+    expect(lost).toEqual([]);
+
+    await host2.close();
+    await host.close();
+    await ben.close();
+    await dB.shutdown();
+    await dA.shutdown();
   });
 });

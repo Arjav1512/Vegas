@@ -19,6 +19,8 @@ const MESSAGES: Record<string, string> = {
   RATE_LIMITED: "Slow down a little and try again.",
   UNAUTHENTICATED: "This tab isn't seated at this table. Open the invite link to join.",
   VALIDATION: "Please check the details and try again.",
+  FORBIDDEN_ORIGIN: "This site isn't allowed to use the table server.",
+  UNAVAILABLE: "The table server is restarting. Try again in a moment.",
   INTERNAL: "Something went wrong. Try again.",
 };
 

@@ -38,8 +38,17 @@ export interface AppDeps {
   readonly betweenHandsSec?: number;
   /** Durable storage (ADR 0005); without it everything lives in memory. */
   readonly store?: Store;
-  /** Tables loaded from the store at startup, put back before the server accepts connections. */
-  readonly restore?: readonly LoadedTable[];
+  /**
+   * Tables loaded from the store at startup. A promise while this server waits for the write lease (deploys,
+   * docs/deployment.md): health checks are answered meanwhile, and player requests wait until the tables are back.
+   */
+  readonly restore?: readonly LoadedTable[] | Promise<readonly LoadedTable[]>;
+  /** Called once, on the first request from a player (not a health check); main.ts then asks for the lease. */
+  readonly onDemand?: () => void;
+  /** Web origins allowed to call the API and open the WebSocket. Null or absent: not checked (development). */
+  readonly allowedOrigins?: readonly string[] | null;
+  /** Proxies in front of the server whose X-Forwarded-For entries are trusted, for per-IP limits (Render: 1). */
+  readonly trustProxy?: number;
   /** Outbox retry delays (tests). */
   readonly retryDelayMs?: (attempt: number) => number;
 }
@@ -47,10 +56,19 @@ export interface AppDeps {
 export interface App {
   readonly server: Server;
   readonly registry: Registry;
+  /** Resolves once the stored tables are back; rejects if putting them back failed (main.ts then stops). */
+  readonly ready: Promise<void>;
+  /**
+   * Stops serving players (a newer server is taking over, or shutdown): closes every connection so clients reconnect,
+   * stores everything queued, and answers 503 from then on. The process keeps running until close().
+   */
+  retire(): Promise<void>;
   close(): Promise<void>;
 }
 
 const MAX_BODY_BYTES = 16 * 1024;
+/** How long a player request waits for a starting server to load its tables before a 503. */
+const READY_WAIT_MS = 25_000;
 const HELLO_TIMEOUT_MS = 10_000;
 const HEARTBEAT_MS = 30_000;
 const WS_MESSAGES_PER_SECOND = 20;
@@ -97,8 +115,16 @@ function readJson(req: IncomingMessage): Promise<{ ok: true; body: unknown } | {
   });
 }
 
-function clientIp(req: IncomingMessage): string {
-  return req.socket.remoteAddress ?? "unknown";
+/**
+ * The client's IP for per-IP limits. Behind `trustProxy` proxies (Render: 1), it is that many entries from the right
+ * of X-Forwarded-For: each proxy appends the address it saw, and anything further left was written by the client.
+ */
+export function clientIp(req: IncomingMessage, trustProxy = 0): string {
+  const socket = req.socket.remoteAddress ?? "unknown";
+  if (trustProxy <= 0) return socket;
+  const header = req.headers["x-forwarded-for"];
+  const list = (Array.isArray(header) ? header.join(",") : (header ?? "")).split(",").map((s) => s.trim()).filter(Boolean);
+  return list[list.length - trustProxy] ?? socket;
 }
 
 export function createApp(deps: AppDeps): App {
@@ -107,7 +133,45 @@ export function createApp(deps: AppDeps): App {
   const logger = deps.logger ?? (() => {});
   const outbox = deps.store ? new Outbox(deps.store, { logger, ...(deps.retryDelayMs ? { retryDelayMs: deps.retryDelayMs } : {}) }) : null;
   const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger, ...(outbox ? { durable: outbox } : {}) }, deps.betweenHandsSec);
-  if (deps.restore && deps.restore.length > 0) logger(`[vegas] restored ${registry.restore(deps.restore)} table(s) from the database`);
+  const putBack = (tables: readonly LoadedTable[]) => {
+    if (tables.length > 0) logger(`[vegas] restored ${registry.restore(tables)} table(s) from the database`);
+  };
+  // Ready once the stored tables are back. Until then health checks answer and player requests wait.
+  let isReady = true;
+  let ready: Promise<void> = Promise.resolve();
+  if (deps.restore && "then" in deps.restore) {
+    isReady = false;
+    ready = deps.restore.then((tables) => {
+      putBack(tables);
+      isReady = true;
+    });
+    ready.catch(() => undefined); // reported through app.ready: main.ts stops the process
+  } else if (deps.restore) putBack(deps.restore);
+  const waitReady = async (): Promise<boolean> => {
+    if (isReady) return true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(false), READY_WAIT_MS)));
+    try {
+      return await Promise.race([ready.then(() => true, () => false), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  let demanded = false;
+  const demand = () => {
+    if (demanded) return;
+    demanded = true;
+    deps.onDemand?.();
+  };
+  let retired = false;
+  let retiring: Promise<void> | null = null;
+
+  // Cross-origin (decision D5): the web app (Vercel) calls the API and opens the socket on another origin. Browsers
+  // always send Origin on cross-origin requests and on every WebSocket; a request without one is not from a browser
+  // page, so it cannot be a cross-site request riding on a player's browser.
+  const allowed = deps.allowedOrigins ?? null;
+  const originOk = (origin: string | undefined) => allowed === null || origin === undefined || allowed.includes(origin);
+  const trustProxy = deps.trustProxy ?? 0;
   const createLimiter = new RateLimiter(deps.limits?.createPerMinute ?? 20, 60_000, clock);
   const joinLimiter = new RateLimiter(deps.limits?.joinPerMinute ?? 10, 60_000, clock); // security.md §6: invite acceptance 10/min/IP
   const previewLimiter = new RateLimiter(60, 60_000, clock);
@@ -116,12 +180,31 @@ export function createApp(deps: AppDeps): App {
     try {
       const url = new URL(req.url ?? "/", "http://localhost");
       const path = url.pathname;
+      const origin = req.headers.origin;
+      if (allowed !== null) res.setHeader("vary", "Origin");
+      if (!originOk(origin)) return sendError(res, 403, "FORBIDDEN_ORIGIN", "This site may not use the game server.");
+      if (allowed !== null && origin !== undefined) res.setHeader("access-control-allow-origin", origin);
+      if (req.method === "OPTIONS") {
+        res.writeHead(204, { "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type", "access-control-max-age": "600" });
+        res.end();
+        return;
+      }
+      if (retired) {
+        res.setHeader("retry-after", "2");
+        return sendError(res, 503, "UNAVAILABLE", "The table server is restarting. Try again in a moment.");
+      }
       if (req.method === "GET" && path === "/api/health") {
         sendJson(res, 200, { ok: true, engineVersion: ENGINE_VERSION, protocolVersion: PROTOCOL_VERSION });
         return;
       }
+      // A player request: a starting server asks the old one to hand over, then waits for its tables.
+      demand();
+      if (!(await waitReady())) {
+        res.setHeader("retry-after", "2");
+        return sendError(res, 503, "UNAVAILABLE", "The table server is restarting. Try again in a moment.");
+      }
       if (req.method === "POST" && path === "/api/tables") {
-        if (!createLimiter.take(clientIp(req))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
+        if (!createLimiter.take(clientIp(req, trustProxy))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
         const body = await readJson(req);
         if (!body.ok) return sendError(res, body.status, body.code, body.message);
         const parsed = parseCreateTable(body.body);
@@ -135,12 +218,12 @@ export function createApp(deps: AppDeps): App {
       if (invite) {
         const token = invite[1]!;
         if (req.method === "GET" && !invite[2]) {
-          if (!previewLimiter.take(clientIp(req))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
+          if (!previewLimiter.take(clientIp(req, trustProxy))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
           const r = registry.preview(token);
           return r.ok ? sendJson(res, 200, r.preview) : sendError(res, r.status, r.code, r.message);
         }
         if (req.method === "POST" && invite[2]) {
-          if (!joinLimiter.take(clientIp(req))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
+          if (!joinLimiter.take(clientIp(req, trustProxy))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
           const body = await readJson(req);
           if (!body.ok) return sendError(res, body.status, body.code, body.message);
           const parsed = parseJoin(body.body);
@@ -167,6 +250,12 @@ export function createApp(deps: AppDeps): App {
       socket.destroy();
       return;
     }
+    // Cross-site WebSocket hijacking: browsers do not apply CORS to sockets, so the Origin is checked here.
+    if (!originOk(req.headers.origin) || retired) {
+      socket.end(`HTTP/1.1 ${retired ? "503 Service Unavailable" : "403 Forbidden"}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+      return;
+    }
+    demand();
     wss.handleUpgrade(req, socket, head, (ws) => onSocket(ws));
   });
 
@@ -191,6 +280,7 @@ export function createApp(deps: AppDeps): App {
     };
     const conn: Connection = { send, close: () => ws.close(4004, "removed") };
     let session: { table: Table; alias: string } | null = null;
+    let helloing = false;
     const limiter = new RateLimiter(WS_MESSAGES_PER_SECOND, 1000, clock);
     let strikes = 0;
     const helloTimer = setTimeout(() => {
@@ -216,16 +306,22 @@ export function createApp(deps: AppDeps): App {
         return;
       }
       if (msg.type === "HELLO") {
-        if (session) return;
-        const found = registry.resolveGuest(msg.tableId, msg.guestToken);
-        if (!found) {
-          send({ type: "ERROR", code: "UNAUTHENTICATED", message: "This seat link is not valid. Join again from the invite link." });
-          ws.close(4003, "unauthenticated");
-          return;
-        }
-        clearTimeout(helloTimer);
-        session = found;
-        found.table.connect(found.alias, conn);
+        if (session || helloing) return;
+        helloing = true;
+        // A starting server may still be loading its tables: the seat link is checked once they are back.
+        void waitReady().then((ok) => {
+          if (ws.readyState !== ws.OPEN) return;
+          if (!ok || retired) return ws.close(1013, "server starting");
+          const found = registry.resolveGuest(msg.tableId, msg.guestToken);
+          if (!found) {
+            send({ type: "ERROR", code: "UNAUTHENTICATED", message: "This seat link is not valid. Join again from the invite link." });
+            ws.close(4003, "unauthenticated");
+            return;
+          }
+          clearTimeout(helloTimer);
+          session = found;
+          found.table.connect(found.alias, conn);
+        });
         return;
       }
       if (!session) {
@@ -253,23 +349,35 @@ export function createApp(deps: AppDeps): App {
     });
   }
 
+  const retire = (): Promise<void> => {
+    retiring ??= (async () => {
+      retired = true;
+      clearInterval(heartbeat);
+      registry.dispose();
+      // 1012 "service restart": clients reconnect at once and reach the next server.
+      for (const ws of wss.clients) ws.close(1012, "server restarting");
+      // Store what is queued before the next server loads the tables (or the process exits).
+      if (outbox) {
+        if (!(await outbox.drain(10_000))) logger("[vegas] shutdown: some changes could not be stored in time");
+        outbox.stop();
+      }
+    })();
+    return retiring;
+  };
+
   return {
     server,
     registry,
+    ready,
+    retire,
     close: async () => {
-      clearInterval(heartbeat);
-      registry.dispose();
+      await retire();
       for (const ws of wss.clients) ws.terminate();
       wss.close();
       await new Promise<void>((resolve) => {
         server.close(() => resolve());
         server.closeAllConnections();
       });
-      // Shutdown (Render sends SIGTERM on every redeploy): store what is queued before the process exits.
-      if (outbox) {
-        if (!(await outbox.drain(10_000))) logger("[vegas] shutdown: some changes could not be stored in time");
-        outbox.stop();
-      }
       await deps.store?.close();
     },
   };
