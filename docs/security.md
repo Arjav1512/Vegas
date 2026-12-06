@@ -39,6 +39,9 @@
 | Guest seat hijack | Seat integrity | Guest token bound to the seat; host-approved reclaim (§4.3) |
 | Session theft | Accounts | Secure, HTTP-only cookies; revocation; HTTPS/WSS |
 | Replayed WebSocket frames or duplicate intents | Integrity | `intentId` de-dup, `seq`, `STALE_HAND` |
+| Another site calling the API or opening a socket in a player's browser (cross-site WebSocket hijacking) | Table access | `ALLOWED_ORIGINS` allowlist on every API request and on the WebSocket upgrade (browsers do not apply CORS to sockets); CORS headers only for allowed origins; Vercel previews are not on the list (decisions D5, D15; `docs/deployment.md`) |
+| Script injection in the web app | Guest tokens, hidden info on screen | Content-Security-Policy on Vercel: scripts and styles from the app only, connections only to the game server, no framing (`vercel.json`) |
+| Secrets shipped in the public bundle | Database, event key | Server secrets are never `VITE_` variables; the build fails if the bundle contains secret material (`scripts/scan-bundle.mjs`) |
 | Host abuses stack adjustments | Ledger integrity | Every adjustment is an event, visible to all players in the audit log `[C]` RQ-28 |
 | Chat abuse | Players | Host mute and remove; rate limits; chat deleted at session end `[C]` RQ-33 |
 | Mass sign-up or abuse | Availability | Allowlist sign-up `[C]`; rate limits per user and IP |
@@ -245,7 +248,8 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
 - Every mutating client message carries an `intentId`; the server de-duplicates it (same `intentId` → same `ACK`).
 - Every state-bearing server frame carries `seq`; a gap makes the client send `RESUME`.
 - All amounts are integers; reject negatives, non-integers and overflow.
-- Rate limits per user, per guest token and per IP on every entry point. `[C]`
+- Rate limits per user, per guest token and per IP on every entry point. `[C]` Behind Render's proxy the IP is the
+  rightmost `X-Forwarded-For` entry (`TRUST_PROXY=1`): what the client wrote further left is ignored.
 
 ### 8.2 Data protection
 
