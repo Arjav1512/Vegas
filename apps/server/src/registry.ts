@@ -3,7 +3,9 @@
  * Stores only SHA-256 hashes of invite and guest tokens (security.md §6, §4.3).
  */
 import type { CreateTableRequest, ErrorCode, InvitePreview } from "@vegas/protocol";
-import { Table, type TableDeps } from "./table";
+import { InMemoryEventLog } from "./eventlog";
+import type { LoadedTable } from "./persist/store";
+import { Table, type TableDeps, type TableSnapshotState } from "./table";
 import { hashToken, newId, newToken } from "./tokens";
 
 export const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -59,7 +61,15 @@ export class Registry {
     const guestToken = newToken();
     this.guests.set(hashToken(guestToken), { tableId: id, alias });
     const inviteToken = newToken();
-    this.invites.set(hashToken(inviteToken), { tableId: id, expiresAt: this.deps.clock.now() + INVITE_TTL_MS, revoked: false });
+    const expiresAt = this.deps.clock.now() + INVITE_TTL_MS;
+    this.invites.set(hashToken(inviteToken), { tableId: id, expiresAt, revoked: false });
+    // The table row, invite and host go first in the table's write chain; the table's own first events follow.
+    void this.deps.durable?.write(id, {
+      table: { id, name: req.tableName, config: { ...table.config }, settings: { ...table.settings }, createdAt: new Date(this.deps.clock.now()).toISOString() },
+      invites: [{ tokenHash: hashToken(inviteToken), tableId: id, expiresAt, revokedAt: null }],
+      participants: [{ tableId: id, alias, guestTokenHash: hashToken(guestToken), isHost: true }],
+    });
+    table.persistNow();
     this.deps.logger(`[vegas] table ${id} created (${req.maxSeats} seats, ${req.smallBlind}/${req.bigBlind})`);
     return { table, guestToken, inviteToken };
   }
@@ -99,6 +109,8 @@ export class Registry {
     const alias = r.table.addParticipant("", false);
     const guestToken = newToken();
     this.guests.set(hashToken(guestToken), { tableId: r.table.id, alias });
+    void this.deps.durable?.write(r.table.id, { participants: [{ tableId: r.table.id, alias, guestTokenHash: hashToken(guestToken), isHost: false }] });
+    r.table.persistNow();
     return { ok: true, tableId: r.table.id, guestToken };
   }
 
@@ -107,6 +119,48 @@ export class Registry {
     if (!rec || rec.tableId !== tableId) return null;
     const table = this.tables.get(rec.tableId);
     return table ? { table, alias: rec.alias } : null;
+  }
+
+  /**
+   * Restart recovery (ADR 0005, RQ-87): puts every stored table back with its invites, guest seats and events, and
+   * voids any hand that never closed. Tables without a snapshot never finished being created and are skipped.
+   */
+  restore(loaded: readonly LoadedTable[]): number {
+    let n = 0;
+    for (const t of loaded) {
+      if (!t.snapshot) {
+        this.deps.logger(`[vegas] table ${t.table.id}: no snapshot stored, not restored`);
+        continue;
+      }
+      if (this.deps.log instanceof InMemoryEventLog) this.deps.log.load(t.events);
+      const state = t.snapshot.state as unknown as TableSnapshotState;
+      const maxSeats = typeof t.table.config.maxSeats === "number" ? t.table.config.maxSeats : state.seats.length;
+      const table = new Table(t.table.id, t.table.name, { maxSeats, betweenHandsSec: this.betweenHandsSec }, this.deps, state.settings, true);
+      const started = new Set<number>();
+      const closed = new Set<number>();
+      for (const e of t.events) {
+        const m = /:hand:(\d+)$/.exec(e.streamId);
+        if (m) started.add(Number(m[1]));
+        if (e.streamId === `${t.table.id}:session` && (e.type === "HAND_ENDED" || e.type === "HAND_VOIDED") && typeof e.payload.handNumber === "number") closed.add(e.payload.handNumber);
+      }
+      table.restore(state, [...started].filter((h) => !closed.has(h)).sort((a, b) => a - b));
+      this.tables.set(table.id, table);
+      for (const i of t.invites) this.invites.set(i.tokenHash, { tableId: i.tableId, expiresAt: i.expiresAt, revoked: i.revokedAt !== null });
+      for (const p of t.participants) if (p.guestTokenHash) this.guests.set(p.guestTokenHash, { tableId: p.tableId, alias: p.alias });
+      n += 1;
+    }
+    return n;
+  }
+
+  /** Resolves once everything queued for this table is stored, or after `ms` (replies never hang on the database). */
+  async settled(tableId: string, ms = 5000): Promise<void> {
+    const table = this.tables.get(tableId);
+    if (!table || !this.deps.durable) return;
+    table.persistNow();
+    let timer: unknown;
+    const wait = new Promise<void>((resolve) => (timer = this.deps.timers.setTimeout(resolve, ms)));
+    await Promise.race([this.deps.durable.settled(tableId), wait]);
+    this.deps.timers.clearTimeout(timer);
   }
 
   /** The table with this id (tests and diagnostics). */

@@ -57,4 +57,14 @@ export class InMemoryEventLog implements EventLog {
   lastSeq(streamId: string): number {
     return this.streams.get(streamId)?.length ?? 0;
   }
+
+  /** Restart recovery: puts stored events back, each stream in order and without gaps (they were appended so). */
+  load(events: readonly StoredEvent[]): void {
+    for (const e of events) {
+      const stream = this.streams.get(e.streamId) ?? [];
+      if (e.seq !== stream.length + 1) throw new SequenceConflictError(e.streamId, stream.length + 1, e.seq);
+      stream.push(Object.freeze({ ...e, payload: structuredClone(e.payload) }));
+      this.streams.set(e.streamId, stream);
+    }
+  }
 }

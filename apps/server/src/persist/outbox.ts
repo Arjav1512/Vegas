@@ -11,6 +11,8 @@ export interface Durable {
   write(tableId: string, batch: Batch): Promise<void>;
   /** False after a write failed, until a write succeeds again (the Table then stops waiting for writes). */
   healthy(): boolean;
+  /** Resolves once everything queued so far for this table is stored. */
+  settled(tableId: string): Promise<void>;
 }
 
 export interface OutboxOptions {
@@ -41,6 +43,10 @@ export class Outbox implements Durable {
       if (this.chains.get(tableId) === next) this.chains.delete(tableId);
     });
     return next;
+  }
+
+  settled(tableId: string): Promise<void> {
+    return this.chains.get(tableId) ?? Promise.resolve();
   }
 
   /** Waits until everything queued so far is stored, or `timeoutMs` passes. Resolves true when drained. */
