@@ -69,3 +69,8 @@ _Create table · phone_
 | toggle:off | Bomb pots | 16 | 1009 | 97 | 36 |
 | toggle:off | Bad beat jackpot | 119 | 1009 | 137 | 36 |
 | toggle:on | High hand | 262 | 1009 | 109 | 36 |
+
+## Refinements (owner-approved 2026-12-06)
+
+- Phone: the page keeps 140 px of scroll padding at the foot, so keyboard focus never lands under the fixed Create bar (Taste finding 5).
+- "Your name" is `autocomplete="nickname"`, so the browser can fill it (Taste finding 6).

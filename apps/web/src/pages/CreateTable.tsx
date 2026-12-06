@@ -189,7 +189,7 @@ export function CreateTable({ initialName = "" }: { initialName?: string } = {})
       setBusy(false);
     }
   };
-  const nameField = <Field label="Your name" maxLength={20} placeholder="What friends call you" {...field("hostNickname")} />;
+  const nameField = <Field label="Your name" maxLength={20} placeholder="What friends call you" autoComplete="nickname" {...field("hostNickname")} />;
   const create = (label: string) => (
     <Button variant="primary" size="xl" block type="submit" form="create-table" disabled={busy}>
       {label}

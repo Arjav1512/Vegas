@@ -362,6 +362,11 @@
   .t-create__timing {
     grid-template-columns: 1fr;
   }
+  /* Keyboard focus never lands under the fixed Create bar: the page scrolls it clear by the bar's 140 px
+     allowance (the same padding the form keeps at its foot; Taste finding 5). */
+  html:has(.t-create__sticky) {
+    scroll-padding-bottom: 140px;
+  }
   .t-create__sticky {
     position: fixed;
     left: 0;
