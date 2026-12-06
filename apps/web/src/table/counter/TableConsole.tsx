@@ -561,7 +561,8 @@ function AfterHandConsole(p: StateProps) {
   ) : null;
   const time = left !== null ? <span className="t-next__time num">{mmss(left)}</span> : null;
   const next = time ? (
-    <div className={phone || rabbitState ? "t-next t-next--phone" : "t-next"}>
+    // One style everywhere (Taste finding 8): the label left, the time right, on one row under the buttons.
+    <div className="t-next">
       <span className="c-status__kicker">Next hand</span>
       {time}
     </div>
@@ -702,9 +703,9 @@ function AfterHandConsole(p: StateProps) {
               {/* H10 phone: the high-hand notice covers the console bottom, so the result moves up and Sit out gives way. */}
               <div className={cx("t-phone-status t-phone-status--result", high && "t-phone-status--high")}>{status}</div>
               <div className={cx("t-phone-after", high && "t-phone-after--high")}>
-                {next}
                 {showBtn}
                 {!high && sitOut}
+                {next}
               </div>
             </>
           ),
@@ -727,9 +728,9 @@ function AfterHandConsole(p: StateProps) {
         ) : (
           // SPEC-GAP: "Show cards" after a showdown (cards mucked) is not drawn; the H5 button sits above Sit out.
           <div className="t-col-pad t-after">
-            {next}
             {showBtn}
             {sitOut}
+            {next}
           </div>
         ),
       }}

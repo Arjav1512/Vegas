@@ -437,25 +437,19 @@ p.t-felt-note {
   flex-direction: column;
   gap: var(--space-6);
 }
+/* Next-hand countdown, one style on every screen (Taste finding 8): the label left, the time right. */
 .t-next {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
 }
 .t-next .c-status__kicker {
   margin: 0;
 }
 .t-next__time {
-  font: var(--type-num-stack);
-  letter-spacing: var(--type-num-stack-tracking);
-}
-.t-next--phone {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-}
-.t-next--phone .t-next__time {
-  font: 500 20px/24px var(--font-mono);
+  font: var(--type-num-l);
+  letter-spacing: var(--type-num-l-tracking);
 }
 .t-phone-status--result {
   top: 124px;
