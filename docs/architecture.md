@@ -82,7 +82,8 @@ sequenceDiagram
         T-->>C: REJECT {intentId, code}
     else legal
         E-->>T: newState + events
-        T->>L: append events (durable)
+        T->>L: append events (in memory; queued for Postgres)
+        Note over T,L: chip-moving events: stored before the ACK (bounded wait)
         T-->>C: ACK {intentId}
         T-->>C: ACTION_APPLIED (viewFor seat)
         T-->>O: ACTION_APPLIED (viewFor each seat)
@@ -155,9 +156,22 @@ Every projection is rebuildable from the log and carries its logic version. A ve
 
 ## 7. Recovery
 
-- The Table Service writes a live snapshot after each hand transition (to Live State) and appends events to the log before acknowledging.
-- On restart: load the latest snapshot, replay later log events through the engine, re-arm timers from stored deadlines, and accept `RESUME` from clients. Target ≤ 10 s (NFR-006).
-- If the snapshot is missing, rebuild from the log alone (slower, same result).
+Storage (ADR 0005): live play stays in memory; each table's changes go through an ordered, retrying outbox to
+Supabase Postgres, one transaction per batch (`apps/server/src/persist/`).
+
+- **Event log:** every event is appended to `vegas.events` (append-only by grant and trigger). Private payloads
+  (hole cards, discards) are encrypted in the server with AES-256-GCM before they are stored. Chip-moving events
+  (seats, rebuys, adjustments, hand close, cash-outs, session end, settle-up marks) are announced and acknowledged
+  only once stored, with a 5 s bound; once the database is failing, play stops waiting and the outbox keeps
+  retrying in order. In-hand events are queued and never waited for (INV-13).
+- **Snapshot:** with every change to the session and every hand start and close, the table writes a snapshot of its
+  live state with any hand in progress left out (stacks as before that hand). It holds no hidden information.
+- **Registry:** tables, invites (token hashes) and participants (guest token hashes) are stored as rows.
+- **On restart:** the server loads open tables (and sessions ended in the last 30 days), puts their events back in
+  the in-memory log, rebuilds each ledger from it, restores the snapshot, voids any hand that never closed
+  (`HAND_VOIDED`, game-rules §11.4) and brings a running game back paused. Existing seat and invite links work.
+  A wrong `EVENT_KEY` stops the server at startup rather than mixing keys.
+- **Shutdown:** on SIGTERM (every Render redeploy) the server drains the outbox before exiting.
 
 ## 8. Variant Plug-in Shape
 

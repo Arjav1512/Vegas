@@ -1,0 +1,173 @@
+// A table survives a server restart (ADR 0005, RQ-87): tables, invites, seat links, stacks and the ledger come back
+// from storage; a hand in progress is voided with every stack as before it; the game returns paused for the host.
+import { afterEach, describe, expect, it } from "vitest";
+import { seededRng } from "../../../packages/engine/test-support/seeded-rng";
+import { MemoryStore, type Batch } from "../src/persist/store";
+import { actorReady, allUntil, createTable, get, joinTable, sit, startServer, sync, TestClient, type TestServer } from "./helpers";
+
+const servers: TestServer[] = [];
+const clients: TestClient[] = [];
+afterEach(async () => {
+  await Promise.all(clients.splice(0).map((c) => c.close()));
+  for (const s of servers.splice(0)) await s.close().catch(() => {});
+});
+
+async function boot(store: MemoryStore, restore = false): Promise<TestServer> {
+  const srv = await startServer(seededRng(11), { store, ...(restore ? { restore: await store.loadOpen(Date.UTC(2026, 11, 2, 20, 0, 0)) } : {}) });
+  servers.push(srv);
+  return srv;
+}
+
+async function connect(srv: TestServer, tableId: string, token: string): Promise<TestClient> {
+  const c = await TestClient.connect(srv.port, tableId, token);
+  clients.push(c);
+  return c;
+}
+
+/** Two players seated with 200 and 300; the host starts the game. */
+async function game(srv: TestServer) {
+  const t = await createTable(srv.base);
+  const benToken = await joinTable(srv.base, t.inviteToken, "Ben");
+  const host = await connect(srv, t.tableId, t.hostToken);
+  const ben = await connect(srv, t.tableId, benToken);
+  await sit(host, 1, 200, host);
+  await sit(ben, 2, 300, host);
+  await host.intent({ type: "START" });
+  await allUntil([host, ben], (v) => v.handNumber === 1, "hand 1");
+  return { t, benToken, host, ben };
+}
+
+async function restart(srv: TestServer, store: MemoryStore): Promise<TestServer> {
+  await Promise.all(clients.splice(0).map((c) => c.close()));
+  await srv.close();
+  servers.splice(servers.indexOf(srv), 1);
+  return boot(store, true);
+}
+
+describe("restart recovery", () => {
+  it("voids the hand in progress, restores stacks and the ledger, keeps seat and invite links, and comes back paused", async () => {
+    const store = new MemoryStore();
+    const srv = await boot(store);
+    const { t, benToken, host, ben } = await game(srv);
+    // Chips go in during hand 1 (blinds and a call), then the server goes down mid-hand.
+    const a = await actorReady([host, ben]);
+    await a.act("CALL");
+    await sync([host, ben]);
+    const before = srv.app.registry.table(t.tableId)!.ledgerSnapshot();
+
+    const srv2 = await restart(srv, store);
+    const host2 = await connect(srv2, t.tableId, t.hostToken);
+    const ben2 = await connect(srv2, t.tableId, benToken);
+    const v = host2.latest!;
+    expect(v.hand).toBeNull();
+    expect(v.paused).toBe(true);
+    expect(v.seats[0]!.player).toMatchObject({ nickname: "Host", stack: 200 });
+    expect(v.seats[1]!.player).toMatchObject({ nickname: "Ben", stack: 300 });
+    expect(ben2.latest!.you.seat).toBe(2);
+    // The ledger is rebuilt from the stored events: same rows, nets zero, no chips from the voided hand.
+    const after = srv2.app.registry.table(t.tableId)!.ledgerSnapshot();
+    expect(after.rows.map((r) => [r.nickname, r.buyIn, r.stack, r.net])).toEqual(before.rows.map((r) => [r.nickname, r.buyIn, r.stack, r.net]));
+    expect(after.totals.net).toBe(0);
+    // The voided hand is recorded in the session stream and stored.
+    const session = srv2.log.read(`${t.tableId}:session`);
+    expect(session.at(-1)).toMatchObject({ type: "HAND_VOIDED", payload: { handNumber: 1, reason: "SERVER_RESTART" } });
+    await srv2.app.registry.settled(t.tableId);
+    expect([...store.tables.get(t.tableId)!.events.values()].some((e) => e.type === "HAND_VOIDED")).toBe(true);
+    // The invite link still works.
+    expect((await get(srv2.base, `/api/invites/${t.inviteToken}`)).status).toBe(200);
+    // The host resumes and the next hand is hand 2.
+    expect(await host2.intent({ type: "RESUME" })).toMatchObject({ type: "ACK" });
+    srv2.time.advance(5_000); // the pause before the next hand
+    await allUntil([host2, ben2], (x) => x.handNumber === 2 && x.hand !== null, "hand 2 starts");
+  });
+
+  it("keeps a closed hand's result: stacks after the hand, the hand counted in the ledger", async () => {
+    const store = new MemoryStore();
+    const srv = await boot(store);
+    const { t, benToken, host, ben } = await game(srv);
+    const a = await actorReady([host, ben]);
+    await a.act("FOLD");
+    srv.time.advance(5_000); // the pause between hands: hand 1 closes, hand 2 starts
+    await allUntil([host, ben], (x) => x.handNumber === 2, "hand 2");
+    const closed = srv.app.registry.table(t.tableId)!.ledgerSnapshot();
+    expect(closed.hands).toBe(1);
+
+    const srv2 = await restart(srv, store);
+    const host2 = await connect(srv2, t.tableId, t.hostToken);
+    await connect(srv2, t.tableId, benToken);
+    const ledger = srv2.app.registry.table(t.tableId)!.ledgerSnapshot();
+    expect(ledger.hands).toBe(1);
+    expect(ledger.rows.map((r) => r.stack).sort()).toEqual(closed.rows.map((r) => r.stack).sort());
+    expect(host2.latest!.seats.slice(0, 2).map((s) => s.player!.stack).sort()).toEqual(closed.rows.map((r) => r.stack).sort());
+    expect(host2.latest!.handNumber).toBe(2); // hand 2 was voided; the next one will be 3
+  });
+
+  it("an ended session stays openable after a restart, with its final ledger and settle-up", async () => {
+    const store = new MemoryStore();
+    const srv = await boot(store);
+    const { t, host, ben } = await game(srv);
+    expect(await host.intent({ type: "END_SESSION" })).toMatchObject({ type: "ACK" });
+    // End session waits for the hand to finish.
+    const a = await actorReady([host, ben]);
+    await a.act("FOLD");
+    srv.time.advance(5_000);
+    await host.until(() => host.latest!.ended, "ended");
+    const srv2 = await restart(srv, store);
+    const host2 = await connect(srv2, t.tableId, t.hostToken);
+    expect(host2.latest!.ended).toBe(true);
+    expect(host2.latest!.paused).toBe(false);
+    const ledger = srv2.app.registry.table(t.tableId)!.ledgerSnapshot();
+    expect(ledger.final).toBe(true);
+    expect(ledger.settlement).not.toBeNull();
+  });
+});
+
+describe("chip-moving changes wait for the database", () => {
+  it("a rebuy is announced and acknowledged only once stored; in-hand actions are not held back", async () => {
+    class GatedStore extends MemoryStore {
+      gate: Promise<void> | null = null;
+      override async write(tableId: string, b: Batch): Promise<void> {
+        if (this.gate && b.events?.some((e) => e.type === "REBUY")) await this.gate;
+        return super.write(tableId, b);
+      }
+    }
+    const store = new GatedStore();
+    const srv = await boot(store);
+    const t = await createTable(srv.base);
+    const host = await connect(srv, t.tableId, t.hostToken);
+    await sit(host, 1, 100, host);
+    let open!: () => void;
+    store.gate = new Promise<void>((r) => (open = r));
+    const reply = host.intent({ type: "REBUY", amount: 50 });
+    let acked = false;
+    void reply.then(() => (acked = true));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(acked).toBe(false); // not before it is stored
+    expect(host.latest!.seats[0]!.player!.stack).toBe(100);
+    open();
+    expect(await reply).toMatchObject({ type: "ACK" });
+    await host.until(() => host.latest!.seats[0]!.player!.stack === 150, "rebuy shown");
+  });
+
+  it("a database that is down does not freeze the table: replies continue after the bounded wait, writes retry", async () => {
+    const store = new MemoryStore();
+    const srv = await boot(store);
+    const t = await createTable(srv.base);
+    const host = await connect(srv, t.tableId, t.hostToken);
+    store.failNext = 1_000_000; // down
+    const reply = host.intent({ type: "REQUEST_SEAT", seat: 1, nickname: "Host", stack: 100, away: false });
+    await new Promise((r) => setTimeout(r, 20));
+    srv.time.advance(5_000); // the bounded wait (STORE_WAIT_MS)
+    expect(await reply).toMatchObject({ type: "ACK" });
+    // Once failing, later chip changes are not held at all.
+    const second = await host.intent({ type: "REBUY", amount: 50 });
+    if (second.type !== "ACK") store.failNext = 0; // let shutdown drain if the assertion below fails
+    expect(second).toMatchObject({ type: "ACK" });
+    store.failNext = 0; // back up: the queued writes land, in order
+    await srv.app.registry.settled(t.tableId);
+    await new Promise((r) => setTimeout(r, 50));
+    const types = [...store.tables.get(t.tableId)!.events.values()].map((e) => e.type);
+    expect(types).toContain("SEAT_TAKEN");
+    expect(types).toContain("REBUY");
+  });
+});

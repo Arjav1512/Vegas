@@ -20,6 +20,8 @@ import {
 import { WebSocketServer, type WebSocket } from "ws";
 import { realClock, realTimers, type Clock, type Timers } from "./clock";
 import { InMemoryEventLog, type EventLog } from "./eventlog";
+import { Outbox } from "./persist/outbox";
+import type { LoadedTable, Store } from "./persist/store";
 import { RateLimiter } from "./ratelimit";
 import { Registry } from "./registry";
 import type { Connection, Table } from "./table";
@@ -34,6 +36,12 @@ export interface AppDeps {
   readonly limits?: { readonly createPerMinute?: number; readonly joinPerMinute?: number };
   /** Seconds between hands (default 5). Only the end-to-end test server sets it, for slow CI machines. */
   readonly betweenHandsSec?: number;
+  /** Durable storage (ADR 0005); without it everything lives in memory. */
+  readonly store?: Store;
+  /** Tables loaded from the store at startup, put back before the server accepts connections. */
+  readonly restore?: readonly LoadedTable[];
+  /** Outbox retry delays (tests). */
+  readonly retryDelayMs?: (attempt: number) => number;
 }
 
 export interface App {
@@ -97,7 +105,9 @@ export function createApp(deps: AppDeps): App {
   const clock = deps.clock ?? realClock;
   const timers = deps.timers ?? realTimers;
   const logger = deps.logger ?? (() => {});
-  const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger }, deps.betweenHandsSec);
+  const outbox = deps.store ? new Outbox(deps.store, { logger, ...(deps.retryDelayMs ? { retryDelayMs: deps.retryDelayMs } : {}) }) : null;
+  const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger, ...(outbox ? { durable: outbox } : {}) }, deps.betweenHandsSec);
+  if (deps.restore && deps.restore.length > 0) logger(`[vegas] restored ${registry.restore(deps.restore)} table(s) from the database`);
   const createLimiter = new RateLimiter(deps.limits?.createPerMinute ?? 20, 60_000, clock);
   const joinLimiter = new RateLimiter(deps.limits?.joinPerMinute ?? 10, 60_000, clock); // security.md §6: invite acceptance 10/min/IP
   const previewLimiter = new RateLimiter(60, 60_000, clock);
@@ -117,6 +127,7 @@ export function createApp(deps: AppDeps): App {
         const parsed = parseCreateTable(body.body);
         if (!parsed.ok) return sendError(res, 400, "VALIDATION", parsed.message);
         const { table, guestToken, inviteToken } = registry.createTable(parsed.value);
+        await registry.settled(table.id);
         const out: CreateTableResponse = { tableId: table.id, guestToken, invitePath: `/join/${inviteToken}` };
         return sendJson(res, 201, out);
       }
@@ -136,6 +147,7 @@ export function createApp(deps: AppDeps): App {
           if (!parsed.ok) return sendError(res, 400, "VALIDATION", parsed.message);
           const r = registry.join(token);
           if (!r.ok) return sendError(res, r.status, r.code, r.message);
+          await registry.settled(r.tableId);
           const out: JoinResponse = { tableId: r.tableId, guestToken: r.guestToken };
           return sendJson(res, 200, out);
         }
@@ -225,7 +237,11 @@ export function createApp(deps: AppDeps): App {
         if (!r.ok) send({ type: "ERROR", code: r.code, message: r.message });
         return;
       }
-      send(session.table.handle(session.alias, msg));
+      const table = session.table;
+      const out = table.handle(session.alias, msg);
+      // A chip-moving change is acknowledged once stored (bounded wait, decision D2); everything else at once.
+      if (outbox) void table.whenStored().then(() => send(out));
+      else send(out);
     });
 
     ws.on("close", () => {
@@ -240,14 +256,21 @@ export function createApp(deps: AppDeps): App {
   return {
     server,
     registry,
-    close: () =>
-      new Promise<void>((resolve) => {
-        clearInterval(heartbeat);
-        registry.dispose();
-        for (const ws of wss.clients) ws.terminate();
-        wss.close();
+    close: async () => {
+      clearInterval(heartbeat);
+      registry.dispose();
+      for (const ws of wss.clients) ws.terminate();
+      wss.close();
+      await new Promise<void>((resolve) => {
         server.close(() => resolve());
         server.closeAllConnections();
-      }),
+      });
+      // Shutdown (Render sends SIGTERM on every redeploy): store what is queued before the process exits.
+      if (outbox) {
+        if (!(await outbox.drain(10_000))) logger("[vegas] shutdown: some changes could not be stored in time");
+        outbox.stop();
+      }
+      await deps.store?.close();
+    },
   };
 }

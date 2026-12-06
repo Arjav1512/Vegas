@@ -1,0 +1,66 @@
+# Encrypted database backups (ADR 0005, decision D11).
+#
+# Twice a week, dumps the vegas schema with the read-only vegas_backup role, encrypts the dump on the runner with
+# age to the owner's public key, and keeps only the encrypted file as a workflow artifact of this private repository
+# for 90 days. Backups never go into the repository. Only the owner's private age key (kept outside GitHub) can
+# decrypt them. Running every few days also keeps the Supabase free project from pausing after 7 idle days; twice a
+# week leaves margin if a scheduled run is delayed.
+#
+# Needs, in the repository settings (the job is skipped until both exist):
+#   secret   BACKUP_DATABASE_URL   connection string for vegas_backup (Supabase session pooler)
+#   variable BACKUP_AGE_RECIPIENT  the owner's age public key (age1…); public, not a secret
+name: Backup
+
+on:
+  schedule:
+    - cron: "17 3 * * 1,4" # Mondays and Thursdays, 03:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: encrypted pg_dump
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HAS_SECRETS: ${{ secrets.BACKUP_DATABASE_URL != '' && vars.BACKUP_AGE_RECIPIENT != '' }}
+    steps:
+      - name: Skip until the backup secret and recipient are set
+        if: env.HAS_SECRETS != 'true'
+        run: echo "BACKUP_DATABASE_URL (secret) or BACKUP_AGE_RECIPIENT (variable) is not set; nothing to do."
+
+      - name: Install the Postgres 17 client and age
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17 age
+
+      - name: Dump and encrypt (plaintext never written to disk)
+        if: env.HAS_SECRETS == 'true'
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: |
+          set -euo pipefail
+          name="vegas-$(date -u +%Y%m%dT%H%M%SZ).dump.age"
+          /usr/lib/postgresql/17/bin/pg_dump "$DATABASE_URL" --schema=vegas --no-owner --no-privileges --enable-row-security -Fc \
+            | age --encrypt --recipient "$RECIPIENT" > "$name"
+          test -s "$name"
+          echo "BACKUP_FILE=$name" >> "$GITHUB_ENV"
+
+      - name: Keep the encrypted backup for 90 days
+        if: env.HAS_SECRETS == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.BACKUP_FILE }}
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 90
+          if-no-files-found: error

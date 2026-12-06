@@ -37,8 +37,9 @@ import { IMMEDIATE_SETTINGS, PROTOCOL_VERSION, REACTION_COOLDOWN_MS, RUNOUT_PAUS
 import { blindsAtLevel, levelAt, type Blinds } from "./blinds";
 import { cuesFrom, postHandExtraMs } from "./cues";
 import type { Clock, Timers } from "./clock";
-import type { EventLog, NewEvent } from "./eventlog";
-import { emptyLedger, foldLedger, ledgerView, type LedgerState } from "./ledger";
+import type { EventLog, NewEvent, StoredEvent } from "./eventlog";
+import type { Durable } from "./persist/outbox";
+import { emptyLedger, foldLedger, ledgerView, rebuildLedger, type LedgerState } from "./ledger";
 import { logLines } from "./livelog";
 import { newId } from "./tokens";
 
@@ -104,6 +105,42 @@ export interface TableDeps {
   readonly timers: Timers;
   readonly log: EventLog;
   readonly logger: (line: string) => void;
+  /** Durable storage (ADR 0005). Without it the table lives in memory only (local development, most tests). */
+  readonly durable?: Durable;
+}
+
+/**
+ * Events that move chips or end things (decision D2): the table waits for the database to store them before it
+ * announces the change, for at most STORE_WAIT_MS. Every other event is queued and never waited for.
+ */
+const CHIP_EVENTS = new Set(["SEAT_TAKEN", "SEATS_SHUFFLED", "REBUY", "STACK_ADJUSTED", "HAND_CLOSED", "HAND_ENDED", "HAND_VOIDED", "JACKPOT_PAID", "JACKPOT_RETURNED", "SEAT_LEFT", "SESSION_ENDED", "SETTLEMENT_MARKED"]);
+export const STORE_WAIT_MS = 5000;
+const SNAPSHOT_VERSION = 1;
+
+/** A participant as stored in a snapshot: everything but connections and rate-limit state. */
+type ParticipantState = Omit<Participant, "sockets" | "intents" | "chatTokens" | "chatRefilledAt" | "lastReactionAt">;
+
+/** The table's live state with any hand in progress left out (stacks as before that hand). Never hidden information. */
+export interface TableSnapshotState {
+  readonly v: number;
+  readonly handNumber: number;
+  readonly button: number | null;
+  readonly started: boolean;
+  readonly paused: boolean;
+  readonly pausedAt: number | null;
+  readonly ended: boolean;
+  readonly endPending: boolean;
+  readonly settings: TableSettings;
+  readonly pendingSettings: SettingsPatch | null;
+  readonly seats: readonly (string | null)[];
+  readonly levelElapsedMs: number;
+  readonly level: number;
+  readonly bombPotNext: boolean;
+  readonly jackpotBalance: number;
+  readonly jackpotFrom: readonly (readonly [string, number])[];
+  readonly highHand: Table["highHand"];
+  readonly counters: { readonly seq: number; readonly chatSeq: number; readonly logSeq: number; readonly reactionSeq: number };
+  readonly participants: readonly ParticipantState[];
 }
 
 interface SeatRequest {
@@ -232,6 +269,17 @@ export class Table {
   /** Live log lines from public events (sent only while the setting is on). */
   private logBuffer: LogLine[] = [];
   private logSeq = 0;
+  /** What a hand in progress changed that a snapshot must leave out (the hand is voided on restore). */
+  private preHand: { button: number | null; bombPotNext: boolean; jackpotBalance: number; jackpotFrom: [string, number][]; highHand: Table["highHand"]; needsBigBlind: string[] } | null = null;
+  // Durable writes (ADR 0005): this tick's events, whether the session changed (a snapshot is due), and chip events.
+  private unsaved: StoredEvent[] = [];
+  private persistQueued = false;
+  private snapshotDue = false;
+  private chipsDue = false;
+  private endSaved = false;
+  private holds = 0;
+  private holdWaiters: (() => void)[] = [];
+  private deferredBroadcast = false;
 
   constructor(
     readonly id: string,
@@ -239,12 +287,14 @@ export class Table {
     readonly config: TableConfig,
     private readonly deps: TableDeps,
     settings: Partial<TableSettings> = {},
+    /** Rebuilding a table after a restart (restore()): its events are already in the log. */
+    restoring = false,
   ) {
     this.settings = { ...DEFAULT_SETTINGS, ...settings };
     if (!ENABLED_VARIANTS.includes(this.settings.variant)) this.settings.variant = "NLHE";
     this.seats = new Array<string | null>(config.maxSeats).fill(null);
     this.sessionStream = `${id}:session`;
-    this.record(this.sessionStream, [{ type: "SESSION_STARTED", visibility: "PUBLIC", payload: { tableId: id, name, config: { ...config, variant: "NLHE" }, settings: { ...this.settings } } }]);
+    if (!restoring) this.record(this.sessionStream, [{ type: "SESSION_STARTED", visibility: "PUBLIC", payload: { tableId: id, name, config: { ...config, variant: "NLHE" }, settings: { ...this.settings } } }]);
   }
 
   // ------------------------------------------------------------ participants and connections
@@ -1002,6 +1052,7 @@ export class Table {
       const drop = Math.min(st.jackpotDropBB * blindsNow.bigBlind, room);
       if (drop > 0) mods.jackpotDrop = { amount: drop };
     }
+    const before = { button: this.button, bombPotNext: this.bombPotNext, jackpotBalance: this.jackpotBalance, jackpotFrom: [...this.jackpotFrom.entries()], highHand: this.highHand, needsBigBlind: players.filter((p) => p.needsBigBlind).map((p) => p.alias) };
     const r = newHand(
       { variant: st.variant, smallBlind: blindsNow.smallBlind, bigBlind: blindsNow.bigBlind, ante: blindsNow.ante },
       mods,
@@ -1016,6 +1067,7 @@ export class Table {
       this.broadcast();
       return;
     }
+    this.preHand = before;
     this.button = button;
     this.handNumber += 1;
     for (const p of players) p.needsBigBlind = false;
@@ -1282,6 +1334,7 @@ export class Table {
           if (p) p.stack = s.stack;
         }
         this.payJackpot();
+        this.preHand = null;
       }
       for (const p of this.participants.values()) {
         if (p.seat === null || !dealt.has(p.seat)) continue;
@@ -1344,6 +1397,146 @@ export class Table {
     for (const ev of stored) {
       foldLedger(this.ledger, ev);
       if (LEDGER_EVENTS.has(ev.type)) this.ledgerDirty = true;
+    }
+    if (!this.deps.durable) return;
+    this.unsaved.push(...stored);
+    // A snapshot follows every change to the session, and every hand start and close (button, hand number, started).
+    if (streamId === this.sessionStream || stored.some((e) => e.type === "HAND_STARTED" || e.type === "HAND_CLOSED")) this.snapshotDue = true;
+    if (stored.some((e) => CHIP_EVENTS.has(e.type))) this.chipsDue = true;
+    if (!this.persistQueued) {
+      this.persistQueued = true;
+      // At the end of this tick, once the change is complete: one batch, with a snapshot if the session changed.
+      queueMicrotask(() => this.persist());
+    }
+  }
+
+  /**
+   * Queues this tick's events (and a snapshot when the session changed) as one batch. When it holds chip events,
+   * broadcasts and acknowledgements wait until it is stored (bounded), unless the database is already failing.
+   */
+  private persist(): void {
+    this.persistQueued = false;
+    const durable = this.deps.durable;
+    if (!durable || (this.unsaved.length === 0 && !this.snapshotDue)) return;
+    const endedAt = this.ended && !this.endSaved ? new Date(this.deps.clock.now()).toISOString() : undefined;
+    if (endedAt) this.endSaved = true;
+    const batch = {
+      events: this.unsaved,
+      ...(this.snapshotDue ? { snapshot: { handNumber: this.handNumber, sessionSeq: this.deps.log.lastSeq(this.sessionStream), state: this.snapshotState() as unknown as Record<string, unknown> } } : {}),
+      ...(endedAt ? { endedAt } : {}),
+    };
+    this.unsaved = [];
+    this.snapshotDue = false;
+    const write = durable.write(this.id, batch);
+    if (this.chipsDue) {
+      this.chipsDue = false;
+      if (durable.healthy()) this.hold(write);
+    }
+  }
+
+  private hold(write: Promise<void>): void {
+    this.holds += 1;
+    let done = false;
+    const release = () => {
+      if (done) return;
+      done = true;
+      this.deps.timers.clearTimeout(timer);
+      this.holds -= 1;
+      if (this.holds > 0) return;
+      for (const w of this.holdWaiters.splice(0)) w();
+      if (this.deferredBroadcast) {
+        this.deferredBroadcast = false;
+        this.broadcast();
+      }
+    };
+    const timer = this.deps.timers.setTimeout(() => {
+      this.deps.logger(`[vegas] table ${this.id}: the database is slow; carrying on without waiting`);
+      release();
+    }, STORE_WAIT_MS);
+    void write.then(release, release);
+  }
+
+  /** Writes this tick's changes now instead of at the end of the tick (the registry, before it replies). */
+  persistNow(): void {
+    if (this.persistQueued || this.unsaved.length > 0 || this.snapshotDue) this.persist();
+  }
+
+  /** Resolves once the chip-moving changes made so far are stored (or the bounded wait is over). */
+  whenStored(): Promise<void> {
+    return this.holds === 0 ? Promise.resolve() : new Promise((resolve) => this.holdWaiters.push(resolve));
+  }
+
+  /** The table's live state with any hand in progress left out: restoring it voids that hand (RQ-87). */
+  private snapshotState(): TableSnapshotState {
+    const pre = this.preHand;
+    const needsBB = new Set(pre?.needsBigBlind ?? []);
+    return {
+      v: SNAPSHOT_VERSION,
+      handNumber: this.handNumber,
+      button: pre ? pre.button : this.button,
+      started: this.started,
+      paused: this.paused,
+      pausedAt: this.pausedAt,
+      ended: this.ended,
+      endPending: this.endPending,
+      settings: { ...this.settings },
+      pendingSettings: this.pendingSettings,
+      seats: [...this.seats],
+      levelElapsedMs: this.levelElapsed(),
+      level: this.level,
+      bombPotNext: pre ? pre.bombPotNext : this.bombPotNext,
+      jackpotBalance: pre ? pre.jackpotBalance : this.jackpotBalance,
+      jackpotFrom: pre ? pre.jackpotFrom : [...this.jackpotFrom.entries()],
+      highHand: pre ? pre.highHand : this.highHand,
+      counters: { seq: this.seq, chatSeq: this.chatSeq, logSeq: this.logSeq, reactionSeq: this.reactionSeq },
+      participants: [...this.participants.values()].map((p) => {
+        const { sockets: _s, intents: _i, chatTokens: _c, chatRefilledAt: _r, lastReactionAt: _l, ...rest } = p;
+        return { ...rest, needsBigBlind: p.needsBigBlind || needsBB.has(p.alias) };
+      }),
+    };
+  }
+
+  /**
+   * After a restart (RQ-87): the snapshot's state, the ledger rebuilt from the log, and every hand that never closed
+   * voided with stacks as they were before it. A running game comes back paused, so nobody is timed out before
+   * they reconnect; the host resumes.
+   */
+  restore(state: TableSnapshotState, voided: readonly number[]): void {
+    Object.assign(this.settings, state.settings);
+    this.handNumber = Math.max(state.handNumber, ...voided);
+    this.button = state.button;
+    this.started = state.started;
+    this.ended = state.ended;
+    this.endSaved = state.ended;
+    this.endPending = false;
+    this.pendingSettings = state.pendingSettings;
+    state.seats.forEach((a, i) => (this.seats[i] = a));
+    this.levelElapsedMs = state.levelElapsedMs;
+    this.levelRunningSince = null;
+    this.level = state.level;
+    this.bombPotNext = state.bombPotNext;
+    this.jackpotBalance = state.jackpotBalance;
+    for (const [a, n] of state.jackpotFrom) this.jackpotFrom.set(a, n);
+    this.highHand = state.highHand;
+    this.seq = state.counters.seq;
+    this.chatSeq = state.counters.chatSeq;
+    this.logSeq = state.counters.logSeq;
+    this.reactionSeq = state.counters.reactionSeq;
+    const now = this.deps.clock.now();
+    for (const p of state.participants) {
+      this.participants.set(p.alias, { ...p, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, chatTokens: CHAT_BURST, chatRefilledAt: now, lastReactionAt: Number.NEGATIVE_INFINITY, sockets: new Set(), intents: new Map() });
+    }
+    Object.assign(this.ledger, rebuildLedger(this.deps.log, this.id));
+    this.ledgerDirty = true;
+    for (const n of voided) this.record(this.sessionStream, [{ type: "HAND_VOIDED", visibility: "PUBLIC", payload: { handNumber: n, reason: "SERVER_RESTART" } }]);
+    if (this.started && !this.ended) {
+      this.paused = true;
+      this.pausePending = false;
+      this.pausedAt = state.paused && state.pausedAt !== null ? state.pausedAt : now;
+      this.system(voided.length > 0 ? "The game server restarted. The hand in progress was cancelled and every stack is back to where it was before it. The host can resume the game." : "The game server restarted. The host can resume the game.");
+    } else {
+      this.paused = state.paused;
+      this.pausedAt = state.pausedAt;
     }
   }
 
@@ -1498,6 +1691,12 @@ export class Table {
   }
 
   broadcast(): void {
+    // Chip-moving changes are announced only once stored (bounded wait, decision D2).
+    if (this.chipsDue) this.persist();
+    if (this.holds > 0) {
+      this.deferredBroadcast = true;
+      return;
+    }
     this.seq += 1;
     const serverNow = this.deps.clock.now();
     for (const p of this.participants.values()) {

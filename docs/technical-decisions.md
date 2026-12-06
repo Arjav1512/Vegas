@@ -58,16 +58,16 @@
 | TD-002 | Engine language and sharing with the client: **TypeScript, shared package** | Accepted | Phase 1 | [0001](adr/0001-language-for-engine-and-backend.md) |
 | TD-003 | Repo structure: **pnpm workspaces monorepo** (`packages/engine`, `packages/protocol`, `apps/server`, `apps/web`) + dependency policy | Accepted | Phase 0 | [0002](adr/0002-monorepo-runtimes-and-interim-storage.md) |
 | TD-004 | Tests: **Vitest + fast-check + @vitest/coverage-v8**; ESLint purity guards | Accepted | Phase 1 | [0003](adr/0003-test-tooling-and-purity-guards.md) |
-| TD-005 | Relational Domain Store technology | Accepted (interim: in-memory) — durable choice Open | Phase 3 | [0002](adr/0002-monorepo-runtimes-and-interim-storage.md) |
-| TD-006 | Live State + Cache technology | Accepted (interim: in-process memory) — durable choice Open | Phase 3 | [0002](adr/0002-monorepo-runtimes-and-interim-storage.md) |
-| TD-007 | Durable Event Log technology | Accepted (interim: in-memory append-only list behind `EventLog`) — durable choice Open | Phase 2 | [0002](adr/0002-monorepo-runtimes-and-interim-storage.md) |
+| TD-005 | Relational Domain Store: **Supabase Postgres** (project "Vegas", Singapore), private `vegas` schema, RLS on every table, migrations in `supabase/migrations/` | Accepted | — | [0005](adr/0005-hosting-database-auth-email.md) |
+| TD-006 | Live State + Cache: **in-process state + between-hands snapshots** in Postgres; a hand in progress at a restart is voided | Accepted | — | [0005](adr/0005-hosting-database-auth-email.md) |
+| TD-007 | Durable Event Log: **append-only `vegas.events` table** (unique stream + seq; no UPDATE/DELETE by grant and trigger); chip-moving events stored before they are announced, in-hand events queued | Accepted | — | [0005](adr/0005-hosting-database-auth-email.md) |
 | TD-008 | Client framework: **React + Vite**; PWA tooling Open | Accepted (framework) | Phase 3 | [0002](adr/0002-monorepo-runtimes-and-interim-storage.md) |
 | TD-009 | HTTP API: **Node built-in `node:http`, no framework** (interim) | Accepted | Phase 3 | [0002](adr/0002-monorepo-runtimes-and-interim-storage.md) |
 | TD-010 | Realtime: **`ws` with our own protocol** | Accepted | Phase 3 | [0002](adr/0002-monorepo-runtimes-and-interim-storage.md) |
-| TD-011 | Hosting + deployment | Open | Phase 3 | — |
-| TD-012 | Sign-in method / auth provider (`OQ-1`) | Open | Phase 7 | — |
+| TD-011 | Hosting: **Vercel** (web) + **Render** free web service, Singapore (game server) | Accepted | — | [0005](adr/0005-hosting-database-auth-email.md) |
+| TD-012 | Sign-in: **Supabase Auth**, email + password for the pilot (confirmation off, sign-up closed, owner-created accounts); Resend as custom SMTP later | Accepted | — | [0005](adr/0005-hosting-database-auth-email.md) |
 | TD-013 | Crypto primitives for the fairness protocol (hash, KDF, keyed generator) | Open | Phase 2 | — |
-| TD-014 | Encryption of restricted event fields | Open | Phase 2 | — |
+| TD-014 | Encryption of restricted event fields: **AES-256-GCM in the game server**, key in Render's environment and backed up by the owner outside the repo | Accepted | — | [0005](adr/0005-hosting-database-auth-email.md) |
 | TD-015 | Observability (traces, metrics, logs) | Open | Phase 3 | — |
 | TD-016 | Equity calculation for the all-in EV stat | Open | Phase 8 | — |
 | TD-017 | Fonts, asset pipeline and licensing | Open | Phase 4 | — |
@@ -75,6 +75,12 @@
 | TD-019 | Projection worker / job runner | Open | Phase 3 | — |
 | TD-020 | Browser end-to-end tests: **@playwright/test 1.65.1**, using the installed Google Chrome (`channel: "chrome"`), no browser download | Accepted | Table experience | — |
 | TD-021 | Table motion: **GSAP 3.15.1** (core + CustomEase), web client only, through `lib/motion.ts`, motion tokens only; each animation approved by number | Accepted | Polish | [0004](adr/0004-gsap-for-table-motion.md) |
+| TD-022 | Postgres driver (game server): **postgres 4.1.1** (porsager/postgres; released 2026-11-11; no dependencies) | Accepted | — | [0005](adr/0005-hosting-database-auth-email.md) |
+| TD-023 | JWT verification (game server, Supabase JWKS): **jose 6.2.18** (released 2026-11-18); installed when accounts start (P3) | Accepted | — | [0005](adr/0005-hosting-database-auth-email.md) |
+| TD-024 | Sign-in client (web app only, sign-in only): **@supabase/supabase-js 2.119.2** (released 2026-11-19); installed when accounts start (P3) | Accepted | — | [0005](adr/0005-hosting-database-auth-email.md) |
+| TD-025 | Container runtime for database tests (development and CI only): **Docker**. Locally Docker Desktop (Engine 29.10.1, built 2026-11-24) runs the throwaway test database `vegas-pg` from `postgres:17-alpine` (17.12, built 2026-11-18); in CI the same image runs as a GitHub Actions service container, pinned by digest. Never used in production; not a package dependency | Accepted | P1 | [0005](adr/0005-hosting-database-auth-email.md) |
+| TD-026 | **Supabase CLI 2.106.0** (released 2026-06-11; Homebrew), development only: before a migration is merged, apply it to Supabase's own Postgres image (`supabase/postgres` 17.6.1.134, where `postgres` is not a superuser) to prove it runs there. Not a package dependency and not used in CI; production migrations are applied by the Supabase GitHub integration on push to `main` | Accepted | P1 | [0005](adr/0005-hosting-database-auth-email.md) |
+| TD-027 | Backup tooling (GitHub runner only, `backup.yml`): **age** (encrypts each dump to the owner's public key) and **pg_dump 17** (PostgreSQL client from the official PGDG apt repository), installed fresh on each run from signed Ubuntu and PGDG package repositories. These are OS packages, so their versions are not pinned like npm packages; pg_dump must be the server's major version (17) or newer | Accepted | P1 | [0005](adr/0005-hosting-database-auth-email.md) |
 
 Product rule decisions that were open in v0.1 are now resolved (`PRD.md` §16). Remaining product questions: `PRD.md` §17.
 
@@ -195,5 +201,7 @@ ADR template: [`docs/adr/0000-template.md`](adr/0000-template.md).
 | 2026-11-16 | TD-001/TD-002 → `Proposed` (ADR 0001) | Owner |
 | 2026-12-02 | Owner accepted ADR 0001 (TypeScript end-to-end), ADR 0002 (pnpm monorepo; Node.js + `ws`; React + Vite; interim in-memory stores; exact pins with a 7-day release-age rule) and ADR 0003 (Vitest, fast-check, purity guards). TD-001–004, TD-008–010 Accepted; TD-005–007 Accepted as interim in-memory | Owner |
 | 2026-12-03 | TD-020 Accepted: owner approved `@playwright/test` 1.65.1 (released 2026-11-13, meets the 7-day rule) for 2- and 3-browser end-to-end tests. Tests run against the Google Chrome already installed locally and on GitHub's Ubuntu runners, so no browser binary is downloaded | Owner |
+| 2026-12-06 | ADR 0005 Accepted: Vercel + Render (Singapore) + Supabase (Postgres + Auth, Singapore), Resend later. TD-005, TD-006, TD-007, TD-011, TD-012 and TD-014 Accepted; TD-022 (postgres 4.1.1), TD-023 (jose 6.2.18) and TD-024 (@supabase/supabase-js 2.119.2) approved, each released at least 7 days before adoption. Decisions in `persistence-audit.md` §4 | Owner |
+| 2026-12-06 | TD-025 (Docker), TD-026 (Supabase CLI 2.106.0) and TD-027 (age and pg_dump 17 for backups) recorded at the owner's request: development, CI and backup tooling only, none of it a package dependency or part of production | Owner |
 | 2026-12-06 | TD-021 Accepted (ADR 0004): owner approved GSAP 3.15.1 (released 2026-11-04, meets the 7-day rule; no dependencies) for selective table motion, under Webflow's Standard No-Charge License (recorded in `asset-licenses.md`). Animations are written only after the owner approves them by number | Owner |
 | 2026-12-02 | Rescope to home-game platform: locked decisions rewritten; register renumbered (TD-008 client, TD-012 sign-in, TD-013 fairness crypto, TD-017 assets, TD-018 export, TD-019 projections); analysis, coach and knowledge decisions removed. Old register archived at tag `archive/old-plan-v0.1` | Owner + agent |
