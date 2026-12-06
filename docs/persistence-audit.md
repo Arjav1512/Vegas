@@ -503,15 +503,19 @@ develop. If you do want to try your local server against the real database:
    ```bash
    age-keygen -o ~/Desktop/vegas-backup-key.txt
    ```
-   It prints `Public key: age1…`. Copy that public key; you need it in step 4. It is not a secret.
+   It prints `Public key: age1pq1…` (a long line). Copy that public key; you need it in step 4. It is not a secret.
+   Current age (1.4 and later) makes post-quantum keys by default, so the public key starts with **`age1pq1`** and
+   the secret line in the file with **`AGE-SECRET-KEY-PQ-1`**. That is the type to expect, and the backup workflow
+   supports it. If yours starts with plain `age1` and no `pq`, your age is older: run `brew upgrade age` and make the
+   key again.
 3. Open `vegas-backup-key.txt` (on your Desktop), copy its **entire** contents into your password manager as a
    secure note named **"Vegas backup key (age)"**, then delete the file: `rm ~/Desktop/vegas-backup-key.txt`.
-   The line starting `AGE-SECRET-KEY-` is the only thing that can decrypt your backups; it never goes to GitHub.
+   The line starting `AGE-SECRET-KEY-PQ-1` is the only thing that can decrypt your backups; it never goes to GitHub.
 4. On GitHub, open the repository → **Settings** → in the left sidebar **Secrets and variables** → **Actions**.
    - **Secrets** tab → **New repository secret**: name `BACKUP_DATABASE_URL`; value: the same Session pooler string
      as in E3, but with `vegas_backup.` as the user and the **vegas_backup** password, ending in `?sslmode=require`.
      Click **Add secret**.
-   - **Variables** tab → **New repository variable**: name `BACKUP_AGE_RECIPIENT`; value: the `age1…` public key.
+   - **Variables** tab → **New repository variable**: name `BACKUP_AGE_RECIPIENT`; value: the `age1pq1…` public key.
      Click **Add variable**.
 5. Run the first backup by hand: repository → **Actions** tab → **Backup** in the left list → **Run workflow** →
    branch `main` → **Run workflow**. After a minute or two the run should be green.
