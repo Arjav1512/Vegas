@@ -795,6 +795,13 @@
   font: var(--type-title-s);
   letter-spacing: var(--type-title-s-tracking);
 }
+/* Desktop, two cards: the stack (and the detail line) centred against the cards, not floating at their top with
+   an empty column under it (second-review finding 7). */
+.c-hand--best:not(.c-hand--four):not(.c-hand--phone) .c-hand__info {
+  top: 26px;
+  height: var(--size-card-you-desktop-h);
+  justify-content: center;
+}
 /* Desktop, four cards: one row per board under the cards (badge, then its detail); the stack at the right. */
 .c-hand--best.c-hand--four:not(.c-hand--phone) .c-hand__badges {
   position: absolute;
