@@ -786,7 +786,11 @@
   left: 0;
   top: 184px;
 }
-/* Two boards under two cards (bomb pot, double board): title-s so both badges fit above the console's edge. */
+/* Two boards under two cards (bomb pot, double board): title-s badges side by side on one row, clear of the
+   console's bottom edge (second-review finding 6). */
+.c-hand--best-multi:not(.c-hand--four):not(.c-hand--phone) .c-hand__badges {
+  flex-direction: row;
+}
 .c-hand--best-multi:not(.c-hand--four):not(.c-hand--phone) .c-hand__badge {
   font: var(--type-title-s);
   letter-spacing: var(--type-title-s-tracking);
