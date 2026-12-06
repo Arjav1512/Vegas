@@ -23,3 +23,4 @@ Each significant technical decision for Vegas is recorded here as one Markdown f
 | [0003](0003-test-tooling-and-purity-guards.md) | Vitest, fast-check, coverage, engine purity and test-only isolation guards | TD-004 | Accepted 2026-12-02 |
 
 Expected next: durable stores (`TD-005`–`TD-007`) before Phase 3 recovery work; fairness crypto (`TD-013`) and restricted-field encryption (`TD-014`) for Phase 2.
+| [0004](0004-gsap-for-table-motion.md) | GSAP for table motion | TD-021 | Accepted |

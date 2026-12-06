@@ -13,7 +13,7 @@ Out of scope: real money, public lobbies, bots, native apps, AI coaching or anal
 ## Status
 
 - **Phase 0 — Decisions**, with a walking skeleton (thin slice of Phases 1 and 3: NLHE playable on localhost) in progress.
-- **Tech stack (Accepted 2026-12-02):** TypeScript end-to-end (ADR 0001); pnpm workspaces monorepo with `packages/engine`, `packages/protocol`, `apps/server`, `apps/web`; Node.js `>= 22.12` with `node:http` + `ws`; React + Vite; Vitest + fast-check; ESLint purity guards; in-memory storage behind interfaces until a durable store is chosen (ADRs 0002, 0003).
+- **Tech stack (Accepted 2026-12-02):** TypeScript end-to-end (ADR 0001); pnpm workspaces monorepo with `packages/engine`, `packages/protocol`, `apps/server`, `apps/web`; Node.js `>= 22.12` with `node:http` + `ws`; React + Vite; Vitest + fast-check; ESLint purity guards; in-memory storage behind interfaces until a durable store is chosen (ADRs 0002, 0003). GSAP 3.15.1 for selective table motion in `apps/web` only, each animation approved by the owner (ADR 0004, 2026-12-06).
 - The owner is the sole approver of anything else. Never add a dependency, database or vendor without an `Accepted` TD. Dependency policy: exact pins, releases ≥ 7 days old, security overrides only with an advisory (ADR 0002).
 - Old AI-coach plan: git tag `archive/old-plan-v0.1`. Nothing from it applies unless re-adopted in these docs.
 

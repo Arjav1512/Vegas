@@ -58,7 +58,7 @@ flowchart LR
 
 | Component | Owns | Never does |
 |---|---|---|
-| Client PWA | Rendering, input, themes, accessibility, local commitment store, client seeds, verifier | Computing legality, holding a hand log during play |
+| Client PWA | Rendering (table motion through `lib/motion.ts`, GSAP, ADR 0004), input, themes, accessibility, local commitment store, client seeds, verifier | Computing legality, holding a hand log during play; animating anything before the server sends it |
 | API + Identity | Sign-in (`OQ-1`), allowlist, guest sessions, invites, authorization, REST reads | Live game state |
 | Table Service | Live tables and sessions, timers, host controls, buy-ins, fairness protocol orchestration, fan-out, recovery | Calling projections or any non-live work in the hand path |
 | Rules Engine | Rules, legal actions, pots, settlement, `viewFor` | I/O, clocks, global randomness |

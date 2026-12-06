@@ -378,7 +378,7 @@ Animation speed preference multiplies every duration: Off = reduced-motion behav
 | Gather to pot | street ends | bet pills translate to pot centre, pot number counts up | 320 l | standard | 40 ms per seat | Pot updates |
 | Chips to winner | pot awarded | 3 chips translate pot → winner stack along a straight line, ghosts at 30/50/70% | 420 chips | standard | 40 ms per chip; split pots run in parallel | Stack + pill update |
 | Winning cards lift | showdown result | translateY 0→-12 (board/console), -8 (seat), outline 2px accent | 200 m | standard | after result label, 0 | Outline only |
-| Unused cards dim | showdown result | opacity 1→0.32 | 200 m | standard | with lift | Instant |
+| Unused cards dim | showdown result | darken: filter brightness 1→0.42, saturate 1→0.55 (solid card; second-review finding 1) | 200 m | standard | with lift | Instant |
 | Fold | player folds | seat opacity 1→0.38; card backs fly to muck (centre) 200 ms | 200 m | exit | - | Opacity only |
 | Timer ring | turn starts | stroke-dasharray 207→0 over action time | = action time | linear | - | Same (information) |
 | Timer warning | <= 5 s left | ring + pill colour accent→warning, pill pulse scale 1→1.06→1 | 200 + 1000 loop | standard | - | Colour change only |
