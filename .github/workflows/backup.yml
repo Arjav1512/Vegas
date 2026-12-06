@@ -35,13 +35,28 @@ jobs:
         if: env.HAS_SECRETS != 'true'
         run: echo "BACKUP_DATABASE_URL (secret) or BACKUP_AGE_RECIPIENT (variable) is not set; nothing to do."
 
-      - name: Install the Postgres 17 client and age
+      - name: Install the Postgres 17 client
         if: env.HAS_SECRETS == 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y -qq postgresql-client-17 age
+          sudo apt-get install -y -qq postgresql-client-17
+
+      # Ubuntu's age package predates post-quantum keys (age1pq1…), so install the official release instead, pinned
+      # and checked against its SHA-256 (TD-027). v1.3.0+ supports post-quantum recipients natively.
+      - name: Install age (official release, checksum verified)
+        if: env.HAS_SECRETS == 'true'
+        env:
+          AGE_VERSION: v1.3.2
+          AGE_SHA256: cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10 # age-v1.3.2-linux-amd64.tar.gz
+        run: |
+          set -euo pipefail
+          archive="age-${AGE_VERSION}-linux-amd64.tar.gz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$archive" "https://github.com/FiloSottile/age/releases/download/${AGE_VERSION}/${archive}"
+          echo "${AGE_SHA256}  $RUNNER_TEMP/$archive" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/age" >> "$GITHUB_PATH"
 
       - name: Dump and encrypt (plaintext never written to disk)
         if: env.HAS_SECRETS == 'true'
@@ -50,6 +65,7 @@ jobs:
           RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
         run: |
           set -euo pipefail
+          age --version
           name="vegas-$(date -u +%Y%m%dT%H%M%SZ).dump.age"
           /usr/lib/postgresql/17/bin/pg_dump "$DATABASE_URL" --schema=vegas --no-owner --no-privileges --enable-row-security -Fc \
             | age --encrypt --recipient "$RECIPIENT" > "$name"
