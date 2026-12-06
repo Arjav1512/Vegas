@@ -7,7 +7,7 @@
 ## Behaviour and states
 
 - Desktop banner at top-left (300x56); phone banner takes the header slot. 'Reconnecting…' + Retry.
-- Console dims to .4. Your seat is kept; your turns time out as normal; two timeouts in a row sit you out (E4).
+- Console dims to .6 (Taste finding 2). Your seat is kept; your turns time out as normal; two timeouts in a row sit you out (E4).
 
 ## Base layout
 

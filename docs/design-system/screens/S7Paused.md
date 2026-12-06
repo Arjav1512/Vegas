@@ -6,7 +6,7 @@
 
 ## Behaviour and states
 
-- Scrim over the table; console dims to .4; timers frozen (no countdown).
+- Scrim over the table; console dims to .6 (Taste finding 2); timers frozen (no countdown).
 - Card: pause disc, 'Game paused', 'You paused it 2:14 ago. Chat stays open.', Resume (host/co-host only), 'Only you and co-hosts can resume'. Guests see the card without Resume.
 
 ## Base layout

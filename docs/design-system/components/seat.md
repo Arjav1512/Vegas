@@ -23,7 +23,7 @@ A player around the table.
 |---|---|
 | in | avatar border `seatBorderIn`, stack `text1` |
 | acting | 72px timer ring around avatar (r33 stroke 3: track `lineStrong`, progress accent, round cap, starts at 12 o'clock), pill mono 13 accent fill 'M:SS' |
-| folded | whole seat opacity .38, no label |
+| folded | seat opacity .38 except the name and stack, which stay at full opacity in `text3` (6.1:1; Taste finding 3, owner-approved 2026-12-06), no label |
 | away | dashed avatar .55, warning clock badge 22 at left 82 top −4, name/stack .55 |
 | empty | button: dashed avatar + accent plus, 'Seat N' + 'Open' (accent 14) |
 | pending | dashed accent avatar + accent clock badge, label 'Requested' accent 14 |

@@ -17,7 +17,7 @@ export interface ConsoleProps {
   readonly right?: ReactNode;
   /** Phone: everything stacks in one column, positioned by its children. */
   readonly children?: ReactNode;
-  /** Paused or reconnecting: content opacity .4. */
+  /** Paused or reconnecting: content opacity .6. */
   readonly dimmed?: boolean | undefined;
   /** Your turn: 3px accent bar at the top. */
   readonly timer?: { readonly seconds: number; readonly total: number } | undefined;

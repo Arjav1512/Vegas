@@ -19,7 +19,7 @@ Your seat: cards, stack, status and actions.
 | waiting room | host: invite link, Start game 96; guest: Change buy-in, Stand up |
 | after hand | result text + Next hand 0:0N + Sit out next hand (52) |
 | sitting out | dashed avatar + warning 'Sitting out' + Sit back in (120) |
-| dimmed | content opacity .4 when paused or reconnecting |
+| dimmed | content opacity .6 when paused or reconnecting (was .4; .6 keeps text at 6.3:1 and secondary lines at 4.1:1; Taste finding 2, owner-approved 2026-12-06) |
 
 ## Behaviour
 

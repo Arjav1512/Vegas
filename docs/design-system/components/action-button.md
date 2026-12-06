@@ -25,7 +25,7 @@ Fold / Check / Call / Bet / Raise and the pre-actions: one outlined family (owne
 | hover | danger: border `color.danger`, fill `color.dangerSurface`; accent, strong: border `theme.accent`, fill `accentTint06` (strong `accentTint18`); neutral: border `accentBorder50`, fill `accentTint06` |
 | pressed | danger `color.dangerSurfacePressed`; accent `accentTint12`; strong `accentTint12`; neutral `accentTint08` |
 | focus | `shadow.focus` (2px `color.bg` gap + 2px `theme.focusRing`) |
-| disabled | border `color.line`, label `color.text3`, no fill (while paused or reconnecting the whole console also dims to .4) |
+| disabled | border `color.line`, label `color.text3`, no fill (while paused or reconnecting the whole console also dims to .6) |
 | chosen (pre-action) | border `theme.accent` at `border.strong`, label accent, fill `accentTint14`, check in the notch; a chosen **Fold** (facing a bet) uses border `color.danger`, label `dangerText`, fill `color.dangerTint14` |
 
 Colour transitions `motion.t-s` `ease-standard`; the check scales in from .6 over `t-s`.

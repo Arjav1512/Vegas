@@ -23,8 +23,9 @@
   inset: 0;
   transition: opacity var(--t-m) var(--ease-standard);
 }
+/* Paused or reconnecting: .6 keeps the hand state readable (text 6.3:1, secondary 4.1:1; Taste finding 2). */
 .c-console.is-dimmed .c-console__content {
-  opacity: 0.4;
+  opacity: 0.6;
 }
 .c-console__col {
   position: absolute;
