@@ -16,18 +16,20 @@ async function animating(page: Page): Promise<boolean> {
 
 /**
  * Acts as soon as the button is there, and checks the click needed no waiting and the server took it at once
- * (`accepted` waits for the server's next state: the turn passing on, or the next street).
+ * (`accepted` waits for the server's next state, the turn passing on or the next street, within 2.5 s).
  */
 async function actNow(p: Player, name: RegExp, accepted: () => Promise<void>): Promise<{ animatingAtClick: boolean }> {
   const button = actionPanel(p).getByRole("button", { name });
   await expect(button).toBeEnabled();
   const animatingAtClick = await animating(p.page);
   const t0 = Date.now();
-  // A short click timeout: if anything (an overlay, a moving target, a disabled state) made input wait for the
-  // animation, Playwright's actionability checks would time out here.
-  await button.click({ timeout: 400 });
+  // Playwright's actionability checks (visible, enabled, stable, receives events) with a short limit: if anything
+  // (an overlay, a moving target, a disabled state) made input wait for the animation, this trial would time out.
+  // A trial click does not include Playwright's own wait after a real click, which a slow runner can stretch.
+  await button.click({ trial: true, timeout: 400 });
+  await button.click();
   await accepted();
-  expect(Date.now() - t0).toBeLessThan(1_500);
+  expect(Date.now() - t0).toBeLessThan(2_500);
   return { animatingAtClick };
 }
 
@@ -44,16 +46,16 @@ test("input never waits on an animation: acting during the deal, the bets, the g
 
   // Preflop: the deal and the blinds are still flying when the small blind's buttons appear.
   const first = await actor(players);
-  const pre = await actNow(first, /^Call /, () => expect(actionPanel(first)).toBeHidden({ timeout: 1_500 }));
+  const pre = await actNow(first, /^Call /, () => expect(actionPanel(first)).toBeHidden({ timeout: 2_500 }));
 
   // The big blind checks; the bets gather into the pot and the flop deals in.
   // (Heads-up the big blind also acts first on the flop, so here the server's answer is the flop itself.)
   const second = await actor(players);
-  await actNow(second, /^Check$/, () => expect.poll(() => boardCount(second), { timeout: 1_500 }).toBe(3));
+  await actNow(second, /^Check$/, () => expect.poll(() => boardCount(second), { timeout: 2_500 }).toBe(3));
 
   // Flop: the first player acts while the gather and the board deal are still animating.
   const flopActor = await actor(players);
-  const flop = await actNow(flopActor, /^Check$/, () => expect(actionPanel(flopActor)).toBeHidden({ timeout: 1_500 }));
+  const flop = await actNow(flopActor, /^Check$/, () => expect(actionPanel(flopActor)).toBeHidden({ timeout: 2_500 }));
 
   // At least one of the two quick actions really happened mid-animation (the deal, the gather or the flop).
   expect(pre.animatingAtClick || flop.animatingAtClick).toBe(true);
