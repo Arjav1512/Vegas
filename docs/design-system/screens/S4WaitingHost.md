@@ -7,7 +7,7 @@
 ## Behaviour and states
 
 - Felt centre note 'Waiting to start · 5 of 9 seated · NLH 1/2 · buy-in 100–500'. Header 'Not started' pill, no level pill.
-- Console: you (host) + invite link with Copy (the link ends in an ellipsis when it does not fit; Taste finding 7) + 'Start game' (primary 96 high) + Shuffle seats / Settings. 'needs 2 to start'.
+- Console: you (host) + invite link with Copy (the link ends in an ellipsis when it does not fit; Taste finding 7) + 'Start game' (primary 72 high with the play icon inline, the action row's height; was 96 with the icon stacked; second-review finding 4) + Shuffle seats / Settings. 'needs 2 to start'.
 
 ## Base layout
 

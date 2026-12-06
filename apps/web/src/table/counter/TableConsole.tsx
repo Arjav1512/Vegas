@@ -1050,8 +1050,8 @@ function WaitingRoomConsole(p: StateProps) {
   const foot = `${seated} seated · needs 2 to start`;
   if (view.you.canManage) {
     const start = (
-      <Button size={phone ? "hero64" : "hero96"} variant="primary" block disabled={!view.canStart} onClick={() => void send({ type: "START" })}>
-        <span className={phone ? "t-row-center" : "t-stack-center"}>
+      <Button size={phone ? "hero64" : "hero96"} variant="primary" block disabled={!view.canStart} onClick={() => void send({ type: "START" })} className="t-start">
+        <span className="t-row-center">
           <Icon name="play" size={18} />
           Start game
         </span>

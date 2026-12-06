@@ -1358,3 +1358,9 @@ p.t-felt-note {
   align-content: center;
   padding-top: 0;
 }
+
+/* Start game (S4): the action row's 72 px with the icon inline, not a 96 px block with the icon stacked over the
+   label, so it no longer outweighs everything else on the screen (second-review finding 4). */
+.c-console--desktop .t-start {
+  height: var(--layout-desktop-action-slots-height);
+}
