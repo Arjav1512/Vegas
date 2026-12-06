@@ -48,7 +48,7 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
   await sheet.getByRole("radio", { name: "Hands" }).click();
   await expect(timeline).not.toContainText("buy-in");
   await sheet.getByRole("radio", { name: "All" }).click();
-  const [download] = await Promise.all([cat.page.waitForEvent("download"), sheet.getByRole("button", { name: "Export CSV" }).click()]);
+  const [download] = await Promise.all([cat.page.waitForEvent("download"), sheet.getByRole("button", { name: "Download CSV" }).click()]);
   expect(download.suggestedFilename()).toMatch(/^vegas-ledger-e2e-game-\d{4}-\d{2}-\d{2}\.csv$/);
   const csv = await readFile((await download.path())!, "utf8");
   expect(csv).toContain("Player,Buy-in,Rebuys,Rebuy chips,Adjustments,Cash-out,Stack,Net");
@@ -94,8 +94,8 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
   await expect(catSettle).toContainText("Ana pays Ben3", { timeout: 20_000 });
   await expect(catSettle.getByRole("button", { name: /^Paid/ })).toBeVisible(); // marked by Ana, seen by Cat
 
-  // Start a new table with these settings (NEW): Create table starts from this table's settings.
-  await ana.page.getByRole("button", { name: "Start a new table with these settings" }).click();
+  // New table, same settings (NEW): Create table starts from this table's settings.
+  await ana.page.getByRole("button", { name: "New table, same settings" }).click();
   await expect(ana.page).toHaveURL(/\/new$/);
   await expect(ana.page.getByLabel("Table name")).toHaveValue("E2E game");
   await expect(ana.page.getByLabel("Your name")).toHaveValue("Ana");

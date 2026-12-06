@@ -90,7 +90,7 @@ function withoutRequestFields(s: SettingsPatch): SettingsPatch {
 
 const SEED_KEY = "vegas.newtable.v1";
 
-/** E7 "Start a new table with these settings": what the next Create table starts from (this tab only). */
+/** E7 "New table, same settings": what the next Create table starts from (this tab only). */
 interface NewTableSeed {
   readonly form: Omit<TableForm, "hostNickname">;
   readonly hostNickname: string;

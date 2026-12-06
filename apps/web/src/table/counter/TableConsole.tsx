@@ -807,7 +807,7 @@ function RitVoteConsole(p: StateProps) {
                 </p>
               </div>
               {buttons}
-              <p className="t-rit__foot">No answer in 10 seconds counts as once</p>
+              <p className="t-rit__foot">No answer in 10 seconds counts as once.</p>
             </>
           ),
         }}

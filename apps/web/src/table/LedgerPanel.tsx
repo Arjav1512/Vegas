@@ -34,7 +34,7 @@ export function LedgerPanel({ ledger, view, send, frame, onClose, initialTab, no
   const transfers = ledger?.settlement ?? ledger?.preview ?? [];
   const exportCsv = (
     <Button icon="download" size="l" block disabled={!ledger} onClick={() => ledger && download(csvFileName(view.name, new Date()), ledgerCsv(ledger, view.name))}>
-      {frame === "phone" && tab === "players" ? "CSV" : "Export CSV"}
+      {frame === "phone" && tab === "players" ? "CSV" : "Download CSV"}
     </Button>
   );
   const footer =

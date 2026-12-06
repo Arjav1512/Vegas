@@ -681,13 +681,6 @@ export function bombIntro(view: TableView): { ante: number; double: boolean } | 
   return { ante: Math.round(hand.potTotal / Math.max(1, hand.seats.length)), double: hand.boards.length > 1 };
 }
 
-const RANK_WORDS: Record<string, string> = { twos: "2s", threes: "3s", fours: "4s", fives: "5s", sixes: "6s", sevens: "7s", eights: "8s", nines: "9s", tens: "10s", jacks: "Js", queens: "Qs", kings: "Ks", aces: "As" };
-
-/** Phone pot: "Two pair, sevens and twos" -> "Two pair, 7s and 2s" (H8 phone). */
-export function shortHandName(name: string): string {
-  return name.replace(/\b(twos|threes|fours|fives|sixes|sevens|eights|nines|tens|jacks|queens|kings|aces)\b/g, (w) => RANK_WORDS[w] ?? w);
-}
-
 /** H10: the high hand of the session was made in the hand just played. */
 export function newHighHand(view: TableView): { holder: string; hand: string } | null {
   const h = view.highHand;

@@ -15,7 +15,7 @@ Modal side panel: settings, players, ledger.
 | Variant | Spec |
 |---|---|
 | settings | footer '● N changes' + Discard + Update on next hand |
-| ledger | Export CSV + Settle up |
+| ledger | Download CSV + Settle up (Taste finding 13: one label for the CSV everywhere) |
 | no footer | Preferences, Players |
 
 ## States

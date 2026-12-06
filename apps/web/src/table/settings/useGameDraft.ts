@@ -1,5 +1,5 @@
 // The game-settings draft shared by the Players and Game tabs (P2, P3): edits stay local until "Update on next hand";
-// "Discard" goes back to what the next hand would use. Follows the table while untouched (a co-host may save).
+// "Revert" goes back to what the next hand would use. Follows the table while untouched (a co-host may save).
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useState } from "react";
 import { draftChanges, draftFrom, draftProblem, type GameDraft } from "../../game/settings";

@@ -11,7 +11,7 @@
 
 ## New functionality
 
-- Docked panel: NEW. Action banner: NEW. Download all hands: DEFERRED.
+- Docked panel: NEW. Action banner: NEW. Download hands: DEFERRED.
 
 ## Base layout
 
@@ -48,7 +48,7 @@ _Hand log, live log on · wide desktop 1920, docked_
 | toggle:on | Check/Fold F | 1017 | 745 | 107 | 120 |
 | toggle:off | Check K | 1132 | 745 | 107 | 120 |
 | toggle:off | Call any C | 1246 | 745 | 107 | 120 |
-| button:secondary | Download all hands | 1581 | 1021 | 319 | 44 |
+| button:secondary | Download hands | 1581 | 1021 | 319 | 44 |
 
 ## Phone · 390x844 · `P10HandLogOnPhone`
 

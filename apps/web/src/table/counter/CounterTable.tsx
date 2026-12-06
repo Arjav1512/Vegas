@@ -4,7 +4,7 @@
 import type { TableView } from "@vegas/protocol";
 import type { CSSProperties, ReactNode } from "react";
 import { anchorSeat, betCenter, consoleCenter, seatSlots, slotCenter, type Frame } from "../../game/seating";
-import { bets, boardModel, bountyModel, gameLabel, potModel, seatModel, shortHandName, winnings } from "../../game/tableModel";
+import { bets, boardModel, bountyModel, gameLabel, potModel, seatModel, winnings } from "../../game/tableModel";
 import { LAYOUT } from "../../styles/tokens";
 import { BetChip, Board, ChipTrail } from "../../ui/cards";
 import { Pot, Seat, SeatPlate, TableFelt, type SeatReaction } from "../../ui/table";
@@ -86,7 +86,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
         {pot && (
           <div data-testid="pot" className="t-pot" style={result || (phone && double) ? at(L.pot.centerX, phone ? (double ? 216 : bounty ? 221 : 229) : 252, { transform: "translateX(-50%)" }) : at(L.pot.centerX, L.pot.centerY, { transform: "translate(-50%, -50%)" })}>
             {/* H4, H7 phone: with two rows or in a bomb pot the pot label is in the accent colour. */}
-            <Pot phone={phone} label={pot.label} amount={pot.amount} tone={phone && pot.tone === "pot" && (double || view.hand?.bombPot) ? "win" : pot.tone} hand={phone && bounty && pot.hand ? shortHandName(pot.hand) : pot.hand} />
+            <Pot phone={phone} label={pot.label} amount={pot.amount} tone={phone && pot.tone === "pot" && (double || view.hand?.bombPot) ? "win" : pot.tone} hand={pot.hand} />
           </div>
         )}
         {!view.started && !view.ended &&

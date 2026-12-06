@@ -1,6 +1,6 @@
 // Session ended (docs/design-system/screens/E7SessionEnded.md): final standings with nets; settle-up with the shared
 // Mark paid (NEW), Copy summary (NEW) and CSV; shuffle verification (ships later with the provably fair shuffle, so it
-// is shown disabled); and "Start a new table with these settings" (NEW). Desktop: two cards side by side; phone: tabs
+// is shown disabled); and "New table, same settings" (NEW). Desktop: two cards side by side; phone: tabs
 // (Standings / Settle up / Verify) with CSV and New table at the bottom.
 import type { LedgerView, TableView } from "@vegas/protocol";
 import { useState } from "react";
@@ -181,7 +181,7 @@ export function SessionEnded({ view, ledger, send, initialTab }: { view: TableVi
             <div className="t-ended__foot">
               {guest}
               <Button variant="primary" size="l" onClick={again}>
-                Start a new table with these settings
+                New table, same settings
               </Button>
             </div>
           </>

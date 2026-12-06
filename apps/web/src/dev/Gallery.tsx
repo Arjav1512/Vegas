@@ -296,7 +296,7 @@ function DrawerDemo({ footer }: { readonly footer: "settings" | "ledger" | "none
             </>
           ) : footer === "ledger" ? (
             <>
-              <Button icon="download">Export CSV</Button>
+              <Button icon="download">Download CSV</Button>
               <span style={{ flex: 1 }} />
               <Button variant="primary" size="l">
                 Settle up
@@ -1579,7 +1579,7 @@ const SECTIONS: Section[] = [
         </FloatPanel>
         <PanelRail icon="chat" label="Chat" unread={3} />
         <div style={{ height: 548, display: "flex" }}>
-          <FloatPanel mode="docked" title="Hand log" sub="Updates live" onClose={() => {}} footer={<Button icon="download" block disabled>Download all hands</Button>}>
+          <FloatPanel mode="docked" title="Hand log" sub="Updates live" onClose={() => {}} footer={<Button icon="download" block disabled>Download hands</Button>}>
             <LiveLogNote>The live log is on: everyone at this table can read it.</LiveLogNote>
           </FloatPanel>
         </div>

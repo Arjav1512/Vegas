@@ -28,7 +28,7 @@ _Seat request popover · desktop_
 | icon-button | Menu | 1376 | 8 | 44 | 44 |
 | seat | Priya, 96, folded | 533 | 81 | 128 | 98 |
 | seat | Maya, 356, in hand | 779 | 81 | 128 | 98 |
-| panel:dialog | Take seat 4 | 432 | 120 | 340 | 384 |
+| panel:dialog | Sit in seat 4 | 432 | 120 | 340 | 384 |
 | icon-button | Close | 717 | 131 | 44 | 44 |
 | seat | Seat 4, open. Sit here | 303 | 155 | 128 | 98 |
 | seat | Seat 7, open. Sit here | 1009 | 155 | 128 | 98 |
@@ -67,7 +67,7 @@ _Seat request sheet · phone_
 | seat-plate | Nina, 188, in hand | 10 | 274 | 80 | 72 |
 | seat-plate | Ollie, 150, folded | 300 | 274 | 80 | 72 |
 | board | Board | 33 | 356 | 324 | 86 |
-| panel:dialog | Take seat 4 Your name Buy-in Min 100 · no maximum Min 100 200 500 Maya | 0 | 396 | 390 | 448 |
+| panel:dialog | Sit in seat 4 Your name Buy-in Min 100 · no maximum Min 100 200 500 Maya | 0 | 396 | 390 | 448 |
 | icon-button | Close | 338 | 416 | 44 | 44 |
 | field | Kabir | 20 | 489 | 350 | 44 |
 | field | 200 | 20 | 574 | 350 | 52 |

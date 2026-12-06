@@ -613,7 +613,7 @@ export function SeatRequestFrame({ seat, note, onClose, onRequest, busy, canRequ
       className={cx("c-seatreq", phone && "c-seatreq--phone")}
       style={style}
       role="dialog"
-      aria-label={`Take seat ${seat}`}
+      aria-label={`Sit in seat ${seat}`}
       tabIndex={-1}
       onSubmit={(e) => {
         e.preventDefault();
@@ -623,7 +623,7 @@ export function SeatRequestFrame({ seat, note, onClose, onRequest, busy, canRequ
       {phone && <span className="c-sheet__handle" aria-hidden="true" />}
       {arrow && !phone && <span className={cx("c-seatreq__arrow", arrow.side === "right" && "is-right")} style={{ top: arrow.top }} aria-hidden="true" />}
       <div className="c-seatreq__head">
-        <h2 className="c-panel-head__title">Take seat {seat}</h2>
+        <h2 className="c-panel-head__title">Sit in seat {seat}</h2>
         {onClose && <IconButton icon="x" label="Close" onClick={onClose} />}
       </div>
       {children}
