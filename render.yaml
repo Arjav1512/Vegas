@@ -10,7 +10,8 @@ services:
     plan: free
     branch: main
     # Deploy only after CI passes on main. Every deploy restarts the server and voids a hand in progress, so the
-    # build filter below also skips deploys for changes that cannot affect it (web app, docs).
+    # build filter below also skips deploys for changes that cannot affect it (web app, docs). Render always
+    # processes changes to this file itself, whatever the filter says.
     autoDeployTrigger: checksPass
     buildFilter:
       paths:
@@ -21,13 +22,14 @@ services:
         - pnpm-workspace.yaml
         - .npmrc
         - .nvmrc
-        - render.yaml
       ignoredPaths:
         - "**/*.md"
         - "**/test/**"
     # Node version: .nvmrc. Only the server and the packages it uses are installed; tsx (a dev dependency) runs it.
     buildCommand: corepack enable && pnpm install --frozen-lockfile --filter "@vegas/server..." --prod=false
-    startCommand: pnpm --filter @vegas/server start
+    # One process, started by Node itself: no pnpm or Corepack needed at run time, and Render's SIGTERM reaches the
+    # server directly (it stores what is queued and releases the write lease before exiting).
+    startCommand: cd apps/server && node --import tsx src/main.ts
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
