@@ -584,6 +584,10 @@
   .t-ended {
     padding: var(--space-8) var(--space-8) 100px;
   }
+  /* E7: room for the two-row bar (16 + 44 + 8 + 52 + 24, plus a gap) so the last row is never behind it. */
+  .t-ended:has(.t-ended__sticky) {
+    padding-bottom: 168px;
+  }
   .t-ended__head {
     display: block;
   }
@@ -617,9 +621,12 @@
     right: 0;
     bottom: 0;
     display: grid;
-    grid-template-columns: 128px 1fr;
     gap: var(--space-4);
     padding: var(--space-8) var(--space-8) var(--space-12);
     background: var(--color-bg);
   }
+  .t-ended__sticky .t-ended__pair {
+    margin-top: 0;
+  }
+
 }

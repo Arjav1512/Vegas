@@ -85,12 +85,9 @@ export function SessionSettle({
       <p className={lead}>
         {n} payment{n === 1 ? "" : "s"} square{n === 1 ? "s" : ""} everyone up. {PLAY_MONEY}
       </p>
+      {/* "2 of 8 paid · 2 partly paid", all in Geist as in the mockup (owner, 2026-12-07): no mono mixed into the words. */}
       <p className={page ? "t-ended__lead" : "t-ledger__count"}>
-        {/* "2 of 8 paid · 2 partly paid" (countLine) */}
-        <span className="num">
-          {paid} of {n}
-        </span>{" "}
-        paid{partly ? ` · ${partly} partly paid` : ""}
+        {paid} of {n} paid{partly ? ` · ${partly} partly paid` : ""}
       </p>
       <ul className={ul} aria-label="Settle up">
         {legacy

@@ -1,7 +1,7 @@
 // Session ended (docs/design-system/screens/E7SessionEnded.md): final standings with nets; settle-up with payments,
 // whole or partial (P4: Record payment, the payments behind each row, reversals), Copy summary (NEW) and CSV; shuffle verification (ships later with the provably fair shuffle, so it
 // is shown disabled); and "New table, same settings" (NEW). Desktop: two cards side by side; phone: tabs
-// (Standings / Settle up / Verify) with CSV and New table at the bottom.
+// (Standings / Settle up / Verify) with a two-row bar at the bottom: Copy summary | Download CSV, then New table, same settings.
 import type { LedgerView, TableView } from "@vegas/protocol";
 import { useState } from "react";
 import { useKeepSession, type LinkSend } from "../account/KeepSession";
@@ -64,6 +64,11 @@ export function SessionEnded({ view, ledger, send, initialTab, now }: { view: Ta
   const copy = (
     <Button icon={copied ? "check" : "copy"} block disabled={!ledger || !transfers} onClick={() => ledger && transfers && void copyText(settleSummary(view.name, transfers, true)).then(setCopied)}>
       {copied ? "Copied" : "Copy summary"}
+    </Button>
+  );
+  const downloadCsv = (
+    <Button icon="download" block disabled={!ledger} onClick={csv}>
+      Download CSV
     </Button>
   );
   // Verify a hand ships with the provably fair shuffle (NEW-FUNCTIONALITY.md): shown disabled until then.
@@ -137,7 +142,6 @@ export function SessionEnded({ view, ledger, send, initialTab, now }: { view: Ta
               {tab === "settle" && (
                 <>
                   {settle}
-                  <div className="t-ended__pair">{copy}</div>
                 </>
               )}
               {tab === "verify" && (
@@ -147,12 +151,15 @@ export function SessionEnded({ view, ledger, send, initialTab, now }: { view: Ta
                 </>
               )}
             </div>
+            {/* The same labels as desktop (Taste findings 13, 15, 16). They don't fit side by side at 390, so two rows:
+                Copy summary | Download CSV, then the primary (owner's choice B, 2026-12-07). The same on every tab. */}
             <div className="t-ended__sticky">
-              <Button icon="download" size="l" disabled={!ledger} onClick={csv}>
-                CSV
-              </Button>
-              <Button variant="primary" size="l" onClick={again}>
-                New table
+              <div className="t-ended__pair">
+                {copy}
+                {downloadCsv}
+              </div>
+              <Button variant="primary" size="l" block onClick={again}>
+                New table, same settings
               </Button>
             </div>
           </>
@@ -172,9 +179,7 @@ export function SessionEnded({ view, ledger, send, initialTab, now }: { view: Ta
                 {settle}
                 <div className="t-ended__pair">
                   {copy}
-                  <Button icon="download" block disabled={!ledger} onClick={csv}>
-                    Download CSV
-                  </Button>
+                  {downloadCsv}
                 </div>
               </section>
             </div>
