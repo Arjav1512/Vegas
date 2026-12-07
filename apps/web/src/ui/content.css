@@ -219,8 +219,33 @@
 .c-settle__amount {
   font: 600 16px/20px var(--font-mono);
 }
-.c-settle.is-paid > :not(.c-chip) {
+.c-settle.is-paid > :not(.c-chip, .c-tag) {
   opacity: 0.55;
+}
+/* P4: a second line (Row's sub style, SPEC-GAP approved 2026-12-07), and the names open the payments (L4). */
+.c-settle.has-sub {
+  padding-block: var(--space-4);
+}
+.c-settle__line,
+.c-settle__sub {
+  display: block;
+}
+.c-settle__sub {
+  font: var(--type-caption);
+  color: var(--color-text2);
+}
+.c-settle__open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--radius-tag);
+}
+.c-settle__open:hover .c-settle__line strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 /* ------------------------------------------------------------------ Hand log */

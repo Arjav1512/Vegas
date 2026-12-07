@@ -21,13 +21,20 @@ import { REACTION_CHARS, ReactionTray } from "../ui/content";
 import { PlayersPanel } from "../table/counter/PlayersPanel";
 import { StackEditor } from "../table/counter/EditStack";
 import { frameSize, type Frame } from "../game/seating";
-import { LEDGER_NOW, NOW, SCREENS, sessionEndedFixture } from "./fixtures";
+import { LEDGER_NOW, NOW, SCREENS, lifetimeFixture, sessionEndedFixture, sessionEndedGuestFixture } from "./fixtures";
+import { LifetimeLedger } from "../ledger/LifetimeLedger";
+import type { SettleActions } from "../ledger/PaymentDialogs";
 import { Landing } from "../pages/Landing";
 import { CreateTable } from "../pages/CreateTable";
 import { LinkInvalid } from "../pages/LinkInvalid";
 import { SessionEnded } from "../pages/SessionEnded";
 
 const name = decodeURIComponent(location.pathname.replace(/^\/dev\/screen\/?/, ""));
+/** ?keyboard=336: a dialog sheet drawn above an on-screen keyboard of that height (L3 on phones). */
+const keyboard = Number(new URLSearchParams(location.search).get("keyboard")) || 0;
+/** E7 fixtures: 23 minutes after the session ended, inside the 30-day results window. */
+const ENDED_NOW = Date.parse("2026-12-04T23:10:00.000Z");
+const NO_ACTIONS: SettleActions = { record: () => Promise.resolve(null), reverse: () => Promise.resolve(null) };
 const frame: Frame = new URLSearchParams(location.search).get("frame") === "phone" ? "phone" : "desktop";
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
@@ -37,7 +44,16 @@ const PAGES: Record<string, () => React.ReactElement> = {
   E1Landing: () => <Landing />,
   E2CreateTable: () => <CreateTable initialName="Arjav" />,
   E5LinkInvalid: () => <LinkInvalid attempted="vegas.gg/t/fridy-night" />,
-  E7SessionEnded: () => <SessionEnded {...sessionEndedFixture()} send={() => Promise.resolve()} />,
+  E7SessionEnded: () => <SessionEnded {...sessionEndedFixture()} send={() => Promise.resolve()} now={ENDED_NOW} />,
+  // P4: the results page as a guest sees it, and the lifetime ledger (L1-L5) with its dialogs open.
+  E7SessionEndedGuest: () => <SessionEnded {...sessionEndedGuestFixture()} send={() => Promise.resolve()} now={ENDED_NOW} initialTab="settle" />,
+  L1LifetimeLedger: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" />,
+  L2SettleUp: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" initialTab="settle" />,
+  L3RecordPayment: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" initialTab="settle" fixture={{ open: { kind: "record", id: "stl_fxraj00001", back: false }, ...(keyboard ? { keyboard } : {}) }} />,
+  L3RecordPaymentError: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" initialTab="settle" fixture={{ open: { kind: "record", id: "stl_fxraj00001", back: false }, amount: "120" }} />,
+  L4Payments: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" initialTab="settle" fixture={{ open: { kind: "history", id: "stl_fxraj00001" } }} />,
+  L5ReversePayment: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" initialTab="settle" fixture={{ open: { kind: "reverse", id: "stl_fxraj00001", paymentId: "pay_fxraj0001" } }} />,
+  A2AccountMenu: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" menuOpen />,
 };
 const page = PAGES[name];
 const { w, h } = frameSize(frame);

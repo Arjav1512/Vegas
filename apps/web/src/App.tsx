@@ -4,6 +4,7 @@ import { CreateTable } from "./pages/CreateTable";
 import { Landing } from "./pages/Landing";
 import { Join } from "./pages/Join";
 import { matchRoute, usePath } from "./lib/router";
+import { LifetimeLedgerPage } from "./ledger/LifetimeLedger";
 import { EntryLoading, LinkInvalid } from "./pages/LinkInvalid";
 import { ServerGate } from "./pages/ServerGate";
 import { seatToken } from "./lib/session";
@@ -28,6 +29,12 @@ function Routes() {
       return (
         <ServerGate>
           <CreateTable />
+        </ServerGate>
+      );
+    case "ledger":
+      return (
+        <ServerGate>
+          <LifetimeLedgerPage />
         </ServerGate>
       );
     case "join":

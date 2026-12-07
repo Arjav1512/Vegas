@@ -40,7 +40,8 @@ describe("ledger helpers", () => {
     expect(lines).toContain("'=Ben,100,0,0,20,50,0,-70");
     expect(lines).toContain("Total,200,1,50,20,50,220,0");
     expect(lines).toContain('2026-12-04T20:05:00.000Z,3,Stack adjusted,\'=Ben,20,Ana,"Paid ""cash"", thanks"');
-    expect(lines).toContain("'=Ben,Ana,70");
+    expect(lines).toContain("Settle up: from,To,Chips,Paid,Left");
+    expect(lines).toContain("'=Ben,Ana,70,0,70");
     expect(lines[1]).toBe("Final (session ended)");
   });
 
@@ -70,6 +71,7 @@ describe("ledger timeline and settle-up (P8, P9)", () => {
   });
   it("copy summary", () => {
     expect(settleSummary("Friday Night", [{ fromNickname: "Ollie", toNickname: "Raj", amount: 302, paid: true }, { fromNickname: "Nina", toNickname: "Maya", amount: 56, paid: false }], false)).toBe("Friday Night · settle up (so far)\nOllie pays Raj 302 (paid)\nNina pays Maya 56\nPlay chips only.");
+    expect(settleSummary("Friday Night", [{ fromNickname: "Priya", toNickname: "Maya", amount: 204, paid: false, paidAmount: 100 }], true)).toBe("Friday Night · settle up\nPriya pays Maya 204 (100 paid, 104 left)\nPlay chips only.");
   });
 });
 

@@ -161,12 +161,17 @@ Supabase Postgres, one transaction per batch (`apps/server/src/persist/`).
 
 - **Event log:** every event is appended to `vegas.events` (append-only by grant and trigger). Private payloads
   (hole cards, discards) are encrypted in the server with AES-256-GCM before they are stored. Chip-moving events
-  (seats, rebuys, adjustments, hand close, cash-outs, session end, settle-up marks) are announced and acknowledged
+  (seats, rebuys, adjustments, hand close, cash-outs, session end, the settle-up list and its payments) are announced and acknowledged
   only once stored, with a 5 s bound; once the database is failing, play stops waiting and the outbox keeps
   retrying in order. In-hand events are queued and never waited for (INV-13).
 - **Snapshot:** with every change to the session and every hand start and close, the table writes a snapshot of its
   live state with any hand in progress left out (stacks as before that hand). It holds no hidden information.
 - **Registry:** tables, invites (token hashes) and participants (guest token hashes) are stored as rows.
+- **Lifetime ledger (P4, `docs/ledger.md`):** at session end each player's result and the fixed settle-up list are
+  stored as rows (`session_results`, `settlements`), and each payment or reversal as a row
+  (`settlement_payments`), all append-only and written with their events. The account's ledger
+  (`GET /api/v1/me/ledger`) is read from them; a payment to a session that is no longer loaded is appended to its
+  stored stream. Without `DATABASE_URL` the same path writes to memory (`MemoryStore`).
 - **On restart:** the server loads open tables (and sessions ended in the last 30 days), puts their events back in
   the in-memory log, rebuilds each ledger from it, restores the snapshot, voids any hand that never closed
   (`HAND_VOIDED`, game-rules §11.4) and brings a running game back paused. Existing seat and invite links work.

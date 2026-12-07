@@ -6,13 +6,15 @@
 
 ## Behaviour and states
 
-- Greedy minimum transfers (8 here). Mark paid per row (NEW). Copy summary (NEW), Download CSV.
+- Fewest transfers (8 here). **While the session runs:** a read-only preview, no chips, lead "Preview from the stacks so far. It changes until the session ends; payments are recorded after that. Play money, so settle however your group does." (`../proposals/P4-ledger/P9-preview-desktop.png`, `P9-preview-phone.png`). **After it ends:** the rows, count line and dialogs of E7 (L3-L5), with E3's toast "Payment recorded". Copy summary (NEW), Download CSV (Taste finding 13: never "Export CSV").
 
 ## New functionality
 
-- Mark paid, Copy summary: NEW.
+- Copy summary: NEW. Mark paid: replaced by Record payment (P4).
 
 ## Base layout
+
+> P4 (2026-12-07): the boxes below are the original reference frames. Their 'Mark paid' toggles are superseded by the settle row's trailing element in `components/ledger-table.md` (Record payment, or a status tag).
 
 Table screens use the stage geometry in `foundations.md` §3.3 (desktop) and §3.4 (phone): header, rail/felt/front edge, pot, board, seat positions, console columns and action slots. Components are specified in `components/`. The tables below list every element in this frame with its exact box (x, y, width, height in frame px, top-left origin).
 

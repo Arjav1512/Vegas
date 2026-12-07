@@ -1,4 +1,4 @@
-import type { CreateTableRequest, CreateTableResponse, ErrorBody, InvitePreview, JoinResponse } from "@vegas/protocol";
+import type { AccountLedger, CreateTableRequest, CreateTableResponse, ErrorBody, InvitePreview, JoinResponse } from "@vegas/protocol";
 import { accessToken } from "../account/auth";
 import { messageFor } from "./copy";
 import { apiUrl } from "./server";
@@ -7,6 +7,8 @@ export class ApiError extends Error {
   constructor(
     readonly code: string,
     message: string,
+    /** The server's own sentence (the ledger's are written for players: "That's more than the 80 left."). */
+    readonly detail?: string,
   ) {
     super(message);
   }
@@ -24,7 +26,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const body = (await res.json().catch(() => null)) as unknown;
   if (!res.ok) {
     const err = (body as ErrorBody | null)?.error;
-    throw new ApiError(err?.code ?? "INTERNAL", messageFor(err?.code ?? "INTERNAL", err?.message));
+    throw new ApiError(err?.code ?? "INTERNAL", messageFor(err?.code ?? "INTERNAL", err?.message), err?.message);
   }
   return body as T;
 }
@@ -56,4 +58,9 @@ export const api = {
   preview: (token: string) => call<InvitePreview>(`/api/invites/${encodeURIComponent(token)}`),
   /** Following an invite link: no details needed (the nickname is asked in the seat popover). */
   join: (token: string) => call<JoinResponse>(`/api/invites/${encodeURIComponent(token)}/join`, { method: "POST", body: "{}" }),
+  /** The signed-in account's lifetime ledger (P4, L1/L2). */
+  ledger: () => call<AccountLedger>("/api/v1/me/ledger"),
+  /** Records chips paid against one of your settlements; answers with the updated ledger. */
+  recordPayment: (settlementId: string, amount: number) => call<AccountLedger>(`/api/v1/settlements/${encodeURIComponent(settlementId)}/payments`, { method: "POST", body: JSON.stringify({ amount }) }),
+  reversePayment: (paymentId: string) => call<AccountLedger>(`/api/v1/payments/${encodeURIComponent(paymentId)}/reverse`, { method: "POST", body: "{}" }),
 };

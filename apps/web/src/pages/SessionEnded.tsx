@@ -1,5 +1,5 @@
-// Session ended (docs/design-system/screens/E7SessionEnded.md): final standings with nets; settle-up with the shared
-// Mark paid (NEW), Copy summary (NEW) and CSV; shuffle verification (ships later with the provably fair shuffle, so it
+// Session ended (docs/design-system/screens/E7SessionEnded.md): final standings with nets; settle-up with payments,
+// whole or partial (P4: Record payment, the payments behind each row, reversals), Copy summary (NEW) and CSV; shuffle verification (ships later with the provably fair shuffle, so it
 // is shown disabled); and "New table, same settings" (NEW). Desktop: two cards side by side; phone: tabs
 // (Standings / Settle up / Verify) with CSV and New table at the bottom.
 import type { LedgerView, TableView } from "@vegas/protocol";
@@ -10,13 +10,14 @@ import { copyText } from "../lib/clipboard";
 import { navigate } from "../lib/router";
 import { useNarrow } from "../lib/useNarrow";
 import { Button, Segmented } from "../ui/controls";
-import { LedgerTable, SettleRow } from "../ui/content";
+import { LedgerTable } from "../ui/content";
+import { SessionSettle, type PaymentSend } from "../ledger/SessionSettle";
 import { Icon } from "../ui/Icon";
 import { saveNewTableSeed } from "./CreateTable";
 import { EntryHeader } from "./EntryHeader";
 import "./entry.css";
 
-type Send = ((msg: { type: "MARK_PAID"; from: string; to: string; amount: number; paid: boolean }) => Promise<unknown>) & LinkSend;
+type Send = PaymentSend & LinkSend;
 type Tab = "standings" | "settle" | "verify";
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -30,7 +31,7 @@ function download(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function SessionEnded({ view, ledger, send, initialTab }: { view: TableView; ledger: LedgerView | null; send: Send; initialTab?: Tab | undefined }) {
+export function SessionEnded({ view, ledger, send, initialTab, now }: { view: TableView; ledger: LedgerView | null; send: Send; initialTab?: Tab | undefined; now?: number | undefined }) {
   const narrow = useNarrow();
   const [tab, setTab] = useState<Tab>(initialTab ?? "standings");
   const [copied, setCopied] = useState(false);
@@ -59,25 +60,7 @@ export function SessionEnded({ view, ledger, send, initialTab }: { view: TableVi
       rows={rows.map((r) => ({ key: r.alias, name: r.nickname, label: r.alias === you ? "You" : r.nickname, buyIn: r.buyIn + r.rebuys.amount + r.adjustments, stack: r.stack + r.cashOut, net: r.net }))}
     />
   );
-  const settle = !transfers ? (
-    <p className="t-ended__note">Settle up is ready once the session jackpot has paid out or gone back to the players.</p>
-  ) : transfers.length === 0 ? (
-    <p className="t-ended__note">Everyone is square. Nothing to settle.</p>
-  ) : (
-    <ul className="t-ended__settle" aria-label="Settle up">
-      {transfers.map((t) => (
-        <SettleRow
-          key={`${t.from}>${t.to}>${t.amount}`}
-          from={t.from === you ? "You" : t.fromNickname}
-          to={t.to === you ? "you" : t.toNickname}
-          amount={t.amount}
-          paid={t.paid}
-          onMarkPaid={view.you.canManage || t.from === you || t.to === you ? () => void send({ type: "MARK_PAID", from: t.from, to: t.to, amount: t.amount, paid: !t.paid }) : undefined}
-        />
-      ))}
-    </ul>
-  );
-  const lead = transfers && transfers.length > 0 ? `${transfers.length} payment${transfers.length === 1 ? "" : "s"} square${transfers.length === 1 ? "s" : ""} everyone up. Play money, so settle however your group does.` : null;
+  const settle = ledger ? <SessionSettle ledger={ledger} view={view} send={send} phone={narrow} page {...(now !== undefined ? { now } : {})} /> : null;
   const copy = (
     <Button icon={copied ? "check" : "copy"} block disabled={!ledger || !transfers} onClick={() => ledger && transfers && void copyText(settleSummary(view.name, transfers, true)).then(setCopied)}>
       {copied ? "Copied" : "Copy summary"}
@@ -153,7 +136,6 @@ export function SessionEnded({ view, ledger, send, initialTab }: { view: TableVi
               {tab === "standings" && standings}
               {tab === "settle" && (
                 <>
-                  {lead && <p className="t-ended__lead">{lead}</p>}
                   {settle}
                   <div className="t-ended__pair">{copy}</div>
                 </>
@@ -187,7 +169,6 @@ export function SessionEnded({ view, ledger, send, initialTab }: { view: TableVi
                 <h2 id="ended-settle" className="t-ended__card-title">
                   Settle up
                 </h2>
-                {lead && <p className="t-ended__lead">{lead}</p>}
                 {settle}
                 <div className="t-ended__pair">
                   {copy}

@@ -1970,8 +1970,10 @@ function LedgerDemo() {
       </ul>
       <SectionHeader>Settle up</SectionHeader>
       <ul className="g-ul">
-        <SettleRow from="Priya" to="Maya" amount={121} paid={paid[0]} onMarkPaid={() => setPaid((p) => ({ ...p, 0: !p[0] }))} />
-        <SettleRow from="Leo" to="Maya" amount={35} paid={paid[1]} onMarkPaid={() => setPaid((p) => ({ ...p, 1: !p[1] }))} />
+        <SettleRow from="Priya" to="Maya" amount={121} status={paid[0] ? "paid" : "outstanding"} onRecord={() => setPaid((p) => ({ ...p, 0: true }))} />
+        <SettleRow from="Leo" to="Maya" amount={35} sub="20 paid · 15 left" status={paid[1] ? "paid" : "partly"} onRecord={() => setPaid((p) => ({ ...p, 1: true }))} />
+        <SettleRow from="Nina" to="Sam" amount={56} sub="30 paid · 26 left" status="partly" />
+        <SettleRow from="Ollie" to="Raj" amount={302} status="paid" />
       </ul>
     </div>
   );

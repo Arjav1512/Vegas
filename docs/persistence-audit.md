@@ -133,6 +133,13 @@ Restart recovery: load open tables, invites and participants at startup; rebuild
 3. Lifetime ledger screen (LEDG-005) and a "Settle up" overview across sessions: outstanding, partly paid, completed. New UI: needs design-system specs first.
 4. Authorization: payer, payee, host or co-host may record; only accounts see cross-session views; guests keep the session record during the access window (OQ-3).
 
+**Phase P5 (after the pilot): open sign-up** (owner, 2026-12-07; not before the pilot ends)
+1. Email verification through Resend, on a domain of our own (needs a custom domain and its DNS records).
+2. A sign-up screen (new UI: needs design-system specs first), with a CAPTCHA.
+3. Per-account limits (tables created, invites, payment actions) and the account-level abuse flags and disable switch
+   from security.md §4.2; `SignupPolicy` switches from the allowlist to open.
+4. A privacy policy, linked from sign-up and sign-in.
+
 ## 4. Owner decisions (2026-12-06)
 
 The Supabase project "Vegas" is in Singapore (ap-southeast-1), linked to this repository: Supabase applies
@@ -561,8 +568,21 @@ which step and what you saw. P2 (deployment) starts only after that.
 
 ## 8. Status
 
-**P3 (accounts):** in progress, see `docs/accounts.md`. The server side and the migration are built; the sign-in
-screens are proposed (`docs/design-system/proposals/P3-accounts.md`) and wait for the owner's approval.
+**P4 (lifetime ledger and settlements):** design approved 2026-12-07 with seven changes, and built; waiting for the
+owner's review of the migration (`20261209120000_vegas_ledger.sql`) and the frames. See `docs/ledger.md`.
+
+**P3 (accounts):** merged (PR #11) and tested by the owner against the real Supabase project on 2026-12-07:
+- tested: sign-in, sign-out, "Sign in to host", wrong email and password errors, guest play, keeping a guest session
+  on an account, and the same seat on another browser;
+- the migration check passed: 4 migrations, 7 tables, 7 with RLS, 16 policies, accounts tied to auth, API roles
+  locked out;
+- Supabase Auth is set up per `docs/accounts.md` §3.
+
+**Deployment:** Render (P2 setup steps C–F) is still blocked on Render's card verification. Vercel (step B) is done.
+
+**Backups:** the owner regenerated the age backup key on 2026-12-07, because the first secret key wasn't saved.
+`BACKUP_AGE_RECIPIENT` holds the new public key, and backups run green. Any backup made with the first key can't be
+decrypted.
 
 **P2 (deployment readiness):** see `docs/deployment.md`. It covers settings, cross-origin, waking up, one writer
 during a deploy (a third migration, `vegas.server_lease`), the Render and Vercel config, and the owner's setup and

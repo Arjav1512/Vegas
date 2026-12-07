@@ -6,8 +6,10 @@ import { requestSignIn } from "../account/SignInHost";
 import { navigate } from "../lib/router";
 import { Button } from "../ui/controls";
 
-export function EntryHeader({ create }: { create?: boolean }) {
+/** `email`, `menuOpen`: the dev fixtures draw the signed-in header (and its menu) without a session. */
+export function EntryHeader({ create, email, menuOpen }: { create?: boolean; email?: string; menuOpen?: boolean }) {
   const account = useAccount();
+  const signedIn = email ?? account.email;
   return (
     <header className="t-entry-head">
       <a
@@ -22,8 +24,8 @@ export function EntryHeader({ create }: { create?: boolean }) {
         Vegas
       </a>
       <span className="t-entry-head__tools">
-        {account.email ? (
-          <AccountMenu email={account.email} />
+        {signedIn ? (
+          <AccountMenu email={signedIn} {...(menuOpen ? { initialOpen: true } : {})} />
         ) : account.available ? (
           <Button variant="ghost" onClick={() => requestSignIn()}>
             Sign in

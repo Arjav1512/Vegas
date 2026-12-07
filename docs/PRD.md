@@ -257,6 +257,7 @@ Protocol: `security.md` §5.
 | LEDG-006 | A club jackpot appears in the session ledger as a separate "Club jackpot" line (drops in, payouts out). An ad-hoc table's session jackpot is returned pro rata to contributors at session end. | `[C]` RQ-23 |
 | LEDG-007 | The ledger is a projection of table and hand events; it can be rebuilt from the log. | `[C]` INV-4 |
 | LEDG-008 | Live ledger (2026-12-04): opened from the Menu by every participant, seated or not, and updated live (a `LEDGER` frame after every money event). Per player: total buy-in, rebuys (count and chips), host adjustments, cash-out, stack and net, plus a total row that sums to zero (the session jackpot is its own line, counted as chips held). Stacks are as of the end of the last hand: chips in a running hand count when it closes. A money timeline lists buy-ins, rebuys, adjustments (with who made them and why), jackpot payouts and cash-outs. CSV download (spreadsheet-safe: text that could run as a formula is prefixed with an apostrophe). After End session: the final ledger and the settlement (LEDG-003). | `[C]` |
+| LEDG-009 | Payments against settlements (P4, 2026-12-07): after the session ends the settle-up list is fixed; payments are whole or partial, never more than what is left; a mistake is fixed by a reversal entry, never an edit; status outstanding / partly paid / completed; no notes. The live settle-up is a read-only preview. Who may record: `docs/ledger.md` §2. Accounts see their settlements across sessions in the lifetime ledger (LEDG-005). | `[C]` |
 
 ### 8.10 Clubs (`CLUB`) — Phase 9
 
@@ -517,6 +518,7 @@ Transport: HTTPS JSON API + WebSocket `[C]`. Exact framework: `TD-009`, `TD-010`
 | POST / DELETE | `/hands/{id}/share` | Create / revoke share link | hand participant |
 | GET | `/share/{token}` | Shared replay (shown cards only) | public |
 | GET | `/me/hands`, `/me/ledger`, `/me/stats` | History, lifetime ledger, stats | account |
+| POST | `/settlements/{id}/payments`, `/payments/{id}/reverse` | Record a payment (chips, all or part of what is left) / reverse one (P4, `docs/ledger.md`) | payer or payee (account) |
 | CRUD | `/clubs`, `/clubs/{id}/members`, `/clubs/{id}/seasons`, `/clubs/{id}/leaderboard`, `/clubs/{id}/jackpot` | Clubs (Phase 9) | club roles |
 | CRUD | `/presets` | Table presets | account |
 | CRUD | `/admin/allowlist` | Sign-up allowlist | platform admin |
@@ -739,7 +741,7 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-69 | Approve added chips (2026-12-04) | Host setting, off by default: players add chips freely unless the host turns approval on; then the host or a co-host approves. Requests, approvals and denials are ledger events |
 | RQ-70 | Table size (2026-12-04) | Shown read-only in settings; set when the table is created |
 | RQ-71 | Reactions (2026-12-04) | Fluent emoji set 👍 😂 😮 😭 🔥 👏 🙏 🤡 plus quick phrases ("Nice hand", "GG", "Unlucky", "Ship it") |
-| RQ-72 | Mark paid (2026-12-04) | Shared with everyone at the table and recorded in the ledger events |
+| RQ-72 | Mark paid (2026-12-04) | Shared with everyone at the table and recorded in the ledger events. Superseded by P4 (2026-12-07, LEDG-009): Record payment, partial payments and reversals after the session ends |
 | RQ-73 | Run it twice reveal (2026-12-04) | "Reveal hands at an all-in" stays a separate setting; the vote shows both hands face up only when it is on |
 | RQ-74 | Jackpot qualifier wording (2026-12-04) | "Quads or better" is wording only; the qualifier choice and OQ-6 values stay |
 | RQ-75 | Settings the design does not draw (2026-12-04) | Built from the closest specified component in the matching section, marked SPEC-GAP |

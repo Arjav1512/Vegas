@@ -3,7 +3,7 @@
 // Specs: docs/design-system/components/{emoji,reactions,ledger-table,log,chat,theme-card,empty-state,prize,verify}.md.
 import type { ReactNode } from "react";
 import { suitSymbol, rankText } from "../lib/cards";
-import { Button, Chip, IconButton, cx, signed } from "./controls";
+import { Button, Chip, IconButton, Tag, cx, signed } from "./controls";
 import { PlayingCard } from "./cards";
 import { Icon, type IconName } from "./Icon";
 import { Avatar } from "./table";
@@ -155,22 +155,42 @@ export function TimelineRow({ time, icon, text, amount }: { readonly time: strin
   );
 }
 
-export function SettleRow({ from, to, amount, paid, onMarkPaid }: { readonly from: string; readonly to: string; readonly amount: number; readonly paid?: boolean | undefined; readonly onMarkPaid?: (() => void) | undefined }) {
-  return (
-    <li className={cx("c-settle", paid && "is-paid")}>
-      <span className="c-settle__who">
+export type SettleRowStatus = "outstanding" | "partly" | "paid";
+
+/**
+ * A settle-up row (P9, E7, L2; P4): "Ollie pays Raj", the amount and, on a second line, where and how much is
+ * paid. Rows you may act on get "Record payment"; other rows show only their status: nothing, "Partly paid" or
+ * "Paid" (owner, 2026-12-07). Tapping the names opens the payments (L4). A live preview has no status at all.
+ */
+export function SettleRow({ from, to, amount, sub, status = "outstanding", onRecord, onOpen }: { readonly from: string; readonly to: string; readonly amount: number; readonly sub?: string | undefined; readonly status?: SettleRowStatus | undefined; readonly onRecord?: (() => void) | undefined; readonly onOpen?: (() => void) | undefined }) {
+  const who = (
+    <>
+      <span className="c-settle__line">
         <strong>{from}</strong> <span className="c-settle__pays">{from === "You" ? "pay" : "pays"}</span> <strong>{to}</strong>
       </span>
+      {/* SPEC-GAP (approved P4): the second line uses Row's sub style. */}
+      {sub && <span className="c-settle__sub">{sub}</span>}
+    </>
+  );
+  return (
+    <li className={cx("c-settle", status === "paid" && "is-paid", sub && "has-sub")}>
+      {onOpen ? (
+        <button type="button" className="c-settle__who c-settle__open" onClick={onOpen} aria-label={`Payments: ${from} ${from === "You" ? "pay" : "pays"} ${to}, ${amount} chips`}>
+          {who}
+        </button>
+      ) : (
+        <span className="c-settle__who">{who}</span>
+      )}
       <span className="c-settle__amount num">{amount}</span>
-      <Chip on={paid} onClick={onMarkPaid} disabled={!onMarkPaid} aria-label={paid ? `Paid: ${from} to ${to}` : `Mark paid: ${from} to ${to}`}>
-        {paid ? (
-          <>
-            <Icon name="check" size={15} stroke={2.2} /> Paid
-          </>
-        ) : (
-          "Mark paid"
-        )}
-      </Chip>
+      {status === "paid" ? (
+        <Tag variant="accent">Paid</Tag>
+      ) : onRecord ? (
+        <Chip kind="action" onClick={onRecord} aria-label={`Record payment: ${from} to ${to}`}>
+          Record payment
+        </Chip>
+      ) : status === "partly" ? (
+        <Tag>Partly paid</Tag>
+      ) : null}
     </li>
   );
 }
