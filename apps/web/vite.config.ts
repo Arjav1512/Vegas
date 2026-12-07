@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
-import { gameServerUrl } from "./src/lib/server";
+import { gameServerUrl } from "./src/lib/server.ts";
 
 /** One .env for the whole repository (see .env.example); Vite exposes only its VITE_ variables to the app. */
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
