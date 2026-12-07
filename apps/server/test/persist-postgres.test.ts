@@ -2,7 +2,7 @@
 // Postgres (a local Docker container, or the CI service). Never point it at Supabase: it drops the vegas schema.
 // The schema is built from supabase/migrations, so the migrations themselves are tested; the store connects as the
 // vegas_server role, so the grants and policies are tested too.
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import postgres from "postgres";
@@ -123,6 +123,34 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     expect(ids).toContain("tbl_pgopen");
     expect(ids).toContain("tbl_pgrecent");
     expect(ids).not.toContain("tbl_pgold");
+  });
+
+  it("accounts: seats and hosts point at account rows; a link rewrites the seat token; the server cannot edit accounts", async () => {
+    const id = "tbl_pgacct1";
+    const host = randomUUID();
+    const dee = randomUUID();
+    await store.write(id, {
+      accounts: [{ id: host }],
+      table: { id, name: "A", config: {}, settings: {}, createdAt: "2026-12-06T11:00:00.000Z", hostAccountId: host },
+      participants: [
+        { tableId: id, alias: "sp_host", guestTokenHash: "e".repeat(64), isHost: true, accountId: host },
+        { tableId: id, alias: "sp_dee", guestTokenHash: "f".repeat(64), isHost: false, accountId: null },
+      ],
+      snapshot: { handNumber: 0, sessionSeq: 1, state: {} },
+    });
+    // Dee links an account: the row gets the account and a new seat token (the old hash is gone).
+    await store.write(id, { accounts: [{ id: dee }], participants: [{ tableId: id, alias: "sp_dee", guestTokenHash: "1".repeat(64), isHost: false, accountId: dee }] });
+    const [t] = (await store.loadOpen(Date.parse("2026-12-06T12:00:00.000Z"))).filter((x) => x.table.id === id);
+    expect(t!.table.hostAccountId).toBe(host);
+    expect(t!.participants.find((p) => p.alias === "sp_dee")).toMatchObject({ accountId: dee, guestTokenHash: "1".repeat(64) });
+    // One seat per account per table.
+    await expect(store.write(id, { participants: [{ tableId: id, alias: "sp_other", guestTokenHash: "2".repeat(64), isHost: false, accountId: dee }] })).rejects.toMatchObject({ code: "23505" });
+    await expect(server`update vegas.accounts set created_at = now() where id = ${host}`).rejects.toMatchObject({ code: "42501" });
+    await expect(server`delete from vegas.accounts where id = ${host}`).rejects.toMatchObject({ code: "42501" });
+    // Deleting an account (Supabase deletes the user; here the admin) anonymizes: seats and tables lose the id.
+    await admin`delete from vegas.accounts where id = ${dee}`;
+    const [row] = await admin<{ account_id: string | null }[]>`select account_id from vegas.participants where table_id = ${id} and alias = 'sp_dee'`;
+    expect(row!.account_id).toBeNull();
   });
 
   // pg_dump runs as vegas_backup with --enable-row-security: a table without a read policy for it is dumped with no

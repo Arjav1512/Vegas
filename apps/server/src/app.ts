@@ -18,6 +18,7 @@ import {
   type ServerMessage,
 } from "@vegas/protocol";
 import { WebSocketServer, type WebSocket } from "ws";
+import { bearer, type Verifier } from "./auth";
 import { realClock, realTimers, type Clock, type Timers } from "./clock";
 import { InMemoryEventLog, type EventLog } from "./eventlog";
 import { Outbox } from "./persist/outbox";
@@ -49,6 +50,11 @@ export interface AppDeps {
   readonly allowedOrigins?: readonly string[] | null;
   /** Proxies in front of the server whose X-Forwarded-For entries are trusted, for per-IP limits (Render: 1). */
   readonly trustProxy?: number;
+  /**
+   * Accounts (Supabase Auth, auth.ts). When present: only signed-in accounts create tables (RQ-83), invites and
+   * HELLO accept an access token, and guests can link their seat to an account (RQ-7). Absent: guests only.
+   */
+  readonly verifier?: Verifier | null;
   /** Outbox retry delays (tests). */
   readonly retryDelayMs?: (attempt: number) => number;
 }
@@ -172,6 +178,15 @@ export function createApp(deps: AppDeps): App {
   const allowed = deps.allowedOrigins ?? null;
   const originOk = (origin: string | undefined) => allowed === null || origin === undefined || allowed.includes(origin);
   const trustProxy = deps.trustProxy ?? 0;
+  const verifier = deps.verifier ?? null;
+  /** The signed-in account behind an HTTP request: none without a Bearer token (or with accounts off); not ok if the
+   * token is there but invalid or expired. */
+  const account = async (req: IncomingMessage): Promise<{ ok: true; accountId: string | null } | { ok: false }> => {
+    const token = bearer(req.headers.authorization);
+    if (!verifier || !token) return { ok: true, accountId: null };
+    const accountId = await verifier.verify(token);
+    return accountId ? { ok: true, accountId } : { ok: false };
+  };
   const createLimiter = new RateLimiter(deps.limits?.createPerMinute ?? 20, 60_000, clock);
   const joinLimiter = new RateLimiter(deps.limits?.joinPerMinute ?? 10, 60_000, clock); // security.md §6: invite acceptance 10/min/IP
   const previewLimiter = new RateLimiter(60, 60_000, clock);
@@ -185,7 +200,7 @@ export function createApp(deps: AppDeps): App {
       if (!originOk(origin)) return sendError(res, 403, "FORBIDDEN_ORIGIN", "This site may not use the game server.");
       if (allowed !== null && origin !== undefined) res.setHeader("access-control-allow-origin", origin);
       if (req.method === "OPTIONS") {
-        res.writeHead(204, { "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type", "access-control-max-age": "600" });
+        res.writeHead(204, { "access-control-allow-methods": "GET, POST", "access-control-allow-headers": "content-type, authorization", "access-control-max-age": "600" });
         res.end();
         return;
       }
@@ -209,7 +224,11 @@ export function createApp(deps: AppDeps): App {
         if (!body.ok) return sendError(res, body.status, body.code, body.message);
         const parsed = parseCreateTable(body.body);
         if (!parsed.ok) return sendError(res, 400, "VALIDATION", parsed.message);
-        const { table, guestToken, inviteToken } = registry.createTable(parsed.value);
+        // Only signed-in accounts host (RQ-83) when accounts are on.
+        const who = await account(req);
+        if (!who.ok) return sendError(res, 401, "UNAUTHENTICATED", "Your sign-in has expired. Sign in again.");
+        if (verifier && !who.accountId) return sendError(res, 401, "ACCOUNT_REQUIRED", "Sign in to host a table.");
+        const { table, guestToken, inviteToken } = registry.createTable(parsed.value, who.accountId);
         await registry.settled(table.id);
         const out: CreateTableResponse = { tableId: table.id, guestToken, invitePath: `/join/${inviteToken}` };
         return sendJson(res, 201, out);
@@ -228,7 +247,9 @@ export function createApp(deps: AppDeps): App {
           if (!body.ok) return sendError(res, body.status, body.code, body.message);
           const parsed = parseJoin(body.body);
           if (!parsed.ok) return sendError(res, 400, "VALIDATION", parsed.message);
-          const r = registry.join(token);
+          const who = await account(req);
+          if (!who.ok) return sendError(res, 401, "UNAUTHENTICATED", "Your sign-in has expired. Sign in again.");
+          const r = registry.join(token, who.accountId);
           if (!r.ok) return sendError(res, r.status, r.code, r.message);
           await registry.settled(r.tableId);
           const out: JoinResponse = { tableId: r.tableId, guestToken: r.guestToken };
@@ -309,10 +330,17 @@ export function createApp(deps: AppDeps): App {
         if (session || helloing) return;
         helloing = true;
         // A starting server may still be loading its tables: the seat link is checked once they are back.
-        void waitReady().then((ok) => {
+        void (async () => {
+          const ok = await waitReady();
+          // The account behind an access token, when accounts are on (an invalid token counts as none).
+          const accountId = verifier && msg.accessToken ? await verifier.verify(msg.accessToken) : null;
           if (ws.readyState !== ws.OPEN) return;
           if (!ok || retired) return ws.close(1013, "server starting");
-          const found = registry.resolveGuest(msg.tableId, msg.guestToken);
+          const byToken = msg.guestToken ? registry.resolveGuest(msg.tableId, msg.guestToken) : null;
+          // A seat that belongs to an account cannot be opened with that account's token from someone else.
+          const owner = byToken ? registry.accountOf(msg.tableId, byToken.alias) : null;
+          const conflict = byToken && accountId && owner && owner !== accountId;
+          const found = conflict ? null : (byToken ?? (accountId ? registry.resolveAccount(msg.tableId, accountId) : null));
           if (!found) {
             send({ type: "ERROR", code: "UNAUTHENTICATED", message: "This seat link is not valid. Join again from the invite link." });
             ws.close(4003, "unauthenticated");
@@ -321,7 +349,7 @@ export function createApp(deps: AppDeps): App {
           clearTimeout(helloTimer);
           session = found;
           found.table.connect(found.alias, conn);
-        });
+        })();
         return;
       }
       if (!session) {
@@ -331,6 +359,20 @@ export function createApp(deps: AppDeps): App {
       if (msg.type === "REACT") {
         const r = session.table.react(session.alias, "phrase" in msg ? { phrase: msg.phrase } : { emoji: msg.emoji });
         if (!r.ok) send({ type: "ERROR", code: r.code, message: r.message });
+        return;
+      }
+      if (msg.type === "LINK_ACCOUNT") {
+        const { table, alias } = session;
+        const reject = (code: ErrorCode, message: string) => send({ type: "REJECT", intentId: msg.intentId, code, message });
+        if (!verifier) return reject("VALIDATION", "Accounts are not available on this server.");
+        void verifier.verify(msg.accessToken).then((accountId) => {
+          if (!accountId) return reject("UNAUTHENTICATED", "Your sign-in has expired. Sign in again.");
+          const r = registry.linkAccount(table.id, alias, accountId);
+          if (!r.ok) return reject(r.code, r.message);
+          // The old guest token is revoked: this tab keeps its seat with the new one.
+          send({ type: "SEAT_TOKEN", tableId: table.id, guestToken: r.guestToken });
+          send({ type: "ACK", intentId: msg.intentId });
+        });
         return;
       }
       const table = session.table;

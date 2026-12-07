@@ -19,6 +19,11 @@ export interface Config {
   readonly allowedOrigins: readonly string[] | null;
   /** Proxies in front of the server whose X-Forwarded-For entries are trusted (Render: 1). 0 = use the socket. */
   readonly trustProxy: number;
+  /**
+   * The Supabase project URL (public). When set, accounts are on: access tokens are verified against the project's
+   * signing keys, and only signed-in accounts can create tables (RQ-83). Unset (local development): guests host.
+   */
+  readonly supabaseUrl: string | null;
   /** End-to-end test server only: per-IP limit per minute for creating tables and following invites. */
   readonly e2eRateLimit: number | null;
   /** End-to-end test server only: seconds between hands. */
@@ -94,6 +99,23 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
     errors.push("ALLOWED_ORIGINS is required in production: the web app's origin, for example https://vegas.vercel.app.");
   }
 
+  let supabaseUrl: string | null = null;
+  const supa = value("SUPABASE_URL");
+  if (supa !== undefined) {
+    let u: URL | null = null;
+    try {
+      u = new URL(supa);
+    } catch {
+      /* reported below */
+    }
+    const local = u?.hostname === "localhost" || u?.hostname === "127.0.0.1";
+    if (!u || u.origin !== supa.replace(/\/+$/, "") || !(u.protocol === "https:" || (local && !production && u.protocol === "http:"))) {
+      errors.push("SUPABASE_URL must be the project's https URL, for example https://abcdefgh.supabase.co (no path).");
+    } else supabaseUrl = u.origin;
+  } else if (production) {
+    errors.push("SUPABASE_URL is required in production: accounts sign in with Supabase Auth, and only accounts can create tables.");
+  }
+
   const e2e = (name: string, max: number): number | null => {
     if (value(name) === undefined) return null;
     if (production) {
@@ -107,5 +129,5 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
   const e2eBetweenHandsSec = e2e("VEGAS_E2E_BETWEEN_HANDS_SEC", 60);
 
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, config: { production, port, host, webPort, databaseUrl, eventKey, allowedOrigins, trustProxy, e2eRateLimit, e2eBetweenHandsSec } };
+  return { ok: true, config: { production, port, host, webPort, databaseUrl, eventKey, allowedOrigins, trustProxy, supabaseUrl, e2eRateLimit, e2eBetweenHandsSec } };
 }

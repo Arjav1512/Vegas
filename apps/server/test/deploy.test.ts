@@ -42,7 +42,7 @@ describe("cross-origin (ALLOWED_ORIGINS)", () => {
     const pre = await fetch(`${srv.base}/api/tables`, { method: "OPTIONS", headers: { origin: APP, "access-control-request-method": "POST", "access-control-request-headers": "content-type" } });
     expect(pre.status).toBe(204);
     expect(pre.headers.get("access-control-allow-origin")).toBe(APP);
-    expect(pre.headers.get("access-control-allow-headers")).toBe("content-type");
+    expect(pre.headers.get("access-control-allow-headers")).toBe("content-type, authorization");
     expect(pre.headers.get("vary")).toBe("Origin");
     const res = await createFrom(srv.base, APP);
     expect(res.status).toBe(201);

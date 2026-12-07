@@ -13,6 +13,7 @@ Load these when the task needs them (they are not imported, to keep context smal
 | `docs/design.md` | Product-level UI principles and history; for visuals the design system wins |
 | `docs/asset-licenses.md` | Before adding any font, emoji, image or sound that Vegas did not create |
 | `docs/architecture.md` | Component boundaries and data flow |
+| `docs/accounts.md` | Accounts (Supabase Auth): token checks, hosting rule, guest-to-account linking, the owner's Auth settings |
 | `docs/deployment.md` | Deploying (Vercel, Render, Supabase), environment variables, one writer during a deploy, the owner's setup and smoke test |
 | `docs/technical-decisions.md` + `docs/adr/` | Before using any language, framework, library, database or vendor |
 | `docs/mvp-plan.md` | Choosing or scoping a task; phase exit criteria |

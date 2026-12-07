@@ -25,8 +25,10 @@ if one is missing or wrong. The log names the variable, never its value.
 | Render | `DATABASE_URL` | **Yes** | Supabase session pooler string for `vegas_server` (`persistence-audit.md` §7 E) |
 | Render | `EVENT_KEY` | **Yes** | The key in your password manager (§7 D). Never a new one for an existing database |
 | Render | `ALLOWED_ORIGINS` | No | The Vercel production URL, for example `https://vegas-abc.vercel.app`: scheme and host only, no trailing slash. Several: comma-separated |
+| Render | `SUPABASE_URL` | No | `https://<project-ref>.supabase.co`: sign-in tokens are checked against this project's published keys; only signed-in accounts create tables (`docs/accounts.md`) |
 | Render | `PORT` | No | Set by Render (10000) |
 | Vercel (Production only) | `VITE_SERVER_URL` | No (public) | The Render URL, for example `https://vegas-server.onrender.com`. The production build fails without it |
+| Vercel (all environments) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | No (public) | Sign-in (P3, once the screens are built): the project URL and its publishable key, never the secret key |
 | Vercel (all environments) | `ENABLE_EXPERIMENTAL_COREPACK` | No | `1`: Vercel then uses the exact pnpm version from `package.json` |
 
 Never give a secret a `VITE_` name: Vite builds every `VITE_` value into the public web bundle. The Vercel build
@@ -146,6 +148,8 @@ Expected: `migrations_applied` **3**, `vegas_tables` **6**, `tables_with_rls` **
    - `EVENT_KEY`: copy **"Vegas EVENT_KEY"** from your password manager. Exactly that one; never a new key.
    - `ALLOWED_ORIGINS`: `https://` + your Vercel address from B5, for example `https://vegas-abc.vercel.app`.
      No trailing slash.
+   - `SUPABASE_URL`: your project URL, `https://<project-ref>.supabase.co` (Supabase → **Project Settings** →
+     **Data API** or **API Keys** shows it). Public, not a secret.
 4. Click **Apply** (or **Deploy Blueprint**). Open the service → **Logs**. After the build (a few minutes) you should
    see `game server listening on port 10000 (production)` and `storage: Postgres (0 table(s) to restore)`. If you see
    `config: …`, the line names the setting to fix: change it under **Environment**, and Render redeploys.
