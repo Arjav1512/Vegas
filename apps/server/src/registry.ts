@@ -138,6 +138,11 @@ export class Registry {
     return alias && table ? { table, alias } : null;
   }
 
+  /** The alias of an account's seat at a table (one per account per table), if the table is loaded. */
+  aliasOf(tableId: string, accountId: string): string | null {
+    return this.accounts.get(tableId)?.get(accountId) ?? null;
+  }
+
   /** The account a seat belongs to, if any. */
   accountOf(tableId: string, alias: string): string | null {
     for (const [account, a] of this.accounts.get(tableId) ?? []) if (a === alias) return account;

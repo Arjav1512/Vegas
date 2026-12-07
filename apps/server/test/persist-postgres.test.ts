@@ -153,6 +153,72 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     expect(row!.account_id).toBeNull();
   });
 
+  it("lifetime ledger (P4): results, settlements and payments are append-only, add up, and anonymize with the account", async () => {
+    const id = "tbl_pgledger1";
+    const maya = randomUUID();
+    const raj = randomUUID();
+    const end = "2026-12-06T22:00:00.000Z";
+    await store.write(id, {
+      accounts: [{ id: maya }, { id: raj }],
+      table: { id, name: "Friday Night", config: {}, settings: { variant: "PLO4", smallBlind: 1, bigBlind: 2 }, createdAt: "2026-12-06T20:00:00.000Z", hostAccountId: maya },
+      participants: [
+        { tableId: id, alias: "sp_maya", guestTokenHash: "a1".repeat(32), isHost: true, accountId: maya },
+        { tableId: id, alias: "sp_raj", guestTokenHash: "a2".repeat(32), isHost: false, accountId: raj },
+        { tableId: id, alias: "sp_sam", guestTokenHash: "a3".repeat(32), isHost: false, accountId: null },
+      ],
+      snapshot: { handNumber: 0, sessionSeq: 1, state: {} },
+      events: [ev(`${id}:session`, 1, "SESSION_STARTED", "PUBLIC", {}), ev(`${id}:session`, 2, "SESSION_ENDED", "PUBLIC", {})],
+      endedAt: end,
+      results: [
+        { alias: "sp_maya", nickname: "Maya", buyIn: 200, rebuys: 0, adjustments: 0, cashOut: 60, net: -140, endedAt: end },
+        { alias: "sp_raj", nickname: "Raj", buyIn: 200, rebuys: 100, adjustments: 0, cashOut: 400, net: 100, endedAt: end },
+        { alias: "sp_sam", nickname: "Sam", buyIn: 100, rebuys: 0, adjustments: 0, cashOut: 140, net: 40, endedAt: end },
+      ],
+      settlements: [
+        { id: "stl_pgmayaraj", fromAlias: "sp_maya", toAlias: "sp_raj", amount: 100, createdAt: end },
+        { id: "stl_pgmayasam", fromAlias: "sp_maya", toAlias: "sp_sam", amount: 40, createdAt: end },
+      ],
+      payments: [{ id: "pay_pgfirst01", settlementId: "stl_pgmayaraj", amount: 60, reverses: null, recordedBy: "sp_raj", recordedAt: "2026-12-06T23:00:00.000Z" }],
+    });
+    const now = Date.parse("2026-12-07T12:00:00.000Z");
+    const ledger = await store.accountLedger(maya, now);
+    expect(ledger.sessions).toEqual([{ tableId: id, name: "Friday Night", game: "PLO 1/2", endedAt: end, buyIn: 200, cashOut: 60, net: -140, open: true }]);
+    expect(ledger.totals).toEqual({ sessions: 1, net: -140, owedToYou: 0, youOwe: 80 });
+    const toRaj = ledger.settlements.find((x) => x.id === "stl_pgmayaraj")!;
+    expect(toRaj).toMatchObject({ you: "sp_maya", tableName: "Friday Night", amount: 100, paid: 60, from: { nickname: "Maya", you: true, guest: false }, to: { nickname: "Raj", you: false, guest: false } });
+    expect(toRaj.payments).toEqual([{ id: "pay_pgfirst01", amount: 60, at: "2026-12-06T23:00:00.000Z", by: "sp_raj", byNickname: "Raj", reverses: null, reversed: false }]);
+    expect(ledger.settlements.find((x) => x.id === "stl_pgmayasam")!.to).toEqual({ nickname: "Sam", you: false, guest: true });
+    expect((await store.accountLedger(raj, now)).settlements.map((x) => x.id)).toEqual(["stl_pgmayaraj"]);
+
+    // The database refuses what the server would: overpaying, a reversal that doesn't cancel exactly, edits, deletes.
+    const pay = (row: { id: string; amount: number; reverses?: string }) => store.write(id, { payments: [{ settlementId: "stl_pgmayaraj", reverses: null, recordedBy: "sp_maya", recordedAt: "2026-12-07T10:00:00.000Z", ...row }] });
+    await expect(pay({ id: "pay_pgtoomuch", amount: 41 })).rejects.toMatchObject({ code: "P0001" });
+    await expect(pay({ id: "pay_pgpartrev", amount: -30, reverses: "pay_pgfirst01" })).rejects.toMatchObject({ code: "P0001" });
+    await expect(pay({ id: "pay_pgnegativ", amount: -10 })).rejects.toMatchObject({ code: "23514" });
+    await expect(server`update vegas.settlement_payments set amount = 100 where id = 'pay_pgfirst01'`).rejects.toMatchObject({ code: "42501" });
+    await expect(server`delete from vegas.settlements where id = 'stl_pgmayasam'`).rejects.toMatchObject({ code: "42501" });
+    await expect(admin`update vegas.session_results set net = 0 where table_id = ${id}`).rejects.toThrow(/append-only/);
+    await expect(admin`delete from vegas.settlement_payments where id = 'pay_pgfirst01'`).rejects.toThrow(/append-only/);
+
+    // A session no longer loaded: the payment event goes on the same stream, numbered after the last one.
+    await store.appendPayment(id, { event: { type: "SETTLEMENT_PAYMENT_REVERSED", payload: { paymentId: "pay_pgreverse", settlementId: "stl_pgmayaraj", reverses: "pay_pgfirst01", amount: -60, by: "sp_maya", byNickname: "Maya" } }, row: { id: "pay_pgreverse", settlementId: "stl_pgmayaraj", amount: -60, reverses: "pay_pgfirst01", recordedBy: "sp_maya", recordedAt: "2026-12-07T11:00:00.000Z" } }, "2026-12-07T11:00:00.000Z");
+    const [last] = await admin<{ seq: number; type: string }[]>`select seq, type from vegas.events where stream_id = ${id + ":session"} order by seq desc limit 1`;
+    expect(last).toEqual({ seq: 3, type: "SETTLEMENT_PAYMENT_REVERSED" });
+    // Reversing it again is refused by the database too (the store reports it as a rejected payment).
+    await expect(store.appendPayment(id, { event: { type: "SETTLEMENT_PAYMENT_REVERSED", payload: {} }, row: { id: "pay_pgrevtwice", settlementId: "stl_pgmayaraj", amount: -60, reverses: "pay_pgfirst01", recordedBy: "sp_maya", recordedAt: "2026-12-07T11:01:00.000Z" } }, "2026-12-07T11:01:00.000Z")).rejects.toThrow();
+    const after = (await store.settlement("stl_pgmayaraj"))!;
+    expect(after.payments.map((p) => [p.id, p.amount])).toEqual([
+      ["pay_pgfirst01", 60],
+      ["pay_pgreverse", -60],
+    ]);
+    expect((await store.settlementOfPayment("pay_pgreverse"))!.id).toBe("stl_pgmayaraj");
+
+    // Deleting Raj's account anonymizes him in Maya's ledger; his own ledger is empty.
+    await admin`delete from vegas.accounts where id = ${raj}`;
+    expect((await store.accountLedger(maya, now)).settlements.find((x) => x.id === "stl_pgmayaraj")!.to).toEqual({ nickname: "Raj", you: false, guest: true });
+    expect((await store.accountLedger(raj, now)).sessions).toEqual([]);
+  });
+
   // pg_dump runs as vegas_backup with --enable-row-security: a table without a read policy for it is dumped with no
   // rows and no error. Any new table in the vegas schema (accounts, lifetime ledger, …) must ship with one.
   it("the backup role can read every row of every vegas table, and nothing else", async () => {

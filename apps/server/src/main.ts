@@ -4,6 +4,7 @@ import { supabaseVerifier } from "./auth";
 import { loadConfig } from "./config";
 import { lanAddresses } from "./net";
 import { connect, EventKeyMismatchError } from "./persist/postgres";
+import { MemoryStore } from "./persist/store";
 import { startDurable } from "./persist/writer";
 import { cryptoRng } from "./rng";
 
@@ -60,7 +61,9 @@ if (config.databaseUrl && config.eventKey) {
   shutdown = () => durable.shutdown();
 } else {
   console.log("[vegas] storage: in memory (set DATABASE_URL and EVENT_KEY to keep tables across restarts)");
-  const app = createApp(common);
+  // The same write path as production, into memory: the lifetime ledger (P4) reads its rows from here. Nothing
+  // survives a restart.
+  const app = createApp({ ...common, store: new MemoryStore() });
   listen(app.server);
   shutdown = () => app.close();
 }

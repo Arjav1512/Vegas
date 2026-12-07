@@ -113,6 +113,88 @@ export interface JoinResponse {
   readonly guestToken: string;
 }
 
+// ---------------------------------------------------------------- Lifetime ledger (P4, LEDG-005; accounts only)
+
+/** Ended sessions stay openable this long after they end (OQ-3 interim default: 30 days). */
+export const RESULTS_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * The 30-day results window (OQ-3): an ended session's results page opens, guests keep their seat token, and the
+ * host and co-hosts may record payments for others, while less than RESULTS_WINDOW_MS has passed since it ended.
+ * At exactly 30 days it is closed. One rule for the server's loading, the ledger's links and payments, and the web.
+ */
+export function withinResultsWindow(endedAt: string, now: number): boolean {
+  return now - Date.parse(endedAt) < RESULTS_WINDOW_MS;
+}
+
+/** One session the account played (GET /api/v1/me/ledger). Chips only (INV-12). */
+export interface LedgerSession {
+  readonly tableId: string;
+  readonly name: string;
+  /** "NLH 1/2", "PLO 1/2". */
+  readonly game: string;
+  readonly endedAt: string;
+  /** Buy-ins + rebuys + host adjustments. */
+  readonly buyIn: number;
+  readonly cashOut: number;
+  readonly net: number;
+  /** The results page still opens: the session ended less than 30 days ago (OQ-3). */
+  readonly open: boolean;
+}
+
+/** One side of a settlement as the signed-in account sees it. */
+export interface SettlementParty {
+  readonly nickname: string;
+  /** The signed-in account itself ("You pay Raj"). */
+  readonly you: boolean;
+  /** No account behind the seat: a guest, or a deleted account (anonymized, RQ-85). Shown as "Sam (guest)". */
+  readonly guest: boolean;
+}
+
+/** A payment against a settlement (append-only: a reversal is its own entry with a negative amount). */
+export interface SettlementPayment {
+  readonly id: string;
+  /** Chips; negative for a reversal. */
+  readonly amount: number;
+  readonly at: string;
+  /** The recorder's alias at that table, and their nickname there. */
+  readonly by: string;
+  readonly byNickname: string;
+  /** The payment this entry reverses (reversals only). */
+  readonly reverses: string | null;
+  /** A later entry reverses this payment. */
+  readonly reversed: boolean;
+}
+
+export interface AccountSettlement {
+  readonly id: string;
+  readonly tableId: string;
+  readonly tableName: string;
+  readonly endedAt: string;
+  readonly from: SettlementParty;
+  readonly to: SettlementParty;
+  readonly amount: number;
+  /** Chips paid so far (payments minus reversals). */
+  readonly paid: number;
+  readonly payments: readonly SettlementPayment[];
+  /** The signed-in account's alias at that table, so its own entries read "You recorded a payment". */
+  readonly you: string;
+}
+
+export interface AccountLedger {
+  /** Newest first. */
+  readonly sessions: readonly LedgerSession[];
+  /** Newest session first. */
+  readonly settlements: readonly AccountSettlement[];
+  /** Owed to you / you owe: what is left on outstanding and partly paid settlements. */
+  readonly totals: { readonly sessions: number; readonly net: number; readonly owedToYou: number; readonly youOwe: number };
+}
+
+/** POST /api/v1/settlements/{id}/payments */
+export interface RecordPaymentRequest {
+  readonly amount: number;
+}
+
 // ---------------------------------------------------------------- WebSocket
 
 export type ActionKind = "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN";
@@ -170,8 +252,13 @@ export type ClientMessage =
   | { readonly type: "ANSWER_CHIPS_REQUEST"; readonly intentId: string; readonly alias: string; readonly accept: boolean }
   | { readonly type: "ADJUST_STACK"; readonly intentId: string; readonly alias: string; readonly stack: number; readonly reason: string }
   | { readonly type: "SET_COHOST"; readonly intentId: string; readonly alias: string; readonly on: boolean }
-  /** Settle up (P9, NEW): mark a transfer paid or not; the payer, the payee, the host or a co-host. */
-  | { readonly type: "MARK_PAID"; readonly intentId: string; readonly from: string; readonly to: string; readonly amount: number; readonly paid: boolean }
+  /**
+   * Settle up after the session ends (P4, L3): record chips paid against a settlement, all or part of what is left.
+   * The payer, the payee, the host or a co-host (host and co-host only within 30 days of the end).
+   */
+  | { readonly type: "RECORD_PAYMENT"; readonly intentId: string; readonly settlementId: string; readonly amount: number }
+  /** Reverse a payment (L5): a new entry cancels it; both stay in the history. Whoever may record may reverse. */
+  | { readonly type: "REVERSE_PAYMENT"; readonly intentId: string; readonly paymentId: string }
   /** Host or co-host marks a seated player away (P5, NEW): they sit out from the next hand and sit back in themselves. */
   | { readonly type: "MARK_AWAY"; readonly intentId: string; readonly alias: string }
   | { readonly type: "REMOVE_PLAYER"; readonly intentId: string; readonly alias: string }
@@ -596,8 +683,14 @@ export interface SettlementTransfer {
   readonly to: string;
   readonly toNickname: string;
   readonly amount: number;
-  /** Marked paid by the payer, the payee, the host or a co-host (P9, NEW; shared with everyone). */
+  /** Completed: everything paid (P4). Sessions that ended before P4: marked paid with the old toggle. */
   readonly paid: boolean;
+  /** The settlement's id, once the session has ended (P4); payments are recorded against it. */
+  readonly id?: string;
+  /** Chips paid so far (payments minus reversals); 0 while outstanding. */
+  readonly paidAmount?: number;
+  /** Every payment and reversal, oldest first (L4). */
+  readonly payments?: readonly SettlementPayment[];
 }
 
 export interface LedgerView {
@@ -701,6 +794,19 @@ export function parseCreateTable(body: unknown): Parsed<CreateTableRequest> {
   }
   const value: CreateTableRequest = { tableName: name.value, hostNickname: nick.value, smallBlind, bigBlind, maxSeats, minBuyIn, actionTimeoutSec };
   return { ok: true, value: { ...value, ...(body.variant === undefined ? {} : { variant: body.variant as VariantKind }), ...(settings ? { settings } : {}) } };
+}
+
+/** Settlement and payment ids: "stl_…", "pay_…" (opaque, type-prefixed). */
+export function isId(v: unknown, prefix: "stl" | "pay"): v is string {
+  return typeof v === "string" && new RegExp(`^${prefix}_[A-Za-z0-9_-]{8,40}$`).test(v);
+}
+
+export function parseRecordPayment(body: unknown): Parsed<RecordPaymentRequest> {
+  if (!isObj(body)) return fail("Body must be an object");
+  const extra = onlyKeys(body, ["amount"]);
+  if (extra) return fail(extra);
+  if (!isInt(body.amount, 1, LIMITS.buyIn.max)) return fail("Enter a whole number of chips, at least 1.");
+  return { ok: true, value: { amount: body.amount } };
 }
 
 export function parseJoin(body: unknown): Parsed<JoinRequest> {
@@ -842,11 +948,17 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       if (!intentOk || typeof data.on !== "boolean") return fail("TRIGGER_BOMB_POT needs intentId and on");
       return { ok: true, value: { type: "TRIGGER_BOMB_POT", intentId: data.intentId as string, on: data.on } };
     }
-    case "MARK_PAID": {
-      const e = check(["intentId", "from", "to", "amount", "paid"]);
+    case "RECORD_PAYMENT": {
+      const e = check(["intentId", "settlementId", "amount"]);
       if (e) return fail(e);
-      if (!intentOk || !str(data.from, 1, 64) || !str(data.to, 1, 64) || !isInt(data.amount, 1, Number.MAX_SAFE_INTEGER) || typeof data.paid !== "boolean") return fail("MARK_PAID needs intentId, from, to, amount and paid");
-      return { ok: true, value: { type: "MARK_PAID", intentId: data.intentId as string, from: data.from, to: data.to, amount: data.amount, paid: data.paid } };
+      if (!intentOk || !isId(data.settlementId, "stl") || !isInt(data.amount, 1, LIMITS.buyIn.max)) return fail("RECORD_PAYMENT needs intentId, settlementId and a whole number of chips");
+      return { ok: true, value: { type: "RECORD_PAYMENT", intentId: data.intentId as string, settlementId: data.settlementId, amount: data.amount } };
+    }
+    case "REVERSE_PAYMENT": {
+      const e = check(["intentId", "paymentId"]);
+      if (e) return fail(e);
+      if (!intentOk || !isId(data.paymentId, "pay")) return fail("REVERSE_PAYMENT needs intentId and paymentId");
+      return { ok: true, value: { type: "REVERSE_PAYMENT", intentId: data.intentId as string, paymentId: data.paymentId } };
     }
     case "MARK_AWAY": {
       const e = check(["intentId", "alias"]);

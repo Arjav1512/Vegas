@@ -9,9 +9,13 @@
  *   SEAT_TAKEN (buy-in) · REBUY · STACK_ADJUSTED · HAND_CLOSED (hand results) · JACKPOT_DROP · JACKPOT_PAID ·
  *   JACKPOT_RETURNED · SEAT_LEFT (cash-out) · SESSION_ENDED (everyone still seated is cashed out).
  * The timeline also shows context (P8): SESSION_STARTED, SEAT_REQUESTED, each hand's winners (POT_AWARDED),
- * BOUNTY_PAID, BLINDS_UP and HIGH_HAND_SET. SETTLEMENT_MARKED records settle-up transfers marked paid (P9).
+ * BOUNTY_PAID, BLINDS_UP and HIGH_HAND_SET.
+ * Settle up (P4): SETTLEMENT_PLANNED fixes the final list (with ids) when the session ends; SETTLEMENT_PAYMENT_RECORDED
+ * and SETTLEMENT_PAYMENT_REVERSED add payments and reversals. SETTLEMENT_MARKED (the paid toggle before P4) is still
+ * read for sessions that ended before P4.
  */
 import type { LedgerEvent, LedgerRow, LedgerView, SettlementTransfer } from "@vegas/protocol";
+import { paidOf, paymentView, type PaymentRow } from "./persist/store";
 import type { EventLog, StoredEvent } from "./eventlog";
 import { settle } from "./settlement";
 
@@ -40,14 +44,20 @@ export interface LedgerState {
   endedAt: string | null;
   /** This hand's winnings by seat, with the hand name of the biggest portion, until HAND_CLOSED. */
   won: Map<number, { amount: number; handName: string | null; best: number }>;
-  /** Settle-up transfers marked paid, by "from>to>amount". */
+  /** Settle-up transfers marked paid, by "from>to>amount" (sessions that ended before P4). */
   readonly paid: Set<string>;
+  /** The final settle-up list, fixed when the session ended (P4); null before, and for sessions before P4. */
+  planned: { id: string; from: string; to: string; amount: number }[] | null;
+  /** Payments and reversals, in the order recorded (P4). */
+  readonly payments: PaymentRow[];
+  /** Nicknames of everyone who recorded a payment (the host may have no ledger row). */
+  readonly recorders: Map<string, string>;
   /** Hands closed so far (P7 tile); a hand in progress does not count, so a rebuild gives the same number. */
   handsClosed: number;
 }
 
 export function emptyLedger(): LedgerState {
-  return { rows: new Map(), seatToAlias: new Map(), timeline: [], handNumber: 0, jackpot: null, final: false, endedAt: null, won: new Map(), paid: new Set(), handsClosed: 0 };
+  return { rows: new Map(), seatToAlias: new Map(), timeline: [], handNumber: 0, jackpot: null, final: false, endedAt: null, won: new Map(), paid: new Set(), planned: null, payments: [], recorders: new Map(), handsClosed: 0 };
 }
 
 type Payload = Readonly<Record<string, unknown>>;
@@ -113,6 +123,14 @@ export function foldLedger(s: LedgerState, ev: StoredEvent): LedgerState {
       break;
     case "HIGH_HAND_SET":
       context("HIGH_HAND", text(p, "alias"), text(p, "nickname"), 0, text(p, "handName") || null);
+      break;
+    case "SETTLEMENT_PLANNED":
+      s.planned = ((p.transfers as { id: string; from: string; to: string; amount: number }[]) ?? []).map((t) => ({ id: t.id, from: t.from, to: t.to, amount: t.amount }));
+      break;
+    case "SETTLEMENT_PAYMENT_RECORDED":
+    case "SETTLEMENT_PAYMENT_REVERSED":
+      s.payments.push({ id: text(p, "paymentId"), settlementId: text(p, "settlementId"), amount: num(p, "amount"), reverses: ev.type === "SETTLEMENT_PAYMENT_REVERSED" ? text(p, "reverses") : null, recordedBy: text(p, "by"), recordedAt: ev.occurredAt });
+      s.recorders.set(text(p, "by"), text(p, "byNickname"));
       break;
     case "SETTLEMENT_MARKED": {
       const key = `${text(p, "from")}>${text(p, "to")}>${num(p, "amount")}`;
@@ -230,10 +248,18 @@ export function ledgerView(s: LedgerState): LedgerView {
     stack: sum((r) => r.stack) + held,
     net: sum((r) => r.net) + held,
   };
-  // The fewest transfers from the nets: final once the session has ended, a preview while it runs (P9).
+  // The fewest transfers from the nets: final once the session has ended, a preview while it runs (P9). Once the
+  // session ended (P4), the list fixed then, with the payments recorded against each settlement.
   let transfers: SettlementTransfer[] | null = null;
-  if (totals.net === 0 && held === 0) {
-    const name = new Map(rows.map((r) => [r.alias, r.nickname]));
+  const name = new Map(rows.map((r) => [r.alias, r.nickname]));
+  if (s.final && s.planned) {
+    const nicknames = Object.fromEntries([...s.recorders, ...name]);
+    transfers = s.planned.map((t) => {
+      const mine = s.payments.filter((x) => x.settlementId === t.id);
+      const paidAmount = paidOf(mine);
+      return { id: t.id, from: t.from, fromNickname: name.get(t.from) ?? "", to: t.to, toNickname: name.get(t.to) ?? "", amount: t.amount, paid: paidAmount >= t.amount, paidAmount, payments: paymentView(mine, nicknames) };
+    });
+  } else if (totals.net === 0 && held === 0) {
     transfers = settle(rows.map((r) => ({ id: r.alias, net: r.net }))).map((t) => ({
       from: t.from,
       fromNickname: name.get(t.from)!,

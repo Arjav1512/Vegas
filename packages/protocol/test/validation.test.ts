@@ -1,6 +1,6 @@
 // security.md §7 — every REST body and WebSocket frame is schema-checked; unknown fields rejected.
 import { describe, expect, it } from "vitest";
-import { cleanName, parseClientMessage, parseCreateTable, parseJoin, PROTOCOL_VERSION } from "../src/index";
+import { cleanName, parseClientMessage, parseCreateTable, parseJoin, parseRecordPayment, PROTOCOL_VERSION } from "../src/index";
 
 const goodTable = { tableName: "Friday game", hostNickname: "Ana", smallBlind: 1, bigBlind: 2, maxSeats: 6, minBuyIn: 80, actionTimeoutSec: 30 };
 
@@ -50,6 +50,13 @@ describe("parseCreateTable", () => {
   });
 });
 
+describe("parseRecordPayment (P4: chips only, no notes)", () => {
+  it("accepts a whole number of chips and nothing else", () => {
+    expect(parseRecordPayment({ amount: 80 })).toEqual({ ok: true, value: { amount: 80 } });
+    for (const bad of [{ amount: 0 }, { amount: -5 }, { amount: 1.5 }, { amount: "80" }, { amount: 80, note: "paid" }, null, []]) expect(parseRecordPayment(bad).ok).toBe(false);
+  });
+});
+
 describe("parseJoin (following a link needs no details)", () => {
   it("accepts an empty body", () => {
     expect(parseJoin({})).toEqual({ ok: true, value: {} });
@@ -73,7 +80,8 @@ describe("parseClientMessage", () => {
       { type: "ANSWER_SEAT_REQUEST", intentId: "i10", alias: "sp_x", accept: false },
       { type: "ANSWER_CHIPS_REQUEST", intentId: "i10b", alias: "sp_x", accept: true },
       { type: "MARK_AWAY", intentId: "i10c", alias: "sp_x" },
-      { type: "MARK_PAID", intentId: "i10d", from: "sp_a", to: "sp_b", amount: 56, paid: true },
+      { type: "RECORD_PAYMENT", intentId: "i10d", settlementId: "stl_abcdefgh12", amount: 56 },
+      { type: "REVERSE_PAYMENT", intentId: "i10e", paymentId: "pay_abcdefgh12" },
       { type: "CANCEL_SEAT_REQUEST", intentId: "i11" },
       { type: "SHUFFLE_SEATS", intentId: "i12" },
       { type: "PAUSE", intentId: "i13" },
@@ -112,8 +120,12 @@ describe("parseClientMessage", () => {
     ["stack adjustment with a negative stack", { type: "ADJUST_STACK", intentId: "i", alias: "sp_x", stack: -1, reason: "Oops!" }],
     ["chips answer without accept", { type: "ANSWER_CHIPS_REQUEST", intentId: "i", alias: "sp_x" }],
     ["chips answer with an amount (the request's amount is used)", { type: "ANSWER_CHIPS_REQUEST", intentId: "i", alias: "sp_x", accept: true, amount: 500 }],
-    ["mark paid with a zero amount", { type: "MARK_PAID", intentId: "i", from: "a", to: "b", amount: 0, paid: true }],
-    ["mark paid without paid", { type: "MARK_PAID", intentId: "i", from: "a", to: "b", amount: 5 }],
+    ["a payment of zero chips", { type: "RECORD_PAYMENT", intentId: "i", settlementId: "stl_abcdefgh12", amount: 0 }],
+    ["a payment of part of a chip", { type: "RECORD_PAYMENT", intentId: "i", settlementId: "stl_abcdefgh12", amount: 2.5 }],
+    ["a payment with a note (no notes, INV-12)", { type: "RECORD_PAYMENT", intentId: "i", settlementId: "stl_abcdefgh12", amount: 5, note: "₹500" }],
+    ["a payment against a malformed settlement id", { type: "RECORD_PAYMENT", intentId: "i", settlementId: "sp_abcdefgh12", amount: 5 }],
+    ["a reversal of a settlement id", { type: "REVERSE_PAYMENT", intentId: "i", paymentId: "stl_abcdefgh12" }],
+    ["the old mark-paid toggle", { type: "MARK_PAID", intentId: "i", from: "a", to: "b", amount: 5, paid: true }],
     ["mark away without an alias", { type: "MARK_AWAY", intentId: "i" }],
     ["empty chat", { type: "CHAT", intentId: "i", text: "   " }],
     ["chat over 280 characters", { type: "CHAT", intentId: "i", text: "x".repeat(281) }],

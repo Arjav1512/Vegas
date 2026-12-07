@@ -169,7 +169,7 @@ describe("session ledger", () => {
     expect(rebuilt(t.tableId)).toEqual(host.ledger);
   });
 
-  it("timeline context (P8), the live settle-up preview and shared Mark paid (P9); a rebuild agrees", async () => {
+  it("timeline context (P8), and the live settle-up preview, read-only while the session runs (P9, P4); a rebuild agrees", async () => {
     const { t, host, others } = await table(["Ben", "Cat"]);
     const [ben, cat] = others as [TestClient, TestClient];
     const all = [host, ben, cat];
@@ -191,11 +191,9 @@ describe("session ledger", () => {
     expect(pv.length).toBeGreaterThan(0);
     const tr = pv[0]!;
     expect(tr.paid).toBe(false);
-    const outsider = all.find((c) => c.latest!.you.alias !== tr.from && c.latest!.you.alias !== tr.to && !c.latest!.you.canManage);
-    if (outsider) expect(await outsider.intent({ type: "MARK_PAID", from: tr.from, to: tr.to, amount: tr.amount, paid: true })).toMatchObject({ type: "REJECT", code: "NOT_HOST" });
-    expect(await host.intent({ type: "MARK_PAID", from: tr.from, to: tr.to, amount: tr.amount + 1, paid: true })).toMatchObject({ type: "REJECT", code: "NO_REQUEST" });
-    expect(await host.intent({ type: "MARK_PAID", from: tr.from, to: tr.to, amount: tr.amount, paid: true })).toMatchObject({ type: "ACK" });
-    await cat.until(() => cat.ledger!.preview!.find((x) => x.from === tr.from && x.to === tr.to)?.paid === true, "everyone sees it paid");
+    expect(tr.id).toBeUndefined();
+    // P4: no payments until the session ends; the preview changes with every hand.
+    expect(await host.intent({ type: "RECORD_PAYMENT", settlementId: "stl_notyetplanned", amount: tr.amount })).toMatchObject({ type: "REJECT", code: "VALIDATION", message: "Payments are recorded after the session ends." });
     expect(rebuilt(t.tableId)).toEqual(host.ledger);
   });
 
