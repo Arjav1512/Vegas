@@ -30,10 +30,11 @@ import { sessionStart } from "../game/ledger";
 import { EntryLoading, EntryNotice, LinkInvalid } from "../pages/LinkInvalid";
 import { SessionEnded } from "../pages/SessionEnded";
 import { PhoneToast, ToastProvider, ToastStack, useToastStack } from "./toasts";
+import { useKeepSession } from "../account/KeepSession";
 import { unreadCount } from "../game/feed";
 import { useTableSocket } from "./useTableSocket";
 
-export function TableScreen({ tableId, guestToken }: { tableId: string; guestToken: string }) {
+export function TableScreen({ tableId, guestToken }: { tableId: string; guestToken: string | null }) {
   const { view, status, notice, clearNotice, send, pending, serverNow, reactions, react, ledger, chat, log, retry } = useTableSocket(tableId, guestToken);
   const [seenChat, setSeenChat] = useState<string | null>(null);
   const prefs = usePrefs();
@@ -87,6 +88,14 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
     pushToast(notice);
     clearNotice();
   }, [notice, clearNotice, pushToast]);
+  // A4 then A5: a guest moves this session to their account; the result is a toast in the toast slot (desktop: the
+  // table's top left; phone: the header), never over the action buttons.
+  const keepSession = useKeepSession({
+    tableName: view?.name ?? "",
+    send,
+    phone: fit.frame === "phone",
+    onResult: (r) => pushToast(r.ok ? { kind: "success", text: "Saved to your account" } : { kind: "error", text: r.message }),
+  });
 
   if (status === "removed") {
     return (
@@ -141,7 +150,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
             {view.requests.length + view.chipRequests.length > 0 ? <HostApproval view={view} frame={fit.frame} send={send} collapsed={approvalCollapsed} onCollapse={() => setApprovalCollapsed(true)} /> : <HighHand view={view} frame={fit.frame} />}
           </>
         }
-        console={{ send, pending, onAct: act, onSit: setSitSeat, onAddChips: () => setChipsOpen(true), onChat: () => setPanel("chat"), onSettings: () => setPanel("game") }}
+        console={{ send, pending, onAct: act, onSit: setSitSeat, onAddChips: () => setChipsOpen(true), onChat: () => setPanel("chat"), onSettings: () => setPanel("game"), onKeepSession: keepSession.start }}
         effects={
           <>
             {plan && <FlightLayer planKey={planKey} flights={plan.flights} labels={plan.labels} phone={fit.frame === "phone"} />}
@@ -216,6 +225,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
           }}
         />
       )}
+      {keepSession.dialog}
     </ToastProvider>
   );
 }

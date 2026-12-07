@@ -1,0 +1,217 @@
+// Accounts (P3; RQ-7, RQ-82, RQ-83; security.md §4): only signed-in accounts host when accounts are on, an account
+// gets its seat back from any device, a guest can move their seat to an account mid-session, guests are unchanged,
+// and no token ever reaches the logs.
+import { randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { ServerMessage } from "@vegas/protocol";
+import { seededRng } from "../../../packages/engine/test-support/seeded-rng";
+import { supabaseVerifier } from "../src/auth";
+import { MemoryStore } from "../src/persist/store";
+import { fakeSupabase, type FakeSupabase } from "./auth-support";
+import { createTable, joinTable, sit, startServer, TABLE, TestClient, type TestServer } from "./helpers";
+
+let supa: FakeSupabase;
+beforeAll(async () => {
+  supa = await fakeSupabase();
+});
+afterAll(() => supa.close());
+
+const servers: TestServer[] = [];
+const clients: TestClient[] = [];
+afterEach(async () => {
+  await Promise.all(clients.splice(0).map((c) => c.close()));
+  for (const s of servers.splice(0)) await s.close().catch(() => {});
+});
+
+const logs: string[] = [];
+async function boot(opts: { accounts?: boolean; store?: MemoryStore; restore?: boolean } = {}): Promise<TestServer> {
+  const srv = await startServer(seededRng(9), {
+    ...(opts.store ? { store: opts.store } : {}),
+    ...(opts.store && opts.restore ? { restore: await opts.store.loadOpen(Date.UTC(2026, 11, 2, 20, 0, 0)) } : {}),
+    deps: { logger: (l) => logs.push(l), ...(opts.accounts === false ? {} : { verifier: supabaseVerifier(supa.url) }) },
+  });
+  servers.push(srv);
+  return srv;
+}
+
+const auth = (token?: string): Record<string, string> => (token ? { authorization: `Bearer ${token}` } : {});
+async function create(base: string, token?: string) {
+  const res = await fetch(`${base}/api/tables`, { method: "POST", headers: { "content-type": "application/json", ...auth(token) }, body: JSON.stringify(TABLE) });
+  const body = (await res.json()) as Record<string, unknown> & { error?: { code: string } };
+  return { status: res.status, body, inviteToken: typeof body.invitePath === "string" ? body.invitePath.split("/").pop()! : "" };
+}
+async function join(base: string, inviteToken: string, token?: string) {
+  const res = await fetch(`${base}/api/invites/${inviteToken}/join`, { method: "POST", headers: { "content-type": "application/json", ...auth(token) }, body: "{}" });
+  return { status: res.status, body: (await res.json()) as Record<string, unknown> & { error?: { code: string } } };
+}
+/** Opens the table with any HELLO fields; resolves with the client once it has a snapshot, or once refused. */
+async function hello(srv: TestServer, fields: { tableId: string; guestToken?: string; accessToken?: string }): Promise<TestClient> {
+  const c = await TestClient.open(srv.port);
+  clients.push(c);
+  c.sendRaw({ type: "HELLO", ...fields });
+  await c.until(() => c.latest !== null || c.closed, "a snapshot or a refusal");
+  return c;
+}
+const refused = (c: TestClient) => c.latest === null && c.frames.some((f) => f.type === "ERROR" && f.code === "UNAUTHENTICATED");
+
+describe("hosting (RQ-83)", () => {
+  it("with accounts on, only a signed-in account can create a table", async () => {
+    const srv = await boot();
+    const none = await create(srv.base);
+    expect(none.status).toBe(401);
+    expect(none.body.error!.code).toBe("ACCOUNT_REQUIRED");
+    const bad = await create(srv.base, await supa.token(undefined, {}, { expiresIn: "-1m" }));
+    expect(bad.status).toBe(401);
+    expect(bad.body.error!.code).toBe("UNAUTHENTICATED");
+    const host = randomUUID();
+    const ok = await create(srv.base, await supa.token(host));
+    expect(ok.status).toBe(201);
+    const c = await hello(srv, { tableId: ok.body.tableId as string, guestToken: ok.body.guestToken as string });
+    expect(c.latest!.you).toMatchObject({ isHost: true, account: true });
+  });
+
+  it("with accounts off (local development), guests create tables as before and tokens are ignored", async () => {
+    const srv = await boot({ accounts: false });
+    const r = await create(srv.base, "not-even-a-jwt");
+    expect(r.status).toBe(201);
+    const c = await hello(srv, { tableId: r.body.tableId as string, guestToken: r.body.guestToken as string });
+    expect(c.latest!.you.account).toBe(false);
+  });
+});
+
+describe("account seats", () => {
+  it("an account joins by invite and gets the same seat back from another device, by token alone", async () => {
+    const srv = await boot();
+    const t = await create(srv.base, await supa.token());
+    const ben = randomUUID();
+    const j = await join(srv.base, t.inviteToken, await supa.token(ben));
+    expect(j.status).toBe(200);
+    const tab1 = await hello(srv, { tableId: t.body.tableId as string, guestToken: j.body.guestToken as string });
+    tab1.name = "Ben";
+    await sit(tab1, 2, 100);
+    // Another device: the invite again, or just the account's token.
+    const again = await join(srv.base, t.inviteToken, await supa.token(ben));
+    const tab2 = await hello(srv, { tableId: t.body.tableId as string, guestToken: again.body.guestToken as string });
+    expect(tab2.latest!.you.alias).toBe(tab1.latest!.you.alias);
+    const tab3 = await hello(srv, { tableId: t.body.tableId as string, accessToken: await supa.token(ben) });
+    expect(tab3.latest!.you).toMatchObject({ alias: tab1.latest!.you.alias, account: true });
+    // The first tab still works (rejoining elsewhere does not lock it out).
+    expect(tab1.closed).toBe(false);
+  });
+
+  it("an account without a seat here, a wrong token, or another account's token on a seat is refused", async () => {
+    const srv = await boot();
+    const t = await create(srv.base, await supa.token());
+    const tableId = t.body.tableId as string;
+    expect(refused(await hello(srv, { tableId, accessToken: await supa.token() }))).toBe(true);
+    expect(refused(await hello(srv, { tableId, accessToken: await supa.token(undefined, {}, { key: "other" }) }))).toBe(true);
+    const ben = randomUUID();
+    const j = await join(srv.base, t.inviteToken, await supa.token(ben));
+    expect(refused(await hello(srv, { tableId, guestToken: j.body.guestToken as string, accessToken: await supa.token() }))).toBe(true);
+    expect(refused(await hello(srv, { tableId, guestToken: j.body.guestToken as string, accessToken: await supa.token(ben) }))).toBe(false);
+  });
+
+  it("guests are unchanged at a table with accounts", async () => {
+    const srv = await boot();
+    const t = await create(srv.base, await supa.token());
+    const guest = await join(srv.base, t.inviteToken);
+    expect(guest.status).toBe(200);
+    const c = await hello(srv, { tableId: t.body.tableId as string, guestToken: guest.body.guestToken as string });
+    c.name = "Cara";
+    expect(c.latest!.you.account).toBe(false);
+    expect((await sit(c, 3, 100)).type).toBe("ACK");
+  });
+});
+
+describe("a guest moves their seat to an account (RQ-7)", () => {
+  async function seatedGuest(srv: TestServer) {
+    const t = await create(srv.base, await supa.token());
+    const tableId = t.body.tableId as string;
+    const host = await TestClient.connect(srv.port, tableId, t.body.guestToken as string);
+    clients.push(host);
+    const guestToken = await joinTable(srv.base, t.inviteToken, "Dee");
+    const c = await TestClient.connect(srv.port, tableId, guestToken);
+    clients.push(c);
+    await sit(c, 2, 100, host);
+    return { tableId, guestToken, c, inviteToken: t.inviteToken };
+  }
+
+  it("links: a new seat token for this tab, the old one revoked, the account reconnects, and the log says so", async () => {
+    const srv = await boot();
+    const { tableId, guestToken, c } = await seatedGuest(srv);
+    const dee = randomUUID();
+    const before = c.frames.length;
+    const reply = await c.intent({ type: "LINK_ACCOUNT", accessToken: await supa.token(dee) });
+    expect(reply.type).toBe("ACK");
+    const seatToken = c.frames.slice(before).find((f): f is Extract<ServerMessage, { type: "SEAT_TOKEN" }> => f.type === "SEAT_TOKEN");
+    expect(seatToken).toMatchObject({ tableId });
+    expect(seatToken!.guestToken).not.toBe(guestToken);
+    await c.until(() => c.latest!.you.account === true, "seat shows as an account");
+    expect(c.latest!.you.seat).toBe(2);
+
+    expect(refused(await hello(srv, { tableId, guestToken }))).toBe(true);
+    expect((await hello(srv, { tableId, guestToken: seatToken!.guestToken })).latest!.you.seat).toBe(2);
+    expect((await hello(srv, { tableId, accessToken: await supa.token(dee) })).latest!.you.seat).toBe(2);
+
+    // Recorded as an event with the alias only: no account id anywhere in the log (RQ-85 anonymization).
+    const session = srv.log.read(`${tableId}:session`);
+    const linked = session.filter((e) => e.type === "GUEST_LINKED_ACCOUNT");
+    expect(linked.map((e) => e.payload)).toEqual([{ alias: c.latest!.you.alias }]);
+    expect(JSON.stringify(session)).not.toContain(dee);
+  });
+
+  it("refuses: an expired token, a seat already linked, an account already seated here, accounts off", async () => {
+    const srv = await boot();
+    const { c, inviteToken } = await seatedGuest(srv);
+    expect(await c.intent({ type: "LINK_ACCOUNT", accessToken: await supa.token(undefined, {}, { expiresIn: "-1m" }) })).toMatchObject({ type: "REJECT", code: "UNAUTHENTICATED" });
+    // An account that already has a seat at this table cannot take a second one.
+    const erin = randomUUID();
+    await join(srv.base, inviteToken, await supa.token(erin));
+    expect(await c.intent({ type: "LINK_ACCOUNT", accessToken: await supa.token(erin) })).toMatchObject({ type: "REJECT", code: "ALREADY_LINKED" });
+    const dee = randomUUID();
+    expect((await c.intent({ type: "LINK_ACCOUNT", accessToken: await supa.token(dee) })).type).toBe("ACK");
+    expect(await c.intent({ type: "LINK_ACCOUNT", accessToken: await supa.token(randomUUID()) })).toMatchObject({ type: "REJECT", code: "ALREADY_LINKED" });
+
+    const off = await boot({ accounts: false });
+    const t = await createTable(off.base);
+    const host = await TestClient.connect(off.port, t.tableId, t.hostToken);
+    clients.push(host);
+    expect(await host.intent({ type: "LINK_ACCOUNT", accessToken: await supa.token() })).toMatchObject({ type: "REJECT", code: "VALIDATION" });
+  });
+
+  it("survives a restart: the account's seat and the new seat token come back, the old token stays revoked", async () => {
+    const store = new MemoryStore();
+    const srv = await boot({ store });
+    const { tableId, guestToken, c } = await seatedGuest(srv);
+    const dee = randomUUID();
+    const before = c.frames.length;
+    await c.intent({ type: "LINK_ACCOUNT", accessToken: await supa.token(dee) });
+    const seatToken = (c.frames.slice(before).find((f) => f.type === "SEAT_TOKEN") as { guestToken: string }).guestToken;
+    await srv.app.registry.settled(tableId);
+    await c.close();
+    await srv.close();
+    servers.splice(servers.indexOf(srv), 1);
+
+    const srv2 = await boot({ store, restore: true });
+    expect(refused(await hello(srv2, { tableId, guestToken }))).toBe(true);
+    expect((await hello(srv2, { tableId, guestToken: seatToken })).latest!.you).toMatchObject({ seat: 2, account: true });
+    expect((await hello(srv2, { tableId, accessToken: await supa.token(dee) })).latest!.you.seat).toBe(2);
+    const stored = [...store.tables.get(tableId)!.participants.values()].find((p) => p.accountId === dee);
+    expect(stored).toBeDefined();
+  });
+});
+
+describe("tokens never reach the logs", () => {
+  it("no access token or seat token appears in any log line", async () => {
+    logs.length = 0;
+    const srv = await boot();
+    const hostToken = await supa.token();
+    const t = await create(srv.base, hostToken);
+    const badToken = await supa.token(undefined, {}, { key: "other" });
+    await create(srv.base, badToken);
+    const c = await hello(srv, { tableId: t.body.tableId as string, accessToken: badToken });
+    expect(refused(c)).toBe(true);
+    expect(logs.length).toBeGreaterThan(0);
+    for (const secret of [hostToken, badToken, t.body.guestToken as string]) for (const line of logs) expect(line).not.toContain(secret);
+  });
+});

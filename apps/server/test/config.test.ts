@@ -5,7 +5,7 @@ import { loadConfig } from "../src/config";
 
 const KEY = Buffer.alloc(32, 7).toString("base64");
 const DB = "postgresql://vegas_server.abc:s3cret-password@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require";
-const PROD = { NODE_ENV: "production", DATABASE_URL: DB, EVENT_KEY: KEY, ALLOWED_ORIGINS: "https://vegas.vercel.app", TRUST_PROXY: "1", PORT: "10000" };
+const PROD = { NODE_ENV: "production", DATABASE_URL: DB, EVENT_KEY: KEY, ALLOWED_ORIGINS: "https://vegas.vercel.app", TRUST_PROXY: "1", PORT: "10000", SUPABASE_URL: "https://abcdefgh.supabase.co" };
 
 const errorsOf = (env: Record<string, string | undefined>) => {
   const r = loadConfig(env);
@@ -17,7 +17,7 @@ describe("config", () => {
     const r = loadConfig({});
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.config).toMatchObject({ production: false, port: 8787, host: "0.0.0.0", databaseUrl: null, eventKey: null, allowedOrigins: null, trustProxy: 0, e2eRateLimit: null, e2eBetweenHandsSec: null });
+    expect(r.config).toMatchObject({ production: false, port: 8787, host: "0.0.0.0", databaseUrl: null, eventKey: null, allowedOrigins: null, trustProxy: 0, supabaseUrl: null, e2eRateLimit: null, e2eBetweenHandsSec: null });
   });
 
   it("a complete production setup is accepted", () => {
@@ -32,6 +32,7 @@ describe("config", () => {
     expect(errorsOf({ NODE_ENV: "production" })).toEqual([
       expect.stringContaining("DATABASE_URL is required in production"),
       expect.stringContaining("ALLOWED_ORIGINS is required in production"),
+      expect.stringContaining("SUPABASE_URL is required in production"),
     ]);
     expect(errorsOf({ ...PROD, EVENT_KEY: undefined })).toEqual([expect.stringContaining("EVENT_KEY must be set")]);
     expect(errorsOf({ ...PROD, EVENT_KEY: "too-short" })).toEqual([expect.stringContaining("EVENT_KEY must be set")]);
@@ -56,6 +57,16 @@ describe("config", () => {
     expect(two.ok && two.config.allowedOrigins).toEqual(["https://vegas.vercel.app", "https://vegas.example.com"]);
     const dev = loadConfig({ ALLOWED_ORIGINS: "http://localhost:4173" });
     expect(dev.ok && dev.config.allowedOrigins).toEqual(["http://localhost:4173"]);
+  });
+
+  it("the Supabase URL: the project's https origin; accounts are off without it in development", () => {
+    const ok = loadConfig({ ...PROD, SUPABASE_URL: "https://abcdefgh.supabase.co/" });
+    expect(ok.ok && ok.config.supabaseUrl).toBe("https://abcdefgh.supabase.co");
+    expect(errorsOf({ ...PROD, SUPABASE_URL: "http://abcdefgh.supabase.co" })).toEqual([expect.stringContaining("SUPABASE_URL must be")]);
+    expect(errorsOf({ ...PROD, SUPABASE_URL: "https://abcdefgh.supabase.co/auth/v1" })).toEqual([expect.stringContaining("SUPABASE_URL must be")]);
+    expect(errorsOf({ ...PROD, SUPABASE_URL: "http://127.0.0.1:54321" })).toEqual([expect.stringContaining("SUPABASE_URL must be")]);
+    const local = loadConfig({ SUPABASE_URL: "http://127.0.0.1:54321" });
+    expect(local.ok && local.config.supabaseUrl).toBe("http://127.0.0.1:54321");
   });
 
   it("numbers and connection strings are checked", () => {

@@ -11,6 +11,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.119.2",
     "@vegas/engine": "workspace:*",
     "@vegas/protocol": "workspace:*",
     "gsap": "3.15.1",

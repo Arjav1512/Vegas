@@ -31,6 +31,8 @@ export class Registry {
   private readonly tables = new Map<string, Table>();
   private readonly invites = new Map<string, InviteRecord>();
   private readonly guests = new Map<string, GuestRecord>();
+  /** Per table: account id → the alias of that account's seat (one seat per account per table). */
+  private readonly accounts = new Map<string, Map<string, string>>();
 
   /** betweenHandsSec: the pause after each hand; only the end-to-end test server changes it (main.ts). */
   constructor(
@@ -38,7 +40,8 @@ export class Registry {
     private readonly betweenHandsSec: number = BETWEEN_HANDS_SEC,
   ) {}
 
-  createTable(req: CreateTableRequest): { table: Table; guestToken: string; inviteToken: string } {
+  /** `accountId`: the signed-in host (required by the app when accounts are on, RQ-83). */
+  createTable(req: CreateTableRequest, accountId: string | null = null): { table: Table; guestToken: string; inviteToken: string } {
     const id = newId("tbl", 12);
     const table = new Table(
       id,
@@ -57,7 +60,8 @@ export class Registry {
       },
     );
     this.tables.set(id, table);
-    const alias = table.addParticipant(req.hostNickname, true);
+    const alias = table.addParticipant(req.hostNickname, true, accountId !== null);
+    if (accountId) this.accountsOf(id).set(accountId, alias);
     const guestToken = newToken();
     this.guests.set(hashToken(guestToken), { tableId: id, alias });
     const inviteToken = newToken();
@@ -65,9 +69,10 @@ export class Registry {
     this.invites.set(hashToken(inviteToken), { tableId: id, expiresAt, revoked: false });
     // The table row, invite and host go first in the table's write chain; the table's own first events follow.
     void this.deps.durable?.write(id, {
-      table: { id, name: req.tableName, config: { ...table.config }, settings: { ...table.settings }, createdAt: new Date(this.deps.clock.now()).toISOString() },
+      ...(accountId ? { accounts: [{ id: accountId }] } : {}),
+      table: { id, name: req.tableName, config: { ...table.config }, settings: { ...table.settings }, createdAt: new Date(this.deps.clock.now()).toISOString(), hostAccountId: accountId },
       invites: [{ tokenHash: hashToken(inviteToken), tableId: id, expiresAt, revokedAt: null }],
-      participants: [{ tableId: id, alias, guestTokenHash: hashToken(guestToken), isHost: true }],
+      participants: [{ tableId: id, alias, guestTokenHash: hashToken(guestToken), isHost: true, accountId }],
     });
     table.persistNow();
     this.deps.logger(`[vegas] table ${id} created (${req.maxSeats} seats, ${req.smallBlind}/${req.bigBlind})`);
@@ -102,16 +107,75 @@ export class Registry {
     };
   }
 
-  /** Following the invite link: a participant with no seat and no nickname yet (Q5). They choose both in the seat popover. */
-  join(inviteToken: string): { ok: true; tableId: string; guestToken: string } | Failure {
+  /**
+   * Following the invite link: a participant with no seat and no nickname yet (Q5). They choose both in the seat
+   * popover. A signed-in account that already has a seat at this table gets that seat back (another device), with a
+   * new seat token for this tab.
+   */
+  join(inviteToken: string, accountId: string | null = null): { ok: true; tableId: string; guestToken: string } | Failure {
     const r = this.inviteTable(inviteToken);
     if (!r.ok) return r;
-    const alias = r.table.addParticipant("", false);
-    const guestToken = newToken();
-    this.guests.set(hashToken(guestToken), { tableId: r.table.id, alias });
-    void this.deps.durable?.write(r.table.id, { participants: [{ tableId: r.table.id, alias, guestTokenHash: hashToken(guestToken), isHost: false }] });
+    const tableId = r.table.id;
+    const existing = accountId ? this.accountsOf(tableId).get(accountId) : undefined;
+    const alias = existing ?? r.table.addParticipant("", false, accountId !== null);
+    if (accountId) this.accountsOf(tableId).set(accountId, alias);
+    // Another device of the same account: both tabs keep working (only the newest token survives a restart; the
+    // account's access token reconnects any tab).
+    const guestToken = this.issueSeatToken(tableId, alias, false);
+    const isHost = r.table.participants.get(alias)?.isHost ?? false;
+    void this.deps.durable?.write(tableId, {
+      ...(accountId ? { accounts: [{ id: accountId }] } : {}),
+      participants: [{ tableId, alias, guestTokenHash: hashToken(guestToken), isHost, accountId }],
+    });
     r.table.persistNow();
-    return { ok: true, tableId: r.table.id, guestToken };
+    return { ok: true, tableId, guestToken };
+  }
+
+  /** The seat of a signed-in account at this table (an account reconnects from any device, HELLO with its token). */
+  resolveAccount(tableId: string, accountId: string): { table: Table; alias: string } | null {
+    const alias = this.accounts.get(tableId)?.get(accountId);
+    const table = this.tables.get(tableId);
+    return alias && table ? { table, alias } : null;
+  }
+
+  /** The account a seat belongs to, if any. */
+  accountOf(tableId: string, alias: string): string | null {
+    for (const [account, a] of this.accounts.get(tableId) ?? []) if (a === alias) return account;
+    return null;
+  }
+
+  /**
+   * A guest signed in and confirmed (RQ-7, security.md §4.4): the seat moves to the account, the guest token is
+   * revoked, and this tab gets a new seat token. Nothing from other sessions is touched.
+   */
+  linkAccount(tableId: string, alias: string, accountId: string): { ok: true; guestToken: string } | Failure {
+    const table = this.tables.get(tableId);
+    if (!table) return { ok: false, status: 404, code: "NOT_FOUND", message: "This table no longer exists." };
+    const seats = this.accountsOf(tableId);
+    const other = seats.get(accountId);
+    if (other !== undefined) return { ok: false, status: 409, code: "ALREADY_LINKED", message: other === alias ? "This seat already belongs to your account." : "That account already has a seat at this table." };
+    const linked = table.linkAccount(alias);
+    if (!linked.ok) return { ok: false, status: 409, code: linked.code, message: linked.message };
+    seats.set(accountId, alias);
+    const guestToken = this.issueSeatToken(tableId, alias, true);
+    const isHost = table.participants.get(alias)?.isHost ?? false;
+    void this.deps.durable?.write(tableId, { accounts: [{ id: accountId }], participants: [{ tableId, alias, guestTokenHash: hashToken(guestToken), isHost, accountId }] });
+    table.persistNow();
+    return { ok: true, guestToken };
+  }
+
+  private accountsOf(tableId: string): Map<string, string> {
+    let m = this.accounts.get(tableId);
+    if (!m) this.accounts.set(tableId, (m = new Map()));
+    return m;
+  }
+
+  /** A new seat token for `alias`. With `revokeOthers`, every earlier token for that seat stops working. */
+  private issueSeatToken(tableId: string, alias: string, revokeOthers: boolean): string {
+    if (revokeOthers) for (const [hash, g] of this.guests) if (g.tableId === tableId && g.alias === alias) this.guests.delete(hash);
+    const token = newToken();
+    this.guests.set(hashToken(token), { tableId, alias });
+    return token;
   }
 
   resolveGuest(tableId: string, guestToken: string): { table: Table; alias: string } | null {
@@ -146,7 +210,10 @@ export class Registry {
       table.restore(state, [...started].filter((h) => !closed.has(h)).sort((a, b) => a - b));
       this.tables.set(table.id, table);
       for (const i of t.invites) this.invites.set(i.tokenHash, { tableId: i.tableId, expiresAt: i.expiresAt, revoked: i.revokedAt !== null });
-      for (const p of t.participants) if (p.guestTokenHash) this.guests.set(p.guestTokenHash, { tableId: p.tableId, alias: p.alias });
+      for (const p of t.participants) {
+        if (p.guestTokenHash) this.guests.set(p.guestTokenHash, { tableId: p.tableId, alias: p.alias });
+        if (p.accountId) this.accountsOf(p.tableId).set(p.accountId, p.alias);
+      }
       n += 1;
     }
     return n;

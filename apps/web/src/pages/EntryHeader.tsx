@@ -1,9 +1,13 @@
-// Entry pages' top bar (E1, E2): the Vegas mark, "Sign in" (accounts come later: shown disabled, NEW-FUNCTIONALITY
-// DEFERRED) and, on the landing page, "Create a table".
+// Entry pages' top bar (E1, E2): the Vegas mark, "Sign in" (or, signed in, the account menu: A2) and, on the landing
+// page, "Create a table". Where sign-in is not set up (local development) "Sign in" stays drawn disabled.
+import { useAccount } from "../account/auth";
+import { AccountMenu } from "../account/AccountMenu";
+import { requestSignIn } from "../account/SignInHost";
 import { navigate } from "../lib/router";
 import { Button } from "../ui/controls";
 
 export function EntryHeader({ create }: { create?: boolean }) {
+  const account = useAccount();
   return (
     <header className="t-entry-head">
       <a
@@ -18,9 +22,17 @@ export function EntryHeader({ create }: { create?: boolean }) {
         Vegas
       </a>
       <span className="t-entry-head__tools">
-        <Button variant="ghost" disabled title="Accounts come later">
-          Sign in
-        </Button>
+        {account.email ? (
+          <AccountMenu email={account.email} />
+        ) : account.available ? (
+          <Button variant="ghost" onClick={() => requestSignIn()}>
+            Sign in
+          </Button>
+        ) : (
+          <Button variant="ghost" disabled title="Sign-in is not set up here">
+            Sign in
+          </Button>
+        )}
         {create && (
           <Button variant="primary" className="t-entry-head__create" onClick={() => navigate("/new")}>
             Create a table

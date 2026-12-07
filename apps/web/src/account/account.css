@@ -1,0 +1,35 @@
+/* Accounts (P3): sign-in dialog (A1), account menu (A2), keep-this-session (A4). Tokens only. */
+.t-signin {
+  display: grid;
+  gap: var(--space-8);
+}
+.t-signin__note {
+  margin: 0;
+  font: var(--type-caption);
+  color: var(--color-text3);
+}
+.t-keep__text {
+  margin: 0;
+  font: var(--type-body);
+  color: var(--color-text2);
+}
+.t-keep__text b {
+  font-weight: 600;
+  color: var(--color-text1);
+}
+.t-account {
+  position: relative;
+}
+.t-account__button {
+  padding: var(--space-2);
+}
+/* The same popover as the table's P1 menu (counter.css .t-menu): hairline border, card radius, popover shadow. */
+.t-account__menu {
+  position: absolute;
+  top: calc(100% + var(--space-4));
+  right: 0;
+  z-index: var(--z-popover);
+  border: var(--border-hairline) solid var(--color-line-strong);
+  border-radius: var(--radius-card-l);
+  box-shadow: var(--shadow-popover);
+}

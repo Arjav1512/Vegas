@@ -1,4 +1,5 @@
 import type { CreateTableRequest, CreateTableResponse, ErrorBody, InvitePreview, JoinResponse } from "@vegas/protocol";
+import { accessToken } from "../account/auth";
 import { messageFor } from "./copy";
 import { apiUrl } from "./server";
 
@@ -14,7 +15,9 @@ export class ApiError extends Error {
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(apiUrl(path), { ...init, headers: { "content-type": "application/json", ...init?.headers } });
+    // A signed-in account's access token goes in the Authorization header (never the URL).
+    const token = await accessToken();
+    res = await fetch(apiUrl(path), { ...init, headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...init?.headers } });
   } catch {
     throw new ApiError("NETWORK", "Can't reach the table server. Check your connection and try again.");
   }
@@ -30,11 +33,18 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
  * True when the game server answers its health check with JSON. While a sleeping Render server wakes up, the request
  * hangs or Render answers with its own loading page (HTML, no CORS headers): both count as not awake.
  */
+let accountsOn = false;
+/** The game server only lets signed-in accounts create tables (from its last health check; RQ-83). */
+export function hostNeedsAccount(): boolean {
+  return accountsOn;
+}
+
 export async function serverAwake(signal?: AbortSignal): Promise<boolean> {
   try {
     const res = await fetch(apiUrl("/api/health"), { cache: "no-store", ...(signal ? { signal } : {}) });
     if (!res.ok) return false;
-    const body = (await res.json()) as { ok?: unknown };
+    const body = (await res.json()) as { ok?: unknown; accounts?: unknown };
+    if (body.ok === true) accountsOn = body.accounts === true;
     return body.ok === true;
   } catch {
     return false;

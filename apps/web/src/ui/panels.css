@@ -928,3 +928,13 @@
 .c-notice--phone .c-notice__actions--two {
   grid-template-columns: 1fr 1fr;
 }
+
+/* A dialog sheet above the on-screen keyboard (lib/keyboard.ts): sized to its content, the body scrolls and the
+   footer actions stay visible. */
+.c-sheet.is-keyboard {
+  top: auto;
+  max-height: calc(100% - var(--space-8));
+}
+.c-sheet.is-keyboard .c-sheet__body {
+  min-height: 0;
+}

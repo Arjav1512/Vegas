@@ -37,6 +37,8 @@ export type ErrorCode =
   | "MUTED"
   | "REBUYS_OFF"
   | "FORBIDDEN_ORIGIN"
+  | "ACCOUNT_REQUIRED"
+  | "ALREADY_LINKED"
   | "UNAVAILABLE"
   | "INTERNAL";
 
@@ -56,6 +58,8 @@ export const LIMITS = {
   actionTimeoutSec: { min: 10, max: 120 },
   intentId: { min: 1, max: 64 },
   token: { min: 16, max: 128 },
+  /** A Supabase access token (a JWT, typically about 1 KB); it must fit in one frame. */
+  accessToken: { min: 20, max: 3000 },
   chat: { min: 1, max: 280 },
   /** Mandatory reason for a host stack adjustment (HOST-005). */
   reason: { min: 3, max: 80 },
@@ -140,7 +144,13 @@ export type Cue =
   | { readonly kind: "AWARD"; readonly pot: number; readonly run: number; readonly board: number; readonly shares: readonly { readonly seat: number; readonly amount: number }[] };
 
 export type ClientMessage =
-  | { readonly type: "HELLO"; readonly tableId: string; readonly guestToken: string }
+  /**
+   * Opens the table for this tab: with its seat token, or with an account's access token (an account reconnects to
+   * its seat from any device). Both may be sent; at least one is required.
+   */
+  | { readonly type: "HELLO"; readonly tableId: string; readonly guestToken?: string; readonly accessToken?: string }
+  /** A guest who signed in moves this session's seat and records to the account (RQ-7), after confirming. */
+  | { readonly type: "LINK_ACCOUNT"; readonly intentId: string; readonly accessToken: string }
   | { readonly type: "PING"; readonly t: number }
   | { readonly type: "REACT"; readonly emoji: Reaction }
   | { readonly type: "REACT"; readonly phrase: QuickPhrase }
@@ -309,7 +319,8 @@ export interface ParticipantView {
   readonly muted: boolean;
 }
 
-export type IntentMessage = Extract<ClientMessage, { intentId: string }>;
+/** Intents a table handles (LINK_ACCOUNT is handled by the server's account layer, not the table). */
+export type IntentMessage = Exclude<Extract<ClientMessage, { intentId: string }>, { type: "LINK_ACCOUNT" }>;
 
 export interface HandSeatView {
   readonly seat: number;
@@ -460,6 +471,8 @@ export interface TableView {
     readonly alias: string;
     readonly nickname: string;
     readonly isHost: boolean;
+    /** This seat belongs to a signed-in account (absent or false: a guest). */
+    readonly account?: boolean;
     readonly seat: number | null;
     readonly pendingChips: number;
     readonly request: { readonly seat: number; readonly stack: number } | null;
@@ -521,6 +534,8 @@ export type ServerMessage =
   | { readonly type: "WELCOME"; readonly you: { readonly alias: string; readonly nickname: string; readonly isHost: boolean } }
   | { readonly type: "SNAPSHOT"; readonly seq: number; readonly serverNow: number; readonly table: TableView }
   | { readonly type: "ACK"; readonly intentId: string }
+  /** A new seat token for this tab (sent after LINK_ACCOUNT, which revokes the guest token; RQ-7). */
+  | { readonly type: "SEAT_TOKEN"; readonly tableId: string; readonly guestToken: string }
   | { readonly type: "REJECT"; readonly intentId: string; readonly code: ErrorCode; readonly message: string }
   | { readonly type: "ERROR"; readonly code: ErrorCode; readonly message: string }
   | { readonly type: "PONG"; readonly t: number; readonly serverNow: number }
@@ -715,10 +730,21 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
   const check = (keys: readonly string[]): string | null => onlyKeys(data as Obj, ["type", ...keys]);
   switch (data.type) {
     case "HELLO": {
-      const e = check(["tableId", "guestToken"]);
+      const e = check(["tableId", "guestToken", "accessToken"]);
       if (e) return fail(e);
-      if (!str(data.tableId, 1, 64) || !str(data.guestToken, LIMITS.token.min, LIMITS.token.max)) return fail("HELLO needs tableId and guestToken");
-      return { ok: true, value: { type: "HELLO", tableId: data.tableId, guestToken: data.guestToken } };
+      const guest = data.guestToken === undefined || str(data.guestToken, LIMITS.token.min, LIMITS.token.max);
+      const account = data.accessToken === undefined || str(data.accessToken, LIMITS.accessToken.min, LIMITS.accessToken.max);
+      if (!str(data.tableId, 1, 64) || !guest || !account || (data.guestToken === undefined && data.accessToken === undefined)) return fail("HELLO needs tableId and a guestToken or accessToken");
+      return {
+        ok: true,
+        value: { type: "HELLO", tableId: data.tableId, ...(data.guestToken !== undefined ? { guestToken: data.guestToken as string } : {}), ...(data.accessToken !== undefined ? { accessToken: data.accessToken as string } : {}) },
+      };
+    }
+    case "LINK_ACCOUNT": {
+      const e = check(["intentId", "accessToken"]);
+      if (e) return fail(e);
+      if (!intentOk || !str(data.accessToken, LIMITS.accessToken.min, LIMITS.accessToken.max)) return fail("LINK_ACCOUNT needs intentId and accessToken");
+      return { ok: true, value: { type: "LINK_ACCOUNT", intentId: data.intentId as string, accessToken: data.accessToken } };
     }
     case "PING": {
       const e = check(["t"]);

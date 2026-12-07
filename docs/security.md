@@ -113,7 +113,10 @@ Both can sit at the same table. The host decides whether a table allows guests. 
 - Retention and purge: `OQ-4`. A purge removes a whole session's streams as one audited operation; it never edits individual events (INV-4).
 
 ### 4.6 Sessions and authentication
-- Account sessions are revocable; sign-out invalidates server-side. `[C]`
+- Account sessions are revocable; sign-out invalidates server-side. `[C]` **Pilot limit (P3, for the owner to
+  confirm):** the game server verifies Supabase access tokens locally (signature, issuer, audience, expiry). It
+  does not ask Supabase on every check, so a token stays usable until it expires, at most one hour after sign-out.
+  Seats still need an invite or an existing seat (INV-7). `docs/accounts.md` §4.
 - WebSocket authenticates on upgrade (account cookie or guest cookie); seat and table access is re-checked on `JOIN_TABLE` and `RESUME`. `[C]`
 
 ### 4.7 Authorization matrix `[C]`

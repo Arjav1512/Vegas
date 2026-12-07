@@ -41,6 +41,27 @@ export interface TableConsoleProps {
   readonly initialPreAction?: PreAction | undefined;
   /** Dev harness and visual tests only: the raise amount already picked on the first turn shown. */
   readonly initialRaise?: number | undefined;
+  /** Accounts available (P3): the guest line's "Sign in" link, which moves this session to an account (RQ-7). */
+  readonly onKeepSession?: (() => void) | undefined;
+}
+
+/** S1's guest line: "Playing as a guest." and, where sign-in is set up, a "Sign in" link (A1, then A4). An account's
+ * seat has no guest line. */
+function GuestLine({ p, phone }: { p: TableConsoleProps; phone: boolean }) {
+  if (p.view.you.account) return null;
+  const prefix = phone ? "Playing as a guest." : "You're playing as a guest.";
+  const text = p.onKeepSession ? (
+    <>
+      {prefix}{" "}
+      <button type="button" className="c-link" onClick={p.onKeepSession}>
+        Sign in
+      </button>{" "}
+      to keep your history.
+    </>
+  ) : (
+    prefix
+  );
+  return phone ? <p className="t-phone-foot">{text}</p> : <ConsoleFootnote>{text}</ConsoleFootnote>;
 }
 
 function nameOf(view: TableView, seat: number | null | undefined): string {
@@ -1202,7 +1223,7 @@ function ViewingConsole(p: StateProps) {
               </div>
               <div className="t-phone-cta">
                 {sit}
-                <p className="t-phone-foot">Playing as a guest.</p>
+                <GuestLine p={p} phone />
               </div>
             </>
           ),
@@ -1219,7 +1240,7 @@ function ViewingConsole(p: StateProps) {
         right: (
           <div className="t-col-pad">
             {sit}
-            <ConsoleFootnote>You're playing as a guest.</ConsoleFootnote>
+            <GuestLine p={p} phone={false} />
           </div>
         ),
       }}

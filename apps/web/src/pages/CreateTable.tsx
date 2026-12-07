@@ -3,7 +3,9 @@
 // "Create table"; phone: a sticky button. House rules go to the server with the table (CreateTableRequest.settings).
 import { SETTINGS_KEYS, type SettingsPatch, type TableView, type VariantKind } from "@vegas/protocol";
 import { useState, type FormEvent } from "react";
-import { ApiError, api } from "../lib/api";
+import { useAccount } from "../account/auth";
+import { requestSignIn } from "../account/SignInHost";
+import { ApiError, api, hostNeedsAccount } from "../lib/api";
 import { navigate } from "../lib/router";
 import { useNarrow } from "../lib/useNarrow";
 import { saveInvitePath, saveSeatToken } from "../lib/session";
@@ -142,6 +144,7 @@ const PRESETS: { name: string; variant: VariantKind }[] = [
 
 export function CreateTable({ initialName = "" }: { initialName?: string } = {}) {
   const narrow = useNarrow();
+  const account = useAccount();
   const [seed] = useState(takeSeed);
   const [form, setForm] = useState<TableForm>(seed ? { ...seed.form, hostNickname: seed.hostNickname || initialName } : { ...INITIAL, hostNickname: initialName });
   const [touched, setTouched] = useState<Partial<Record<TableField, boolean>>>({});
@@ -162,6 +165,8 @@ export function CreateTable({ initialName = "" }: { initialName?: string } = {})
   const gameLine = `${v.short} ${form.smallBlind}/${form.bigBlind}`;
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
+    // Enter in a field while signed out where hosting needs an account: sign in first (A3).
+    if (hostNeedsAccount() && !account.email) return requestSignIn();
     if (!value)
       return setTouched({
         tableName: true,
@@ -190,13 +195,27 @@ export function CreateTable({ initialName = "" }: { initialName?: string } = {})
     }
   };
   const nameField = <Field label="Your name" maxLength={20} placeholder="What friends call you" autoComplete="nickname" {...field("hostNickname")} />;
-  const create = (label: string) => (
-    <Button variant="primary" size="xl" block type="submit" form="create-table" disabled={busy}>
-      {label}
-    </Button>
-  );
-  // Accounts come later (DEFERRED): the design's "sign in" link is left out of these lines.
-  const guestLine = form.hostNickname.trim() ? `Playing as ${form.hostNickname.trim()}, a guest` : "Playing as a guest";
+  // Only signed-in accounts host where the server says so (RQ-83). Signed out, the form stays usable and the action
+  // reads "Sign in to host" (A3); after signing in it becomes Create table in place, with the form untouched.
+  const needsSignIn = hostNeedsAccount() && !account.email;
+  const create = (label: string) =>
+    needsSignIn ? (
+      <Button variant="primary" size="xl" block onClick={() => requestSignIn()} disabled={!account.available}>
+        Sign in to host
+      </Button>
+    ) : (
+      <Button variant="primary" size="xl" block type="submit" form="create-table" disabled={busy}>
+        {label}
+      </Button>
+    );
+  // The note under the action: signed in, "Hosting as <email>" (owner change 1); signed out where accounts are
+  // required, why; where accounts are off (local development), the guest line as before.
+  const hostLine = account.email
+    ? `Hosting as ${account.email}.`
+    : needsSignIn
+      ? "Only signed-in players host. Your friends join from your link, no account needed."
+      : null;
+  const guestLine = hostLine ?? (form.hostNickname.trim() ? `Playing as ${form.hostNickname.trim()}, a guest` : "Playing as a guest");
   return (
     <div className="t-entry">
       <EntryHeader />
@@ -311,7 +330,7 @@ export function CreateTable({ initialName = "" }: { initialName?: string } = {})
             </dl>
             {nameField}
             {create("Create table")}
-            <p className="t-create__fine">You get a link to share and approve every seat. Playing as a guest.</p>
+            <p className="t-create__fine">{needsSignIn ? hostLine : `You get a link to share and approve every seat. ${hostLine ?? "Playing as a guest."}`}</p>
           </aside>
         )}
         {narrow && (

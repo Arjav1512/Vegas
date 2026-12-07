@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
-import { gameServerUrl } from "./src/lib/server.ts";
+import { gameServerUrl, supabaseOrigin } from "./src/lib/server.ts";
 
 /** One .env for the whole repository (see .env.example); Vite exposes only its VITE_ variables to the app. */
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -32,14 +32,16 @@ function devGallery(): Plugin {
  * server: Vercel's header policy (vercel.json) cannot know the exact host, so it allows *.onrender.com, and the
  * browser enforces both.
  */
-function gameServerCsp(server: string | null): Plugin {
+function gameServerCsp(server: string | null, supabase: string | null): Plugin {
   return {
     name: "vegas-game-server-csp",
     apply: "build",
     transformIndexHtml() {
       if (!server) return [];
       const ws = server.replace(/^http/, "ws");
-      return [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: `connect-src 'self' ${server} ${ws}` }, injectTo: "head-prepend" }];
+      // Sign-in (P3) talks to the Supabase project's Auth service, and to nothing else there.
+      const auth = supabase ? ` ${supabase}` : "";
+      return [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: `connect-src 'self' ${server} ${ws}${auth}` }, injectTo: "head-prepend" }];
     },
   };
 }
@@ -49,9 +51,10 @@ function gameServerCsp(server: string | null): Plugin {
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, ROOT, "VITE_");
   const server = command === "build" ? gameServerUrl(env.VITE_SERVER_URL, process.env.VERCEL_ENV) : null;
+  const supabase = command === "build" ? supabaseOrigin(env.VITE_SUPABASE_URL) : null;
   return {
     envDir: ROOT,
-    plugins: [react(), devGallery(), gameServerCsp(server)],
+    plugins: [react(), devGallery(), gameServerCsp(server, supabase)],
     server: {
       host: true,
       port: 5173,

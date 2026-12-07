@@ -11,7 +11,7 @@ Tags used in specs: `NEW` = needs new product or backend work. `DEFERRED` = desi
 | Host action "Mark away" | Players > row menu | P5 |
 | "Your-turn alert" preference (sound + tab title) | Settings > Preferences | P4 |
 | Verify shuffle. During the session the menu item and hand-log links read "Verifiable when the session ends" (disabled). After the session: "Verify a hand" on the results page opens the verify screen. Seeds revealed only to that session's players. Ships later with the provably fair shuffle | Menu, Hand log, Session ended, Verify | P1, P10, E7, E8 |
-| Every sign-in prompt (accounts come in a later phase) | Landing nav, Create table, Viewing console, Session ended, Settings note | E1, E2, S1, E7 |
+| Every sign-in prompt: built in P3 (2026-12-07; A1-A5 in `screens/`). Where sign-in is not set up they stay as drawn before (disabled "Sign in", plain guest lines) | Landing nav, Create table, Viewing console, Session ended | E1, E2, S1, E7 |
 
 ## Introduced by the design, accepted as NEW (2026-12-04)
 | Element | Where | Screens |
@@ -33,7 +33,6 @@ Tags used in specs: `NEW` = needs new product or backend work. `DEFERRED` = desi
 | Element | Where | Screens |
 |---|---|---|
 | Download hands | Hand log footer | P10 |
-| All sign-in prompts (also listed as NEW above) | see above | E1, E2, S1, E7 |
 
 ## Already built (not new)
 - Game presets, saved in the host's browser.

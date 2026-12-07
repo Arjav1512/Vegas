@@ -43,3 +43,18 @@ export function gameServerUrl(raw: string | undefined, vercelEnv: string | undef
   if (u.origin !== value) throw new Error("VITE_SERVER_URL must be an origin only (scheme and host, no path).");
   return u.origin;
 }
+
+/** Checks VITE_SUPABASE_URL when building: the project's https origin (http only for a local Supabase), or null. */
+export function supabaseOrigin(raw: string | undefined): string | null {
+  const value = raw?.trim().replace(/\/+$/, "") ?? "";
+  if (!value) return null;
+  let u: URL;
+  try {
+    u = new URL(value);
+  } catch {
+    throw new Error("VITE_SUPABASE_URL is not a URL.");
+  }
+  const local = u.hostname === "localhost" || u.hostname === "127.0.0.1";
+  if (u.origin !== value || !(u.protocol === "https:" || (local && u.protocol === "http:"))) throw new Error("VITE_SUPABASE_URL must be the project's https URL (no path).");
+  return u.origin;
+}
