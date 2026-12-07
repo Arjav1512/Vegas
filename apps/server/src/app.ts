@@ -209,7 +209,8 @@ export function createApp(deps: AppDeps): App {
         return sendError(res, 503, "UNAVAILABLE", "The table server is restarting. Try again in a moment.");
       }
       if (req.method === "GET" && path === "/api/health") {
-        sendJson(res, 200, { ok: true, engineVersion: ENGINE_VERSION, protocolVersion: PROTOCOL_VERSION });
+        // `accounts`: only signed-in accounts can create tables here (the web app shows "Sign in to host").
+        sendJson(res, 200, { ok: true, engineVersion: ENGINE_VERSION, protocolVersion: PROTOCOL_VERSION, accounts: verifier !== null });
         return;
       }
       // A player request: a starting server asks the old one to hand over, then waits for its tables.

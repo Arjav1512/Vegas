@@ -3,6 +3,7 @@
 // menu,toast,banner,notice-card,seat-request}.md.
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Button, Chip, IconButton, Kbd, Segmented, Spinner, cx, type SegmentOption } from "./controls";
+import { useKeyboardInset } from "../lib/keyboard";
 import { Icon, type IconName } from "./Icon";
 import { Avatar } from "./table";
 import "./panels.css";
@@ -205,17 +206,22 @@ export interface SheetProps extends PanelShellProps {
   readonly top?: number | undefined;
   /** A confirmation (End session): announced as an alert dialog and focused itself, like the desktop alert Dialog. */
   readonly alert?: boolean | undefined;
+  /** The keyboard's height, for fixtures; measured from the visual viewport otherwise (lib/keyboard.ts). */
+  readonly keyboardInset?: number | undefined;
 }
 
-export function Sheet({ title, sub, onClose, tabs, footer, children, contained, variant = "full", top, className, alert }: SheetProps) {
+export function Sheet({ title, sub, onClose, tabs, footer, children, contained, variant = "full", top, className, alert, keyboardInset }: SheetProps) {
   const ref = useModal(!contained, onClose, variant === "full" || alert ? "panel" : "field");
+  const measured = useKeyboardInset();
+  // Dialog sheets sit above the on-screen keyboard, so their footer actions stay visible while a field is focused.
+  const kb = variant === "dialog" ? (keyboardInset ?? measured) : 0;
   return (
     <div className={cx("c-overlay", contained && "is-contained")}>
       <div className="c-scrim c-scrim--medium" onClick={onClose} aria-hidden="true" />
       <div
         ref={ref}
-        className={cx("c-sheet", `c-sheet--${variant}`, className)}
-        style={{ top: top ?? (variant === "full" ? 44 : variant === "tray" ? 590 : 360) }}
+        className={cx("c-sheet", `c-sheet--${variant}`, kb > 0 && "is-keyboard", className)}
+        style={kb > 0 ? { bottom: kb } : { top: top ?? (variant === "full" ? 44 : variant === "tray" ? 590 : 360) }}
         role={alert ? "alertdialog" : "dialog"}
         aria-modal={!contained || undefined}
         aria-label={title}

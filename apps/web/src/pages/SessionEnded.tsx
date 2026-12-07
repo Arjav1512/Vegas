@@ -4,6 +4,7 @@
 // (Standings / Settle up / Verify) with CSV and New table at the bottom.
 import type { LedgerView, TableView } from "@vegas/protocol";
 import { useState } from "react";
+import { useKeepSession, type LinkSend } from "../account/KeepSession";
 import { biggestPot, csvFileName, formatDuration, ledgerCsv, sessionEnd, sessionStart, settleSummary } from "../game/ledger";
 import { copyText } from "../lib/clipboard";
 import { navigate } from "../lib/router";
@@ -15,7 +16,7 @@ import { saveNewTableSeed } from "./CreateTable";
 import { EntryHeader } from "./EntryHeader";
 import "./entry.css";
 
-type Send = (msg: { type: "MARK_PAID"; from: string; to: string; amount: number; paid: boolean }) => Promise<unknown>;
+type Send = ((msg: { type: "MARK_PAID"; from: string; to: string; amount: number; paid: boolean }) => Promise<unknown>) & LinkSend;
 type Tab = "standings" | "settle" | "verify";
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -33,6 +34,8 @@ export function SessionEnded({ view, ledger, send, initialTab }: { view: TableVi
   const narrow = useNarrow();
   const [tab, setTab] = useState<Tab>(initialTab ?? "standings");
   const [copied, setCopied] = useState(false);
+  const [kept, setKept] = useState<{ ok: boolean; message: string } | null>(null);
+  const keepSession = useKeepSession({ tableName: view.name, send, phone: narrow, onResult: (r) => setKept(r.ok ? { ok: true, message: "Saved to your account." } : { ok: false, message: r.message }) });
   const you = view.you.alias;
   const start = sessionStart(ledger);
   const end = sessionEnd(ledger);
@@ -94,8 +97,25 @@ export function SessionEnded({ view, ledger, send, initialTab }: { view: TableVi
       </Button>
     </div>
   );
-  // Accounts come later (DEFERRED): the design's "Sign in to keep this session in your history" link is left out.
-  const guest = <p className="t-ended__guest">You played as a guest.</p>;
+  // E7's guest line: where sign-in is set up, "Sign in to keep this session in your history" (A1, then A4). The result
+  // replaces the line itself (this page has no toast slot): "Saved to your account." or the refusal.
+  const guest = view.you.account && !kept ? null : (
+    <p className="t-ended__guest" role={kept ? "status" : undefined}>
+      {kept ? (
+        kept.message
+      ) : keepSession.start ? (
+        <>
+          You played as a guest.{" "}
+          <button type="button" className="c-link" onClick={keepSession.start}>
+            Sign in
+          </button>{" "}
+          to keep this session in your history.
+        </>
+      ) : (
+        "You played as a guest."
+      )}
+    </p>
+  );
 
   return (
     <div className="t-entry">
@@ -187,6 +207,7 @@ export function SessionEnded({ view, ledger, send, initialTab }: { view: TableVi
           </>
         )}
       </main>
+      {keepSession.dialog}
     </div>
   );
 }

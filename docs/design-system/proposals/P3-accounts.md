@@ -1,6 +1,16 @@
 # Proposal: sign-in and accounts screens (P3)
 
-**Status: PROPOSED, waiting for the owner's approval. Do not build.**
+**Status: APPROVED by the owner 2026-12-07, with six changes, and built.** The specs now live in `screens/`:
+`A1SignIn.md`, `A2SignedIn.md`, `A3CreateSignedOut.md`, `A4KeepSession.md`, `A5Saved.md`. The images in `P3-accounts/`
+are screenshots of the built screens (A1-desktop is the original mockup). The owner's changes:
+1. Signed in, E2's note says "Hosting as <email>" instead of "Playing as a guest".
+2. A4 uses the full title "Keep this session on your account?" on phone too.
+3. The header "Sign in" is as readable as other secondary header actions (`text2`).
+4. After a failed sign-in, focus moves to the password with its contents selected.
+5. Sheet actions stay visible above the on-screen keyboard (`A1-phone-keyboard.png`).
+6. A5's toast appears in E3's toast slot, never over the action buttons.
+
+The proposal as first written follows, for the record.
 
 The mockups beside this file are rendered from the real Counter components (Dialog, Sheet, Field, Button, Menu,
 Avatar, Toast) over existing screens. Nothing new is invented: every element is an existing component used

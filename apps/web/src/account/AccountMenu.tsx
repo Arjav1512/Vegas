@@ -1,0 +1,55 @@
+// A2 · The signed-in header (docs/design-system/screens/A2SignedIn.md): the account's Avatar, initials from the
+// email, in a ghost button labelled "Account"; its Menu shows "Signed in", the email and Sign out.
+import { useEffect, useRef, useState } from "react";
+import { Menu } from "../ui/panels";
+import { Avatar } from "../ui/table";
+import { avatarName, signOut } from "./auth";
+import "./account.css";
+
+export function AccountMenu({ email }: { email: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  return (
+    <span className="t-account" ref={ref}>
+      <button type="button" className="c-btn c-btn--ghost c-btn--default t-account__button" aria-label="Account" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <span className="c-btn__content">
+          <Avatar name={avatarName(email)} size={34} badge={false} />
+        </span>
+      </button>
+      {open && (
+        <div className="t-account__menu">
+          <Menu
+            label="Account"
+            head={{ name: "Signed in", sub: email }}
+            items={[
+              {
+                id: "signout",
+                label: "Sign out",
+                icon: "door",
+                onSelect: () => {
+                  setOpen(false);
+                  void signOut();
+                },
+              },
+            ]}
+          />
+        </div>
+      )}
+    </span>
+  );
+}

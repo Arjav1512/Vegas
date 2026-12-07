@@ -4,10 +4,11 @@ How sign-in works in Vegas, what the game server checks, the database change, an
 Decisions: RQ-82 (email and password, sign-up closed, the owner creates accounts), RQ-83 (only accounts host),
 RQ-7 (a guest can move the current session to an account), RQ-85 (deleting an account anonymizes). ADR 0005.
 
-**Status:**
-- Built: the server side (token checks, hosting rule, account seats, linking) and the database migration.
-- Waiting for approval: the sign-in screens (`design-system/proposals/P3-accounts.md`). The web app doesn't sign in
-  yet.
+**Status:** built (P3, waiting for the owner's review).
+- Server: token checks, the hosting rule, account seats and linking, and the database migration.
+- Web app: the sign-in screens A1–A5 as approved on 2026-12-07 (`design-system/screens/A1SignIn.md` to
+  `A5Saved.md`).
+- Tested end to end against a fake Supabase Auth (`apps/web/e2e/accounts.spec.ts`).
 
 ## 1. How it works
 
@@ -115,11 +116,16 @@ the two public values in step 5 go anywhere: your local `.env`, and later Vercel
    ```
    VITE_SUPABASE_URL=<Project URL from step 5>
    VITE_SUPABASE_PUBLISHABLE_KEY=<sb_publishable_… from step 5>
-   SUPABASE_URL=
+   SUPABASE_URL=<the same Project URL>
    ```
-   Leave `SUPABASE_URL` (the server's copy) **empty until the sign-in screens are built**. Setting it turns accounts
-   on in your local server, and you couldn't host without a way to sign in. I'll say when to fill it in, with the
-   same Project URL.
+   - `SUPABASE_URL` is the server's copy: with it, your local server checks tokens and only signed-in accounts host.
+     Leave it empty to keep hosting as a guest locally.
+   - Restart `pnpm dev` after changing `.env`.
+   - Then open http://localhost:5173: **Sign in** in the header signs in with the accounts from step 6.
+
+8. **Vercel** (when you deploy): **Settings** → **Environment Variables** → add `VITE_SUPABASE_URL` and
+   `VITE_SUPABASE_PUBLISHABLE_KEY` (the same public values), all environments. **Render**'s `SUPABASE_URL` is asked
+   for when you apply the Blueprint (`docs/deployment.md` §5 C).
 
 ## 4. Known limits (pilot)
 

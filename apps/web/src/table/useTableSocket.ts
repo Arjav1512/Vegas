@@ -3,7 +3,8 @@ import { CHAT_KEEP, LOG_KEEP, mergeFeed } from "../game/feed";
 import { play } from "../lib/sound";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { messageFor } from "../lib/copy";
-import { randomId } from "../lib/session";
+import { randomId, saveSeatToken } from "../lib/session";
+import { accessToken } from "../account/auth";
 import { wsUrl } from "../lib/server";
 
 export type SocketStatus = "connecting" | "open" | "reconnecting" | "denied" | "removed";
@@ -27,7 +28,8 @@ export interface Notice {
   readonly text: string;
 }
 
-export function useTableSocket(tableId: string, guestToken: string) {
+/** `guestToken`: this tab's seat token, or null for a signed-in account opening its seat by its access token. */
+export function useTableSocket(tableId: string, guestToken: string | null) {
   const [view, setView] = useState<TableView | null>(null);
   const [status, setStatus] = useState<SocketStatus>("connecting");
   // E3: errors (rejections, failures) become persistent error toasts; server notices hide after a few seconds.
@@ -45,6 +47,8 @@ export function useTableSocket(tableId: string, guestToken: string) {
   /** Reconnect now instead of waiting for the back-off (the Reconnecting banner's Retry, S8). */
   const retryNow = useRef<() => void>(() => undefined);
 
+  /** The seat token in use; replaced when the server sends a new one (SEAT_TOKEN, after linking an account). */
+  const seatRef = useRef(guestToken);
   useEffect(() => {
     let stopped = false;
     let attempt = 0;
@@ -58,14 +62,26 @@ export function useTableSocket(tableId: string, guestToken: string) {
       wsRef.current = ws;
       ws.onopen = () => {
         attempt = 0;
-        ws.send(JSON.stringify({ type: "HELLO", tableId, guestToken } satisfies ClientMessage));
-        sendRaw({ type: "PING", t: Date.now() });
+        // A signed-in account also sends its access token: it reopens the account's seat from any device.
+        void accessToken().then((token) => {
+          if (ws.readyState !== WebSocket.OPEN) return;
+          const seat = seatRef.current;
+          ws.send(JSON.stringify({ type: "HELLO", tableId, ...(seat ? { guestToken: seat } : {}), ...(token ? { accessToken: token } : {}) } satisfies ClientMessage));
+          sendRaw({ type: "PING", t: Date.now() });
+        });
       };
       ws.onmessage = (e: MessageEvent<string>) => {
         const msg = JSON.parse(e.data) as ServerMessage;
         switch (msg.type) {
           case "WELCOME":
             setStatus("open");
+            break;
+          case "SEAT_TOKEN":
+            // Linking an account revoked the guest token; this tab keeps its seat with the new one (RQ-7).
+            if (msg.tableId === tableId) {
+              seatRef.current = msg.guestToken;
+              saveSeatToken(tableId, msg.guestToken);
+            }
             break;
           case "SNAPSHOT":
             setView(msg.table);

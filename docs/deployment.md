@@ -28,7 +28,7 @@ if one is missing or wrong. The log names the variable, never its value.
 | Render | `SUPABASE_URL` | No | `https://<project-ref>.supabase.co`: sign-in tokens are checked against this project's published keys; only signed-in accounts create tables (`docs/accounts.md`) |
 | Render | `PORT` | No | Set by Render (10000) |
 | Vercel (Production only) | `VITE_SERVER_URL` | No (public) | The Render URL, for example `https://vegas-server.onrender.com`. The production build fails without it |
-| Vercel (all environments) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | No (public) | Sign-in (P3, once the screens are built): the project URL and its publishable key, never the secret key |
+| Vercel (all environments) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | No (public) | Sign-in (P3): the project URL and its publishable key, never the secret key. The CSP allows `*.supabase.co`; each build's meta policy names the exact project |
 | Vercel (all environments) | `ENABLE_EXPERIMENTAL_COREPACK` | No | `1`: Vercel then uses the exact pnpm version from `package.json` |
 
 Never give a secret a `VITE_` name: Vite builds every `VITE_` value into the public web bundle. The Vercel build
