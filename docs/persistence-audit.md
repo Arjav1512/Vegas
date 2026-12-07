@@ -561,6 +561,9 @@ which step and what you saw. P2 (deployment) starts only after that.
 
 ## 8. Status
 
+**P3 (accounts):** in progress, see `docs/accounts.md`. The server side and the migration are built; the sign-in
+screens are proposed (`docs/design-system/proposals/P3-accounts.md`) and wait for the owner's approval.
+
 **P2 (deployment readiness):** see `docs/deployment.md`. It covers settings, cross-origin, waking up, one writer
 during a deploy (a third migration, `vegas.server_lease`), the Render and Vercel config, and the owner's setup and
 smoke test. Two changes from the plan in §3:

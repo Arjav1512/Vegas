@@ -154,6 +154,9 @@ interface Participant {
   /** Empty until the player requests a seat (Q5: the nickname is asked in the seat popover). */
   nickname: string;
   readonly isHost: boolean;
+  /** The seat belongs to a signed-in account (from the start, or linked mid-session, RQ-7). The account id itself
+   * lives only in the registry and the participants row, never in events or snapshots (RQ-85 anonymization). */
+  account: boolean;
   /** Co-host: every host power except ending the session and appointing co-hosts (HOST-007, RQ-47). */
   isCohost: boolean;
   muted: boolean;
@@ -299,12 +302,13 @@ export class Table {
 
   // ------------------------------------------------------------ participants and connections
 
-  addParticipant(nickname: string, isHost: boolean): string {
+  addParticipant(nickname: string, isHost: boolean, account = false): string {
     const alias = newId("sp");
     this.participants.set(alias, {
       alias,
       nickname,
       isHost,
+      account,
       isCohost: false,
       muted: false,
       removed: false,
@@ -387,6 +391,20 @@ export class Table {
     if (p.intents.size > MAX_REMEMBERED_INTENTS) p.intents.delete(p.intents.keys().next().value!);
     if (outcome.ok && this.seq === seqBefore) this.broadcast();
     return reply;
+  }
+
+  /**
+   * A guest signed in and confirmed (RQ-7, security.md §4.4): from now on this session's seat, buy-ins, ledger rows
+   * and hands belong to the account. Recorded as GUEST_LINKED_ACCOUNT (the alias only), so the log still explains it.
+   */
+  linkAccount(alias: string): Outcome {
+    const p = this.participants.get(alias);
+    if (!p || p.removed) return { ok: false, code: "UNAUTHENTICATED", message: "Unknown player." };
+    if (p.account) return { ok: false, code: "ALREADY_LINKED", message: "This seat already belongs to an account." };
+    p.account = true;
+    this.record(this.sessionStream, [{ type: "GUEST_LINKED_ACCOUNT", visibility: "PUBLIC", payload: { alias } }]);
+    this.broadcast();
+    return { ok: true };
   }
 
   private dispatch(p: Participant, msg: IntentMessage): Outcome {
@@ -1524,7 +1542,7 @@ export class Table {
     this.reactionSeq = state.counters.reactionSeq;
     const now = this.deps.clock.now();
     for (const p of state.participants) {
-      this.participants.set(p.alias, { ...p, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, chatTokens: CHAT_BURST, chatRefilledAt: now, lastReactionAt: Number.NEGATIVE_INFINITY, sockets: new Set(), intents: new Map() });
+      this.participants.set(p.alias, { ...p, account: p.account ?? false, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, chatTokens: CHAT_BURST, chatRefilledAt: now, lastReactionAt: Number.NEGATIVE_INFINITY, sockets: new Set(), intents: new Map() });
     }
     Object.assign(this.ledger, rebuildLedger(this.deps.log, this.id));
     this.ledgerDirty = true;
@@ -1618,6 +1636,7 @@ export class Table {
         alias: p.alias,
         nickname: p.nickname,
         isHost: p.isHost,
+        account: p.account,
         seat: p.seat,
         pendingChips: p.pendingChips,
         chipRequest: p.chipRequest,

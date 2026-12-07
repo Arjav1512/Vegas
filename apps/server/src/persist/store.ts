@@ -12,6 +12,8 @@ export interface TableRow {
   readonly settings: Readonly<Record<string, unknown>>;
   /** ISO time the table was created. */
   readonly createdAt: string;
+  /** The signed-in account that created it (RQ-83); null in local development without accounts. */
+  readonly hostAccountId?: string | null;
 }
 
 export interface InviteRow {
@@ -24,9 +26,16 @@ export interface InviteRow {
 export interface ParticipantRow {
   readonly tableId: string;
   readonly alias: string;
-  /** SHA-256 of the guest token, never the token. */
+  /** SHA-256 of the seat token, never the token. Replaced when a guest links an account (the old one is revoked). */
   readonly guestTokenHash: string | null;
   readonly isHost: boolean;
+  /** The account this seat belongs to; null for a guest. */
+  readonly accountId?: string | null;
+}
+
+/** A Supabase Auth account seen by the game server (vegas.accounts; deleting the user anonymizes, RQ-85). */
+export interface AccountRow {
+  readonly id: string;
 }
 
 export interface SnapshotRow {
@@ -38,6 +47,8 @@ export interface SnapshotRow {
 
 /** One table's changes, written in one transaction, in the order they were queued. */
 export interface Batch {
+  /** Accounts first: participants and tables refer to them. */
+  readonly accounts?: readonly AccountRow[];
   readonly table?: TableRow;
   readonly invites?: readonly InviteRow[];
   readonly participants?: readonly ParticipantRow[];
@@ -94,7 +105,8 @@ export class MemoryStore implements Store {
     if (!t) throw new Error(`table ${tableId} written before it exists`);
     this.tables.set(tableId, t);
     for (const i of b.invites ?? []) t.invites.set(i.tokenHash, i);
-    for (const p of b.participants ?? []) if (!t.participants.has(p.alias)) t.participants.set(p.alias, p);
+    // A participant row is written again when its seat token or account changes (linking, RQ-7).
+    for (const p of b.participants ?? []) t.participants.set(p.alias, { ...t.participants.get(p.alias), ...p });
     for (const e of b.events ?? []) {
       const k = `${e.streamId}#${e.seq}`;
       if (!t.events.has(k)) t.events.set(k, structuredClone(e));

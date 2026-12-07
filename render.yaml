@@ -44,3 +44,5 @@ services:
         sync: false
       - key: ALLOWED_ORIGINS # the Vercel production URL, for example https://vegas.vercel.app
         sync: false
+      - key: SUPABASE_URL # the Supabase project URL (public), for checking sign-in tokens
+        sync: false

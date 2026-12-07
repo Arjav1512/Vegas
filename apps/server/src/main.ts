@@ -1,5 +1,6 @@
 /** Production entry point. Always uses the platform CSPRNG; there is no way to inject a test RNG here (security.md §5.9). */
 import { createApp } from "./app";
+import { supabaseVerifier } from "./auth";
 import { loadConfig } from "./config";
 import { lanAddresses } from "./net";
 import { connect, EventKeyMismatchError } from "./persist/postgres";
@@ -22,6 +23,8 @@ const common = {
   limits,
   allowedOrigins: config.allowedOrigins,
   trustProxy: config.trustProxy,
+  // Accounts (RQ-82, RQ-83): tokens are checked against the Supabase project's public signing keys.
+  verifier: config.supabaseUrl ? supabaseVerifier(config.supabaseUrl) : null,
   ...(config.e2eBetweenHandsSec ? { betweenHandsSec: config.e2eBetweenHandsSec } : {}),
 };
 
@@ -32,6 +35,8 @@ function fatal(err: unknown): never {
   console.error(`[vegas] could not load stored tables: ${reason}`);
   process.exit(1);
 }
+
+console.log(config.supabaseUrl ? "[vegas] accounts: on (Supabase Auth); only signed-in accounts can create tables" : "[vegas] accounts: off (set SUPABASE_URL to turn them on); guests can create tables");
 
 let shutdown: () => Promise<void>;
 
