@@ -98,13 +98,17 @@ test("a guest moves the session to an account, which then gets the seat back on 
 });
 
 test("the lifetime ledger: a session's result and settle-up, a partial payment and a reversal from /ledger (P4)", async ({ browser }) => {
-  // Maya hosts and Ben joins, both signed in, so the session goes into both lifetime ledgers.
+  // Maya hosts and Ben joins, both signed in, so the session goes into both lifetime ledgers. With accounts of this
+  // run's own, so no other run's sessions are in them.
+  const run = `${Date.now().toString(36)}${test.info().workerIndex}${test.info().repeatEachIndex}`;
+  const MAYA = `maya-${run}@walk.example.com`;
+  const BEN = `ben-${run}@walk.example.com`;
   const maya = await newPlayer(browser, "Maya", undefined, { baseURL: BASE });
   await maya.page.goto("/new");
   await maya.page.getByLabel("Table name").fill("Ledger night");
   await maya.page.getByLabel("Your name").fill("Maya");
   await maya.page.getByRole("button", { name: "Sign in to host" }).click();
-  await signIn(maya.page, "maya@example.com", "maya-test-password");
+  await signIn(maya.page, MAYA, "walk-test-password");
   await maya.page.getByRole("button", { name: "Create table", exact: true }).click();
   await expect(maya.page).toHaveURL(/\/t\/tbl_/);
   await requestSeat(maya, 1);
@@ -113,7 +117,7 @@ test("the lifetime ledger: a session's result and settle-up, a partial payment a
   const ben = await newPlayer(browser, "Ben", undefined, { baseURL: BASE });
   await ben.page.goto("/");
   await ben.page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await signIn(ben.page, "ben@example.com", "ben-test-password");
+  await signIn(ben.page, BEN, "walk-test-password");
   await ben.page.goto(invite!);
   await expect(ben.page).toHaveURL(/\/t\/tbl_/);
   await requestSeat(ben, 2);
@@ -172,9 +176,79 @@ test("the lifetime ledger: a session's result and settle-up, a partial payment a
   const benPhone = await newPlayer(browser, "Ben", { width: 390, height: 844 }, { baseURL: BASE });
   await benPhone.page.goto("/");
   await benPhone.page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await signIn(benPhone.page, "ben@example.com", "ben-test-password");
+  await signIn(benPhone.page, BEN, "walk-test-password");
   await benPhone.page.goto("/ledger");
   await benPhone.page.getByRole("tab", { name: "Settle up" }).click();
   await benPhone.page.getByRole("button", { name: /^Payments: / }).click();
   await expect(benPhone.page.getByRole("dialog")).toContainText("Maya reversed the payment of");
+});
+
+test("changing the password from the account menu (A6), on desktop and on a phone", async ({ browser }) => {
+  const email = `pw-${Date.now().toString(36)}${test.info().workerIndex}${test.info().repeatEachIndex}@walk.example.com`;
+  for (const [frame, viewport] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+    const old = frame === "desktop" ? "walk-test-password" : "a-new-password-1";
+    const next = frame === "desktop" ? "a-new-password-1" : "a-new-password-2";
+    const maya = await newPlayer(browser, "Maya", viewport, { baseURL: BASE });
+    const { page } = maya;
+    await page.goto("/");
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await signIn(page, email, old);
+    await page.getByRole("button", { name: "Account" }).click();
+    await page.getByRole("menuitem", { name: "Change password" }).click();
+    const dialog = page.getByRole("dialog", { name: "Change password" });
+    const current = dialog.getByLabel("Current password");
+    await expect(current).toBeFocused();
+    const submit = dialog.getByRole("button", { name: "Change password" });
+
+    // Too short, then not matching: the action stays off.
+    await current.fill("wrong-password");
+    await dialog.getByLabel("New password", { exact: true }).fill("short");
+    await dialog.getByLabel("Confirm new password").fill("short");
+    await expect(dialog.getByText("At least 10 characters.")).toBeVisible();
+    await expect(submit).toBeDisabled();
+    await dialog.getByLabel("New password", { exact: true }).fill(next);
+    await dialog.getByLabel("Confirm new password").fill(`${next.slice(0, -1)}x`);
+    await expect(dialog.getByText("The new passwords don't match.")).toBeVisible();
+    await expect(submit).toBeDisabled();
+    await dialog.getByLabel("Confirm new password").fill(next);
+    await expect(submit).toBeEnabled();
+
+    // A wrong current password: refused, focus back on it with its contents selected.
+    await submit.click();
+    await expect(dialog.getByText("That's not your current password. Try again.")).toBeVisible();
+    await expect(current).toBeFocused();
+    expect(await current.evaluate((el: HTMLInputElement) => [el.selectionStart, el.selectionEnd])).toEqual([0, "wrong-password".length]);
+
+    // The same password as now: refused on the new password.
+    await current.fill(old);
+    await dialog.getByLabel("New password", { exact: true }).fill(old);
+    await dialog.getByLabel("Confirm new password").fill(old);
+    await submit.click();
+    await expect(dialog.getByText("That's your current password. Choose a new one.")).toBeVisible();
+
+    // Done.
+    await dialog.getByLabel("New password", { exact: true }).fill(next);
+    await dialog.getByLabel("Confirm new password").fill(next);
+    await submit.click();
+    const done = page.getByRole("dialog", { name: "Password changed" });
+    await expect(done).toContainText("Use your new password the next time you sign in.");
+    await expect(done.getByRole("button", { name: "Done" })).toBeFocused();
+    await done.getByRole("button", { name: "Done" }).click();
+    await expect(done).toBeHidden();
+
+    // The old password no longer signs in; the new one does.
+    await page.getByRole("button", { name: "Account" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
+    const signInDialog = page.getByRole("dialog", { name: "Sign in" });
+    await signInDialog.getByLabel("Email").fill(email);
+    await signInDialog.getByLabel("Password").fill(old);
+    await signInDialog.getByRole("button", { name: "Sign in" }).click();
+    await expect(signInDialog.getByText("That email and password don't match. Try again.")).toBeVisible();
+    await signInDialog.getByLabel("Password").fill(next);
+    await signInDialog.getByRole("button", { name: "Sign in" }).click();
+    await expect(signInDialog).toBeHidden();
+    await expect(page.getByRole("button", { name: "Account" })).toBeVisible();
+    await maya.context.close();
+  }
 });

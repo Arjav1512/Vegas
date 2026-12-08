@@ -44,6 +44,17 @@ RQ-7 (a guest can move the current session to an account), RQ-85 (deleting an ac
   2. The guest token is revoked, and the tab gets a new seat token (`SEAT_TOKEN`).
   3. The session log records `GUEST_LINKED_ACCOUNT` with the alias only.
   4. Only this session moves; nothing from other sessions is touched.
+- **Changing the password (A6, 2026-12-09):** Account menu → **Change password**: the current password, a new one of
+  at least 10 characters, and the same again. No email is involved. The web app (`apps/web/src/account/auth.ts`):
+  1. checks the current password by signing in with it (Supabase's update needs only the session, so this is
+     what proves the person at the keyboard knows it, and it makes the session recent for Supabase's "secure
+     password change");
+  2. updates it with `updateUser({ password, current_password })`. Supabase refuses the same password again
+     (`same_password`) and anything under its own minimum (`weak_password`);
+  3. signs out the account's other devices (`signOut({ scope: "others" })`); this browser stays signed in.
+
+  The game server isn't involved: it only checks access tokens, which keep working until they expire (at most an
+  hour, as after sign-out).
 - **No account ids in events or snapshots.** The link lives only in `vegas.participants.account_id`. When the owner
   deletes a user in Supabase, the account row goes and every seat that pointed at it becomes a pseudonym again
   (RQ-85). Nothing in the append-only log needs changing.
@@ -87,7 +98,8 @@ the two public values in step 5 go anywhere: your local `.env`, and later Vercel
 1. **Close sign-up:** **Authentication** → **Sign In / Providers** → **User Signups** → turn **Allow new users to sign
    up** off. Make sure **Allow anonymous sign-ins** is off. Click **Save changes**.
 2. **Email and password, no confirmation:** same page → **Email** (under Auth Providers) → **Enable Email provider**
-   on, **Confirm email** off. Optional: set **Minimum password length** to 10. **Save**.
+   on, **Confirm email** off. Set **Minimum password length** to 10, the same as Change password asks (A6).
+   **Save**.
 3. **Asymmetric signing keys** (the game server refuses the legacy shared secret):
    - Open **Project Settings** → **JWT Keys**.
    - If the **Current key** is ECC (P-256) or RSA, nothing to do.
@@ -132,6 +144,6 @@ the two public values in step 5 go anywhere: your local `.env`, and later Vercel
 - **Sign-out:** the server checks tokens locally and doesn't ask Supabase each time, so a token stays usable until
   it expires, at most one hour after sign-out. To cut someone off at once, delete or ban the user in Supabase. Their
   seats become pseudonyms, and they can't sign in again.
-- **Passwords:** there's no password-reset email until custom SMTP (Resend) is set up. The owner resets passwords in
-  the dashboard.
+- **Passwords:** players change their own (A6), but there's no "forgot password" email until custom SMTP (Resend)
+  is set up. The owner resets a forgotten password in the dashboard.
 - **Names:** accounts have no display name in P3. The nickname is still chosen per table.

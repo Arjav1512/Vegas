@@ -23,6 +23,7 @@ import { StackEditor } from "../table/counter/EditStack";
 import { frameSize, type Frame } from "../game/seating";
 import { LEDGER_NOW, NOW, SCREENS, lifetimeFixture, sessionEndedFixture, sessionEndedGuestFixture } from "./fixtures";
 import { LifetimeLedger } from "../ledger/LifetimeLedger";
+import { ChangePasswordDialog } from "../account/ChangePasswordDialog";
 import { SignInDialog } from "../account/SignInDialog";
 import { KeepSessionDialog } from "../account/KeepSession";
 import type { SettleActions } from "../ledger/PaymentDialogs";
@@ -71,7 +72,20 @@ const PAGES: Record<string, () => React.ReactElement> = {
     </>
   ),
   A2AccountMenu: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" menuOpen />,
+  // A6 · Change password (2026-12-09): filled in and ready, the two refusals people meet most, and done.
+  A6ChangePassword: () => changePassword({ current: "old-password", next: "new-password-2026", confirm: "new-password-2026" }),
+  A6ChangePasswordMismatch: () => changePassword({ current: "old-password", next: "new-password-2026", confirm: "new-password-2025" }),
+  A6ChangePasswordError: () => changePassword({ current: "wrong-password", next: "new-password-2026", confirm: "new-password-2026", error: "current" }),
+  A6PasswordChanged: () => changePassword({ done: true }),
 };
+function changePassword(initial: NonNullable<Parameters<typeof ChangePasswordDialog>[0]["initial"]>) {
+  return (
+    <>
+      <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" />
+      <ChangePasswordDialog email="maya@example.com" phone={frame === "phone"} onClose={noop} initial={initial} />
+    </>
+  );
+}
 const page = PAGES[name];
 const { w, h } = frameSize(frame);
 // The waiting room shows the invite link the host saved when creating the table.
