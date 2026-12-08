@@ -88,6 +88,22 @@ Migration `20261209120000_vegas_ledger.sql`:
   - a reversal that doesn't exactly cancel one earlier payment (not a reversal) of the same settlement.
 
   This holds even if the server had a bug. An advisory lock serializes payments to one settlement.
+- **The payment check relies on the default isolation level, READ COMMITTED** (Postgres's and Supabase's default;
+  the game server never changes it). The trigger takes the settlement's lock, then sums the payments in a new
+  statement, which under READ COMMITTED sees every payment committed while it waited. Under REPEATABLE READ or
+  SERIALIZABLE the transaction keeps the snapshot from before the wait, so two payments arriving together could
+  both pass: checked against Postgres 17, two concurrent payments of 30 against 40 owed were both recorded (60).
+- **So the check refuses any other isolation level** (migration `20261210120000_vegas_payment_isolation.sql`,
+  owner 2026-12-08). A payment written under REPEATABLE READ or SERIALIZABLE fails with SQLSTATE 25000 and
+  "settlement payments must be written at READ COMMITTED, not REPEATABLE READ", instead of risking an overpayment.
+  Tested in `persist-postgres.test.ts`.
+- **Payments at the same moment** (tested):
+  - two players at the table: the table handles one intent at a time, so one is recorded and the other is told
+    "This is already paid in full." (`apps/server/test/settlements.test.ts`);
+  - two transactions as the game server: the second waits for the first's lock, then is refused
+    (`persist-postgres.test.ts`);
+  - two lifetime-ledger payments to a session no longer loaded: one lands, the other is reported as a rejected
+    payment (`persist-postgres.test.ts`).
 - **RLS on, with the same policies as the other tables:**
   - `server_ro` and `server_in` for `vegas_server`;
   - `backup_read` for `vegas_backup`;
@@ -107,7 +123,8 @@ After merging, confirm it in the SQL Editor:
 ```sql
 select
   (select count(*) from supabase_migrations.schema_migrations
-     where version in ('20261206120000', '20261206130000', '20261207120000', '20261208120000', '20261209120000')) as migrations_applied,
+     where version in ('20261206120000', '20261206130000', '20261207120000', '20261208120000', '20261209120000',
+                       '20261210120000'))                                                     as migrations_applied,
   (select count(*) from pg_tables where schemaname = 'vegas')                                 as vegas_tables,
   (select count(*) from pg_tables where schemaname = 'vegas' and rowsecurity)                 as tables_with_rls,
   (select count(*) from pg_policies where schemaname = 'vegas')                               as policies,
@@ -118,5 +135,15 @@ select
     or has_schema_privilege('service_role', 'vegas', 'usage')                                 as api_roles_can_see_vegas;
 ```
 
-Expected: **5**, **10**, **10**, **25**, **9**, **false**.
+Expected: **6**, **10**, **10**, **25**, **9**, **false** (with `20261210120000`, the isolation guard; it changes
+only the payment check's function, so the other counts stay as after `20261209120000`).
+
+To confirm the guard itself is in place:
+
+```sql
+select position('READ COMMITTED' in prosrc) > 0 as isolation_guard
+from pg_proc where proname = 'settlement_payment_check';
+```
+
+Expected: **true**.
 - **9 triggers:** the events table's 2, plus 2 on each new table, plus the payment check.

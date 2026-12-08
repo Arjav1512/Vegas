@@ -134,6 +134,20 @@ describe("recording payments (L3) and reversing them (L5)", () => {
     expect(rebuilt(srv, s.tableId)).toEqual(s.host.ledger);
   });
 
+  it("two payments sent at the same moment that together would overpay: exactly one is recorded", async () => {
+    const srv = await boot();
+    const s = await endedSession(srv);
+    const t = list(s.host).find((x) => x.amount >= 2)!;
+    const payer = s.all.find((c) => c.latest!.you.alias === t.from)!;
+    const payee = s.all.find((c) => c.latest!.you.alias === t.to)!;
+    // Both send the whole amount without waiting for each other: the table takes one, refuses the other.
+    const replies = await Promise.all([payer.intent({ type: "RECORD_PAYMENT", settlementId: t.id!, amount: t.amount }), payee.intent({ type: "RECORD_PAYMENT", settlementId: t.id!, amount: t.amount })]);
+    expect(replies.map((r) => r.type).sort()).toEqual(["ACK", "REJECT"]);
+    expect(replies.find((r) => r.type === "REJECT")).toMatchObject({ code: "NO_CHANGE", message: "This is already paid in full." });
+    await srv.app.registry.settled(s.tableId);
+    expect([...srv.store.tables.get(s.tableId)!.payments.values()].map((r) => r.amount)).toEqual([t.amount]);
+  });
+
   it("a reversal is a new entry that cancels one payment; both stay, it happens once, and a reversal can't be reversed", async () => {
     const srv = await boot();
     const s = await endedSession(srv);

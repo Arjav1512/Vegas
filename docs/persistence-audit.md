@@ -138,7 +138,10 @@ Restart recovery: load open tables, invites and participants at startup; rebuild
 2. A sign-up screen (new UI: needs design-system specs first), with a CAPTCHA.
 3. Per-account limits (tables created, invites, payment actions) and the account-level abuse flags and disable switch
    from security.md §4.2; `SignupPolicy` switches from the allowlist to open.
-4. A privacy policy, linked from sign-up and sign-in.
+4. A privacy policy, linked from sign-up and sign-in. It must say that `vegas.session_results` keeps each player's
+   table nickname permanently (append-only, P4), like the event log: deleting an account removes the link to the
+   person (RQ-85), but the nickname stays in that session's results and events until a whole session is purged
+   (OQ-4).
 
 ## 4. Owner decisions (2026-12-06)
 

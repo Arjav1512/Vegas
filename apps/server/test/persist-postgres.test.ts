@@ -12,6 +12,7 @@ import type { StoredEvent } from "../src/eventlog";
 import type { LoadedTable } from "../src/persist/store";
 import { LeaseLostError, PgLease } from "../src/persist/lease";
 import { PostgresStore } from "../src/persist/postgres";
+import { PaymentRejectedError } from "../src/persist/store";
 import { startDurable } from "../src/persist/writer";
 import { actorReady, allUntil, createTable, joinTable, sit, startServer, sync, TestClient } from "./helpers";
 
@@ -217,6 +218,95 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     await admin`delete from vegas.accounts where id = ${raj}`;
     expect((await store.accountLedger(maya, now)).settlements.find((x) => x.id === "stl_pgmayaraj")!.to).toEqual({ nickname: "Raj", you: false, guest: true });
     expect((await store.accountLedger(raj, now)).sessions).toEqual([]);
+  });
+
+  it("two payments to one settlement at the same moment that together would overpay: the database lets only one in", async () => {
+    const id = "tbl_pgrace01";
+    const end = "2026-12-06T22:00:00.000Z";
+    await store.write(id, {
+      table: { id, name: "Race", config: {}, settings: {}, createdAt: "2026-12-06T20:00:00.000Z" },
+      participants: [
+        { tableId: id, alias: "sp_ra", guestTokenHash: "b1".repeat(32), isHost: true, accountId: null },
+        { tableId: id, alias: "sp_rb", guestTokenHash: "b2".repeat(32), isHost: false, accountId: null },
+      ],
+      snapshot: { handNumber: 0, sessionSeq: 1, state: {} },
+      events: [ev(`${id}:session`, 1, "SESSION_STARTED", "PUBLIC", {})],
+      endedAt: end,
+      settlements: [{ id: "stl_pgrace001", fromAlias: "sp_ra", toAlias: "sp_rb", amount: 40, createdAt: end }],
+    });
+    const insert = (tx: postgres.TransactionSql, pid: string) =>
+      tx`insert into vegas.settlement_payments (id, settlement_id, table_id, amount, reverses, recorded_by, recorded_at)
+         values (${pid}, 'stl_pgrace001', ${id}, 30, null, 'sp_ra', now())`;
+    // Two connections as the game server, at the default isolation level (READ COMMITTED). The first inserts and
+    // holds its transaction open; the second's insert starts meanwhile and waits on the settlement's lock. Once the
+    // first commits, the second sees its 30 chips and is refused: 30 + 30 would pass the 40 owed.
+    const a = postgres(serverUrl, { max: 1, onnotice: () => {} });
+    const b = postgres(serverUrl, { max: 1, onnotice: () => {} });
+    try {
+      let inserted!: () => void;
+      const firstIn = new Promise<void>((resolve) => (inserted = resolve));
+      let release!: () => void;
+      const hold = new Promise<void>((resolve) => (release = resolve));
+      const first = a.begin(async (tx) => {
+        await insert(tx, "pay_pgrace0001");
+        inserted();
+        await hold;
+      });
+      await firstIn;
+      const second = b.begin((tx) => insert(tx, "pay_pgrace0002"));
+      // The second is waiting on the lock, not refused yet: it can only decide once the first has committed.
+      const early = await Promise.race([second.then(() => "done", () => "done"), new Promise((r) => setTimeout(() => r("waiting"), 300))]);
+      expect(early).toBe("waiting");
+      release();
+      const [one, two] = await Promise.allSettled([first, second]);
+      expect(one.status).toBe("fulfilled");
+      expect(two).toMatchObject({ status: "rejected", reason: { code: "P0001" } });
+      const rows = await admin<{ id: string; amount: number }[]>`select id, amount from vegas.settlement_payments where settlement_id = 'stl_pgrace001'`;
+      expect(rows).toEqual([{ id: "pay_pgrace0001", amount: 30 }]);
+
+      // The same through the store's append for sessions no longer loaded (the lifetime ledger): one of two lands.
+      const append = (pid: string) =>
+        store.appendPayment(id, { event: { type: "SETTLEMENT_PAYMENT_RECORDED", payload: { paymentId: pid, settlementId: "stl_pgrace001", amount: 10, by: "sp_rb", byNickname: "B" } }, row: { id: pid, settlementId: "stl_pgrace001", amount: 10, reverses: null, recordedBy: "sp_rb", recordedAt: "2026-12-07T10:00:00.000Z" } }, "2026-12-07T10:00:00.000Z");
+      const both = await Promise.allSettled([append("pay_pgrace0003"), append("pay_pgrace0004")]);
+      expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+      expect(both.find((r) => r.status === "rejected")).toMatchObject({ reason: expect.any(PaymentRejectedError) });
+      const [sum] = await admin<{ total: number }[]>`select sum(amount)::int as total from vegas.settlement_payments where settlement_id = 'stl_pgrace001'`;
+      expect(sum!.total).toBe(40);
+    } finally {
+      await a.end({ timeout: 2 });
+      await b.end({ timeout: 2 });
+    }
+  });
+
+  it("the payment check refuses to run outside READ COMMITTED (20261210120000), so a race can never overpay", async () => {
+    const id = "tbl_pgiso001";
+    const end = "2026-12-06T22:00:00.000Z";
+    await store.write(id, {
+      table: { id, name: "Isolation", config: {}, settings: {}, createdAt: "2026-12-06T20:00:00.000Z" },
+      participants: [
+        { tableId: id, alias: "sp_ia", guestTokenHash: "c1".repeat(32), isHost: true, accountId: null },
+        { tableId: id, alias: "sp_ib", guestTokenHash: "c2".repeat(32), isHost: false, accountId: null },
+      ],
+      snapshot: { handNumber: 0, sessionSeq: 1, state: {} },
+      events: [ev(`${id}:session`, 1, "SESSION_STARTED", "PUBLIC", {})],
+      endedAt: end,
+      settlements: [{ id: "stl_pgiso0001", fromAlias: "sp_ia", toAlias: "sp_ib", amount: 40, createdAt: end }],
+    });
+    const insert = (tx: postgres.TransactionSql, pid: string) =>
+      tx`insert into vegas.settlement_payments (id, settlement_id, table_id, amount, reverses, recorded_by, recorded_at)
+         values (${pid}, 'stl_pgiso0001', ${id}, 10, null, 'sp_ia', now())`;
+    // As the game server: REPEATABLE READ and SERIALIZABLE are refused (SQLSTATE 25000), with a message that says why.
+    await expect(server.begin("isolation level repeatable read", (tx) => insert(tx, "pay_pgiso0001"))).rejects.toMatchObject({ code: "25000", message: "settlement payments must be written at READ COMMITTED, not REPEATABLE READ" });
+    await expect(server.begin("isolation level serializable", (tx) => insert(tx, "pay_pgiso0002"))).rejects.toMatchObject({ code: "25000", message: "settlement payments must be written at READ COMMITTED, not SERIALIZABLE" });
+    // The default (READ COMMITTED), and saying so explicitly, both work.
+    await server.begin((tx) => insert(tx, "pay_pgiso0003"));
+    await server.begin("isolation level read committed", (tx) => insert(tx, "pay_pgiso0004"));
+    const rows = await admin<{ id: string }[]>`select id from vegas.settlement_payments where settlement_id = 'stl_pgiso0001' order by id`;
+    expect(rows.map((r) => r.id)).toEqual(["pay_pgiso0003", "pay_pgiso0004"]);
+    // The store's own writes run at the default: a payment through it still lands.
+    await store.write(id, { payments: [{ id: "pay_pgiso0005", settlementId: "stl_pgiso0001", amount: 10, reverses: null, recordedBy: "sp_ib", recordedAt: "2026-12-07T10:00:00.000Z" }] });
+    const [sum] = await admin<{ total: number }[]>`select sum(amount)::int as total from vegas.settlement_payments where settlement_id = 'stl_pgiso0001'`;
+    expect(sum!.total).toBe(30);
   });
 
   // pg_dump runs as vegas_backup with --enable-row-security: a table without a read policy for it is dumped with no
