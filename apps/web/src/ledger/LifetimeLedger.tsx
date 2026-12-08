@@ -42,7 +42,11 @@ export function LifetimeLedgerPage() {
         setLedger(await call());
         return null;
       } catch (e) {
-        return e instanceof ApiError ? (e.detail ?? e.message) : "Couldn't save that. Try again.";
+        if (!(e instanceof ApiError)) return "Couldn't save that. Try again.";
+        // A refusal usually means the ledger changed elsewhere (someone else recorded the same payment first): show
+        // what is true now behind the dialog, which keeps the server's sentence.
+        api.ledger().then(setLedger, () => undefined);
+        return e.detail ?? e.message;
       }
     };
     return { record: (id, amount) => run(() => api.recordPayment(id, amount)), reverse: (id) => run(() => api.reversePayment(id)) };
