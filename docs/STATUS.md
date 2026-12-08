@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-09, with PR #18 (WebSocket compression).
+**Last updated:** 2026-12-09, with PR #19 (L4's lone Close, the landing intro).
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -63,15 +63,15 @@ The owner's working agreement (2026-12-08):
   - the results page says the hands were shuffled by the server's secure random generator;
   - the README is updated;
   - the time bank is a documented exception (foundations §8.2).
+- **PR #19 (owner's answers, 2026-12-09):**
+  - L4 Payments with nothing left to record: Close, alone, spans the phone sheet's footer (`components/sheet.md`).
+  - The landing intro says what's true: "Play money, real friends. Create a table, send the link, deal. No
+    download. Friends join with just a link." (Hosting needs an account; joining doesn't.)
 - **The same words on both layouts (PR #15):** Edit buy-in, Shuffle seats, Run it twice / Run it once, Show both,
   ½ pot / ¾ pot, and H6 cards "A♥". The rule and its exceptions are in `docs/design-system/foundations.md` §8.
 
 ## In progress
-- Nothing open. Two questions for the owner:
-  - **L4 Payments on phones** shows a lone Close in the left column when there's nothing to record. Should it span
-    the footer like A6's Done (`components/sheet.md`)?
-  - **The landing lede** says "No download, and no account needed", but hosting needs an account since P3 (only
-    guests joining from a link need none). Keep it, or say "no account needed to join"?
+- Nothing open.
 
 ## Blocked
 - Nothing is blocked on code. The owner's dashboard steps (not blocking), in `docs/deploy-checklist.md` §4:
@@ -81,13 +81,12 @@ The owner's working agreement (2026-12-08):
   - the monthly Render billing check.
 
 ## Next step
-1. The owner answers the two questions above (L4's lone Close; the landing lede).
-2. The owner's dashboard steps, in `docs/deploy-checklist.md` §4:
+1. The owner's dashboard steps, in `docs/deploy-checklist.md` §4:
    - UptimeRobot HTTP(s) monitors (they check with HEAD);
    - Supabase minimum password length 10;
    - the two-device smoke test, if not done yet;
    - the monthly Render check.
-3. Then, by `docs/mvp-plan.md`: shuffle verification (Phase 2 tasks 2.6 and 3.5), or the next phase the owner picks.
+2. Then, by `docs/mvp-plan.md`: shuffle verification (Phase 2 tasks 2.6 and 3.5), or the next phase the owner picks.
 
 ## Later (planned, not started)
 - **Shuffle verification** (Phase 2 tasks 2.6 and 3.5): seed commits and reveals, and the verify page (E8).
