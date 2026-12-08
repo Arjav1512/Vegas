@@ -216,8 +216,10 @@ test("ledger walkthrough: two accounts and a guest, desktop and phone (P4)", asy
   await shot(samLedger, "ledger-signed-out");
 
   // ------------------------------------------------------------ two payments at once: only one may succeed
-  // Ben (from his lifetime ledger, over the API) and Sam (from the results page, over the table's socket) both try
-  // to pay the whole Ben → Sam at the same moment.
+  // Ben (from his lifetime ledger, over the API) and Sam (from the results page, over the table's socket) both pay
+  // the whole Ben → Sam while the other's payment is in flight. Two clicks can't be made truly simultaneous (the
+  // first one's live update would reach the other dialog and turn its Record off, as it should), so Ben's request
+  // is held on its way out until Sam's payment is recorded, then let through: the server must refuse it.
   await ben.page.goto("/ledger");
   await ben.page.getByRole("tab", { name: "Settle up" }).click();
   await ben.page.getByRole("button", { name: "Record payment: You to Sam (guest)" }).click();
@@ -226,10 +228,23 @@ test("ledger walkthrough: two accounts and a guest, desktop and phone (P4)", asy
   await samSettle.getByRole("button", { name: "Record payment: Ben to you" }).click();
   const samRace = sam.page.getByRole("dialog", { name: "Record a payment" });
   await expect(samRace.getByLabel("Chips paid")).toHaveValue(String(benOwesSam));
-  await Promise.all([benRace.getByRole("button", { name: "Record" }).click(), samRace.getByRole("button", { name: "Record" }).click()]);
-  await expect.poll(async () => (await benRace.isVisible()) !== (await samRace.isVisible()), { message: "exactly one of the two dialogs closes" }).toBe(true);
-  const loser = (await benRace.isVisible()) ? { p: ben, dialog: benRace } : { p: sam, dialog: samRace };
+  let release!: () => void;
+  const released = new Promise<void>((r) => (release = r));
+  let held!: () => void;
+  const inFlight = new Promise<void>((r) => (held = r));
+  await ben.page.route("**/api/v1/settlements/*/payments", async (route) => {
+    held();
+    await released;
+    await route.continue();
+  });
+  await benRace.getByRole("button", { name: "Record" }).click();
+  await inFlight; // Ben's payment has left the browser
+  await samRace.getByRole("button", { name: "Record" }).click();
+  await expect(samRace).toBeHidden(); // Sam's is recorded
+  release();
+  const loser = { p: ben, dialog: benRace };
   await expect(loser.dialog.getByText("This is already paid in full.")).toBeVisible();
+  await ben.page.unroute("**/api/v1/settlements/*/payments");
   // Behind the refusal, the loser's dialog shows the winner's payment.
   await expect(loser.dialog).toContainText(`Paid${benOwesSam}Left0`);
   await shot(loser.p, "simultaneous-refused");
