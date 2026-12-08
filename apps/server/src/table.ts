@@ -249,6 +249,10 @@ export class Table {
   private nextHandTimer: unknown = null;
   private nextHandAt: number | null = null;
   private seq = 0;
+  /** The seq of the last snapshot broadcast (tests wait for clients to reach it). */
+  get broadcastSeq(): number {
+    return this.seq;
+  }
   /** Cues for the next broadcast only (the change that is about to be shown). */
   private pendingCues: Cue[] = [];
   private reactionSeq = 0;
@@ -1817,6 +1821,13 @@ export class Table {
       this.deferredBroadcast = true;
       return;
     }
+    // The ledger goes first: a client holding snapshot N then also holds the ledger as of N. (Compressed messages
+    // are unpacked asynchronously, so two messages no longer land in the same tick; the order is what's kept.)
+    if (this.ledgerDirty) {
+      this.ledgerDirty = false;
+      const msg: ServerMessage = { type: "LEDGER", ledger: ledgerView(this.ledger) };
+      for (const p of this.participants.values()) for (const s of p.sockets) s.send(msg);
+    }
     this.seq += 1;
     const serverNow = this.deps.clock.now();
     for (const p of this.participants.values()) {
@@ -1825,11 +1836,6 @@ export class Table {
       for (const s of p.sockets) s.send({ type: "SNAPSHOT", seq: this.seq, serverNow, table });
     }
     this.pendingCues = [];
-    if (this.ledgerDirty) {
-      this.ledgerDirty = false;
-      const msg: ServerMessage = { type: "LEDGER", ledger: ledgerView(this.ledger) };
-      for (const p of this.participants.values()) for (const s of p.sockets) s.send(msg);
-    }
   }
 
   /**

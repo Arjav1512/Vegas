@@ -4,11 +4,12 @@
  *
  * A 9-player NLH 1/2 table plays 60 hands over real HTTP and WebSocket against the in-memory server, the players
  * acting at random (seeded) like a loose home game: some folds, calls and raises, some showdowns. Every byte the
- * server writes to each player's socket is counted (WebSocket frames included, TLS not), and the same message
- * stream is compressed the way permessage-deflate would (RFC 7692: one raw-deflate stream per connection, sync
- * flush per message, the trailing 00 00 ff ff dropped; the ws library's default 1 KiB threshold) to see what
- * compression would save. Time doesn't pass for real here (manual clock), so the per-hour figures add the server's
- * WebSocket pings (one every 30 s, 2 bytes) on top of the 60 hands.
+ * server writes to each player's socket is counted (WebSocket frames included, TLS not), with the server's real
+ * compression on (permessage-deflate without context takeover, docs/security.md §3.4; the ws client negotiates it
+ * as browsers do). For comparison, the same message stream is also compressed offline the two ways RFC 7692
+ * allows (one stream per connection, and each message alone) against its uncompressed size. Time doesn't pass for
+ * real here (manual clock), so the per-hour figures add the server's WebSocket pings (one every 30 s, 2 bytes) on
+ * top of the 60 hands.
  */
 import { constants, createDeflateRaw, deflateRawSync, type DeflateRaw } from "node:zlib";
 import { connect, type Socket } from "node:net";
@@ -129,12 +130,13 @@ async function main() {
   const ratio = avg(deflate.map((d) => d.total)) / avg(payload);
   console.log(JSON.stringify({ players: PLAYERS, hands: HANDS, actions, showdowns }, null, 0));
   console.log(`joining (HTTP not counted; socket from HELLO to seated and started): ${kb(avg(startWire))} KiB per player`);
-  console.log(`60 hands: ${kb(avg(played))} KiB per player on the wire (min ${kb(Math.min(...played))}, max ${kb(Math.max(...played))})`);
+  console.log(`60 hands: ${kb(avg(played))} KiB per player on the wire, compressed as the server sends it (min ${kb(Math.min(...played))}, max ${kb(Math.max(...played))})`);
   console.log(`per hand: ${kb(avg(played) / HANDS)} KiB per player; messages ${clients[0]!.frames.length} to the host in all`);
   console.log(`per player-hour: ${kb(perHour)} KiB = ${(perHour / 1024 / 1024).toFixed(2)} MiB (incl. pings)`);
-  console.log(`permessage-deflate: ${kb(avg(deflate.map((d) => d.total)))} KiB vs ${kb(avg(payload))} KiB of messages, ${(100 * (1 - ratio)).toFixed(0)}% smaller`);
+  console.log(`uncompressed, the same messages would be ${kb(avg(payload))} KiB per player`);
+  console.log(`offline, with context takeover: ${kb(avg(deflate.map((d) => d.total)))} KiB, ${(100 * (1 - ratio)).toFixed(0)}% smaller`);
   const aloneRatio = avg(deflate.map((d) => d.alone)) / avg(payload);
-  console.log(`  without context takeover: ${kb(avg(deflate.map((d) => d.alone)))} KiB, ${(100 * (1 - aloneRatio)).toFixed(0)}% smaller`);
+  console.log(`offline, without context takeover (what the server does): ${kb(avg(deflate.map((d) => d.alone)))} KiB, ${(100 * (1 - aloneRatio)).toFixed(0)}% smaller`);
   console.log(`biggest message: ${kb(Math.max(...clients[0]!.frames.map((f) => JSON.stringify(f).length)))} KiB; snapshots ${clients[0]!.frames.filter((f) => f.type === "SNAPSHOT").length} of ${clients[0]!.frames.length} messages`);
   // A landing-page visit: the page itself comes from Vercel; the only request to this server is one health check
   // (Landing.tsx wakes a sleeping server). Counted on the wire, response headers included.

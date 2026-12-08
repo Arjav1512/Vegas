@@ -40,48 +40,44 @@ is still refused; a non-browser client can set any header it likes anyway.
 Render's free plan includes **5 GB of outbound bandwidth a month** for the workspace. Without a payment method on
 file, going over suspends free services until the next month.
 
-**How it was measured:** `pnpm --filter @vegas/server exec tsx test/bandwidth.measure.ts`. A 9-player NLH 1/2
+**How it is measured:** `pnpm --filter @vegas/server exec tsx test/bandwidth.measure.ts`. A 9-player NLH 1/2
 table plays 60 hands (about an hour of play) over real HTTP and WebSocket against the local in-memory server. The
 players act at random, loose and passive: 1,118 actions, 31 showdowns. The script counts every byte the server
 writes to each socket, WebSocket framing included. TLS adds about 1% more (some 22 bytes on each of about 1,400
 messages).
 
-| What | Server outbound |
-|---|---|
-| Per player, joining (first snapshot to seated) | about 98 KiB |
-| Per player, per hand | about 116 KiB |
-| **Per player-hour** (60 hands, plus a 2-byte ping every 30 s) | **about 6.8 MiB** |
-| A full 9-player table, per hour | about 61 MiB |
-| Landing-page visit | 291 bytes (one `/api/health`); the page itself (about 345 KiB on a first visit, cached afterwards) comes from Vercel, not Render |
+Since PR #18 the server compresses WebSocket messages over 1 KiB, each message on its own (permessage-deflate
+without context takeover; why: `docs/security.md` §3.4).
 
-**What fits in 5 GB a month:** about **750 player-hours**. That's about 80 hours of a full 9-player table, or
-about 27 three-hour, 9-player sessions a month (6 or 7 a week). A weekly home game uses a small part of it.
+| What | Server outbound, compressed (today) | Uncompressed (before PR #18) |
+|---|---|---|
+| Per player, joining (first snapshot to seated) | about 31 KiB | about 98 KiB |
+| Per player, per hand | about 28 KiB | about 116 KiB |
+| **Per player-hour** (60 hands, plus a 2-byte ping every 30 s) | **about 1.7 MiB** | about 6.8 MiB |
+| A full 9-player table, per hour | about 15 MiB | about 61 MiB |
+| Landing-page visit | 272 bytes (one `/api/health`, uncompressed); the page itself (about 345 KiB on a first visit, cached afterwards) comes from Vercel, not Render | |
+
+**What fits in 5 GB a month:** about **3,000 player-hours** (it was about 750 uncompressed). That's about 330 hours
+of a full 9-player table, or about 110 three-hour, 9-player sessions a month. A weekly home game uses a small part
+of it.
 
 Almost all of it is table snapshots: 1,205 of the host's 1,439 messages. Each is the whole table as that player
-sees it, about 5 KiB for 9 players (the largest 15 KiB), sent to every player after every action.
+sees it, about 5 KiB for 9 players before compression (the largest 15 KiB), sent after every action.
 
-### Proposal: WebSocket compression (permessage-deflate)
+### Compression options (decided)
 
 | | Per player-hour | Player-hours in 5 GB |
 |---|---|---|
-| Today, uncompressed | 6.8 MiB | about 750 |
-| Compressed, each message on its own (no context takeover) | 1.7 MiB (−76%) | about 3,000 |
-| Compressed, one stream per connection (context takeover) | 0.22 MiB (−97%) | about 23,000 |
+| Uncompressed | 6.8 MiB | about 750 |
+| **Each message on its own (no context takeover): on since PR #18** | 1.7 MiB (−75%) | about 3,000 |
+| One stream per connection (context takeover): not used | 0.22 MiB (−97%) | about 23,000 |
 
+- **Decision (owner, 2026-12-09):** on, without context takeover. A shared compression window would let earlier
+  messages, including text other players chose, act as a dictionary for the size of later ones that carry your
+  hole cards (CRIME/BREACH). Compressing each message alone rules that out. `docs/security.md` §3.4 has the rules
+  that keep it so.
 - **Cost:** one option in the server's `WebSocketServer` (the `ws` library supports it; every browser negotiates
-  it), with no client change and no new dependency. It costs some CPU and about 50–300 KiB of memory per
-  connection, depending on settings: small for a few tables on the free instance's 512 MB.
-- **The catch (security):** compression makes a message's size depend on its content. A snapshot carries your hole
-  cards, plus text other players chose (nicknames, and chat if it shares the stream). In theory, someone who can
-  see the encrypted traffic of your connection *and* inject chosen text into it could learn something from the
-  sizes (the CRIME/BREACH family). Context takeover makes that easier, because earlier messages become the
-  dictionary.
-- **Decision (owner, 2026-12-09): A**, on without context takeover, in its own PR (#17).
-- **Recommendation:** turn it on **without context takeover** (`serverNoContextTakeover` and
-  `clientNoContextTakeover`) and only for messages over 1 KiB. That keeps 76% of the saving (about 4× the
-  capacity) and makes size guessing across messages impossible. Within one snapshot the only chosen text is the
-  nicknames, which can't be changed during a hand. It touches `docs/security.md` (hidden information), so it waits
-  for the owner's decision. At today's usage it isn't urgent.
+  it), with no client change and no new dependency. It adds a little CPU per message over 1 KiB.
 
 ## 4. After launch (the owner's routine)
 

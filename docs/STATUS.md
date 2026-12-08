@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-09, with PR #16 (launch checks, ledger walkthrough, Change password).
+**Last updated:** 2026-12-09, with PR #18 (WebSocket compression).
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -45,21 +45,27 @@ The owner's working agreement (2026-12-08):
     `docs/ledger.md`.
 - **Text checks (PR #14):** `apps/web/e2e/labels.spec.ts` pins the key labels on every snapshot screen; L1–L5 got
   visual snapshots.
+- **Launch (PR #16, 2026-12-09):** the read-only production checks pass, and `HEAD /api/health` answers 200 for
+  UptimeRobot. Also in #16:
+  - a fix for phone tables, which showed no header (no Menu);
+  - the ledger walkthrough as a permanent e2e test;
+  - Change password (A6), which signs out other devices;
+  - the bandwidth measurement and the Render billing guard;
+  - `docs/deploy-checklist.md`.
+- **WebSocket compression (PR #18):** permessage-deflate without context takeover (`docs/security.md` §3.4). About
+  1.7 MiB per player-hour, so about 3,000 player-hours in Render's free 5 GB. The test helper `sync()` now waits for
+  the snapshot the server actually broadcast, and the server sends the ledger before the snapshot. That fixed
+  flaky server tests at their cause, one of which already failed on `main` (1 run in 15).
 - **The same words on both layouts (PR #15):** Edit buy-in, Shuffle seats, Run it twice / Run it once, Show both,
   ½ pot / ¾ pot, and H6 cards "A♥". The rule and its exceptions are in `docs/design-system/foundations.md` §8.
 
 ## In progress
-- **PR #16, launch checks:** the owner approved the frames and answered decisions 1–4 (2026-12-09). Final changes:
-  - Done is full width on phones;
-  - `HEAD /api/health` answers 200 (UptimeRobot checks with HEAD);
-  - the A2 and A6 visual baselines.
-
-  Merge once CI is green.
-- **PR #17, WebSocket compression** (decision 4 A): permessage-deflate without context takeover, with a note in
-  `docs/security.md`. After #16.
-- **PR #18, honest fairness wording:** the owner's answers 1A 2A 3A 4A 5A 6-1, no veto on 7–10.
+- **PR #17, honest fairness wording** (owner's answers 1A 2A 3A 4A 5A 6-1, no veto on 7–10): open, merged once CI
+  is green.
 - **Open question for the owner:** L4 Payments on phones shows a lone Close in the left column when there's
   nothing to record. Should it span the footer like A6's Done (`components/sheet.md`)?
+- **Open question for the owner:** the landing lede says "No download, and no account needed", but hosting needs
+  an account since P3 (only guests joining from a link need none). Keep it, or say "no account needed to join"?
 
 ## Blocked
 - Nothing is blocked on code. The owner's dashboard steps (not blocking), in `docs/deploy-checklist.md` §4:
@@ -69,11 +75,10 @@ The owner's working agreement (2026-12-08):
   - the monthly Render billing check.
 
 ## Next step
-1. **PR #16:** apply the owner's answers (decisions 1–4). If the frames are approved and CI is green, merge it
-   (merge commit). Compression, if chosen, goes in a small follow-up PR with a note in `docs/security.md`.
-2. **Fairness wording:** apply the answers from its review pack: the wording in the web app, the specs, the README
-   and the text checks; the time-bank exception or shortening. One PR, merged when CI is green.
-3. Update this file after each.
+1. Merge PR #17 (fairness wording) once both CI runs are green, then update this file.
+2. Answer the two open questions above (L4's lone Close; the landing lede's "no account needed").
+3. The owner's dashboard steps: `docs/deploy-checklist.md` §4 (UptimeRobot with HEAD monitors, Supabase minimum
+   password length 10, the monthly Render check).
 
 ## Later (planned, not started)
 - **Shuffle verification** (Phase 2 tasks 2.6 and 3.5): seed commits and reveals, and the verify page (E8).

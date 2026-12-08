@@ -81,6 +81,13 @@ const READY_WAIT_MS = 25_000;
 const HELLO_TIMEOUT_MS = 10_000;
 const HEARTBEAT_MS = 30_000;
 const WS_MESSAGES_PER_SECOND = 20;
+/**
+ * WebSocket compression (permessage-deflate, RFC 7692; owner, 2026-12-09; docs/security.md §3.4). Each message is
+ * compressed on its own (no context takeover, both ways), so no message's size depends on what came before it; that
+ * keeps size-guessing attacks across messages out (CRIME/BREACH). Messages under 1 KiB go uncompressed. Snapshots
+ * are about 5 KiB each and shrink by about three quarters (docs/deploy-checklist.md §3).
+ */
+export const WS_COMPRESSION = { serverNoContextTakeover: true, clientNoContextTakeover: true, threshold: 1024 } as const;
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   const data = JSON.stringify(body);
@@ -340,7 +347,7 @@ export function createApp(deps: AppDeps): App {
     }
   });
 
-  const wss = new WebSocketServer({ noServer: true, maxPayload: LIMITS.frameBytes });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: LIMITS.frameBytes, perMessageDeflate: WS_COMPRESSION });
   server.on("upgrade", (req, socket, head) => {
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
     if (path !== "/ws") {

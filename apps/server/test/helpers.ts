@@ -55,7 +55,18 @@ export async function startServer(
   const app = createApp({ rng, clock: time, timers: time, log, retryDelayMs: () => 1, ...opts.deps, ...(opts.store ? { store: opts.store } : {}), ...(opts.restore ? { restore: opts.restore } : {}) });
   await new Promise<void>((r) => app.server.listen(0, "127.0.0.1", r));
   const port = (app.server.address() as AddressInfo).port;
-  return { app, time, log, port, base: `http://127.0.0.1:${port}`, close: () => app.close() };
+  running.add(app);
+  return {
+    app,
+    time,
+    log,
+    port,
+    base: `http://127.0.0.1:${port}`,
+    close: () => {
+      running.delete(app);
+      return app.close();
+    },
+  };
 }
 
 export const TABLE: CreateTableRequest = {
@@ -230,11 +241,20 @@ export async function allUntil(clients: TestClient[], pred: (t: TableView) => bo
   await Promise.all(clients.map((c) => c.until(() => c.latest !== null && pred(c.latest), label)));
 }
 
-/** Waits until every client has received the most recent snapshot any of them has seen. */
+/** The servers the tests started, so sync() can ask a table what it last broadcast. */
+const running = new Set<App>();
+
+/**
+ * Waits until every open client has the table's latest snapshot, as the server last broadcast it (and with it the
+ * ledger, which the server sends first). Not "the newest any client has seen": under load, or while compressed
+ * messages are unpacked, none of them may have it yet.
+ */
 export async function sync(clients: TestClient[]): Promise<void> {
   await new Promise((r) => setTimeout(r, 5));
-  const target = Math.max(...clients.map((c) => c.latestSeq));
-  await Promise.all(clients.map((c) => c.until(() => c.latestSeq >= target, `seq ${target}`)));
+  const tableId = clients.find((c) => c.latest)?.latest?.tableId;
+  const server = tableId ? Math.max(0, ...[...running].map((a) => a.registry.table(tableId)?.broadcastSeq ?? 0)) : 0;
+  const target = Math.max(server, ...clients.map((c) => c.latestSeq));
+  await Promise.all(clients.filter((c) => !c.closed).map((c) => c.until(() => c.latestSeq >= target, `seq ${target}`)));
 }
 
 /** The client whose turn it is, once its own snapshot (with legal actions) has arrived. */

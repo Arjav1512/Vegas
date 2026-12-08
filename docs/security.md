@@ -69,6 +69,21 @@
 ### 3.3 Spectators
 Not in v1 `[C]` RQ-14. A connected user without a seat receives `viewFor(state, NONE)`: public information only.
 
+### 3.4 WebSocket compression `[C]` (owner, 2026-12-09)
+- The game server compresses WebSocket messages with permessage-deflate (RFC 7692), **without context takeover in
+  either direction**, and only messages over 1 KiB (`WS_COMPRESSION` in `apps/server/src/app.ts`). It saves about
+  three quarters of the outbound traffic (`docs/deploy-checklist.md` §3).
+- **Why no context takeover:** compression makes a message's size depend on its content. A snapshot carries the
+  viewer's hole cards next to text other players chose. With a shared compression window, earlier messages
+  (including another player's chosen text) would become the dictionary for later ones. Then someone who can watch
+  the encrypted sizes of a victim's connection and inject text could learn about hidden cards by guessing
+  (CRIME/BREACH). Compressing each message on its own leaves only text inside the same message to guess against.
+- **What stays inside one message:** nicknames (chosen when taking a seat, and not changeable during a hand) and
+  table settings. Chat goes in its own messages (`CHAT`), never in a snapshot. Keep it that way: never put
+  free-text that a player can change quickly into a message that also carries hidden cards.
+- Clients that don't offer compression get plain messages. A change to these settings (context takeover, a lower
+  threshold, chat in snapshots) needs the owner's review.
+
 ---
 
 ## 4. Identity: Guests and Accounts

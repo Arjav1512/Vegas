@@ -50,7 +50,9 @@ describe("seat requests (host approval)", () => {
     expect(ben.latest!.seats[2]!.player).toMatchObject({ nickname: "Ben", stack: 250 });
     expect(await host.intent({ type: "ANSWER_SEAT_REQUEST", alias: catAlias, accept: false })).toMatchObject({ type: "ACK" });
     await cat.until(() => cat.frames.some((f) => f.type === "NOTICE" && f.text.includes("declined")), "rejection notice");
-    expect(cat.latest!.you.request).toBeNull();
+    // The notice goes out before the snapshot that clears the request; with compression the client unpacks the
+    // (larger) snapshot a moment later, so wait for it rather than expecting it with the notice.
+    await cat.until(() => cat.latest!.you.request === null, "request cleared");
     expect(await ben.intent({ type: "ANSWER_SEAT_REQUEST", alias: catAlias, accept: true })).toMatchObject({ type: "REJECT", code: "NOT_HOST" });
   });
 
