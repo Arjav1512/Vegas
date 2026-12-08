@@ -7,6 +7,7 @@
 ## Behaviour and states
 
 - Stat tiles, balanced check, per-player buy-in / stack / net. Download CSV, Settle up.
+- Phone (owner, 2026-12-08): the footer says **Download CSV** like every other screen (Taste findings 13, 15), so the two buttons share the width, 175 each, instead of the reference's 128 "CSV" + 222 "Settle up".
 
 ## Base layout
 
@@ -61,5 +62,5 @@ _Ledger, Players · phone_
 | seat-plate | Nina, 188, seated | 10 | 274 | 80 | 72 |
 | seat-plate | Ollie, 87, seated | 300 | 274 | 80 | 72 |
 | console |  | 8 | 490 | 374 | 330 |
-| button:secondary | CSV | 16 | 771 | 128 | 52 |
-| button:primary | Settle up | 152 | 771 | 222 | 52 |
+| button:secondary | Download CSV | 16 | 771 | 175 | 52 |
+| button:primary | Settle up | 199 | 771 | 175 | 52 |

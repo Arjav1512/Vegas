@@ -88,6 +88,19 @@ Migration `20261209120000_vegas_ledger.sql`:
   - a reversal that doesn't exactly cancel one earlier payment (not a reversal) of the same settlement.
 
   This holds even if the server had a bug. An advisory lock serializes payments to one settlement.
+- **The payment check relies on the default isolation level, READ COMMITTED** (Postgres's and Supabase's default;
+  the game server never changes it). The trigger takes the settlement's lock, then sums the payments in a new
+  statement, which under READ COMMITTED sees every payment committed while it waited. Under REPEATABLE READ or
+  SERIALIZABLE the transaction keeps the snapshot from before the wait, so two payments arriving together could
+  both pass: checked against Postgres 17, two concurrent payments of 30 against 40 owed were both recorded (60).
+  Any future code that writes payments must keep READ COMMITTED.
+- **Payments at the same moment** (tested):
+  - two players at the table: the table handles one intent at a time, so one is recorded and the other is told
+    "This is already paid in full." (`apps/server/test/settlements.test.ts`);
+  - two transactions as the game server: the second waits for the first's lock, then is refused
+    (`persist-postgres.test.ts`);
+  - two lifetime-ledger payments to a session no longer loaded: one lands, the other is reported as a rejected
+    payment (`persist-postgres.test.ts`).
 - **RLS on, with the same policies as the other tables:**
   - `server_ro` and `server_in` for `vegas_server`;
   - `backup_read` for `vegas_backup`;
