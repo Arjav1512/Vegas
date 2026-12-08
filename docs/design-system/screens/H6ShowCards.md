@@ -10,6 +10,8 @@
 
 ## Base layout
 
+> The same words on both layouts (foundations.md §8, owner 2026-12-08): the phone frame's shortened label below now uses the desktop wording, which fits at 390 px.
+
 Table screens use the stage geometry in `foundations.md` §3.3 (desktop) and §3.4 (phone): header, rail/felt/front edge, pot, board, seat positions, console columns and action slots. Components are specified in `components/`. The tables below list every element in this frame with its exact box (x, y, width, height in frame px, top-left origin).
 
 ## Desktop · 1440x900 · `H6ShowCardsDesktop`
@@ -67,5 +69,5 @@ _Show cards · phone_
 | group | Show cards | 25 | 687 | 342 | 52 |
 | button:secondary | A ♥ | 25 | 687 | 109 | 52 |
 | button:secondary | K ♣ | 142 | 687 | 109 | 52 |
-| button:primary | Both | 258 | 687 | 109 | 52 |
+| button:primary | Show both | 258 | 687 | 109 | 52 |
 | button:ghost | Muck · 0:05 | 25 | 749 | 342 | 44 |

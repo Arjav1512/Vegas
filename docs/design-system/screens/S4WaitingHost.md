@@ -11,6 +11,8 @@
 
 ## Base layout
 
+> The same words on both layouts (foundations.md §8, owner 2026-12-08): the phone frame's shortened label below now uses the desktop wording, which fits at 390 px.
+
 Table screens use the stage geometry in `foundations.md` §3.3 (desktop) and §3.4 (phone): header, rail/felt/front edge, pot, board, seat positions, console columns and action slots. Components are specified in `components/`. The tables below list every element in this frame with its exact box (x, y, width, height in frame px, top-left origin).
 
 ## Desktop · 1440x900 · `S4WaitingHostDesktop`
@@ -60,5 +62,5 @@ _Waiting room, host · phone_
 | console |  | 8 | 490 | 374 | 330 |
 | button:secondary | Copy invite link | 321 | 575 | 46 | 44 |
 | button:primary | Start game | 25 | 635 | 342 | 64 |
-| button:secondary | Shuffle | 25 | 711 | 167 | 48 |
+| button:secondary | Shuffle seats | 25 | 711 | 167 | 48 |
 | button:secondary | Settings | 200 | 711 | 167 | 48 |

@@ -11,6 +11,8 @@
 
 ## Base layout
 
+> The same words on both layouts (foundations.md §8, owner 2026-12-08): the phone frame's shortened label below now uses the desktop wording, which fits at 390 px.
+
 Table screens use the stage geometry in `foundations.md` §3.3 (desktop) and §3.4 (phone): header, rail/felt/front edge, pot, board, seat positions, console columns and action slots. Components are specified in `components/`. The tables below list every element in this frame with its exact box (x, y, width, height in frame px, top-left origin).
 
 ## Desktop · 1440x900 · `H3RunItTwiceVoteDesktop`
@@ -62,5 +64,5 @@ _Run it twice vote · phone_
 | console |  | 8 | 490 | 374 | 330 |
 | hand | Your cards | 21 | 505 | 134 | 90 |
 | group | Run it twice vote | 25 | 697 | 342 | 60 |
-| button:secondary | Once | 25 | 697 | 167 | 60 |
-| button:primary | Twice | 200 | 697 | 167 | 60 |
+| button:secondary | Run it once | 25 | 697 | 167 | 60 |
+| button:primary | Run it twice | 200 | 697 | 167 | 60 |
