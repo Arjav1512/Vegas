@@ -1,7 +1,7 @@
 # A6ChangePassword · Change password
 
 **When:** Account menu (A2) → **Change password**, on entry pages and the lifetime ledger. Requested by the owner
-2026-12-09; frames waiting for the owner's approval (review pack of 2026-12-09).
+2026-12-09; frames approved by the owner 2026-12-09 (Done full width on phones, other devices signed out).
 
 **Dev screens:** `A6ChangePassword`, `A6ChangePasswordMismatch`, `A6ChangePasswordError`, `A6PasswordChanged`
 (desktop and phone).
@@ -29,8 +29,7 @@
 - **Done:** the same dialog becomes "Password changed", body (A4's text style) "Use your new password the next time
   you sign in. Your other devices are signed out.", one primary **Done** (focused). Other devices are signed out;
   this one stays signed in.
-- `// SPEC-GAP:` a dialog Sheet's footer is two equal columns, and no screen had a single action: on phones Done
-  keeps the primary's (right) column.
+- On phones the single Done spans the sheet's footer (`components/sheet.md`, owner 2026-12-09).
 
 ## Accessibility
 

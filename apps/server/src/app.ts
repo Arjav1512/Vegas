@@ -84,7 +84,8 @@ const WS_MESSAGES_PER_SECOND = 20;
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   const data = JSON.stringify(body);
-  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" });
+  // content-length is sent for HEAD too (Node then sends no body): a HEAD answer carries the same headers as GET.
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "content-length": Buffer.byteLength(data), "cache-control": "no-store", "x-content-type-options": "nosniff" });
   res.end(data);
 }
 
@@ -257,7 +258,9 @@ export function createApp(deps: AppDeps): App {
         res.setHeader("retry-after", "2");
         return sendError(res, 503, "UNAVAILABLE", "The table server is restarting. Try again in a moment.");
       }
-      if (req.method === "GET" && path === "/api/health") {
+      // HEAD as well as GET: uptime monitors (UptimeRobot's free plan) check with HEAD. The other GET routes are not
+      // for monitors: the invite preview needs a secret token and the ledger a sign-in.
+      if ((req.method === "GET" || req.method === "HEAD") && path === "/api/health") {
         // `accounts`: only signed-in accounts can create tables here (the web app shows "Sign in to host").
         sendJson(res, 200, { ok: true, engineVersion: ENGINE_VERSION, protocolVersion: PROTOCOL_VERSION, accounts: verifier !== null });
         return;

@@ -24,7 +24,7 @@ checks only read. Last run 2026-12-09: **all pass**.
 
 | # | Check | How | Result |
 |---|---|---|---|
-| 1 | Health | `curl -i https://vegas-server-taaa.onrender.com/api/health` | 200, `{"ok":true,"engineVersion":"0.4.0","protocolVersion":1,"accounts":true}` |
+| 1 | Health | `curl -i https://vegas-server-taaa.onrender.com/api/health`, and `curl -I` (HEAD) | 200, `{"ok":true,"engineVersion":"0.4.0","protocolVersion":1,"accounts":true}`; HEAD: 200, the same headers, no body (from PR #16; it answered 404 before) |
 | 2 | Security headers | `curl -I https://vegas-web-pi.vercel.app/` | CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, `no-referrer`, COOP, Permissions-Policy all present |
 | 3 | CSP `connect-src` | The header allows `*.onrender.com` and `*.supabase.co`; the page's meta policy narrows it to `https://vegas-server-taaa.onrender.com`, `wss://vegas-server-taaa.onrender.com` and the one Supabase project, and browsers enforce both | In Chrome, `fetch` to another `*.onrender.com` app and to another Supabase project were both blocked as CSP violations; the real server answered |
 | 4 | CORS, allowed origin | `curl -X OPTIONS …/api/v1/me/ledger -H "Origin: https://vegas-web-pi.vercel.app" -H "Access-Control-Request-Method: GET"` | 204 with `access-control-allow-origin` set to that origin |
@@ -76,6 +76,7 @@ sees it, about 5 KiB for 9 players (the largest 15 KiB), sent to every player af
   see the encrypted traffic of your connection *and* inject chosen text into it could learn something from the
   sizes (the CRIME/BREACH family). Context takeover makes that easier, because earlier messages become the
   dictionary.
+- **Decision (owner, 2026-12-09): A**, on without context takeover, in its own PR (#17).
 - **Recommendation:** turn it on **without context takeover** (`serverNoContextTakeover` and
   `clientNoContextTakeover`) and only for messages over 1 KiB. That keeps 76% of the saving (about 4× the
   capacity) and makes size guessing across messages impossible. Within one snapshot the only chosen text is the
@@ -87,11 +88,14 @@ sees it, about 5 KiB for 9 players (the largest 15 KiB), sent to every player af
 ### Once
 
 1. **UptimeRobot** (free account at uptimerobot.com) → **Add New Monitor**, twice:
-   - **Game server:** type **HTTP(s) – Keyword**, URL `https://vegas-server-taaa.onrender.com/api/health`, keyword
-     `"ok":true` (alert when it's missing), interval 5 minutes.
-   - **Web app:** type **HTTP(s) – Keyword**, URL `https://vegas-web-pi.vercel.app/`, keyword `Vegas`, interval 5
-     minutes.
+   - **Game server:** type **HTTP(s)**, URL `https://vegas-server-taaa.onrender.com/api/health`, interval 5 minutes.
+   - **Web app:** type **HTTP(s)**, URL `https://vegas-web-pi.vercel.app/`, interval 5 minutes.
    - Alert contact: your email.
+
+   UptimeRobot's free plan checks with **HEAD**, not GET, so the monitor checks the status only. The game server answers `HEAD /api/health` with 200 and the same headers as GET (no
+   body); Vercel answers HEAD on the site. The server's other GET routes aren't for monitors: the invite preview
+   needs a secret invite token, and `/api/v1/me/ledger` needs a sign-in. Render's own health check uses
+   `GET /api/health` (`render.yaml`).
 
    A check every 5 minutes keeps the free Render server from sleeping (it sleeps after 15 idle minutes), so players
    never see "Waking up the table server". One always-on service uses about 744 of Render's 750 free instance

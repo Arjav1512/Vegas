@@ -15,6 +15,9 @@ The owner's working agreement (2026-12-08):
   unapproved visual change.
 - **Flaky tests** are fixed at the cause, never with retries.
 - **PRs:** few, with short descriptions.
+- **Branch protection:** a ruleset on `main` requires "lint · typecheck · test" and "end-to-end (Playwright,
+  Chrome)" to pass. GitHub enforces it once GitHub Pro is active (Student Developer Pack); until then, Claude still
+  merges only when both are green.
 - **Commands:** `pnpm check` (lint, typecheck, tests) and `pnpm e2e`.
 - **Visual snapshot baselines are generated only on Linux CI:**
   1. push a commit whose message contains `[visual-baselines]`;
@@ -46,23 +49,17 @@ The owner's working agreement (2026-12-08):
   ½ pot / ¾ pot, and H6 cards "A♥". The rule and its exceptions are in `docs/design-system/foundations.md` §8.
 
 ## In progress
-- **PR #16, launch checks (open, waiting for the owner).** One review pack (opened 2026-12-09), decisions 1–4:
-  - **Change password (A6):** the frames, plus whether to sign out other devices and where the phone's Done goes;
-  - **WebSocket compression:** whether to turn it on (A recommended: without context takeover).
+- **PR #16, launch checks:** the owner approved the frames and answered decisions 1–4 (2026-12-09). Final changes:
+  - Done is full width on phones;
+  - `HEAD /api/health` answers 200 (UptimeRobot checks with HEAD);
+  - the A2 and A6 visual baselines.
 
-  Already in the PR, verified:
-  - read-only production checks, all pass;
-  - **a phone bug fixed**: phone tables showed no header, so no Menu (since the E3 toasts work), with a regression test;
-  - the ledger walkthrough as a permanent e2e test (`apps/web/e2e/ledger-walkthrough.spec.ts`; replaces the
-    owner's manual test);
-  - a stale lifetime ledger after losing a payment race, fixed;
-  - the bandwidth measurement (`docs/deploy-checklist.md` §3);
-  - the Render billing guard (`tests/render-billing.test.ts`);
-  - the docs with the real URLs and the post-launch checklist.
-- **Honest fairness wording.** Shuffle verification isn't built, but the landing page, the table menu, the hand log,
-  the results page and the README promise it.
-  - Its review pack (2026-12-08) is still with the owner: options per place, plus the time-bank decision from PR #15.
-  - Waiting for the answers, by number.
+  Merge once CI is green.
+- **PR #17, WebSocket compression** (decision 4 A): permessage-deflate without context takeover, with a note in
+  `docs/security.md`. After #16.
+- **PR #18, honest fairness wording:** the owner's answers 1A 2A 3A 4A 5A 6-1, no veto on 7–10.
+- **Open question for the owner:** L4 Payments on phones shows a lone Close in the left column when there's
+  nothing to record. Should it span the footer like A6's Done (`components/sheet.md`)?
 
 ## Blocked
 - Nothing is blocked on code. The owner's dashboard steps (not blocking), in `docs/deploy-checklist.md` §4:

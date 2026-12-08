@@ -120,14 +120,10 @@ export function ChangePasswordDialog({ email, phone, onClose, keyboardInset, ini
     </form>
   );
   const footer = done ? (
-    <>
-      {/* SPEC-GAP: a dialog sheet's footer is two equal columns and no screen has a single action yet; Done keeps the
-          primary's column, where Change password was. */}
-      {phone && <span aria-hidden="true" />}
-      <Button id={`${id}-done`} variant="primary" onClick={onClose}>
-        Done
-      </Button>
-    </>
+    // On phones the only action spans the sheet's footer (sheet.md).
+    <Button id={`${id}-done`} variant="primary" onClick={onClose} className={phone ? "c-sheet__solo" : undefined}>
+      Done
+    </Button>
   ) : (
     <>
       <Button variant="secondary" onClick={onClose} disabled={busy}>
