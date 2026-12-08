@@ -278,6 +278,37 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     }
   });
 
+  it("the payment check refuses to run outside READ COMMITTED (20261210120000), so a race can never overpay", async () => {
+    const id = "tbl_pgiso001";
+    const end = "2026-12-06T22:00:00.000Z";
+    await store.write(id, {
+      table: { id, name: "Isolation", config: {}, settings: {}, createdAt: "2026-12-06T20:00:00.000Z" },
+      participants: [
+        { tableId: id, alias: "sp_ia", guestTokenHash: "c1".repeat(32), isHost: true, accountId: null },
+        { tableId: id, alias: "sp_ib", guestTokenHash: "c2".repeat(32), isHost: false, accountId: null },
+      ],
+      snapshot: { handNumber: 0, sessionSeq: 1, state: {} },
+      events: [ev(`${id}:session`, 1, "SESSION_STARTED", "PUBLIC", {})],
+      endedAt: end,
+      settlements: [{ id: "stl_pgiso0001", fromAlias: "sp_ia", toAlias: "sp_ib", amount: 40, createdAt: end }],
+    });
+    const insert = (tx: postgres.TransactionSql, pid: string) =>
+      tx`insert into vegas.settlement_payments (id, settlement_id, table_id, amount, reverses, recorded_by, recorded_at)
+         values (${pid}, 'stl_pgiso0001', ${id}, 10, null, 'sp_ia', now())`;
+    // As the game server: REPEATABLE READ and SERIALIZABLE are refused (SQLSTATE 25000), with a message that says why.
+    await expect(server.begin("isolation level repeatable read", (tx) => insert(tx, "pay_pgiso0001"))).rejects.toMatchObject({ code: "25000", message: "settlement payments must be written at READ COMMITTED, not REPEATABLE READ" });
+    await expect(server.begin("isolation level serializable", (tx) => insert(tx, "pay_pgiso0002"))).rejects.toMatchObject({ code: "25000", message: "settlement payments must be written at READ COMMITTED, not SERIALIZABLE" });
+    // The default (READ COMMITTED), and saying so explicitly, both work.
+    await server.begin((tx) => insert(tx, "pay_pgiso0003"));
+    await server.begin("isolation level read committed", (tx) => insert(tx, "pay_pgiso0004"));
+    const rows = await admin<{ id: string }[]>`select id from vegas.settlement_payments where settlement_id = 'stl_pgiso0001' order by id`;
+    expect(rows.map((r) => r.id)).toEqual(["pay_pgiso0003", "pay_pgiso0004"]);
+    // The store's own writes run at the default: a payment through it still lands.
+    await store.write(id, { payments: [{ id: "pay_pgiso0005", settlementId: "stl_pgiso0001", amount: 10, reverses: null, recordedBy: "sp_ib", recordedAt: "2026-12-07T10:00:00.000Z" }] });
+    const [sum] = await admin<{ total: number }[]>`select sum(amount)::int as total from vegas.settlement_payments where settlement_id = 'stl_pgiso0001'`;
+    expect(sum!.total).toBe(30);
+  });
+
   // pg_dump runs as vegas_backup with --enable-row-security: a table without a read policy for it is dumped with no
   // rows and no error. Any new table in the vegas schema (accounts, lifetime ledger, …) must ship with one.
   it("the backup role can read every row of every vegas table, and nothing else", async () => {
