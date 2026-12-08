@@ -13,15 +13,16 @@ const MESSAGES: Record<SignInError, string> = {
   other: "Couldn't sign in. Try again.",
 };
 
-export function SignInDialog({ phone, onClose, onSignedIn, keyboardInset }: { phone: boolean; onClose: () => void; onSignedIn: () => void; keyboardInset?: number }) {
+/** `initial`: the dev screens draw A1 after a failed attempt (email, password and the error). */
+export function SignInDialog({ phone, onClose, onSignedIn, keyboardInset, initial }: { phone: boolean; onClose: () => void; onSignedIn: () => void; keyboardInset?: number; initial?: { email: string; password: string; error: SignInError } }) {
   const id = useId();
   const emailId = `${id}-email`;
   const passwordId = `${id}-password`;
   const formId = `${id}-form`;
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [email, setEmail] = useState(initial?.email ?? "");
+  const [password, setPassword] = useState(initial?.password ?? "");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<SignInError | null>(null);
+  const [error, setError] = useState<SignInError | null>(initial?.error ?? null);
 
   // After a failed attempt the password is usually what's wrong: focus it with its contents selected (owner change 4).
   useEffect(() => {

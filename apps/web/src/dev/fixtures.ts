@@ -942,6 +942,8 @@ export const SCREENS: Record<string, ScreenFixture> = {
       { id: 3, kind: "error", text: "Message didn't send", action: { label: "Retry", onClick: () => undefined } },
     ],
   },
+  // A5 (P3): the toast after a guest keeps the session on their account.
+  A5Saved: { view: s6(false), preAction: "checkFold", toasts: [{ id: 1, kind: "success", text: "Saved to your account" }] },
   P1Menu: { view: { ...s6(false), requests: [{ alias: "sp_k", nickname: "Kabir", seat: 4, stack: 200, away: false }] }, preAction: "checkFold", menu: true },
   H10HighHand: { view: highHand() },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },

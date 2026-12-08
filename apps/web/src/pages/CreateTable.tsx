@@ -142,9 +142,12 @@ const PRESETS: { name: string; variant: VariantKind }[] = [
   { name: "Omaha night", variant: "PLO4" },
 ];
 
-export function CreateTable({ initialName = "" }: { initialName?: string } = {}) {
+/** `fixture`: the dev screens draw A2 and A3 (accounts required, signed in or out) without a server or a session. */
+export function CreateTable({ initialName = "", fixture }: { initialName?: string; fixture?: { needsAccount: boolean; email: string | null } } = {}) {
   const narrow = useNarrow();
-  const account = useAccount();
+  const live = useAccount();
+  const account = fixture ? { ...live, available: true, email: fixture.email } : live;
+  const needsAccount = fixture ? fixture.needsAccount : hostNeedsAccount();
   const [seed] = useState(takeSeed);
   const [form, setForm] = useState<TableForm>(seed ? { ...seed.form, hostNickname: seed.hostNickname || initialName } : { ...INITIAL, hostNickname: initialName });
   const [touched, setTouched] = useState<Partial<Record<TableField, boolean>>>({});
@@ -166,7 +169,7 @@ export function CreateTable({ initialName = "" }: { initialName?: string } = {})
   const submit = async (e?: FormEvent) => {
     e?.preventDefault();
     // Enter in a field while signed out where hosting needs an account: sign in first (A3).
-    if (hostNeedsAccount() && !account.email) return requestSignIn();
+    if (needsAccount && !account.email) return requestSignIn();
     if (!value)
       return setTouched({
         tableName: true,
@@ -197,7 +200,7 @@ export function CreateTable({ initialName = "" }: { initialName?: string } = {})
   const nameField = <Field label="Your name" maxLength={20} placeholder="What friends call you" autoComplete="nickname" {...field("hostNickname")} />;
   // Only signed-in accounts host where the server says so (RQ-83). Signed out, the form stays usable and the action
   // reads "Sign in to host" (A3); after signing in it becomes Create table in place, with the form untouched.
-  const needsSignIn = hostNeedsAccount() && !account.email;
+  const needsSignIn = needsAccount && !account.email;
   const create = (label: string) =>
     needsSignIn ? (
       <Button variant="primary" size="xl" block onClick={() => requestSignIn()} disabled={!account.available}>
@@ -218,7 +221,7 @@ export function CreateTable({ initialName = "" }: { initialName?: string } = {})
   const guestLine = hostLine ?? (form.hostNickname.trim() ? `Playing as ${form.hostNickname.trim()}, a guest` : "Playing as a guest");
   return (
     <div className="t-entry">
-      <EntryHeader />
+      <EntryHeader {...(fixture?.email ? { email: fixture.email } : {})} />
       <main className="t-create">
         <form id="create-table" className="t-create__form" onSubmit={(e) => void submit(e)} noValidate>
           <h1 className="t-create__title">Create a table</h1>

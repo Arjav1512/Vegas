@@ -1,0 +1,132 @@
+// Text checks for the key labels (owner, 2026-12-08; docs/design-system/proposals/text-assertions.md). The visual
+// snapshots allow 0.5% of pixels to differ, so a one-word change can pass them ("CSV" → "Download CSV" did). These
+// checks match each label's visible text exactly, on the same dev screens, on every platform: a wording change fails
+// here even when the pixels barely change. When a wording change is approved, change it here in the same PR.
+import { expect, test, type Page } from "@playwright/test";
+
+type Frame = "desktop" | "phone";
+interface Check {
+  readonly screen: string;
+  /** Both layouts, unless the check lists only one. */
+  readonly frames?: readonly Frame[];
+  /** Visible text, matched exactly, on every frame the check covers. */
+  readonly labels?: readonly string[];
+  readonly desktop?: readonly string[];
+  readonly phone?: readonly string[];
+  /** Text that must not be on the screen. */
+  readonly absent?: readonly string[];
+}
+
+const PLAY = "Play money, so settle however your group does.";
+
+export const CHECKS: readonly Check[] = [
+  // ---------------------------------------------------------------- entry and results
+  { screen: "E1Landing", labels: ["Your home game, online.", "Create a table", "Join", "Sign in"] },
+  { screen: "E2CreateTable", desktop: ["Create table"], phone: ["Create table · NLH 1/2"], labels: ["Create a table", "Run it twice", "Rabbit hunt", "7-2 bounty", "Bomb pots", "Bad beat jackpot", "High hand"] },
+  // Phones show the newest toast only.
+  { screen: "E3Toasts", labels: ["Invite link copied"], desktop: ["Blinds go up to 3/6 next hand", "Message didn't send", "Retry"] },
+  { screen: "E4SittingOut", labels: ["Sit back in"] },
+  { screen: "E5LinkInvalid", labels: ["This table link doesn't work", "Create your own table"] },
+  {
+    screen: "E7SessionEnded",
+    labels: ["Friday Night is over", "Copy summary", "Download CSV", "New table, same settings"],
+    desktop: ["Final standings", "Settle up", `8 payments square everyone up. ${PLAY}`, "1 of 8 paid · 2 partly paid", "Record payment", "Paid", "Verify a hand"],
+    phone: ["Standings", "Settle up", "Verify"],
+  },
+  // The results page as a guest sees it: rows they can't act on show only their status.
+  { screen: "E7SessionEndedGuest", labels: [`8 payments square everyone up. ${PLAY}`, "1 of 8 paid · 2 partly paid", "Record payment", "Paid", "Partly paid", "Copy summary", "Download CSV", "New table, same settings"] },
+  // ---------------------------------------------------------------- accounts (P3)
+  { screen: "A1SignInError", labels: ["Sign in", "That email and password don't match. Try again.", "Cancel", "Accounts are by invitation. Forgot your password? Ask the person who invited you to reset it."] },
+  { screen: "A2CreateSignedIn", desktop: ["Create table", "You get a link to share and approve every seat. Hosting as maya@example.com."], phone: ["Create table · NLH 1/2", "Hosting as maya@example.com."], absent: ["Sign in to host"] },
+  { screen: "A3CreateSignedOut", labels: ["Sign in to host", "Only signed-in players host. Your friends join from your link, no account needed."] },
+  { screen: "A4KeepSession", labels: ["Keep this session on your account?", "Keep it", "Not now"] },
+  { screen: "A5Saved", labels: ["Saved to your account"] },
+  { screen: "A2AccountMenu", frames: ["desktop"], labels: ["Signed in", "maya@example.com", "Your ledger", "Sign out"] },
+  // ---------------------------------------------------------------- seats, waiting and pre-actions
+  { screen: "S2SeatRequest", labels: ["Sit in seat 4", "Request seat"], desktop: ["Cancel"] },
+  { screen: "S3HostApproval", labels: ["Kabir wants seat 4", "Approve", "Deny", "Don't ask again"], desktop: ["Edit buy-in"], phone: ["Edit"] },
+  // Phones copy the invite link with an icon button (no visible text).
+  { screen: "S4WaitingHost", labels: ["Start game", "Settings"], desktop: ["Shuffle seats", "Copy"], phone: ["Shuffle"] },
+  { screen: "S5WaitingGuest", labels: ["Change buy-in", "Stand up"] },
+  { screen: "S6PreActions", labels: ["Check/Fold", "Check", "Call any"] },
+  { screen: "S6bPreActionsBet", labels: ["Fold", "Call 20", "Call any"] },
+  { screen: "S7Paused", labels: ["Resume"] },
+  { screen: "S8Reconnecting", labels: ["Retry"] },
+  // ---------------------------------------------------------------- hands and variants
+  ...["H1Showdown", "H2SplitPot", "H4RunItTwiceResult", "H8Bounty", "V2PLOShowdown", "V4DoubleBoardOmaha"].map((screen) => ({ screen, labels: ["Sit out next hand"] })),
+  { screen: "H3RunItTwiceVote", desktop: ["Run it twice", "Run it once"], phone: ["Twice", "Once"] },
+  { screen: "H5RabbitHunt", labels: ["Show cards", "Rabbit shown"] },
+  { screen: "H6ShowCards", labels: ["Muck · 0:05"], desktop: ["Show both"], phone: ["Both"] },
+  { screen: "H9Jackpot", labels: ["Bad beat jackpot", "Continue · 0:08"] },
+  { screen: "V1PLOTurn", labels: ["Fold", "Call 20", "Raise 70", "Min 40", "Pot 120"], desktop: ["½ pot 70"], phone: ["½ 70"] },
+  { screen: "V1bPLOAllIn", labels: ["All-in 96"] },
+  { screen: "V3PineappleDiscard", labels: ["Discard one card", "Discard 7"] },
+  // ---------------------------------------------------------------- panels and dialogs
+  { screen: "P1Menu", labels: ["Sit out next hand", "End session"] },
+  { screen: "P2SettingsGame", labels: ["Players", "Game", "Preferences", "Update on next hand", "Reset"] },
+  { screen: "P3SettingsPlayers", labels: ["Players", "Game", "Preferences", "Update on next hand", "Reset"] },
+  { screen: "P4SettingsPrefs", labels: ["Players", "Game", "Preferences"] },
+  { screen: "P5Players", labels: ["Players", "Kabir · seat 4"] },
+  { screen: "P6EditStack", labels: ["Edit stack", "Correction", "Missed payout", "Prize", "Other", "Save · +35", "Cancel"] },
+  { screen: "P7Ledger", labels: ["Players", "Timeline", "Settle up", "Balanced. Net adds up to 0.", "Download CSV"] },
+  { screen: "P8LedgerTimeline", labels: ["All", "Chips", "Hands", "Seats", "Download CSV"] },
+  { screen: "P9SettleUp", labels: [`Preview from the stacks so far. It changes until the session ends; payments are recorded after that. ${PLAY}`, "Copy summary", "Download CSV"], absent: ["Record payment"] },
+  { screen: "P10HandLogOff", labels: ["Hand log", "Turn on in settings"] },
+  { screen: "P11dChatWatching", labels: ["Take a seat"] },
+  { screen: "P12Reactions", labels: ["Nice hand", "GG", "Unlucky", "Ship it"] },
+  { screen: "P13AddChips", labels: ["Add chips", "Add 200", "Cancel"] },
+  { screen: "P14EndSession", labels: ["End session?", "End session", "Cancel"] },
+  // ---------------------------------------------------------------- lifetime ledger (P4)
+  {
+    screen: "L1LifetimeLedger",
+    labels: ["Lifetime ledger", "Sessions", "Lifetime net", "Owed to you", "You owe", "Every session you played signed in. The last 30 days open their full results.", "Sunday PLO"],
+    desktop: [`Payments from your sessions. ${PLAY}`, "Partly paid · 1", "Outstanding · 2", "Completed · 4", "Record payment", "Paid", "Show all 4 completed"],
+    phone: ["Settle up"],
+  },
+  { screen: "L2SettleUp", frames: ["phone"], labels: [`Payments from your sessions. ${PLAY}`, "Partly paid · 1", "Outstanding · 2", "Completed · 4", "Record payment", "Paid", "Show all 4 completed", "Friday Night, Nov 29 · 60 paid, 80 left", "Sam (guest)"] },
+  { screen: "L3RecordPayment", labels: ["Record a payment", "Chips paid", "Up to 80", `${PLAY} Vegas only keeps track.`, "Cancel", "Record"] },
+  { screen: "L3RecordPaymentError", labels: ["Record a payment", "That's more than the 80 left."] },
+  {
+    screen: "L4Payments",
+    labels: ["Raj recorded a payment", "You recorded a payment", "You reversed the payment of 40", "Reverse", "Record payment", `Payments are never edited or deleted. A mistake is fixed by reversing it, and both entries stay here. ${PLAY}`],
+    desktop: ["You pay Raj · Friday Night, Nov 29 · 140 chips"],
+    phone: ["You pay Raj", "Friday Night, Nov 29 · 140 chips"],
+  },
+  { screen: "L5ReversePayment", labels: ["Reverse this payment?", "The 60 chips Raj recorded on Nov 29 stop counting toward what you owe Raj. The entry stays in the history, with your reversal under it.", "Cancel", "Reverse payment"] },
+];
+
+const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } } as const;
+
+/**
+ * True when a visible element's whole text is exactly `text`, whitespace normalized. The text is what is rendered
+ * (`innerText`: "Min" and "40" in two spans read "Min 40") or what is written (`textContent`: a section header
+ * uppercased by CSS still reads "Partly paid · 1"). Icon buttons with only an aria-label have no visible text and
+ * are not matched: the pixels don't show their names either.
+ */
+function visibleText(page: Page, text: string): Promise<boolean> {
+  return page.evaluate((t) => {
+    const norm = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
+    return Array.from(document.querySelectorAll<HTMLElement>("body *")).some((el) => {
+      if (norm(el.innerText) !== t && norm(el.textContent) !== t) return false;
+      const r = el.getBoundingClientRect();
+      const css = getComputedStyle(el);
+      return r.width > 0 && r.height > 0 && css.visibility !== "hidden" && Number(css.opacity) > 0;
+    });
+  }, text);
+}
+
+test.describe("key labels (exact wording)", () => {
+  for (const check of CHECKS) {
+    for (const frame of check.frames ?? (["desktop", "phone"] as const)) {
+      const expected = [...(check.labels ?? []), ...(check[frame] ?? [])];
+      test(`${check.screen} ${frame}`, async ({ page }) => {
+        await page.setViewportSize(SIZES[frame]);
+        await page.goto(`/dev/screen/${check.screen}?frame=${frame}`);
+        await expect(page.getByTestId("table").or(page.locator(".t-create, .t-notice-page, .t-ended, .t-entry")).first()).toBeVisible();
+        // Soft: every missing label is reported, not only the first.
+        for (const label of expected) await expect.soft.poll(() => visibleText(page, label), { message: `"${label}" on ${check.screen} ${frame}`, timeout: 5_000 }).toBe(true);
+        for (const label of check.absent ?? []) expect(await visibleText(page, label), `"${label}" must not be on ${check.screen} ${frame}`).toBe(false);
+      });
+    }
+  }
+});

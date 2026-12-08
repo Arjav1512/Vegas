@@ -23,6 +23,8 @@ import { StackEditor } from "../table/counter/EditStack";
 import { frameSize, type Frame } from "../game/seating";
 import { LEDGER_NOW, NOW, SCREENS, lifetimeFixture, sessionEndedFixture, sessionEndedGuestFixture } from "./fixtures";
 import { LifetimeLedger } from "../ledger/LifetimeLedger";
+import { SignInDialog } from "../account/SignInDialog";
+import { KeepSessionDialog } from "../account/KeepSession";
 import type { SettleActions } from "../ledger/PaymentDialogs";
 import { Landing } from "../pages/Landing";
 import { CreateTable } from "../pages/CreateTable";
@@ -53,6 +55,21 @@ const PAGES: Record<string, () => React.ReactElement> = {
   L3RecordPaymentError: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" initialTab="settle" fixture={{ open: { kind: "record", id: "stl_fxraj00001", back: false }, amount: "120" }} />,
   L4Payments: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" initialTab="settle" fixture={{ open: { kind: "history", id: "stl_fxraj00001" } }} />,
   L5ReversePayment: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" initialTab="settle" fixture={{ open: { kind: "reverse", id: "stl_fxraj00001", paymentId: "pay_fxraj0001" } }} />,
+  // P3 accounts (A1-A4; A5 is a table fixture in SCREENS): for the text checks.
+  A1SignInError: () => (
+    <>
+      <Landing />
+      <SignInDialog phone={frame === "phone"} onClose={noop} onSignedIn={noop} initial={{ email: "maya@example.com", password: "wrong-password", error: "credentials" }} />
+    </>
+  ),
+  A2CreateSignedIn: () => <CreateTable initialName="Maya" fixture={{ needsAccount: true, email: "maya@example.com" }} />,
+  A3CreateSignedOut: () => <CreateTable initialName="Maya" fixture={{ needsAccount: true, email: null }} />,
+  A4KeepSession: () => (
+    <>
+      <SessionEnded {...sessionEndedGuestFixture()} send={() => Promise.resolve()} now={ENDED_NOW} />
+      <KeepSessionDialog tableName="Friday Night" email="maya@example.com" phone={frame === "phone"} busy={false} onKeep={noop} onCancel={noop} />
+    </>
+  ),
   A2AccountMenu: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" menuOpen />,
 };
 const page = PAGES[name];
