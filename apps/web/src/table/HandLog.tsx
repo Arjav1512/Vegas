@@ -1,6 +1,6 @@
 // Hand log (docs/design-system/screens/P10HandLogOff.md, P10HandLogOn.md): with the live log off, a note (and, for
 // the host, "Turn on in settings"); with it on, the current hand by street with a LIVE marker. Finished hands are
-// always listed, with "Verifiable when the session ends" (Verify ships later). Desktop: a float panel at the right
+// always listed (shuffle verification isn't built, so nothing promises it; owner, 2026-12-09). Desktop: a float panel at the right
 // (docked at >= 1656 px, NEW); phone: a sheet. "Download hands" is deferred, so it shows disabled.
 import type { LedgerView, LogLine, TableView } from "@vegas/protocol";
 import { useEffect } from "react";
@@ -9,7 +9,6 @@ import { finishedHands, logHands, logRows } from "../game/handlog";
 import { gameLabel } from "../game/tableModel";
 import { Button, SectionHeader } from "../ui/controls";
 import { EmptyState, LogCard } from "../ui/content";
-import { Icon } from "../ui/Icon";
 import { FloatPanel, LiveLogNote, PanelRail, Sheet } from "../ui/panels";
 import { useFloatCollapse } from "./useFloatCollapse";
 
@@ -52,7 +51,7 @@ export function HandLog({ view, lines, ledger, frame, docked, onClose, onSetting
       {live ? (
         <LiveLogNote>The live log is on: everyone at this table can read it.</LiveLogNote>
       ) : (
-        <EmptyState icon="log" dashed title="The host has turned off the live log" body="Finished hands stay listed below. Shuffles become verifiable when the session ends.">
+        <EmptyState icon="log" dashed title="The host has turned off the live log" body="Finished hands stay listed below.">
           {view.you.canManage && (
             <Button icon="settings" onClick={onSettings}>
               Turn on in settings
@@ -100,19 +99,14 @@ export function HandLog({ view, lines, ledger, frame, docked, onClose, onSetting
               <span className="t-log__meta num">{hhmm(h.at)}</span>
             </header>
             <span className="t-log__summary">{h.summary}</span>
-            <span className="t-log__foot">
-              {/* SPEC-GAP: the board is shown when the live log had it; with the log off only the result is known. */}
-              {h.board ? (
+            {/* SPEC-GAP: the board is shown when the live log had it; with the log off only the result is known. */}
+            {h.board && (
+              <span className="t-log__foot">
                 <span className="t-log__board">
                   Board <Board cards={h.board} />
                 </span>
-              ) : (
-                <span />
-              )}
-              <span className="t-log__verify">
-                <Icon name="shield" size={14} /> Verifiable when the session ends
               </span>
-            </span>
+            )}
           </section>
         ) : (
           <section key={h.handNumber} className="t-log__hand t-log__hand--row" aria-label={`Hand ${h.handNumber}`}>

@@ -423,12 +423,12 @@ function TableMenu({
           },
         ]
       : []),
-    // Verify shuffle ships with the provably fair shuffle (NEW-FUNCTIONALITY.md): shown disabled during the session.
+    // Shuffle verification isn't built (NEW-FUNCTIONALITY.md): shown disabled, saying so (owner, 2026-12-09).
     {
       id: "verify",
       label: "Verify shuffle",
       icon: "shield",
-      sub: "Verifiable when the session ends",
+      sub: "Coming later",
       disabled: true,
     },
     ...(view.you.canManage && view.started && !view.ended

@@ -1,5 +1,5 @@
 // Session ended (docs/design-system/screens/E7SessionEnded.md): final standings with nets; settle-up with payments,
-// whole or partial (P4: Record payment, the payments behind each row, reversals), Copy summary (NEW) and CSV; shuffle verification (ships later with the provably fair shuffle, so it
+// whole or partial (P4: Record payment, the payments behind each row, reversals), Copy summary (NEW) and CSV; shuffle verification (not built yet, so it
 // is shown disabled); and "New table, same settings" (NEW). Desktop: two cards side by side; phone: tabs
 // (Standings / Settle up / Verify) with a two-row bar at the bottom: Copy summary | Download CSV, then New table, same settings.
 import type { LedgerView, TableView } from "@vegas/protocol";
@@ -71,16 +71,17 @@ export function SessionEnded({ view, ledger, send, initialTab, now }: { view: Ta
       Download CSV
     </Button>
   );
-  // Verify a hand ships with the provably fair shuffle (NEW-FUNCTIONALITY.md): shown disabled until then.
+  // Shuffle verification isn't built (NEW-FUNCTIONALITY.md): Verify a hand is shown disabled, and the bar says how
+  // these hands were shuffled (owner, 2026-12-09).
   // SPEC-GAP: the design's line ("Shuffles are now verifiable. Seeds … are revealed") is not true yet, so the bar says
   // that verification comes later.
   const verify = (
     <div className="t-ended__verify">
       <Icon name="shield" size={18} />
       <p>
-        <strong>Shuffle verification comes later.</strong> When it ships, the seeds for all {ledger?.hands ?? 0} hands are revealed to this session&apos;s players only.
+        <strong>Shuffle verification comes later.</strong> These {ledger?.hands ?? 0} hands were shuffled by the server&apos;s secure random generator.
       </p>
-      <Button size="m" disabled title="Ships with the provably fair shuffle">
+      <Button size="m" disabled title="Coming later">
         Verify a hand
       </Button>
     </div>

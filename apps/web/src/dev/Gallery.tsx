@@ -1607,7 +1607,7 @@ const SECTIONS: Section[] = [
               { id: "o", label: "Sit out next hand", icon: "clock", trailing: <Switch checked={false} label="Sit out next hand" /> },
               { id: "u", label: "Stand up", icon: "door" },
               { id: "c", label: "Copy invite link", icon: "link", divider: true },
-              { id: "v", label: "Verify shuffle", icon: "shield", sub: "Verifiable when the session ends", disabled: true },
+              { id: "v", label: "Verify shuffle", icon: "shield", sub: "Coming later", disabled: true },
               { id: "z", label: "Pause game", icon: "pause", divider: true },
               { id: "e", label: "End session", icon: "power", danger: true, divider: true },
             ]}
@@ -1816,7 +1816,7 @@ const SECTIONS: Section[] = [
           </EmptyState>
         </div>
         <div style={{ width: 366 }}>
-          <EmptyState dashed icon="log" title="The host has turned off the live log" body="Finished hands stay listed below. Shuffles become verifiable when the session ends.">
+          <EmptyState dashed icon="log" title="The host has turned off the live log" body="Finished hands stay listed below.">
             <Button icon="settings">Turn on in settings</Button>
           </EmptyState>
         </div>
@@ -1852,7 +1852,7 @@ const SECTIONS: Section[] = [
     title: "Verify shuffle (ships later)",
     spec: "verify.md",
     refs: [{ file: "E8VerifyShuffleDesktop" }],
-    gaps: ["Ships with the provably fair shuffle (RQ-64): during the session only the disabled 'Verifiable when the session ends' links appear"],
+    gaps: ["Not built yet (RQ-64): the table menu shows 'Verify shuffle · Coming later' (disabled) and the results page's 'Verify a hand' is disabled; this panel is the design for later"],
     desktop: () => <VerifyDemo />,
     phone: () => <VerifyDemo phone />,
   },
@@ -1982,7 +1982,7 @@ function LedgerDemo() {
 function LogDemo() {
   return (
     <div style={{ maxWidth: 366, display: "grid", gap: 12 }}>
-      <EmptyState dashed icon="log" title="The host has turned off the live log" body="Finished hands stay listed below. Shuffles become verifiable when the session ends." />
+      <EmptyState dashed icon="log" title="The host has turned off the live log" body="Finished hands stay listed below." />
       <LiveLogNote>The live log is on: everyone at this table can read it.</LiveLogNote>
       <LiveHandCard
         live
@@ -1993,7 +1993,7 @@ function LogDemo() {
           { name: "Flop", cards: ["Kh", "9s", "4d"], pot: 60, lines: ["Leo checks · you check", "Maya to act"] },
         ]}
       />
-      <FinishedHandCard hand={47} time="22:41" result="Maya won 240 with three kings" board={["Kh", "9s", "4d", "7h", "2c"]} verifiable="later" />
+      <FinishedHandCard hand={47} time="22:41" result="Maya won 240 with three kings" board={["Kh", "9s", "4d", "7h", "2c"]} />
       <p className="g-p">
         Inline log cards: <LogCard card="Ah" /> <LogCard card="Ks" />
       </p>

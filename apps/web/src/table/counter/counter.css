@@ -1231,11 +1231,6 @@ p.t-felt-note {
   flex-wrap: wrap;
   gap: var(--space-3);
 }
-.t-log__verify {
-  display: inline-flex;
-  gap: var(--space-2);
-  max-width: 180px;
-}
 
 /* P11 chat. */
 .t-chat-panel.c-float--float {

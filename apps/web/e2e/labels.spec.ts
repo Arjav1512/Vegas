@@ -23,7 +23,9 @@ const PLAY = "Play money, so settle however your group does.";
 
 export const CHECKS: readonly Check[] = [
   // ---------------------------------------------------------------- entry and results
-  { screen: "E1Landing", labels: ["Your home game, online.", "Create a table", "Join", "Sign in"] },
+  // Honest fairness wording (owner, 2026-12-09): shuffle verification isn't built, so nothing promises it. Phones
+  // show the points' titles only (E1 layout).
+  { screen: "E1Landing", labels: ["Your home game, online.", "Play money, real friends. Create a table, send the link, deal. No download, and no account needed.", "Create a table", "Join", "Sign in", "Secure shuffle"], desktop: ["A secure random generator shuffles every deck. Hand checks are coming."], absent: ["Provably fair shuffle"] },
   // Exception to "the same words on both layouts" (owner, 2026-12-08): the phone button carries the summary that
   // desktop shows in its side panel (foundations.md §6, Wording).
   { screen: "E2CreateTable", desktop: ["Create table"], phone: ["Create table · NLH 1/2"], labels: ["Create a table", "Run it twice", "Rabbit hunt", "7-2 bounty", "Bomb pots", "Bad beat jackpot", "High hand"] },
@@ -34,7 +36,7 @@ export const CHECKS: readonly Check[] = [
   {
     screen: "E7SessionEnded",
     labels: ["Friday Night is over", "Copy summary", "Download CSV", "New table, same settings"],
-    desktop: ["Final standings", "Settle up", `8 payments square everyone up. ${PLAY}`, "1 of 8 paid · 2 partly paid", "Record payment", "Paid", "Verify a hand"],
+    desktop: ["Final standings", "Settle up", `8 payments square everyone up. ${PLAY}`, "1 of 8 paid · 2 partly paid", "Record payment", "Paid", "Verify a hand", "Shuffle verification comes later. These 48 hands were shuffled by the server's secure random generator."],
     phone: ["Standings", "Settle up", "Verify"],
   },
   // The results page as a guest sees it: rows they can't act on show only their status.
@@ -68,11 +70,12 @@ export const CHECKS: readonly Check[] = [
   // The single cards read "A♥" on both layouts; their accessible names keep "Show" (owner, 2026-12-08).
   { screen: "H6ShowCards", labels: ["Muck · 0:05", "Show both"], absent: ["Show A", "Show K"], names: { desktop: ["Show Ace of hearts", "Show King of clubs"], phone: ["Show Ace of hearts", "Show King of clubs"] } },
   { screen: "H9Jackpot", labels: ["Bad beat jackpot", "Continue · 0:08"] },
-  { screen: "V1PLOTurn", labels: ["Fold", "Call 20", "Raise 70", "Min 40", "½ pot 70", "¾ pot 95", "Pot 120"] },
+  // The time bank is an exception (foundations §8.2): the full label doesn't fit the phone's button.
+  { screen: "V1PLOTurn", labels: ["Fold", "Call 20", "Raise 70", "Min 40", "½ pot 70", "¾ pot 95", "Pot 120"], desktop: ["Time bank +30s"], phone: ["+30s"], names: { desktop: ["Use time bank, +30s"], phone: ["Use time bank, +30s"] } },
   { screen: "V1bPLOAllIn", labels: ["½ pot 70", "¾ pot 95", "All-in 96"] },
   { screen: "V3PineappleDiscard", labels: ["Discard one card", "Discard 7"] },
   // ---------------------------------------------------------------- panels and dialogs
-  { screen: "P1Menu", labels: ["Sit out next hand", "End session"] },
+  { screen: "P1Menu", labels: ["Sit out next hand", "End session", "Verify shuffle", "Coming later"], absent: ["Verifiable when the session ends"] },
   { screen: "P2SettingsGame", labels: ["Players", "Game", "Preferences", "Update on next hand", "Reset"] },
   { screen: "P3SettingsPlayers", labels: ["Players", "Game", "Preferences", "Update on next hand", "Reset"] },
   { screen: "P4SettingsPrefs", labels: ["Players", "Game", "Preferences"] },
@@ -81,7 +84,7 @@ export const CHECKS: readonly Check[] = [
   { screen: "P7Ledger", labels: ["Players", "Timeline", "Settle up", "Balanced. Net adds up to 0.", "Download CSV"] },
   { screen: "P8LedgerTimeline", labels: ["All", "Chips", "Hands", "Seats", "Download CSV"] },
   { screen: "P9SettleUp", labels: [`Preview from the stacks so far. It changes until the session ends; payments are recorded after that. ${PLAY}`, "Copy summary", "Download CSV"], absent: ["Record payment"] },
-  { screen: "P10HandLogOff", labels: ["Hand log", "Turn on in settings"] },
+  { screen: "P10HandLogOff", labels: ["Hand log", "Turn on in settings", "Finished hands stay listed below."], absent: ["Verifiable when the session ends"] },
   { screen: "P11dChatWatching", labels: ["Take a seat"] },
   { screen: "P12Reactions", labels: ["Nice hand", "GG", "Unlucky", "Ship it"] },
   { screen: "P13AddChips", labels: ["Add chips", "Add 200", "Cancel"] },

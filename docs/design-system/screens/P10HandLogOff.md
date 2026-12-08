@@ -6,7 +6,7 @@
 
 ## Behaviour and states
 
-- Empty state 'The host has turned off the live log' (+ host-only 'Turn on in settings'). Finished hands listed; 'Verifiable when the session ends'.
+- Empty state 'The host has turned off the live log' (+ host-only 'Turn on in settings'). Body 'Finished hands stay listed below.' Finished hands listed, with no verification note: shuffle verification isn't built (owner, 2026-12-09).
 - Desktop 1440: float panel (acting seat stays visible).
 
 ## New functionality

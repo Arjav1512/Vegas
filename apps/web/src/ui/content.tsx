@@ -252,7 +252,7 @@ export function LiveHandCard({ hand, meta, streets, live }: { readonly hand: num
   );
 }
 
-export function FinishedHandCard({ hand, time, result, board, verifiable }: { readonly hand: number; readonly time?: string | undefined; readonly result: ReactNode; readonly board?: readonly string[] | undefined; readonly verifiable?: "later" | "now" | undefined }) {
+export function FinishedHandCard({ hand, time, result, board }: { readonly hand: number; readonly time?: string | undefined; readonly result: ReactNode; readonly board?: readonly string[] | undefined }) {
   return (
     <article className="c-loghand c-loghand--done" aria-label={`Hand ${hand}`}>
       <header className="c-loghand__head">
@@ -266,11 +266,6 @@ export function FinishedHandCard({ hand, time, result, board, verifiable }: { re
           {board.map((c) => (
             <LogCard key={c} card={c} />
           ))}
-          {verifiable === "later" && (
-            <span className="c-loghand__verify">
-              <Icon name="shield" size={15} /> Verifiable when the session ends
-            </span>
-          )}
         </p>
       )}
     </article>

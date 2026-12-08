@@ -10,7 +10,7 @@ Tags used in specs: `NEW` = needs new product or backend work. `DEFERRED` = desi
 | "Copy summary" | Ledger > Settle up, Session ended | P9, E7 |
 | Host action "Mark away" | Players > row menu | P5 |
 | "Your-turn alert" preference (sound + tab title) | Settings > Preferences | P4 |
-| Verify shuffle. During the session the menu item and hand-log links read "Verifiable when the session ends" (disabled). After the session: "Verify a hand" on the results page opens the verify screen. Seeds revealed only to that session's players. Ships later with the provably fair shuffle | Menu, Hand log, Session ended, Verify | P1, P10, E7, E8 |
+| Verify shuffle. Not built: decks come from the server's secure random generator, and nothing may promise verification yet (owner, 2026-12-09). Until it ships: the menu item reads "Verify shuffle · Coming later" (disabled); the hand log carries no note; the results page says "Shuffle verification comes later. These N hands were shuffled by the server's secure random generator." with "Verify a hand" disabled (tooltip "Coming later"). When it ships: "Verify a hand" opens the verify screen; seeds are revealed only to that session's players, and only for sessions played after it ships | Menu, Hand log, Session ended, Verify | P1, P10, E7, E8 |
 | Lifetime ledger for accounts (LEDG-005): built in P4 (2026-12-07; L1-L5 in `screens/`), opened from the account menu | Account menu, `/ledger` | A2, L1, L2 |
 | Every sign-in prompt: built in P3 (2026-12-07; A1-A5 in `screens/`). Where sign-in is not set up they stay as drawn before (disabled "Sign in", plain guest lines) | Landing nav, Create table, Viewing console, Session ended | E1, E2, S1, E7 |
 

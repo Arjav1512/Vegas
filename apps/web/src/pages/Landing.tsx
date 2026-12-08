@@ -93,7 +93,7 @@ export function Landing() {
         <section className="t-landing__hero">
           <p className="t-landing__over">Private poker for your group</p>
           <h1 className="t-landing__title">Your home game, online.</h1>
-          <p className="t-landing__lede">{narrow ? "Play money, real friends. Send the link, deal. No download, no account needed." : "Play money, real friends. Create a table, send the link, deal. No download, and no account needed."}</p>
+          <p className="t-landing__lede">Play money, real friends. Create a table, send the link, deal. No download, and no account needed.</p>
           <Button variant="primary" size="xl" className="t-landing__create" onClick={() => navigate("/new")}>
             Create a table
           </Button>
@@ -108,8 +108,8 @@ export function Landing() {
               <Icon name="shield" size={18} />
             </span>
             <span>
-              <strong>Provably fair shuffle</strong>
-              <span>Every deck is fixed before the deal. Check any hand yourself.</span>
+              <strong>Secure shuffle</strong>
+              <span>A secure random generator shuffles every deck. Hand checks are coming.</span>
             </span>
           </li>
           <li>

@@ -10,7 +10,7 @@ Play money only. Real money is permanently out of scope.
 
 - **Games:** No-Limit Hold'em, Pot-Limit Omaha (4 card), Pineapple Hold'em, Double Board Omaha, on 2–9 seat tables. The engine is variant-pluggable, so more games can be added without a rewrite.
 - **Home-game rules:** run it twice, bomb pots (including double board), 7-2 bounty, rabbit hunting, show one or more cards after a hand.
-- **Provably fair:** every hand is shuffled from a server seed committed in advance plus a seed from each player's device. Nobody, including the operator, controls the deck. Every hand can be verified when the session ends.
+- **Fair shuffle:** every deck is shuffled on the server with a cryptographically secure random generator. Provable fairness (seeds committed in advance, every hand checkable after the session) is planned for Phase 2.
 - **Guests or accounts:** join with just a nickname, or sign in to keep your ledger, hands, stats and clubs across sessions. Both can sit at the same table.
 - **Host controls:** approve buy-ins and rebuys, rebuy limits, pause, change blinds for the next hand, audited stack adjustments, remove players, co-hosts, presets.
 - **Ledger:** buy-ins, rebuys, cash-outs and a settlement view with the fewest transfers to square up (settled outside the app).
@@ -83,7 +83,11 @@ Ports: the server uses `PORT` (default 8787); the web app uses 5173. If you chan
 
 ### Current limits
 
-Everything is kept in memory: restarting `pnpm dev` ends every table. NLHE only; no accounts, ledger, history or themes yet. The shuffle uses the platform CSPRNG; provably fair mode arrives in Phase 2.
+- **Storage:** with `DATABASE_URL` set, tables, events and ledgers are kept in Postgres and survive a restart (`docs/persistence-audit.md`). Without it, as in a plain `pnpm dev`, everything is in memory and a restart ends every table.
+- **Games:** No-Limit Hold'em, Pot-Limit Omaha (4 card), Pineapple Hold'em and Double Board Omaha, with the home-game rules above.
+- **Accounts:** email and password through Supabase Auth, by invitation (sign-up is closed); only signed-in players host. Guests join from a link. Locally, without `SUPABASE_URL`, accounts are off and anyone hosts.
+- **Ledger:** the session ledger and settle-up, payments and reversals after the session, and each account's lifetime ledger.
+- **Not built yet:** shuffle verification (the deck comes from the server's CSPRNG today), hand history and replayer, private stats, clubs and leaderboards.
 
 An earlier plan for an AI-coach product is archived at git tag `archive/old-plan-v0.1`.
 

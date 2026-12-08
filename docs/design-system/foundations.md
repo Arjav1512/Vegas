@@ -498,6 +498,7 @@ Inactive (by design, exempt as inactive UI): folded seats at opacity 0.38, unuse
   | H3 | Run it twice / Run it once |
   | H6 | Show both (Show all with more cards); the single cards "A♥" on both (accessible name "Show Ace of hearts") |
   | V1 | ½ pot 70, ¾ pot 95 |
+  | E1 | The lede: "Play money, real friends. Create a table, send the link, deal. No download, and no account needed." (2026-12-09) |
 - **Not a wording difference:** S4's invite link has a text button "Copy" beside it on desktop and an icon button
   on phones. The icon's accessible name is "Copy invite link".
 
@@ -506,3 +507,4 @@ Inactive (by design, exempt as inactive UI): folded seats at opacity 0.38, unuse
 | Screen | Desktop | Phone | Why |
 |---|---|---|---|
 | E2 Create table (and A2) | "Create table" | "Create table · NLH 1/2" | The phone button carries the summary (game and blinds) that desktop shows in its side panel (owner, 2026-12-08). |
+| V1, V1b and every action panel: the time bank | "Time bank +30s" | "+30s" | The phone's 72 px button can't hold the full label at 390 px (it wraps and clips). Accessible name "Use time bank, +30s" on both (owner, 2026-12-09). |
