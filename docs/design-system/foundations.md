@@ -498,7 +498,7 @@ Inactive (by design, exempt as inactive UI): folded seats at opacity 0.38, unuse
   | H3 | Run it twice / Run it once |
   | H6 | Show both (Show all with more cards); the single cards "A♥" on both (accessible name "Show Ace of hearts") |
   | V1 | ½ pot 70, ¾ pot 95 |
-  | E1 | The lede: "Play money, real friends. Create a table, send the link, deal. No download, and no account needed." (2026-12-09) |
+  | E1 | The lede: "Play money, real friends. Create a table, send the link, deal. No download. Friends join with just a link." (owner, 2026-12-09: hosting needs an account, joining doesn't) |
 - **Not a wording difference:** S4's invite link has a text button "Copy" beside it on desktop and an icon button
   on phones. The icon's accessible name is "Copy invite link".
 

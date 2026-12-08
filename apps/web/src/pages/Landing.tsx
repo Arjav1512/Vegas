@@ -93,7 +93,7 @@ export function Landing() {
         <section className="t-landing__hero">
           <p className="t-landing__over">Private poker for your group</p>
           <h1 className="t-landing__title">Your home game, online.</h1>
-          <p className="t-landing__lede">Play money, real friends. Create a table, send the link, deal. No download, and no account needed.</p>
+          <p className="t-landing__lede">Play money, real friends. Create a table, send the link, deal. No download. Friends join with just a link.</p>
           <Button variant="primary" size="xl" className="t-landing__create" onClick={() => navigate("/new")}>
             Create a table
           </Button>
