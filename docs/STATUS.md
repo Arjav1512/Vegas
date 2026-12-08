@@ -56,16 +56,22 @@ The owner's working agreement (2026-12-08):
   1.7 MiB per player-hour, so about 3,000 player-hours in Render's free 5 GB. The test helper `sync()` now waits for
   the snapshot the server actually broadcast, and the server sends the ledger before the snapshot. That fixed
   flaky server tests at their cause, one of which already failed on `main` (1 run in 15).
+- **Honest fairness wording (PR #17):** nothing promises shuffle verification:
+  - the landing says "Secure shuffle";
+  - the menu says "Verify shuffle · Coming later";
+  - the hand log has no per-hand note;
+  - the results page says the hands were shuffled by the server's secure random generator;
+  - the README is updated;
+  - the time bank is a documented exception (foundations §8.2).
 - **The same words on both layouts (PR #15):** Edit buy-in, Shuffle seats, Run it twice / Run it once, Show both,
   ½ pot / ¾ pot, and H6 cards "A♥". The rule and its exceptions are in `docs/design-system/foundations.md` §8.
 
 ## In progress
-- **PR #17, honest fairness wording** (owner's answers 1A 2A 3A 4A 5A 6-1, no veto on 7–10): open, merged once CI
-  is green.
-- **Open question for the owner:** L4 Payments on phones shows a lone Close in the left column when there's
-  nothing to record. Should it span the footer like A6's Done (`components/sheet.md`)?
-- **Open question for the owner:** the landing lede says "No download, and no account needed", but hosting needs
-  an account since P3 (only guests joining from a link need none). Keep it, or say "no account needed to join"?
+- Nothing open. Two questions for the owner:
+  - **L4 Payments on phones** shows a lone Close in the left column when there's nothing to record. Should it span
+    the footer like A6's Done (`components/sheet.md`)?
+  - **The landing lede** says "No download, and no account needed", but hosting needs an account since P3 (only
+    guests joining from a link need none). Keep it, or say "no account needed to join"?
 
 ## Blocked
 - Nothing is blocked on code. The owner's dashboard steps (not blocking), in `docs/deploy-checklist.md` §4:
@@ -75,10 +81,13 @@ The owner's working agreement (2026-12-08):
   - the monthly Render billing check.
 
 ## Next step
-1. Merge PR #17 (fairness wording) once both CI runs are green, then update this file.
-2. Answer the two open questions above (L4's lone Close; the landing lede's "no account needed").
-3. The owner's dashboard steps: `docs/deploy-checklist.md` §4 (UptimeRobot with HEAD monitors, Supabase minimum
-   password length 10, the monthly Render check).
+1. The owner answers the two questions above (L4's lone Close; the landing lede).
+2. The owner's dashboard steps, in `docs/deploy-checklist.md` §4:
+   - UptimeRobot HTTP(s) monitors (they check with HEAD);
+   - Supabase minimum password length 10;
+   - the two-device smoke test, if not done yet;
+   - the monthly Render check.
+3. Then, by `docs/mvp-plan.md`: shuffle verification (Phase 2 tasks 2.6 and 3.5), or the next phase the owner picks.
 
 ## Later (planned, not started)
 - **Shuffle verification** (Phase 2 tasks 2.6 and 3.5): seed commits and reveals, and the verify page (E8).
