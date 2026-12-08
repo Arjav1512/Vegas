@@ -615,8 +615,8 @@ function AfterHandConsole(p: StateProps) {
     const group = (
       <div role="group" aria-label="Show cards" className={cx("t-show", phone && "t-show--phone", hidden.length > 2 && "t-show--many")}>
         {hidden.map((c) => (
+          // "A♥" on both layouts (owner, 2026-12-08): "Show A♥" overflows the phone row at 390 px. The accessible name keeps "Show".
           <Button key={c} size="l" aria-label={`Show ${cardLabel(c)}`} onClick={() => show([c])}>
-            {phone ? "" : "Show "}
             {c[0]} <SuitGlyph suit={c[1]!} className={`t-show__suit t-show__suit--${c[1]}`} />
           </Button>
         ))}

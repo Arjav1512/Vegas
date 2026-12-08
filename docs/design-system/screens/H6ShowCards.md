@@ -6,7 +6,7 @@
 
 ## Behaviour and states
 
-- Show A♥ / Show K♣ / Show both (primary) / Muck with 0:05 countdown. Another player who chose to show displays their cards with a 'Shown' label.
+- A♥ / K♣ (accessible names "Show Ace of hearts", "Show King of clubs") / Show both (primary) / Muck with 0:05 countdown. The same words on both layouts (foundations.md §8, owner 2026-12-08): "Show A♥" overflows the phone row at 390 px, so the card buttons read "A♥" on both. Another player who chose to show displays their cards with a 'Shown' label.
 
 ## Base layout
 
@@ -39,8 +39,8 @@ _Show cards · desktop_
 | console |  | 120 | 628 | 1200 | 248 |
 | hand | Your cards | 149 | 655 | 218 | 146 |
 | group | Show cards | 957 | 655 | 336 | 168 |
-| button:secondary | Show A ♥ | 957 | 655 | 164 | 52 |
-| button:secondary | Show K ♣ | 1129 | 655 | 164 | 52 |
+| button:secondary | A ♥ | 957 | 655 | 164 | 52 |
+| button:secondary | K ♣ | 1129 | 655 | 164 | 52 |
 | button:primary | Show both | 957 | 715 | 336 | 56 |
 | button:ghost | Muck · 0:05 | 957 | 779 | 336 | 44 |
 

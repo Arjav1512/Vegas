@@ -61,7 +61,8 @@ export const CHECKS: readonly Check[] = [
   ...["H1Showdown", "H2SplitPot", "H4RunItTwiceResult", "H8Bounty", "V2PLOShowdown", "V4DoubleBoardOmaha"].map((screen) => ({ screen, labels: ["Sit out next hand"] })),
   { screen: "H3RunItTwiceVote", labels: ["Run it twice", "Run it once"] },
   { screen: "H5RabbitHunt", labels: ["Show cards", "Rabbit shown"] },
-  { screen: "H6ShowCards", labels: ["Muck · 0:05", "Show both"] },
+  // The single cards read "A♥" on both layouts; their accessible names keep "Show" (owner, 2026-12-08).
+  { screen: "H6ShowCards", labels: ["Muck · 0:05", "Show both"], absent: ["Show A", "Show K"], names: { desktop: ["Show Ace of hearts", "Show King of clubs"], phone: ["Show Ace of hearts", "Show King of clubs"] } },
   { screen: "H9Jackpot", labels: ["Bad beat jackpot", "Continue · 0:08"] },
   { screen: "V1PLOTurn", labels: ["Fold", "Call 20", "Raise 70", "Min 40", "½ pot 70", "¾ pot 95", "Pot 120"] },
   { screen: "V1bPLOAllIn", labels: ["½ pot 70", "¾ pot 95", "All-in 96"] },
