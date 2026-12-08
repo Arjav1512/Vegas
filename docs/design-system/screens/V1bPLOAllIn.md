@@ -10,6 +10,8 @@
 
 ## Base layout
 
+> The same words on both layouts (foundations.md §8, owner 2026-12-08): the phone frame's shortened label below now uses the desktop wording, which fits at 390 px.
+
 Table screens use the stage geometry in `foundations.md` §3.3 (desktop) and §3.4 (phone): header, rail/felt/front edge, pot, board, seat positions, console columns and action slots. Components are specified in `components/`. The tables below list every element in this frame with its exact box (x, y, width, height in frame px, top-left origin).
 
 ## Desktop · 1440x900 · `V1bPLOAllInDesktop`
@@ -66,6 +68,6 @@ _PLO, stack below pot max · phone_
 | hand | Your cards | 21 | 505 | 234 | 76 |
 | field | 96 | 21 | 599 | 350 | 70 |
 | toggle:off | Min 40 | 25 | 705 | 84 | 44 |
-| toggle:off | ½ 70 | 111 | 705 | 84 | 44 |
-| toggle:off | ¾ 95 | 197 | 705 | 84 | 44 |
+| toggle:off | ½ pot 70 | 111 | 705 | 84 | 44 |
+| toggle:off | ¾ pot 95 | 197 | 705 | 84 | 44 |
 | toggle:on | All-in 96 | 283 | 705 | 84 | 44 |

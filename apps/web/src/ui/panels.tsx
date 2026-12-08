@@ -503,7 +503,7 @@ export function ApprovalCard({ name, seat, buyIn, who = "guest", more, phone, bu
       <div className={cx("c-notice__actions", phone && !onEdit && "c-notice__actions--two")}>
         {phone && onEdit && (
           <Button variant="ghost" onClick={onEdit}>
-            Edit
+            Edit {kind === "seat" ? "buy-in" : "amount"}
           </Button>
         )}
         <Button variant="secondary" onClick={onDeny} disabled={busy}>

@@ -479,3 +479,30 @@ Inactive (by design, exempt as inactive UI): folded seats at opacity 0.38, unuse
 | Sitting out | Enter sit back in |
 | Anywhere | Esc closes the top panel/dialog · ? opens the shortcut sheet (SPEC-GAP: sheet not designed) |
 | Segmented / tabs / radio cards | ←/→ moves selection |
+
+## 8. Wording
+
+### 8.1 The same words on both layouts (Taste findings 13, 15, 16; owner rule 2026-12-08)
+
+- **One label everywhere:** a control, title or message says the same words on desktop and phone.
+- **Check at 390 px:** if the full label doesn't fit at the phone frame's 390 px, shorten it on both layouts,
+  never on one.
+- **Locked by tests:** the key labels are pinned by exact text checks (`apps/web/e2e/labels.spec.ts`). A wording
+  change updates that list in the same PR.
+- **Aligned on 2026-12-08:** these used to be shortened on phones, and each full label fits at 390 px:
+
+  | Screen | Label on both layouts |
+  |---|---|
+  | S3 | Edit buy-in |
+  | S4 | Shuffle seats |
+  | H3 | Run it twice / Run it once |
+  | H6 | Show both (Show all with more cards); the single cards "A♥" on both (accessible name "Show Ace of hearts") |
+  | V1 | ½ pot 70, ¾ pot 95 |
+- **Not a wording difference:** S4's invite link has a text button "Copy" beside it on desktop and an icon button
+  on phones. The icon's accessible name is "Copy invite link".
+
+### 8.2 Exceptions
+
+| Screen | Desktop | Phone | Why |
+|---|---|---|---|
+| E2 Create table (and A2) | "Create table" | "Create table · NLH 1/2" | The phone button carries the summary (game and blinds) that desktop shows in its side panel (owner, 2026-12-08). |

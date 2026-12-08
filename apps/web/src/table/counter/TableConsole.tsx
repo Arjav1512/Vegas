@@ -481,7 +481,7 @@ function TurnConsole(p: StateProps) {
 
   const plo = view.hand?.variant === "PLO4" || view.hand?.variant === "DBO";
   // Phone presets drop "pot" ("½", "¾": V1 phone).
-  const presets = legal.presets.map((x) => ({ label: phone ? presetLabel(x.label, plo).replace(/ pot$/, "") : presetLabel(x.label, plo), amount: x.amount }));
+  const presets = legal.presets.map((x) => ({ label: presetLabel(x.label, plo), amount: x.amount }));
   const raiseLabel = plo && raise ? `Raise to · Pot limit · Max ${raise.max}` : raise?.kind === "BET" ? "Bet" : "Raise to";
   const raiseText = !raise ? "" : allIn ? `All-in ${raiseTo}` : raise.kind === "BET" ? `Bet ${raiseTo}` : `Raise ${raiseTo}`;
   const props: ActionPanelProps = {
@@ -615,14 +615,14 @@ function AfterHandConsole(p: StateProps) {
     const group = (
       <div role="group" aria-label="Show cards" className={cx("t-show", phone && "t-show--phone", hidden.length > 2 && "t-show--many")}>
         {hidden.map((c) => (
+          // "A♥" on both layouts (owner, 2026-12-08): "Show A♥" overflows the phone row at 390 px. The accessible name keeps "Show".
           <Button key={c} size="l" aria-label={`Show ${cardLabel(c)}`} onClick={() => show([c])}>
-            {phone ? "" : "Show "}
             {c[0]} <SuitGlyph suit={c[1]!} className={`t-show__suit t-show__suit--${c[1]}`} />
           </Button>
         ))}
         {hidden.length > 1 && (
           <Button variant="primary" size={phone ? "l" : "xl"} className="t-show__all" onClick={() => show(hidden)}>
-            {phone ? (hidden.length === 2 ? "Both" : "All") : hidden.length === 2 ? "Show both" : "Show all"}
+            {hidden.length === 2 ? "Show both" : "Show all"}
           </Button>
         )}
       </div>
@@ -808,8 +808,8 @@ function RitVoteConsole(p: StateProps) {
     <div role="group" aria-label="Run it twice vote" className={phone ? "t-rit-buttons t-rit-buttons--phone" : "t-rit-buttons"}>
       {phone ? (
         <>
-          <ActionButton tone="accent" label="Once" hint="1" phone onClick={() => vote(false)} disabled={!canVote} />
-          <ActionButton tone="strong" label="Twice" hint="2" phone onClick={() => vote(true)} disabled={!canVote} />
+          <ActionButton tone="accent" label="Run it once" hint="1" phone onClick={() => vote(false)} disabled={!canVote} />
+          <ActionButton tone="strong" label="Run it twice" hint="2" phone onClick={() => vote(true)} disabled={!canVote} />
         </>
       ) : (
         <>
@@ -1092,7 +1092,7 @@ function WaitingRoomConsole(p: StateProps) {
     const extra = (
       <div className="t-two">
         <Button size={phone ? "l" : "l"} icon="shuffle" disabled={!view.canShuffle} onClick={() => void send({ type: "SHUFFLE_SEATS" })} className={phone ? "t-btn-48" : undefined}>
-          {phone ? "Shuffle" : "Shuffle seats"}
+          Shuffle seats
         </Button>
         <Button size="l" icon="settings" onClick={p.onSettings} className={phone ? "t-btn-48" : undefined}>
           Settings

@@ -15,6 +15,8 @@ interface Check {
   readonly phone?: readonly string[];
   /** Text that must not be on the screen. */
   readonly absent?: readonly string[];
+  /** Accessible names of icon buttons (no visible text), per layout. */
+  readonly names?: Partial<Record<Frame, readonly string[]>>;
 }
 
 const PLAY = "Play money, so settle however your group does.";
@@ -22,6 +24,8 @@ const PLAY = "Play money, so settle however your group does.";
 export const CHECKS: readonly Check[] = [
   // ---------------------------------------------------------------- entry and results
   { screen: "E1Landing", labels: ["Your home game, online.", "Create a table", "Join", "Sign in"] },
+  // Exception to "the same words on both layouts" (owner, 2026-12-08): the phone button carries the summary that
+  // desktop shows in its side panel (foundations.md §6, Wording).
   { screen: "E2CreateTable", desktop: ["Create table"], phone: ["Create table · NLH 1/2"], labels: ["Create a table", "Run it twice", "Rabbit hunt", "7-2 bounty", "Bomb pots", "Bad beat jackpot", "High hand"] },
   // Phones show the newest toast only.
   { screen: "E3Toasts", labels: ["Invite link copied"], desktop: ["Blinds go up to 3/6 next hand", "Message didn't send", "Retry"] },
@@ -44,9 +48,10 @@ export const CHECKS: readonly Check[] = [
   { screen: "A2AccountMenu", frames: ["desktop"], labels: ["Signed in", "maya@example.com", "Your ledger", "Sign out"] },
   // ---------------------------------------------------------------- seats, waiting and pre-actions
   { screen: "S2SeatRequest", labels: ["Sit in seat 4", "Request seat"], desktop: ["Cancel"] },
-  { screen: "S3HostApproval", labels: ["Kabir wants seat 4", "Approve", "Deny", "Don't ask again"], desktop: ["Edit buy-in"], phone: ["Edit"] },
-  // Phones copy the invite link with an icon button (no visible text).
-  { screen: "S4WaitingHost", labels: ["Start game", "Settings"], desktop: ["Shuffle seats", "Copy"], phone: ["Shuffle"] },
+  // The same words on both layouts (owner, 2026-12-08): each full label fits at 390 px.
+  { screen: "S3HostApproval", labels: ["Kabir wants seat 4", "Approve", "Deny", "Don't ask again", "Edit buy-in"] },
+  // "Copy" is a text button beside the link on desktop and an icon on phones, named "Copy invite link" (owner, 2026-12-08).
+  { screen: "S4WaitingHost", labels: ["Start game", "Settings", "Shuffle seats"], desktop: ["Copy"], names: { phone: ["Copy invite link"] } },
   { screen: "S5WaitingGuest", labels: ["Change buy-in", "Stand up"] },
   { screen: "S6PreActions", labels: ["Check/Fold", "Check", "Call any"] },
   { screen: "S6bPreActionsBet", labels: ["Fold", "Call 20", "Call any"] },
@@ -54,12 +59,13 @@ export const CHECKS: readonly Check[] = [
   { screen: "S8Reconnecting", labels: ["Retry"] },
   // ---------------------------------------------------------------- hands and variants
   ...["H1Showdown", "H2SplitPot", "H4RunItTwiceResult", "H8Bounty", "V2PLOShowdown", "V4DoubleBoardOmaha"].map((screen) => ({ screen, labels: ["Sit out next hand"] })),
-  { screen: "H3RunItTwiceVote", desktop: ["Run it twice", "Run it once"], phone: ["Twice", "Once"] },
+  { screen: "H3RunItTwiceVote", labels: ["Run it twice", "Run it once"] },
   { screen: "H5RabbitHunt", labels: ["Show cards", "Rabbit shown"] },
-  { screen: "H6ShowCards", labels: ["Muck · 0:05"], desktop: ["Show both"], phone: ["Both"] },
+  // The single cards read "A♥" on both layouts; their accessible names keep "Show" (owner, 2026-12-08).
+  { screen: "H6ShowCards", labels: ["Muck · 0:05", "Show both"], absent: ["Show A", "Show K"], names: { desktop: ["Show Ace of hearts", "Show King of clubs"], phone: ["Show Ace of hearts", "Show King of clubs"] } },
   { screen: "H9Jackpot", labels: ["Bad beat jackpot", "Continue · 0:08"] },
-  { screen: "V1PLOTurn", labels: ["Fold", "Call 20", "Raise 70", "Min 40", "Pot 120"], desktop: ["½ pot 70"], phone: ["½ 70"] },
-  { screen: "V1bPLOAllIn", labels: ["All-in 96"] },
+  { screen: "V1PLOTurn", labels: ["Fold", "Call 20", "Raise 70", "Min 40", "½ pot 70", "¾ pot 95", "Pot 120"] },
+  { screen: "V1bPLOAllIn", labels: ["½ pot 70", "¾ pot 95", "All-in 96"] },
   { screen: "V3PineappleDiscard", labels: ["Discard one card", "Discard 7"] },
   // ---------------------------------------------------------------- panels and dialogs
   { screen: "P1Menu", labels: ["Sit out next hand", "End session"] },
@@ -126,6 +132,7 @@ test.describe("key labels (exact wording)", () => {
         // Soft: every missing label is reported, not only the first.
         for (const label of expected) await expect.soft.poll(() => visibleText(page, label), { message: `"${label}" on ${check.screen} ${frame}`, timeout: 5_000 }).toBe(true);
         for (const label of check.absent ?? []) expect(await visibleText(page, label), `"${label}" must not be on ${check.screen} ${frame}`).toBe(false);
+        for (const name of check.names?.[frame] ?? []) await expect.soft(page.getByRole("button", { name, exact: true }).first(), `button "${name}" on ${check.screen} ${frame}`).toBeVisible();
       });
     }
   }

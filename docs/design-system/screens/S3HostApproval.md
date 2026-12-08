@@ -12,6 +12,8 @@
 
 ## Base layout
 
+> The same words on both layouts (foundations.md §8, owner 2026-12-08): the phone frame's shortened label below now uses the desktop wording, which fits at 390 px.
+
 Table screens use the stage geometry in `foundations.md` §3.3 (desktop) and §3.4 (phone): header, rail/felt/front edge, pot, board, seat positions, console columns and action slots. Components are specified in `components/`. The tables below list every element in this frame with its exact box (x, y, width, height in frame px, top-left origin).
 
 ## Desktop · 1440x900 · `S3HostApprovalDesktop`
@@ -72,6 +74,6 @@ _Host approval, open · phone_
 | toggle:on | Check/Fold | 21 | 755 | 111 | 56 |
 | toggle:off | Check | 140 | 755 | 111 | 56 |
 | toggle:off | Call any | 260 | 755 | 111 | 56 |
-| button:ghost | Edit | 23 | 759 | 109 | 44 |
+| button:ghost | Edit buy-in | 23 | 759 | 109 | 44 |
 | button:secondary | Deny | 140 | 759 | 109 | 44 |
 | button:primary | Approve | 258 | 759 | 109 | 44 |
