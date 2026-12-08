@@ -1,11 +1,11 @@
 // Test support for accounts: a fake Supabase project with its own signing key, served as a JWKS over HTTP, so the
 // verifier runs exactly as in production (createRemoteJWKSet), and helpers to mint access tokens. With `users`, it
-// also answers the few Auth endpoints supabase-js uses for password sign-in (token, user, logout), for the browser
-// tests. Never used outside tests.
+// also answers the few Auth endpoints supabase-js uses for password sign-in and password change (token, user,
+// logout), for the browser tests. Never used outside tests.
 import { createHash, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { exportJWK, generateKeyPair, SignJWT, type JWK } from "jose";
+import { exportJWK, generateKeyPair, jwtVerify, SignJWT, type JWK } from "jose";
 
 export interface FakeSupabase {
   readonly url: string;
@@ -34,8 +34,14 @@ function body(req: IncomingMessage): Promise<Record<string, unknown>> {
   });
 }
 
-/** `users`: email → password, for the Auth endpoints. `port`: a fixed port (browser tests). */
-export async function fakeSupabase(opts: { users?: Record<string, string>; port?: number } = {}): Promise<FakeSupabase> {
+/**
+ * `users`: email → password, for the Auth endpoints. `anyUser`: any email at this domain signs in with this password
+ * the first time (each browser test gets accounts of its own, so tests running in parallel never share a ledger).
+ * `port`: a fixed port (browser tests).
+ */
+export async function fakeSupabase(opts: { users?: Record<string, string>; anyUser?: { domain: string; password: string }; port?: number } = {}): Promise<FakeSupabase> {
+  const users = new Map(Object.entries(opts.users ?? {}));
+  const passwordOf = (email: string) => users.get(email) ?? (opts.anyUser && email.endsWith(`@${opts.anyUser.domain}`) ? opts.anyUser.password : undefined);
   const { publicKey, privateKey } = await generateKeyPair("ES256");
   const other = await generateKeyPair("ES256");
   const jwk: JWK = { ...(await exportJWK(publicKey)), kid: "test-key", alg: "ES256", use: "sig" };
@@ -56,19 +62,32 @@ export async function fakeSupabase(opts: { users?: Record<string, string>; port?
     void (async () => {
       const path = new URL(req.url ?? "/", "http://x");
       if (req.method === "OPTIONS") {
-        res.writeHead(204, { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, OPTIONS", "access-control-allow-headers": "authorization, apikey, content-type, x-client-info, x-supabase-api-version" });
+        res.writeHead(204, { "access-control-allow-origin": "*", "access-control-allow-methods": "GET, POST, PUT, OPTIONS", "access-control-allow-headers": "authorization, apikey, content-type, x-client-info, x-supabase-api-version" });
         return res.end();
       }
       if (path.pathname === "/auth/v1/.well-known/jwks.json") return json(res, 200, { keys: [jwk] });
-      if (path.pathname === "/auth/v1/token" && req.method === "POST" && opts.users) {
+      const auth = opts.users !== undefined || opts.anyUser !== undefined;
+      if (path.pathname === "/auth/v1/token" && req.method === "POST" && auth) {
         const b = await body(req);
         if (path.searchParams.get("grant_type") === "password") {
           const email = String(b.email ?? "").toLowerCase();
-          if (opts.users[email] === undefined || opts.users[email] !== b.password) return json(res, 400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" });
+          const password = passwordOf(email);
+          if (password === undefined || password !== b.password) return json(res, 400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" });
           return json(res, 200, await session(email));
         }
         const email = refresh.get(String(b.refresh_token ?? ""));
         return email ? json(res, 200, await session(email)) : json(res, 400, { code: 400, error_code: "refresh_token_not_found", msg: "Invalid Refresh Token" });
+      }
+      // Password change (updateUser): Supabase refuses the same password and, by default, anything under 6 characters.
+      if (path.pathname === "/auth/v1/user" && req.method === "PUT" && auth) {
+        const email = await emailOf(req.headers.authorization);
+        if (!email) return json(res, 401, { code: 401, error_code: "bad_jwt", msg: "invalid JWT" });
+        const b = await body(req);
+        const next = String(b.password ?? "");
+        if (next === passwordOf(email)) return json(res, 422, { code: 422, error_code: "same_password", msg: "New password should be different from the old password." });
+        if (next.length < 6) return json(res, 422, { code: 422, error_code: "weak_password", msg: "Password should be at least 6 characters.", weak_password: { reasons: ["length"] } });
+        users.set(email, next);
+        return json(res, 200, (await session(email)).user);
       }
       if (path.pathname === "/auth/v1/logout") {
         res.writeHead(204, { "access-control-allow-origin": "*" });
@@ -78,6 +97,14 @@ export async function fakeSupabase(opts: { users?: Record<string, string>; port?
       res.end();
     })();
   });
+  const emailOf = async (authorization: string | undefined): Promise<string | null> => {
+    try {
+      const { payload } = await jwtVerify((authorization ?? "").replace(/^Bearer /, ""), publicKey);
+      return typeof payload.email === "string" ? payload.email : null;
+    } catch {
+      return null;
+    }
+  };
   await new Promise<void>((r) => server.listen(opts.port ?? 0, "127.0.0.1", r));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const mint = (sub: string = randomUUID(), claims: Record<string, unknown> = {}, o: { expiresIn?: string; issuer?: string; audience?: string; key?: "other" } = {}) =>

@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-08, with PR #15.
+**Last updated:** 2026-12-09, with PR #16 (launch checks, ledger walkthrough, Change password).
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -15,6 +15,9 @@ The owner's working agreement (2026-12-08):
   unapproved visual change.
 - **Flaky tests** are fixed at the cause, never with retries.
 - **PRs:** few, with short descriptions.
+- **Branch protection:** a ruleset on `main` requires "lint · typecheck · test" and "end-to-end (Playwright,
+  Chrome)" to pass. GitHub enforces it once GitHub Pro is active (Student Developer Pack); until then, Claude still
+  merges only when both are green.
 - **Commands:** `pnpm check` (lint, typecheck, tests) and `pnpm e2e`.
 - **Visual snapshot baselines are generated only on Linux CI:**
   1. push a commit whose message contains `[visual-baselines]`;
@@ -28,7 +31,10 @@ The owner's working agreement (2026-12-08):
 - **Phase P1 (persistence):** Supabase Postgres, an append-only event log, encrypted private card data, restart
   recovery, twice-weekly encrypted backups. PR #6–#8.
 - **Phase P2 (deployment readiness):** config validation, CORS and Origin checks, the waking screen, `render.yaml`,
-  `vercel.json`. PR #9–#10. Vercel project "vegas-web" is live; Render isn't (see Blocked).
+  `vercel.json`. PR #9–#10.
+- **Live (2026-12-09):** web https://vegas-web-pi.vercel.app, server https://vegas-server-taaa.onrender.com (Render
+  free, Singapore), Postgres and Auth on Supabase. The read-only production checks all pass
+  (`docs/deploy-checklist.md` §2).
 - **Phase P3 (accounts):** Supabase Auth email and password with sign-up closed, the hosting rule, guest-to-account
   linking, A1–A5 screens. PR #11. Tested by the owner against the real project.
 - **Phase P4 (lifetime ledger and settlements):** the fixed settle-up list, partial payments, reversals, the 30-day
@@ -43,20 +49,31 @@ The owner's working agreement (2026-12-08):
   ½ pot / ¾ pot, and H6 cards "A♥". The rule and its exceptions are in `docs/design-system/foundations.md` §8.
 
 ## In progress
-- **Honest fairness wording.** Shuffle verification isn't built, but the landing page, the table menu, the hand log,
-  the results page and the README promise it.
-  - The review pack is open with the owner: options per place, plus the time-bank decision left from PR #15.
-  - Waiting for the answers, by number.
+- **PR #16, launch checks:** the owner approved the frames and answered decisions 1–4 (2026-12-09). Final changes:
+  - Done is full width on phones;
+  - `HEAD /api/health` answers 200 (UptimeRobot checks with HEAD);
+  - the A2 and A6 visual baselines.
+
+  Merge once CI is green.
+- **PR #17, WebSocket compression** (decision 4 A): permessage-deflate without context takeover, with a note in
+  `docs/security.md`. After #16.
+- **PR #18, honest fairness wording:** the owner's answers 1A 2A 3A 4A 5A 6-1, no veto on 7–10.
+- **Open question for the owner:** L4 Payments on phones shows a lone Close in the left column when there's
+  nothing to record. Should it span the footer like A6's Done (`components/sheet.md`)?
 
 ## Blocked
-- **Render deployment** (P2 setup steps C–F): Render needs card verification, which waits on the owner's bank linking
-  their PAN. Once unblocked, apply the Blueprint with `SUPABASE_URL` set as well (`docs/deployment.md`).
-- **Owner's hands-on ledger test:** the owner will run it after the fairness PR and report back.
+- Nothing is blocked on code. The owner's dashboard steps (not blocking), in `docs/deploy-checklist.md` §4:
+  - UptimeRobot monitors for `/api/health` and the site;
+  - Supabase minimum password length 10;
+  - the two-device smoke test, if not done yet;
+  - the monthly Render billing check.
 
 ## Next step
-1. Apply the owner's answers from the fairness review pack: the wording in the web app, the specs, the README and the
-   text checks; the time-bank exception or shortening.
-2. Open one PR with the frames already approved, merge it when CI is green, and update this file.
+1. **PR #16:** apply the owner's answers (decisions 1–4). If the frames are approved and CI is green, merge it
+   (merge commit). Compression, if chosen, goes in a small follow-up PR with a note in `docs/security.md`.
+2. **Fairness wording:** apply the answers from its review pack: the wording in the web app, the specs, the README
+   and the text checks; the time-bank exception or shortening. One PR, merged when CI is green.
+3. Update this file after each.
 
 ## Later (planned, not started)
 - **Shuffle verification** (Phase 2 tasks 2.6 and 3.5): seed commits and reveals, and the verify page (E8).

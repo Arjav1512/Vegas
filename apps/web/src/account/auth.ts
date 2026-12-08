@@ -76,6 +76,45 @@ export async function signIn(email: string, password: string): Promise<{ ok: tru
   }
 }
 
+export type ChangePasswordError = "current" | "same" | "weak" | "rate" | "network" | "other";
+
+/** The shortest new password the dialog accepts (owner, 2026-12-09). The project's Auth setting should match. */
+export const MIN_PASSWORD = 10;
+
+/**
+ * A6 · Change password for the signed-in account. Supabase's update needs only the session, so the current password
+ * is checked first by signing in with it (which also makes the session recent, as Supabase's "secure password
+ * change" asks). Then the password is updated, and every other device's session is signed out.
+ */
+export async function changePassword(current: string, next: string): Promise<{ ok: true } | { ok: false; error: ChangePasswordError }> {
+  const c = await supabase();
+  if (!c) return { ok: false, error: "other" };
+  try {
+    const email = (await c.auth.getSession()).data.session?.user.email;
+    if (!email) return { ok: false, error: "other" };
+    const check = await c.auth.signInWithPassword({ email, password: current });
+    if (check.error) {
+      if (check.error.status === 429 || check.error.code === "over_request_rate_limit") return { ok: false, error: "rate" };
+      if (check.error.status === 400 || check.error.code === "invalid_credentials") return { ok: false, error: "current" };
+      if (!check.error.status || check.error.name === "AuthRetryableFetchError") return { ok: false, error: "network" };
+      return { ok: false, error: "other" };
+    }
+    const { error } = await c.auth.updateUser({ password: next, current_password: current });
+    if (error) {
+      if (error.code === "same_password") return { ok: false, error: "same" };
+      if (error.code === "weak_password") return { ok: false, error: "weak" };
+      if (error.status === 429 || error.code === "over_request_rate_limit") return { ok: false, error: "rate" };
+      if (!error.status || error.name === "AuthRetryableFetchError") return { ok: false, error: "network" };
+      return { ok: false, error: "other" };
+    }
+    // Someone changing their password may suspect another device has it: those sessions end here.
+    await c.auth.signOut({ scope: "others" }).catch(() => undefined);
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "network" };
+  }
+}
+
 /** Signs out this browser (its session is revoked in Supabase). Seats held in open tabs stay as they are. */
 export async function signOut(): Promise<void> {
   await (await supabase())?.auth.signOut({ scope: "local" });

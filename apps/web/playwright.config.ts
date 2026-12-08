@@ -10,7 +10,7 @@ export const PROD_WEB_PORT = 5184;
 /** Accounts on (P3, e2e/accounts.spec.ts): a fake Supabase Auth, a game server checking its tokens, and a web app
  * signing in against it. The other servers keep accounts off, whatever the local .env says. */
 const FAKE_SUPABASE_PORT = 54399;
-const ACCOUNTS_SERVER_PORT = 8798;
+export const ACCOUNTS_SERVER_PORT = 8798;
 export const ACCOUNTS_WEB_PORT = 5185;
 const NO_ACCOUNTS = { VITE_SUPABASE_URL: "", VITE_SUPABASE_PUBLISHABLE_KEY: "" };
 
@@ -20,7 +20,8 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: true,
   workers: process.env.CI ? 2 : 3,
-  retries: process.env.CI ? 1 : 0,
+  // No retries, in CI either: a flaky test is fixed at its cause (owner, 2026-12-08), and a retry only hides it.
+  retries: 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never", outputFolder: "e2e-report" }]] : "list",
   outputDir: "e2e-results",
   // Visual baselines live in one folder, named by screen and frame; only Linux (CI) runs them (e2e/visual.spec.ts).

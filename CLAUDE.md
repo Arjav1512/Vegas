@@ -17,6 +17,7 @@ Load these when the task needs them (they are not imported, to keep context smal
 | `docs/accounts.md` | Accounts (Supabase Auth): token checks, hosting rule, guest-to-account linking, the owner's Auth settings |
 | `docs/ledger.md` | Lifetime ledger and settlements (P4): payments and reversals, who may record, the 30-day window, the API, the migration check |
 | `docs/deployment.md` | Deploying (Vercel, Render, Supabase), environment variables, one writer during a deploy, the owner's setup and smoke test |
+| `docs/deploy-checklist.md` | The live URLs, read-only production checks, bandwidth per player-hour, the billing guard, the owner's monthly checks |
 | `docs/technical-decisions.md` + `docs/adr/` | Before using any language, framework, library, database or vendor |
 | `docs/mvp-plan.md` | Choosing or scoping a task; phase exit criteria |
 | `CONTRIBUTING.md` | Branch, commit and PR conventions |

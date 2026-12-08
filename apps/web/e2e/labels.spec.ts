@@ -45,7 +45,11 @@ export const CHECKS: readonly Check[] = [
   { screen: "A3CreateSignedOut", labels: ["Sign in to host", "Only signed-in players host. Your friends join from your link, no account needed."] },
   { screen: "A4KeepSession", labels: ["Keep this session on your account?", "Keep it", "Not now"] },
   { screen: "A5Saved", labels: ["Saved to your account"] },
-  { screen: "A2AccountMenu", frames: ["desktop"], labels: ["Signed in", "maya@example.com", "Your ledger", "Sign out"] },
+  { screen: "A2AccountMenu", labels: ["Signed in", "maya@example.com", "Your ledger", "Change password", "Sign out"] },
+  { screen: "A6ChangePassword", labels: ["Change password", "Current password", "New password", "At least 10 characters.", "Confirm new password", "Cancel"] },
+  { screen: "A6ChangePasswordMismatch", labels: ["The new passwords don't match."] },
+  { screen: "A6ChangePasswordError", labels: ["That's not your current password. Try again."] },
+  { screen: "A6PasswordChanged", labels: ["Password changed", "Use your new password the next time you sign in. Your other devices are signed out.", "Done"] },
   // ---------------------------------------------------------------- seats, waiting and pre-actions
   { screen: "S2SeatRequest", labels: ["Sit in seat 4", "Request seat"], desktop: ["Cancel"] },
   // The same words on both layouts (owner, 2026-12-08): each full label fits at 390 px.

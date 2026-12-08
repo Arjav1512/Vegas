@@ -281,6 +281,10 @@
 .c-sheet--dialog .c-sheet__footer .c-btn {
   height: var(--size-control-xl);
 }
+/* A single action spans the footer (sheet.md, owner 2026-12-09). */
+.c-sheet--dialog .c-sheet__footer > .c-sheet__solo {
+  grid-column: 1 / -1;
+}
 .c-sheet--tray .c-sheet__body {
   padding: var(--space-6) var(--space-8) var(--space-8);
 }

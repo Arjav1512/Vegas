@@ -141,7 +141,9 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
           requestsCollapsed: approvalCollapsed,
           onRequests: () => setApprovalCollapsed(false),
           since: sessionStart(ledger),
-          toast: fit.frame === "phone" ? <PhoneToast toasts={toasts.toasts} onDismiss={toasts.dismiss} /> : undefined,
+          // Only while a toast is showing: the header gives its whole slot to any toast it is handed, so an element
+          // that renders nothing would leave phones without the header (and its Menu).
+          toast: fit.frame === "phone" && toasts.toasts.length > 0 ? <PhoneToast toasts={toasts.toasts} onDismiss={toasts.dismiss} /> : undefined,
         }}
         notices={
           <>

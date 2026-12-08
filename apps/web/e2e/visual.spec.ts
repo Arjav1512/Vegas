@@ -118,6 +118,17 @@ export const MATCHED: ReadonlyArray<readonly [screen: string, frame: "desktop" |
   ["L4Payments", "phone"],
   ["L5ReversePayment", "desktop"],
   ["L5ReversePayment", "phone"],
+  // The account menu with Change password, and A6 (frames approved 2026-12-09).
+  ["A2AccountMenu", "desktop"],
+  ["A2AccountMenu", "phone"],
+  ["A6ChangePassword", "desktop"],
+  ["A6ChangePassword", "phone"],
+  ["A6ChangePasswordMismatch", "desktop"],
+  ["A6ChangePasswordMismatch", "phone"],
+  ["A6ChangePasswordError", "desktop"],
+  ["A6ChangePasswordError", "phone"],
+  ["A6PasswordChanged", "desktop"],
+  ["A6PasswordChanged", "phone"],
 ];
 
 const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } } as const;

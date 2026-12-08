@@ -13,6 +13,15 @@ describe("REST API", () => {
     expect(r).toMatchObject({ status: 200, body: { ok: true, protocolVersion: 1 } });
   });
 
+  it("health answers HEAD (uptime monitors use it) with GET's status and headers and no body", async () => {
+    const getRes = await fetch(`${srv.base}/api/health`);
+    const head = await fetch(`${srv.base}/api/health`, { method: "HEAD" });
+    expect(head.status).toBe(200);
+    for (const h of ["content-type", "content-length", "cache-control", "x-content-type-options"]) expect(head.headers.get(h), h).toBe(getRes.headers.get(h));
+    expect(Number(head.headers.get("content-length"))).toBe((await getRes.text()).length);
+    expect(await head.text()).toBe("");
+  });
+
   it("creates a table and returns a guest token and a one-time invite path", async () => {
     const r = await post(srv.base, "/api/tables", TABLE);
     expect(r.status).toBe(201);

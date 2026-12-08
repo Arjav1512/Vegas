@@ -1,14 +1,19 @@
 // A2 · The signed-in header (docs/design-system/screens/A2SignedIn.md): the account's Avatar, initials from the
-// email, in a ghost button labelled "Account"; its Menu shows "Signed in", the email, Your ledger (P4) and Sign out.
+// email, in a ghost button labelled "Account"; its Menu shows "Signed in", the email, Your ledger (P4), Change
+// password (A6) and Sign out.
 import { useEffect, useRef, useState } from "react";
 import { navigate } from "../lib/router";
+import { useNarrow } from "../lib/useNarrow";
 import { Menu } from "../ui/panels";
 import { Avatar } from "../ui/table";
 import { avatarName, signOut } from "./auth";
+import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import "./account.css";
 
 export function AccountMenu({ email, initialOpen = false }: { email: string; initialOpen?: boolean }) {
   const [open, setOpen] = useState(initialOpen);
+  const [changing, setChanging] = useState(false);
+  const phone = useNarrow();
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -48,6 +53,15 @@ export function AccountMenu({ email, initialOpen = false }: { email: string; ini
                 },
               },
               {
+                id: "password",
+                label: "Change password",
+                icon: "lock",
+                onSelect: () => {
+                  setOpen(false);
+                  setChanging(true);
+                },
+              },
+              {
                 id: "signout",
                 divider: true,
                 label: "Sign out",
@@ -61,6 +75,7 @@ export function AccountMenu({ email, initialOpen = false }: { email: string; ini
           />
         </div>
       )}
+      {changing && <ChangePasswordDialog email={email} phone={phone} onClose={() => setChanging(false)} />}
     </span>
   );
 }

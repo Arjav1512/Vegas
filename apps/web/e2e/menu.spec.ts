@@ -21,3 +21,19 @@ test("menu: click or keyboard, Escape closes; items as designed", async ({ brows
   await ana.page.keyboard.press("Enter");
   await expect(menu.getByRole("menuitem", { name: "Game settings" })).toBeFocused();
 });
+
+// Phones show the header (table name, Menu) at a live table; a toast takes its slot only while it shows (E3). Until
+// 2026-12-09 an empty toast slot replaced the header on every phone table, so there was no Menu at all.
+test("menu on a phone: the header is there, a toast borrows its slot and gives it back", async ({ browser }) => {
+  const ana = await newPlayer(browser, "Ana", { width: 390, height: 844 });
+  await createTable(ana);
+  const header = ana.page.getByTestId("table-header");
+  await expect(header.getByText("E2E game")).toBeVisible();
+  await ana.page.screenshot({ path: test.info().outputPath("phone-header.png") });
+  await ana.page.getByRole("button", { name: "Copy invite link" }).click();
+  await expect(header.getByText("Invite link copied")).toBeVisible();
+  await expect(header.getByRole("button", { name: "Menu" })).toBeHidden();
+  await expect(header.getByRole("button", { name: "Menu" })).toBeVisible({ timeout: 10_000 });
+  await header.getByRole("button", { name: "Menu" }).click();
+  await expect(ana.page.getByRole("menu", { name: "Menu" }).getByRole("menuitem", { name: "Ledger" })).toBeVisible();
+});
