@@ -324,14 +324,6 @@
   gap: var(--space-2);
   color: var(--color-text2);
 }
-.c-loghand__verify {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-left: var(--space-4);
-  color: var(--color-text3);
-  font: var(--type-caption);
-}
 .c-live {
   position: absolute;
   right: var(--space-7);

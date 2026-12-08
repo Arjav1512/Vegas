@@ -6,7 +6,7 @@
 
 ## Behaviour and states
 
-- Hero, Create a table, invite-link join, product preview (live scaled table), three fairness points, games and house rules. Nav 'Sign in' (NEW, DEFERRED).
+- Hero, Create a table, invite-link join, product preview (live scaled table), three fairness points (the first: '**Secure shuffle** · A secure random generator shuffles every deck. Hand checks are coming.', owner 2026-12-09), games and house rules. The lede is the same on both layouts (foundations §8.1). Nav 'Sign in' (NEW, DEFERRED).
 
 ## New functionality
 

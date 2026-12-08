@@ -414,7 +414,7 @@ export function ActionSlot({ variant, label, hint, phone, onClick, disabled }: {
 
 export function TimeBankButton({ seconds, onClick, phone }: { readonly seconds: number; readonly onClick?: (() => void) | undefined; readonly phone?: boolean | undefined }) {
   return (
-    <button type="button" className={cx("c-timebank", phone && "c-timebank--phone")} onClick={onClick} aria-label={`Time bank, add ${seconds} seconds`}>
+    <button type="button" className={cx("c-timebank", phone && "c-timebank--phone")} onClick={onClick} aria-label={`Use time bank, +${seconds}s`}>
       {phone ? (
         <span className="num">+{seconds}s</span>
       ) : (

@@ -6,11 +6,11 @@
 
 ## Behaviour and states
 
-- Items: Game settings, Players (request tag), [phone: Ledger, Hand log], Add chips, Sit out next hand (switch), Stand up, Copy invite link, Verify shuffle (disabled during the session: 'Verifiable when the session ends'), Pause game, End session (danger).
+- Items: Game settings, Players (request tag), [phone: Ledger, Hand log], Add chips, Sit out next hand (switch), Stand up, Copy invite link, Verify shuffle (disabled, sub 'Coming later': not built yet; owner, 2026-12-09), Pause game, End session (danger).
 
 ## New functionality
 
-- Verify shuffle: NEW (ships with the provably fair shuffle).
+- Verify shuffle: NEW (ships with shuffle verification, not built yet).
 
 ## Base layout
 
