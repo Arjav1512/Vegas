@@ -3,11 +3,14 @@
 How Vegas runs in production (ADR 0005; decisions in `docs/persistence-audit.md` §4), every setting, the database
 change P2 makes, and the owner's setup and smoke test (§5).
 
-| Piece | Where | Config in the repo |
-|---|---|---|
-| Web app (static) | Vercel, global CDN | `vercel.json` |
-| Game server (Node, API + WebSocket) | Render free web service, Singapore | `render.yaml` |
-| Database | Supabase Postgres, Singapore | `supabase/migrations/` (applied on push to `main`) |
+| Piece | Where | Live at (2026-12-09) | Config in the repo |
+|---|---|---|---|
+| Web app (static) | Vercel, global CDN | https://vegas-web-pi.vercel.app | `vercel.json` |
+| Game server (Node, API + WebSocket) | Render free web service, Singapore | https://vegas-server-taaa.onrender.com | `render.yaml` |
+| Database and sign-in | Supabase Postgres and Auth, Singapore | the Supabase project | `supabase/migrations/` (applied on push to `main`) |
+
+**Status:** live since 2026-12-09 (owner). The read-only production checks, the bandwidth figures and the owner's
+routine after launch are in `docs/deploy-checklist.md`.
 
 The web app calls the game server directly on its own origin (decision D5): the API with CORS, the WebSocket with an
 Origin check. Vercel preview deployments are built without the server's URL and are not on its allowed list, so
@@ -24,10 +27,10 @@ if one is missing or wrong. The log names the variable, never its value.
 | Render | `TRUST_PROXY` | No | `1` (in `render.yaml`): Render's proxy appends the client's address to `X-Forwarded-For`; per-IP limits use it |
 | Render | `DATABASE_URL` | **Yes** | Supabase session pooler string for `vegas_server` (`persistence-audit.md` §7 E) |
 | Render | `EVENT_KEY` | **Yes** | The key in your password manager (§7 D). Never a new one for an existing database |
-| Render | `ALLOWED_ORIGINS` | No | The Vercel production URL, for example `https://vegas-abc.vercel.app`: scheme and host only, no trailing slash. Several: comma-separated |
+| Render | `ALLOWED_ORIGINS` | No | The Vercel production URL, `https://vegas-web-pi.vercel.app`: scheme and host only, no trailing slash. Several: comma-separated |
 | Render | `SUPABASE_URL` | No | `https://<project-ref>.supabase.co`: sign-in tokens are checked against this project's published keys; only signed-in accounts create tables (`docs/accounts.md`) |
 | Render | `PORT` | No | Set by Render (10000) |
-| Vercel (Production only) | `VITE_SERVER_URL` | No (public) | The Render URL, for example `https://vegas-server.onrender.com`. The production build fails without it |
+| Vercel (Production only) | `VITE_SERVER_URL` | No (public) | The Render URL, `https://vegas-server-taaa.onrender.com`. The production build fails without it |
 | Vercel (all environments) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | No (public) | Sign-in (P3): the project URL and its publishable key, never the secret key. The CSP allows `*.supabase.co`; each build's meta policy names the exact project |
 | Vercel (all environments) | `ENABLE_EXPERIMENTAL_COREPACK` | No | `1`: Vercel then uses the exact pnpm version from `package.json` |
 
@@ -96,7 +99,10 @@ don't restart it.
 It applies in one transaction on merge, like the others. If it hasn't been applied yet when the new server starts
 (Render and Supabase both act on the push to `main`), the server waits and retries until it has.
 
-## 5. Owner setup (after you merge P2)
+## 5. Owner setup (after you merge P2) — done 2026-12-09
+
+Steps A to D are done: the site and the server are live at the addresses above. Step E (the two-device smoke test
+with a redeploy mid-hand) is listed in `docs/deploy-checklist.md` §4 if it hasn't been run yet.
 
 Values go only where a step says: the Render or Vercel dashboard. Nothing goes in the repository or the chat.
 
@@ -216,7 +222,8 @@ Tell me which steps passed, and paste any log line that looked wrong (logs conta
   `NODE_ENV=production` and starts with tsx.
 
 Not verified here, because it needs your accounts:
-- The real Render and Vercel deployments: the smoke test (§5 E) checks them.
+- The real Render and Vercel deployments: the smoke test (§5 E) checks them. The read-only checks of the live
+  stack passed on 2026-12-09 (`docs/deploy-checklist.md` §2).
 - That Render's proxy puts the client's address last in `X-Forwarded-For`. Render's own guide trusts one proxy hop.
   If this is wrong, players could end up sharing one rate-limit bucket, and a burst of joins would get "Slow down a
   little". Tell me if anyone sees that.
