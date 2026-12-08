@@ -106,6 +106,18 @@ export const MATCHED: ReadonlyArray<readonly [screen: string, frame: "desktop" |
   ["E6TableFull", "phone"],
   ["E7SessionEnded", "desktop"],
   ["E7SessionEnded", "phone"],
+  // P4: the lifetime ledger and its dialogs (L1-L5; frames approved 2026-12-07). L2 on desktop is L1's right card.
+  ["L1LifetimeLedger", "desktop"],
+  ["L1LifetimeLedger", "phone"],
+  ["L2SettleUp", "phone"],
+  ["L3RecordPayment", "desktop"],
+  ["L3RecordPayment", "phone"],
+  ["L3RecordPaymentError", "desktop"],
+  ["L3RecordPaymentError", "phone"],
+  ["L4Payments", "desktop"],
+  ["L4Payments", "phone"],
+  ["L5ReversePayment", "desktop"],
+  ["L5ReversePayment", "phone"],
 ];
 
 const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } } as const;

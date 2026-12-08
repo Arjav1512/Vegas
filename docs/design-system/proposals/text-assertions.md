@@ -1,6 +1,23 @@
 # Proposal: text assertions for the screens with visual snapshots
 
-**Status: PROPOSED, waiting for the owner's approval** (2026-12-08). Nothing is built yet.
+**Status: APPROVED by the owner 2026-12-08, and built** (`apps/web/e2e/labels.spec.ts`, 106 checks). The owner
+added "Sign in to host", "Hosting as …", "Keep this session on your account?", "Saved to your account", the sign-in
+error and the overpay error (new dev fixtures `A1SignInError`, `A2CreateSignedIn`, `A3CreateSignedOut`,
+`A4KeepSession`, `A5Saved`), and L1-L5 with visual snapshots.
+
+Corrections found while building it (the spec is the source of truth; the list below is the proposal as written):
+- **Matching uses the rendered text** (`innerText`), or the written text for CSS-uppercased headers. Playwright's
+  exact text match glues split spans together ("Min" + "40" reads "Min40").
+- **Labels with a timer or amount** match as shown: "Continue · 0:08", "Muck · 0:05", "Save · +35",
+  "Discard 7".
+- **Aria-only names were dropped:** "Send" (chat) and the phone's "Copy invite link" are icon buttons with no
+  visible text.
+- **Phones show only the newest toast** (E3).
+- **The desktop Create table note** reads "You get a link to share and approve every seat. Hosting as
+  maya@example.com." On phones it is "Hosting as maya@example.com.".
+- **S4 "Copy"** is a text button on desktop and an icon on phones, not two different words.
+- **One more difference:** the phone Create table button reads "Create table · NLH 1/2"; desktop says "Create
+  table".
 
 **Why:** the visual snapshots allow 0.5% of pixels to differ, so a one-word change can pass. "CSV" → "Download CSV"
 on the P7 phone ledger did. The owner asked not to change the tolerance, but to add text checks for the key labels,
