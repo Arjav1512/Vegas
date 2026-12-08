@@ -1,6 +1,6 @@
 // Session ledger (docs/design-system/screens/P7Ledger.md, P8LedgerTimeline.md, P9SettleUp.md): Players (tiles, the
-// balanced check, buy-in / stack / net), Timeline with filters (NEW), and Settle up: the fewest payments, shared
-// "Mark paid" (NEW) and "Copy summary" (NEW). Live for everyone; final once the session ends. Drawer on desktop,
+// balanced check, buy-in / stack / net), Timeline with filters (NEW), and Settle up: the fewest payments (a read-only
+// preview while the session runs; payments, partial or whole, once it has ended: P4) and "Copy summary" (NEW). Live for everyone; final once the session ends. Drawer on desktop,
 // sheet on the phone.
 import type { LedgerView, TableView } from "@vegas/protocol";
 import { useState } from "react";
@@ -8,7 +8,9 @@ import type { Frame } from "../game/seating";
 import { csvFileName, formatDuration, inFilter, ledgerCsv, sessionStart, settleSummary, timelineLine, type TimelineFilter } from "../game/ledger";
 import { copyText } from "../lib/clipboard";
 import { Button, Chip, Spinner } from "../ui/controls";
-import { BalancedLine, EmptyState, LedgerTable, SettleRow, StatTiles, TimelineRow } from "../ui/content";
+import { BalancedLine, EmptyState, LedgerTable, StatTiles, TimelineRow } from "../ui/content";
+import { SessionSettle } from "../ledger/SessionSettle";
+import { usePushToast } from "./toasts";
 import { Drawer, Sheet } from "../ui/panels";
 import type { useTableSocket } from "./useTableSocket";
 
@@ -83,7 +85,7 @@ export function LedgerPanel({ ledger, view, send, frame, onClose, initialTab, no
       <Spinner size={20} />
       Loading the ledger…
     </p>
-  ) : tab === "players" ? <Players ledger={ledger} you={you} /> : tab === "timeline" ? <Timeline ledger={ledger} you={you} filter={filter} onFilter={setFilter} /> : <Settle ledger={ledger} view={view} send={send} />;
+  ) : tab === "players" ? <Players ledger={ledger} you={you} /> : tab === "timeline" ? <Timeline ledger={ledger} you={you} filter={filter} onFilter={setFilter} /> : <Settle ledger={ledger} view={view} send={send} phone={frame === "phone"} now={now} />;
   return frame === "phone" ? <Sheet {...props}>{body}</Sheet> : <Drawer {...props}>{body}</Drawer>;
 }
 
@@ -149,38 +151,11 @@ function Timeline({ ledger, you, filter, onFilter }: { ledger: LedgerView; you: 
   );
 }
 
-function Settle({ ledger, view, send }: { ledger: LedgerView; view: TableView; send: Send }) {
-  const list = ledger.settlement ?? ledger.preview;
-  const you = view.you.alias;
-  if (!list) return <p className="t-settings__note">Settle up is ready once the session jackpot has paid out or gone back to the players.</p>;
-  if (list.length === 0) return <EmptyState icon="check" title="Everyone is square" body="Nothing to settle." />;
-  const paid = list.filter((t) => t.paid).length;
+function Settle({ ledger, view, send, phone, now }: { ledger: LedgerView; view: TableView; send: Send; phone: boolean; now?: number | undefined }) {
+  const toast = usePushToast();
   return (
     <div className="t-ledger__body">
-      <p className="t-ledger__lead">
-        {list.length} payment{list.length === 1 ? "" : "s"} square{list.length === 1 ? "s" : ""} everyone up. Play money, so settle however your group does.
-      </p>
-      <p className="t-ledger__count">
-        <span className="num">
-          {paid} of {list.length}
-        </span>{" "}
-        marked paid
-      </p>
-      <ul className="t-ledger__settle" aria-label="Settle up">
-        {list.map((t) => {
-          const can = view.you.canManage || t.from === you || t.to === you;
-          return (
-            <SettleRow
-              key={`${t.from}>${t.to}>${t.amount}`}
-              from={t.from === you ? "You" : t.fromNickname}
-              to={t.to === you ? "you" : t.toNickname}
-              amount={t.amount}
-              paid={t.paid}
-              onMarkPaid={can ? () => void send({ type: "MARK_PAID", from: t.from, to: t.to, amount: t.amount, paid: !t.paid }) : undefined}
-            />
-          );
-        })}
-      </ul>
+      <SessionSettle ledger={ledger} view={view} send={send} phone={phone} {...(now !== undefined ? { now } : {})} onRecorded={(text) => toast({ kind: "success", text })} />
     </div>
   );
 }

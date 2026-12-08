@@ -42,6 +42,8 @@ import type { Durable } from "./persist/outbox";
 import { emptyLedger, foldLedger, ledgerView, rebuildLedger, type LedgerState } from "./ledger";
 import { logLines } from "./livelog";
 import { newId } from "./tokens";
+import { RateLimiter } from "./ratelimit";
+import { paidOf, paymentProblem, withinResultsWindow, type PaymentRow, type SessionResultRow, type SettlementRow } from "./persist/store";
 
 /** Fixed for the table's life. Everything the host can change lives in TableSettings. */
 export interface TableConfig {
@@ -113,7 +115,11 @@ export interface TableDeps {
  * Events that move chips or end things (decision D2): the table waits for the database to store them before it
  * announces the change, for at most STORE_WAIT_MS. Every other event is queued and never waited for.
  */
-const CHIP_EVENTS = new Set(["SEAT_TAKEN", "SEATS_SHUFFLED", "REBUY", "STACK_ADJUSTED", "HAND_CLOSED", "HAND_ENDED", "HAND_VOIDED", "JACKPOT_PAID", "JACKPOT_RETURNED", "SEAT_LEFT", "SESSION_ENDED", "SETTLEMENT_MARKED"]);
+/** Settle up after the session ends (P4): stored before they are acknowledged, and a LEDGER frame follows. */
+const SETTLEMENT_EVENTS = ["SETTLEMENT_PLANNED", "SETTLEMENT_PAYMENT_RECORDED", "SETTLEMENT_PAYMENT_REVERSED"];
+/** Payment actions per player per minute (P4). */
+const PAYMENTS_PER_MINUTE = 30;
+const CHIP_EVENTS = new Set(["SEAT_TAKEN", "SEATS_SHUFFLED", "REBUY", "STACK_ADJUSTED", "HAND_CLOSED", "HAND_ENDED", "HAND_VOIDED", "JACKPOT_PAID", "JACKPOT_RETURNED", "SEAT_LEFT", "SESSION_ENDED", "SETTLEMENT_MARKED", ...SETTLEMENT_EVENTS]);
 export const STORE_WAIT_MS = 5000;
 const SNAPSHOT_VERSION = 1;
 
@@ -201,7 +207,7 @@ const LOG_KEEP = 400;
 /** Reactions arriving up to this much early still count (network jitter against the client's own cooldown). */
 const REACTION_GRACE_MS = 300;
 /** Events that change the ledger: a LEDGER frame follows the next broadcast. */
-const LEDGER_EVENTS = new Set(["SEAT_TAKEN", "SEATS_SHUFFLED", "REBUY", "STACK_ADJUSTED", "HAND_CLOSED", "JACKPOT_DROP", "JACKPOT_PAID", "JACKPOT_RETURNED", "SEAT_LEFT", "SESSION_ENDED", "SEAT_REQUESTED", "BOUNTY_PAID", "BLINDS_UP", "HIGH_HAND_SET", "SETTLEMENT_MARKED"]);
+const LEDGER_EVENTS = new Set(["SEAT_TAKEN", "SEATS_SHUFFLED", "REBUY", "STACK_ADJUSTED", "HAND_CLOSED", "JACKPOT_DROP", "JACKPOT_PAID", "JACKPOT_RETURNED", "SEAT_LEFT", "SESSION_ENDED", "SEAT_REQUESTED", "BOUNTY_PAID", "BLINDS_UP", "HIGH_HAND_SET", "SETTLEMENT_MARKED", ...SETTLEMENT_EVENTS]);
 export const TIMEOUTS_BEFORE_SIT_OUT = 2;
 export const TIME_BANK_TOPUP_SEC = 5;
 
@@ -276,6 +282,9 @@ export class Table {
   private preHand: { button: number | null; bombPotNext: boolean; jackpotBalance: number; jackpotFrom: [string, number][]; highHand: Table["highHand"]; needsBigBlind: string[] } | null = null;
   // Durable writes (ADR 0005): this tick's events, whether the session changed (a snapshot is due), and chip events.
   private unsaved: StoredEvent[] = [];
+  /** P4 rows that go with this tick's settle-up events (projections, written in the same batch). */
+  private unsavedRows: { results: SessionResultRow[]; settlements: SettlementRow[]; payments: PaymentRow[] } = { results: [], settlements: [], payments: [] };
+  private readonly paymentLimiter: RateLimiter;
   private persistQueued = false;
   private snapshotDue = false;
   private chipsDue = false;
@@ -293,6 +302,7 @@ export class Table {
     /** Rebuilding a table after a restart (restore()): its events are already in the log. */
     restoring = false,
   ) {
+    this.paymentLimiter = new RateLimiter(PAYMENTS_PER_MINUTE, 60_000, deps.clock);
     this.settings = { ...DEFAULT_SETTINGS, ...settings };
     if (!ENABLED_VARIANTS.includes(this.settings.variant)) this.settings.variant = "NLHE";
     this.seats = new Array<string | null>(config.maxSeats).fill(null);
@@ -433,8 +443,10 @@ export class Table {
         return this.sitOut(p);
       case "MARK_AWAY":
         return this.markAway(p, msg.alias);
-      case "MARK_PAID":
-        return this.markPaid(p, msg.from, msg.to, msg.amount, msg.paid);
+      case "RECORD_PAYMENT":
+        return this.recordPayment(p, msg.settlementId, msg.amount, false);
+      case "REVERSE_PAYMENT":
+        return this.reversePayment(p, msg.paymentId, false);
       case "SIT_IN":
         return this.sitIn(p);
       case "LEAVE_SEAT":
@@ -632,6 +644,7 @@ export class Table {
     this.record(this.sessionStream, [
       { type: "SESSION_ENDED", visibility: "PUBLIC", payload: { stacks: [...this.participants.values()].filter((q) => q.seat !== null).map((q) => ({ alias: q.alias, stack: q.stack })) } },
     ]);
+    this.planSettlement();
   }
 
   // ------------------------------------------------------------ playing
@@ -663,16 +676,96 @@ export class Table {
     return ok;
   }
 
-  /** Settle up (P9, NEW): the payer, the payee, the host or a co-host marks a transfer paid; everyone sees it. */
-  private markPaid(by: Participant, from: string, to: string, amount: number, paid: boolean): Outcome {
-    if (!manages(by) && by.alias !== from && by.alias !== to) return no("NOT_HOST", "Only the two players or the host can mark this.");
-    const l = ledgerView(this.ledger);
-    const list = l.settlement ?? l.preview ?? [];
-    const t = list.find((x) => x.from === from && x.to === to && x.amount === amount);
-    if (!t) return no("NO_REQUEST", "That payment is no longer in the settle-up list.");
-    if (t.paid === paid) return no("NO_CHANGE", paid ? "Already marked paid." : "Not marked paid.");
-    this.record(this.sessionStream, [{ type: "SETTLEMENT_MARKED", visibility: "PUBLIC", payload: { from, to, amount, paid, by: by.alias } }]);
+  // ------------------------------------------------------------ settle up (P4)
+
+  /**
+   * A payment from the lifetime ledger (REST, P4): only the payer or the payee, whatever the window. Everyone on the
+   * session's results page sees it at once.
+   */
+  ledgerPayment(alias: string, msg: { type: "RECORD_PAYMENT"; settlementId: string; amount: number } | { type: "REVERSE_PAYMENT"; paymentId: string }): Outcome {
+    const p = this.participants.get(alias);
+    if (!p) return no("NOT_HOST", "Only the two players can record this here.");
+    const seqBefore = this.seq;
+    const out = msg.type === "RECORD_PAYMENT" ? this.recordPayment(p, msg.settlementId, msg.amount, true) : this.reversePayment(p, msg.paymentId, true);
+    if (out.ok && this.seq === seqBefore) this.broadcast();
+    return out;
+  }
+
+  /**
+   * Who may record or reverse a payment on a settlement (P4 §3): the payer and the payee always; the host and
+   * co-hosts too, on the session's own results page, while the results window is open (30 days, OQ-3).
+   */
+  private paymentGate(by: Participant, t: { from: string; to: string }, partiesOnly: boolean): Outcome {
+    if (by.alias === t.from || by.alias === t.to) return ok;
+    if (partiesOnly) return no("NOT_HOST", "Only the two players can record this here.");
+    if (!manages(by)) return no("NOT_HOST", "Only the two players, the host or a co-host can record this.");
+    if (!withinResultsWindow(this.ledger.endedAt!, this.deps.clock.now())) return no("NOT_HOST", "The results window has closed: only the two players can record this now.");
     return ok;
+  }
+
+  private settled(): { id: string; from: string; to: string; amount: number }[] | null {
+    return this.ledger.final && this.ledger.planned ? this.ledger.planned : null;
+  }
+
+  /** L3: chips paid against a settlement, all or part of what is left. Only after the session ends. */
+  private recordPayment(by: Participant, settlementId: string, amount: number, partiesOnly: boolean): Outcome {
+    const list = this.settled();
+    if (!list) return no("VALIDATION", "Payments are recorded after the session ends.");
+    const t = list.find((x) => x.id === settlementId);
+    if (!t) return no("NO_REQUEST", "That payment isn't part of this session's settle-up.");
+    const gate = this.paymentGate(by, t, partiesOnly);
+    if (!gate.ok) return gate;
+    if (!this.paymentLimiter.take(by.alias)) return no("RATE_LIMITED", "Slow down a little and try again.");
+    const mine = this.ledger.payments.filter((x) => x.settlementId === t.id);
+    const left = t.amount - paidOf(mine);
+    if (left <= 0) return no("NO_CHANGE", "This is already paid in full.");
+    if (!Number.isInteger(amount) || amount < 1) return no("BAD_AMOUNT", "Enter a whole number of chips, at least 1.");
+    if (amount > left) return no("BAD_AMOUNT", `That's more than the ${left} left.`);
+    return this.addPayment(by, t.id, amount, null, mine);
+  }
+
+  /** L5: a reversal cancels one payment with a new entry; both stay in the history. */
+  private reversePayment(by: Participant, paymentId: string, partiesOnly: boolean): Outcome {
+    const list = this.settled();
+    if (!list) return no("VALIDATION", "Payments are recorded after the session ends.");
+    const original = this.ledger.payments.find((x) => x.id === paymentId);
+    const t = original && list.find((x) => x.id === original.settlementId);
+    if (!original || !t) return no("NO_REQUEST", "That payment isn't part of this session's settle-up.");
+    const gate = this.paymentGate(by, t, partiesOnly);
+    if (!gate.ok) return gate;
+    if (original.amount < 0) return no("VALIDATION", "A reversal can't be reversed. Record a new payment instead.");
+    if (this.ledger.payments.some((x) => x.reverses === original.id)) return no("NO_CHANGE", "That payment was already reversed.");
+    if (!this.paymentLimiter.take(by.alias)) return no("RATE_LIMITED", "Slow down a little and try again.");
+    return this.addPayment(by, t.id, -original.amount, original.id, this.ledger.payments.filter((x) => x.settlementId === t.id));
+  }
+
+  private addPayment(by: Participant, settlementId: string, amount: number, reverses: string | null, existing: readonly PaymentRow[]): Outcome {
+    const t = this.ledger.planned!.find((x) => x.id === settlementId)!;
+    // The database refuses anything else (the migration's trigger): check the same rule first, never queue a write it would refuse.
+    if (paymentProblem(t.amount, existing, { amount, reverses })) return no("BAD_AMOUNT", "That amount doesn't fit this payment.");
+    const paymentId = newId("pay");
+    const payload = { paymentId, settlementId, amount, ...(reverses ? { reverses } : {}), by: by.alias, byNickname: by.nickname };
+    const at = new Date(this.deps.clock.now()).toISOString();
+    this.unsavedRows.payments.push({ id: paymentId, settlementId, amount, reverses, recordedBy: by.alias, recordedAt: at });
+    this.record(this.sessionStream, [{ type: reverses ? "SETTLEMENT_PAYMENT_REVERSED" : "SETTLEMENT_PAYMENT_RECORDED", visibility: "PUBLIC", payload }]);
+    return ok;
+  }
+
+  /**
+   * At session end (P4): the final settle-up list gets ids and is fixed (SETTLEMENT_PLANNED), and each player's
+   * result and the list are written to the lifetime ledger's tables in the same batch.
+   */
+  private planSettlement(): void {
+    const view = ledgerView(this.ledger);
+    const endedAt = this.ledger.endedAt ?? new Date(this.deps.clock.now()).toISOString();
+    this.unsavedRows.results.push(
+      ...view.rows.map((r) => ({ alias: r.alias, nickname: r.nickname, buyIn: r.buyIn, rebuys: r.rebuys.amount, adjustments: r.adjustments, cashOut: r.cashOut, net: r.net, endedAt })),
+    );
+    // No list when the chips don't balance (a session jackpot still held): results are kept, nothing to settle.
+    if (!view.settlement) return;
+    const transfers = view.settlement.map((t) => ({ id: newId("stl"), from: t.from, to: t.to, amount: t.amount }));
+    this.unsavedRows.settlements.push(...transfers.map((t) => ({ id: t.id, fromAlias: t.from, toAlias: t.to, amount: t.amount, createdAt: endedAt })));
+    this.record(this.sessionStream, [{ type: "SETTLEMENT_PLANNED", visibility: "PUBLIC", payload: { transfers } }]);
   }
 
   /** Mark away (P5, NEW): the host or a co-host sits a player out, like the player's own "Sit out". */
@@ -1416,7 +1509,10 @@ export class Table {
       foldLedger(this.ledger, ev);
       if (LEDGER_EVENTS.has(ev.type)) this.ledgerDirty = true;
     }
-    if (!this.deps.durable) return;
+    if (!this.deps.durable) {
+      this.unsavedRows = { results: [], settlements: [], payments: [] };
+      return;
+    }
     this.unsaved.push(...stored);
     // A snapshot follows every change to the session, and every hand start and close (button, hand number, started).
     if (streamId === this.sessionStream || stored.some((e) => e.type === "HAND_STARTED" || e.type === "HAND_CLOSED")) this.snapshotDue = true;
@@ -1438,8 +1534,13 @@ export class Table {
     if (!durable || (this.unsaved.length === 0 && !this.snapshotDue)) return;
     const endedAt = this.ended && !this.endSaved ? new Date(this.deps.clock.now()).toISOString() : undefined;
     if (endedAt) this.endSaved = true;
+    const rows = this.unsavedRows;
+    this.unsavedRows = { results: [], settlements: [], payments: [] };
     const batch = {
       events: this.unsaved,
+      ...(rows.results.length ? { results: rows.results } : {}),
+      ...(rows.settlements.length ? { settlements: rows.settlements } : {}),
+      ...(rows.payments.length ? { payments: rows.payments } : {}),
       ...(this.snapshotDue ? { snapshot: { handNumber: this.handNumber, sessionSeq: this.deps.log.lastSeq(this.sessionStream), state: this.snapshotState() as unknown as Record<string, unknown> } } : {}),
       ...(endedAt ? { endedAt } : {}),
     };

@@ -7,7 +7,9 @@ import postgres from "postgres";
 import type { StoredEvent } from "../eventlog";
 import { decryptPayload, encryptPayload } from "./crypto";
 import { LeaseLostError } from "./lease";
-import { ENDED_KEEP_MS, type Batch, type LoadedTable, type SnapshotRow, type Store } from "./store";
+import type { AccountLedger } from "@vegas/protocol";
+import { SCHEMA_VERSION } from "../eventlog";
+import { buildAccountLedger, ENDED_KEEP_MS, PaymentRejectedError, type Batch, type LoadedTable, type PaymentAppend, type PaymentRow, type SnapshotRow, type Store, type StoredSettlement } from "./store";
 
 type Sql = postgres.Sql;
 
@@ -92,7 +94,106 @@ export class PostgresStore implements Store {
                    state = excluded.state, saved_at = excluded.saved_at`;
       }
       if (b.endedAt) await tx`update vegas.tables set status = 'ended', ended_at = ${b.endedAt} where id = ${tableId}`;
+      // P4 projections, after the events they come from. Append-only: a retried batch finds its rows already there.
+      for (const r of b.results ?? []) {
+        await tx`insert into vegas.session_results (table_id, alias, nickname, buy_in, rebuys, adjustments, cash_out, net, ended_at)
+                 values (${tableId}, ${r.alias}, ${r.nickname}, ${r.buyIn}, ${r.rebuys}, ${r.adjustments}, ${r.cashOut}, ${r.net}, ${r.endedAt})
+                 on conflict (table_id, alias) do nothing`;
+      }
+      for (const r of b.settlements ?? []) {
+        await tx`insert into vegas.settlements (id, table_id, from_alias, to_alias, amount, created_at)
+                 values (${r.id}, ${tableId}, ${r.fromAlias}, ${r.toAlias}, ${r.amount}, ${r.createdAt})
+                 on conflict (id) do nothing`;
+      }
+      for (const r of b.payments ?? []) await this.insertPayment(tx, tableId, r);
     });
+  }
+
+  private async insertPayment(tx: postgres.TransactionSql, tableId: string, r: PaymentRow): Promise<void> {
+    await tx`insert into vegas.settlement_payments (id, settlement_id, table_id, amount, reverses, recorded_by, recorded_at)
+             values (${r.id}, ${r.settlementId}, ${tableId}, ${r.amount}, ${r.reverses}, ${r.recordedBy}, ${r.recordedAt})
+             on conflict (id) do nothing`;
+  }
+
+  async accountLedger(accountId: string, now: number): Promise<AccountLedger> {
+    const sessions = await this.sql<{ table_id: string; alias: string; nickname: string; buy_in: number; rebuys: number; adjustments: number; cash_out: number; net: number; ended_at: Date; name: string; settings: Record<string, unknown> }[]>`
+      select r.table_id, r.alias, r.nickname, r.buy_in, r.rebuys, r.adjustments, r.cash_out, r.net, r.ended_at, t.name, t.settings
+      from vegas.participants p
+      join vegas.session_results r on r.table_id = p.table_id and r.alias = p.alias
+      join vegas.tables t on t.id = p.table_id
+      where p.account_id = ${accountId}`;
+    const ids = await this.sql<{ id: string }[]>`
+      select s.id from vegas.participants p
+      join vegas.settlements s on s.table_id = p.table_id and (s.from_alias = p.alias or s.to_alias = p.alias)
+      where p.account_id = ${accountId}`;
+    const settlements = await this.settlements(ids.map((r) => r.id));
+    return buildAccountLedger(accountId, now, {
+      sessions: sessions.map((r) => ({ tableId: r.table_id, alias: r.alias, nickname: r.nickname, buyIn: r.buy_in, rebuys: r.rebuys, adjustments: r.adjustments, cashOut: r.cash_out, net: r.net, endedAt: r.ended_at.toISOString(), name: r.name, settings: r.settings })),
+      settlements,
+    });
+  }
+
+  /** Settlements with their accounts, payments, nicknames and table names. */
+  private async settlements(ids: readonly string[]): Promise<(StoredSettlement & { tableName: string })[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.sql<{ id: string; table_id: string; from_alias: string; to_alias: string; amount: number; created_at: Date; ended_at: Date | null; name: string; from_account: string | null; to_account: string | null }[]>`
+      select s.id, s.table_id, s.from_alias, s.to_alias, s.amount, s.created_at, t.ended_at, t.name,
+             pf.account_id as from_account, pt.account_id as to_account
+      from vegas.settlements s
+      join vegas.tables t on t.id = s.table_id
+      join vegas.participants pf on pf.table_id = s.table_id and pf.alias = s.from_alias
+      join vegas.participants pt on pt.table_id = s.table_id and pt.alias = s.to_alias
+      where s.id in ${this.sql(ids)}`;
+    const payments = await this.sql<{ id: string; settlement_id: string; amount: number; reverses: string | null; recorded_by: string; recorded_at: Date }[]>`
+      select id, settlement_id, amount, reverses, recorded_by, recorded_at from vegas.settlement_payments where settlement_id in ${this.sql(ids)} order by recorded_at`;
+    const tables = [...new Set(rows.map((r) => r.table_id))];
+    const names = tables.length === 0 ? [] : await this.sql<{ table_id: string; alias: string; nickname: string }[]>`
+      select table_id, alias, nickname from vegas.session_results where table_id in ${this.sql(tables)}`;
+    return rows.map((r) => ({
+      id: r.id,
+      tableId: r.table_id,
+      tableName: r.name,
+      fromAlias: r.from_alias,
+      toAlias: r.to_alias,
+      amount: r.amount,
+      createdAt: r.created_at.toISOString(),
+      endedAt: (r.ended_at ?? r.created_at).toISOString(),
+      fromAccount: r.from_account,
+      toAccount: r.to_account,
+      payments: payments.filter((p) => p.settlement_id === r.id).map((p) => ({ id: p.id, settlementId: p.settlement_id, amount: p.amount, reverses: p.reverses, recordedBy: p.recorded_by, recordedAt: p.recorded_at.toISOString() })),
+      nicknames: Object.fromEntries(names.filter((n) => n.table_id === r.table_id).map((n) => [n.alias, n.nickname])),
+    }));
+  }
+
+  async settlement(id: string): Promise<StoredSettlement | null> {
+    return (await this.settlements([id]))[0] ?? null;
+  }
+
+  async settlementOfPayment(paymentId: string): Promise<StoredSettlement | null> {
+    const [row] = await this.sql<{ settlement_id: string }[]>`select settlement_id from vegas.settlement_payments where id = ${paymentId}`;
+    return row ? this.settlement(row.settlement_id) : null;
+  }
+
+  async appendPayment(tableId: string, a: PaymentAppend, occurredAt: string): Promise<void> {
+    const streamId = `${tableId}:session`;
+    try {
+      await this.sql.begin(async (tx) => {
+        if (this.fence !== undefined) {
+          const [lease] = await tx<{ holder: string }[]>`select holder from vegas.server_lease where id = 1 for share`;
+          if (lease?.holder !== this.fence) throw new LeaseLostError();
+        }
+        // One writer per session stream: the next sequence number is read under a lock.
+        await tx`select pg_advisory_xact_lock(hashtextextended(${"vegas.stream:" + streamId}, 0))`;
+        const [last] = await tx<{ seq: number }[]>`select coalesce(max(seq), 0)::int as seq from vegas.events where stream_id = ${streamId}`;
+        await tx`insert into vegas.events (stream_id, seq, table_id, type, visibility, seat, schema_version, payload, payload_enc, occurred_at)
+                 values (${streamId}, ${(last?.seq ?? 0) + 1}, ${tableId}, ${a.event.type}, 'PUBLIC', null, ${SCHEMA_VERSION}, ${tx.json(a.event.payload as Json)}, null, ${occurredAt})`;
+        await this.insertPayment(tx, tableId, a.row);
+      });
+    } catch (err) {
+      // The trigger refused it (another payment landed first): the caller reports it like the server's own check.
+      if ((err as { code?: string }).code === "P0001") throw new PaymentRejectedError((err as Error).message);
+      throw err;
+    }
   }
 
   async loadOpen(now: number): Promise<LoadedTable[]> {

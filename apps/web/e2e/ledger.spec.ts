@@ -63,6 +63,11 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
   // The hand-1 result reached Cat's open ledger: Ana either lost her small blind or won Ben's.
   await expect(ledgerRow(cat.page, "Ana").getByRole("cell").nth(1)).not.toHaveText("200");
   await expect(cat.page.getByTestId("ledger-total-net")).toHaveText("0");
+  // P4: while the session runs, Settle up is a read-only preview (now that someone is up a blind).
+  await sheet.getByRole("tab", { name: "Settle up" }).click();
+  await expect(sheet).toContainText("Preview from the stacks so far.");
+  await expect(sheet.getByRole("list", { name: "Settle up preview" }).getByRole("listitem")).toHaveCount(1);
+  await expect(sheet.getByRole("button", { name: /Record payment/ })).toHaveCount(0);
   await sheet.getByRole("button", { name: "Close" }).click();
   // Hand 2: the new small blind min-raises and the big blind folds. The host ends the session during it.
   const second = await actor([ana, ben]);
@@ -80,9 +85,19 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
   const settle = ana.page.getByRole("list", { name: "Settle up" });
   await expect(settle.getByRole("listitem")).toHaveCount(1);
   await expect(settle).toContainText("You pay Ben3");
-  // Mark paid (NEW): shared with everyone.
-  await settle.getByRole("button", { name: /^Mark paid/ }).click();
-  await expect(settle.getByRole("button", { name: /^Paid/ })).toBeVisible();
+  // P4: Ana records 1 of the 3 chips (L3); everyone sees it partly paid.
+  await settle.getByRole("button", { name: /^Record payment/ }).click();
+  const record = ana.page.getByRole("dialog", { name: "Record a payment" });
+  const chips = record.getByLabel("Chips paid");
+  await expect(chips).toHaveValue("3");
+  await chips.fill("4");
+  await expect(record.getByText("That's more than the 3 left.")).toBeVisible();
+  await expect(record.getByRole("button", { name: "Record" })).toBeDisabled();
+  await chips.fill("1");
+  await record.getByRole("button", { name: "Record" }).click();
+  await expect(record).toBeHidden();
+  await expect(ana.page.getByRole("status").filter({ hasText: "Recorded 1 chips. 2 left." })).toBeVisible();
+  await expect(settle).toContainText("1 paid · 2 left");
   await expect(standingsRow(ana.page, "You").getByRole("cell").last()).toHaveText("−3");
   await expect(standingsRow(ana.page, "Ben").getByRole("cell").last()).toHaveText("+3");
   // Verify a hand ships later with the provably fair shuffle: disabled.
@@ -91,8 +106,27 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
 
   // Everyone else sees the same final ledger.
   const catSettle = cat.page.getByRole("list", { name: "Settle up" });
-  await expect(catSettle).toContainText("Ana pays Ben3", { timeout: 20_000 });
-  await expect(catSettle.getByRole("button", { name: /^Paid/ })).toBeVisible(); // marked by Ana, seen by Cat
+  await expect(catSettle).toContainText("Ana pays Ben", { timeout: 20_000 });
+  // Cat is neither payer nor payee nor host: only the status, no action (owner change 1).
+  await expect(catSettle).toContainText("1 paid · 2 left");
+  await expect(catSettle.getByText("Partly paid")).toBeVisible();
+  await expect(catSettle.getByRole("button", { name: /^Record payment/ })).toHaveCount(0);
+
+  // L4 and L5: Ana opens the payments, reverses hers, then pays in full; Cat sees "Paid".
+  await settle.getByRole("button", { name: /^Payments: You pay Ben/ }).click();
+  const history = ana.page.getByRole("dialog", { name: "You pay Ben · 3 chips" });
+  await expect(history.getByRole("list", { name: "Payments" })).toContainText("You recorded a payment");
+  await history.getByRole("button", { name: /^Reverse the payment of 1/ }).click();
+  const reverse = ana.page.getByRole("alertdialog", { name: "Reverse this payment?" });
+  await expect(reverse).toContainText("The 1 chips you recorded on");
+  await expect(reverse).toContainText("stop counting toward what you owe Ben.");
+  await reverse.getByRole("button", { name: "Reverse payment" }).click();
+  await expect(history.getByRole("list", { name: "Payments" })).toContainText("You reversed the payment of 1");
+  await history.getByRole("button", { name: "Record payment" }).click();
+  await expect(record.getByLabel("Chips paid")).toHaveValue("3");
+  await record.getByRole("button", { name: "Record" }).click();
+  await expect(ana.page.getByRole("status").filter({ hasText: "Recorded 3 chips. Ben is paid in full." })).toBeVisible();
+  await expect(catSettle.getByText("Paid", { exact: true })).toBeVisible();
 
   // New table, same settings (NEW): Create table starts from this table's settings.
   await ana.page.getByRole("button", { name: "New table, same settings" }).click();

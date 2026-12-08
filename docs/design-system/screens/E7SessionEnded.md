@@ -6,9 +6,14 @@
 
 ## Behaviour and states
 
-- Final standings with nets; settle-up with Mark paid (NEW), Copy summary (NEW), CSV; 'Shuffles are now verifiable' + Verify a hand (NEW); New table, same settings (NEW); guest sign-in line (NEW, DEFERRED).
+- Final standings with nets; settle-up (P4, 2026-12-07: **Record payment** on rows you may act on (L3), the payments behind each row (L4, L5), other rows show only their status: nothing, 'Partly paid' or 'Paid'; a count line '2 of 8 paid · 2 partly paid'; references `../proposals/P4-ledger/E7-guest-desktop.png`, `E7-guest-phone.png`, `E7-host-desktop.png`), Copy summary (NEW; with paid and left), CSV (Paid and Left columns); 'Shuffles are now verifiable' + Verify a hand (NEW); New table, same settings (NEW); guest sign-in line (NEW, DEFERRED).
+
+- Phone footer (owner, 2026-12-07, layout B): the same labels as desktop (Taste findings 13, 15, 16). They don't fit side by side at 390, so the fixed bar has two rows on every tab: secondary **Copy summary** | **Download CSV**, then primary **New table, same settings** full width (`../proposals/P4-ledger/E7-guest-phone.png`, `E7-phone.png`). The page keeps 168 px of room below the content so nothing sits behind the bar.
+- The count line ("1 of 8 paid · 2 partly paid") is one line of body-s Geist `text2`: no mono for "1 of 8".
 
 ## Base layout
+
+> P4 (2026-12-07): the boxes below are the original reference frames. Their 'Mark paid' toggles are superseded by the settle row's trailing element in `components/ledger-table.md` (Record payment, or a status tag).
 
 Table screens use the stage geometry in `foundations.md` §3.3 (desktop) and §3.4 (phone): header, rail/felt/front edge, pot, board, seat positions, console columns and action slots. Components are specified in `components/`. The tables below list every element in this frame with its exact box (x, y, width, height in frame px, top-left origin).
 

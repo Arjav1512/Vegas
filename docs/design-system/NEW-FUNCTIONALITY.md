@@ -6,11 +6,12 @@ Tags used in specs: `NEW` = needs new product or backend work. `DEFERRED` = desi
 | Element | Where | Screens |
 |---|---|---|
 | Quick phrases in the reactions tray ("Nice hand", "GG", "Unlucky", "Ship it") | Reactions tray | P12 |
-| "Mark paid" per transfer | Ledger > Settle up | P9, E7 |
+| ~~"Mark paid" per transfer~~ Replaced in P4 (2026-12-07) by **Record payment**: partial payments and reversals once the session has ended (L3-L5); the live settle-up is a read-only preview | Ledger > Settle up, Session ended, Lifetime ledger | P9, E7, L2 |
 | "Copy summary" | Ledger > Settle up, Session ended | P9, E7 |
 | Host action "Mark away" | Players > row menu | P5 |
 | "Your-turn alert" preference (sound + tab title) | Settings > Preferences | P4 |
 | Verify shuffle. During the session the menu item and hand-log links read "Verifiable when the session ends" (disabled). After the session: "Verify a hand" on the results page opens the verify screen. Seeds revealed only to that session's players. Ships later with the provably fair shuffle | Menu, Hand log, Session ended, Verify | P1, P10, E7, E8 |
+| Lifetime ledger for accounts (LEDG-005): built in P4 (2026-12-07; L1-L5 in `screens/`), opened from the account menu | Account menu, `/ledger` | A2, L1, L2 |
 | Every sign-in prompt: built in P3 (2026-12-07; A1-A5 in `screens/`). Where sign-in is not set up they stay as drawn before (disabled "Sign in", plain guest lines) | Landing nav, Create table, Viewing console, Session ended | E1, E2, S1, E7 |
 
 ## Introduced by the design, accepted as NEW (2026-12-04)
@@ -27,7 +28,7 @@ Tags used in specs: `NEW` = needs new product or backend work. `DEFERRED` = desi
 |---|---|---|
 | "Approve added chips": host setting, off by default; requests, approvals and denials recorded in the ledger events | Settings > Players, Add chips | P3, P13 |
 | Reaction set changes to the Fluent emoji above (protocol update) | Reactions tray | P12 |
-| "Mark paid" is shared with the table and recorded in the ledger events | Ledger > Settle up, Session ended | P9, E7 |
+| Payments are shared with the table and recorded in the event log (P4: `SETTLEMENT_PAYMENT_RECORDED`, `SETTLEMENT_PAYMENT_REVERSED`) | Ledger > Settle up, Session ended | P9, E7 |
 
 ## Deferred (later phase, design shown but do not build now)
 | Element | Where | Screens |

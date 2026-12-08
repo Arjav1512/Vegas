@@ -1,7 +1,7 @@
 // Fixed TableView states that reproduce the design reference screens (docs/design-system/reference/*.png), for the
 // dev screen harness (/dev/screen/<Screen>) and the Playwright visual snapshots. Synthetic data only.
 import type { GameDraft, Preset } from "../game/settings";
-import type { ChatMessage, LedgerView, LogLine, TableView } from "@vegas/protocol";
+import { withinResultsWindow, type AccountLedger, type ChatMessage, type LedgerView, type LogLine, type SettlementPayment, type TableView } from "@vegas/protocol";
 
 /** The host's roster for the management screens: everyone seated in the 9-seat fixtures (P3, P5). */
 function roster(cohosts: readonly number[] = []): TableView["players"] {
@@ -675,7 +675,12 @@ function ledgerFixture(): LedgerView {
   return { rows, totals: { buyIn: 2900, rebuys: 0, adjustments: 0, cashOut: 0, stack: 2900, net: 0 }, jackpot: null, timeline, final: false, settlement: null, preview, hands: 48 };
 }
 
-/** E7: the session ended at 22:47 after 2h 14m; everyone cashed out; nothing marked paid yet. */
+const pay = (id: string, amount: number, at: string, by: string, byNickname: string, extra: Partial<SettlementPayment> = {}): SettlementPayment => ({ id, amount, at, by, byNickname, reverses: null, reversed: false, ...extra });
+
+/**
+ * E7: the session ended at 22:47 after 2h 14m; everyone cashed out (P4: the fixed list with ids). Ollie has paid Raj
+ * in full, Priya has paid Ari 100 of 204 and Nina has paid Sam 20 of 35.
+ */
 export function sessionEndedFixture(): { view: TableView; ledger: LedgerView } {
   const l = ledgerFixture();
   const timeline = [
@@ -684,8 +689,71 @@ export function sessionEndedFixture(): { view: TableView; ledger: LedgerView } {
     { at: "2026-12-04T21:40:00.000Z", handNumber: 30, kind: "HAND_WON" as const, alias: "sp_7", nickname: "Raj", amount: 712, by: null, reason: null, detail: "Straight, king high" },
   ];
   const rows = l.rows.map((r) => ({ ...r, seat: null, cashOut: r.stack, stack: 0 }));
-  const ledger: LedgerView = { ...l, rows, timeline, final: true, settlement: l.preview!.map((t) => ({ ...t, paid: false })), preview: null, endedAt: "2026-12-04T22:47:00.000Z", totals: { ...l.totals, cashOut: l.totals.stack, stack: 0 } };
+  const paid: Record<number, SettlementPayment[]> = {
+    0: [pay("pay_fx0000001", 302, "2026-12-04T22:52:00.000Z", "sp_7", "Raj")],
+    2: [pay("pay_fx0000002", 100, "2026-12-04T22:55:00.000Z", "sp_5", "Priya")],
+    5: [pay("pay_fx0000003", 20, "2026-12-04T23:01:00.000Z", "sp_2", "Nina")],
+  };
+  const settlement = l.preview!.map((t, i) => {
+    const payments = paid[i] ?? [];
+    const paidAmount = payments.reduce((a, p) => a + p.amount, 0);
+    return { ...t, id: `stl_fixture0${i}`, paid: paidAmount >= t.amount, paidAmount, payments };
+  });
+  const ledger: LedgerView = { ...l, rows, timeline, final: true, settlement, preview: null, endedAt: "2026-12-04T22:47:00.000Z", totals: { ...l.totals, cashOut: l.totals.stack, stack: 0 } };
   return { view: baseView({ ended: true, started: true, status: "WAITING" }), ledger };
+}
+
+/** E7 as a guest sees it (Nina, seat 2): "Record payment" only on her own rows; other rows show only their status. */
+export function sessionEndedGuestFixture(): { view: TableView; ledger: LedgerView } {
+  const { view, ledger } = sessionEndedFixture();
+  return { view: { ...view, you: { ...view.you, alias: "sp_2", nickname: "Nina", isHost: false, canManage: false, account: false } }, ledger };
+}
+
+/** The lifetime ledger's "today" (P4 mockups): Dec 7, 2026. Sessions within 30 days link to their results. */
+export const LIFETIME_NOW = Date.parse("2026-12-07T16:00:00.000Z");
+
+/** L1/L2: Maya's lifetime ledger: seven sessions, one partly paid, two outstanding, four completed. */
+export function lifetimeFixture(): AccountLedger {
+  // 16:00 UTC: the same calendar day in the time zones the screenshots are made in.
+  const day = (d: string) => `${d}T16:00:00.000Z`;
+  const session = (tableId: string, name: string, game: string, date: string, buyIn: number, cashOut: number) => ({ tableId, name, game, endedAt: day(date), buyIn, cashOut, net: cashOut - buyIn, open: withinResultsWindow(day(date), LIFETIME_NOW) });
+  const sessions = [
+    session("tbl_fxdec06", "Friday Night", "NLH 1/2", "2026-12-06", 400, 456),
+    session("tbl_fxnov29", "Friday Night", "PLO 1/2", "2026-11-29", 300, 160),
+    session("tbl_fxnov22", "Birthday game", "NLH 2/4", "2026-11-22", 400, 712),
+    session("tbl_fxnov15", "Friday Night", "NLH 1/2", "2026-11-15", 200, 112),
+    session("tbl_fxnov08", "Sunday PLO", "PLO 1/2", "2026-11-08", 200, 224),
+    session("tbl_fxnov01", "Friday Night", "NLH 1/2", "2026-11-01", 400, 400),
+    session("tbl_fxoct25", "Friday Night", "NLH 1/2", "2026-10-25", 200, 165),
+  ];
+  const you = { nickname: "Maya", you: true, guest: false };
+  const p = (nickname: string, guest = false) => ({ nickname, you: false, guest });
+  const s = (id: string, tableId: string, tableName: string, date: string, from: AccountLedger["settlements"][number]["from"], to: AccountLedger["settlements"][number]["to"], amount: number, payments: SettlementPayment[] = []) => ({
+    id,
+    tableId,
+    tableName,
+    endedAt: day(date),
+    from,
+    to,
+    amount,
+    paid: payments.reduce((a, x) => a + x.amount, 0),
+    payments,
+    you: "sp_maya",
+  });
+  const settlements = [
+    s("stl_fxnina0001", "tbl_fxdec06", "Friday Night", "2026-12-06", p("Nina"), you, 56),
+    s("stl_fxraj00001", "tbl_fxnov29", "Friday Night", "2026-11-29", you, p("Raj"), 140, [
+      pay("pay_fxraj0001", 60, "2026-11-29T18:11:00.000Z", "sp_raj", "Raj"),
+      pay("pay_fxraj0002", 40, "2026-12-01T13:32:00.000Z", "sp_maya", "Maya", { reversed: true }),
+      pay("pay_fxraj0003", -40, "2026-12-01T13:35:00.000Z", "sp_maya", "Maya", { reverses: "pay_fxraj0002" }),
+    ]),
+    s("stl_fxpriya001", "tbl_fxnov22", "Birthday game", "2026-11-22", p("Priya"), you, 200, [pay("pay_fxpri0001", 200, "2026-11-23T10:00:00.000Z", "sp_priya", "Priya")]),
+    s("stl_fxollie001", "tbl_fxnov22", "Birthday game", "2026-11-22", p("Ollie"), you, 112, [pay("pay_fxoll0001", 112, "2026-11-24T10:00:00.000Z", "sp_maya", "Maya")]),
+    s("stl_fxsam00001", "tbl_fxnov15", "Friday Night", "2026-11-15", you, p("Sam", true), 88),
+    s("stl_fxleo00001", "tbl_fxnov08", "Sunday PLO", "2026-11-08", p("Leo"), you, 24, [pay("pay_fxleo0001", 24, "2026-11-09T10:00:00.000Z", "sp_leo", "Leo")]),
+    s("stl_fxtheo0001", "tbl_fxoct25", "Friday Night", "2026-10-25", you, p("Theo"), 35, [pay("pay_fxthe0001", 35, "2026-10-26T10:00:00.000Z", "sp_maya", "Maya")]),
+  ];
+  return { sessions, settlements, totals: { sessions: 7, net: sessions.reduce((a, x) => a + x.net, 0), owedToYou: 56, youOwe: 168 } };
 }
 
 /** Between hands, after hand 48 (the ledger screens' table): the next hand in 6 s, no hand on the felt. */

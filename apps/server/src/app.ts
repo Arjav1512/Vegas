@@ -11,6 +11,8 @@ import {
   parseClientMessage,
   parseCreateTable,
   parseJoin,
+  parseRecordPayment,
+  type AccountLedger,
   type CreateTableResponse,
   type ErrorBody,
   type ErrorCode,
@@ -22,7 +24,8 @@ import { bearer, type Verifier } from "./auth";
 import { realClock, realTimers, type Clock, type Timers } from "./clock";
 import { InMemoryEventLog, type EventLog } from "./eventlog";
 import { Outbox } from "./persist/outbox";
-import type { LoadedTable, Store } from "./persist/store";
+import { paidOf, PaymentRejectedError, type LoadedTable, type PaymentRow, type Store } from "./persist/store";
+import { newId } from "./tokens";
 import { RateLimiter } from "./ratelimit";
 import { Registry } from "./registry";
 import type { Connection, Table } from "./table";
@@ -190,6 +193,52 @@ export function createApp(deps: AppDeps): App {
   const createLimiter = new RateLimiter(deps.limits?.createPerMinute ?? 20, 60_000, clock);
   const joinLimiter = new RateLimiter(deps.limits?.joinPerMinute ?? 10, 60_000, clock); // security.md §6: invite acceptance 10/min/IP
   const previewLimiter = new RateLimiter(60, 60_000, clock);
+  const ledgerLimiter = new RateLimiter(60, 60_000, clock);
+  const paymentLimiter = new RateLimiter(30, 60_000, clock); // P4: payment actions per account per minute
+
+  /**
+   * A payment from the lifetime ledger (P4 §2.5): only the payer or the payee. A session still loaded (ended up to
+   * 30 days ago) records it itself, so its results page updates live; an older one is appended to its stored stream.
+   */
+  const ledgerPayment = async (accountId: string, kind: "record" | "reverse", id: string, amount: number): Promise<{ ok: true } | { ok: false; status: number; code: ErrorCode; message: string }> => {
+    const store = deps.store!;
+    const stored = kind === "record" ? await store.settlement(id) : await store.settlementOfPayment(id);
+    if (!stored) return { ok: false, status: 404, code: "NOT_FOUND", message: "That payment isn't in your ledger." };
+    const table = registry.table(stored.tableId);
+    const alias = table ? registry.aliasOf(stored.tableId, accountId) : null;
+    if (table) {
+      // Loaded: the table is the only writer of its stream.
+      if (!alias) return { ok: false, status: 403, code: "NOT_HOST", message: "Only the two players can record this here." };
+      const out = table.ledgerPayment(alias, kind === "record" ? { type: "RECORD_PAYMENT", settlementId: id, amount } : { type: "REVERSE_PAYMENT", paymentId: id });
+      if (!out.ok) return { ok: false, status: out.code === "NOT_HOST" ? 403 : out.code === "RATE_LIMITED" ? 429 : 409, code: out.code, message: out.message };
+      await table.whenStored();
+      await registry.settled(stored.tableId);
+      return { ok: true };
+    }
+    const side = stored.fromAccount === accountId ? stored.fromAlias : stored.toAccount === accountId ? stored.toAlias : null;
+    if (!side) return { ok: false, status: 403, code: "NOT_HOST", message: "Only the two players can record this here." };
+    const at = new Date(clock.now()).toISOString();
+    let row: PaymentRow;
+    if (kind === "record") {
+      const left = stored.amount - paidOf(stored.payments);
+      if (left <= 0) return { ok: false, status: 409, code: "NO_CHANGE", message: "This is already paid in full." };
+      if (amount > left) return { ok: false, status: 409, code: "BAD_AMOUNT", message: `That's more than the ${left} left.` };
+      row = { id: newId("pay"), settlementId: stored.id, amount, reverses: null, recordedBy: side, recordedAt: at };
+    } else {
+      const original = stored.payments.find((p) => p.id === id)!;
+      if (original.amount < 0) return { ok: false, status: 409, code: "VALIDATION", message: "A reversal can't be reversed. Record a new payment instead." };
+      if (stored.payments.some((p) => p.reverses === id)) return { ok: false, status: 409, code: "NO_CHANGE", message: "That payment was already reversed." };
+      row = { id: newId("pay"), settlementId: stored.id, amount: -original.amount, reverses: id, recordedBy: side, recordedAt: at };
+    }
+    const payload = { paymentId: row.id, settlementId: row.settlementId, amount: row.amount, ...(row.reverses ? { reverses: row.reverses } : {}), by: side, byNickname: stored.nicknames[side] ?? "" };
+    try {
+      await store.appendPayment(stored.tableId, { event: { type: row.reverses ? "SETTLEMENT_PAYMENT_REVERSED" : "SETTLEMENT_PAYMENT_RECORDED", payload }, row }, at);
+    } catch (err) {
+      if (err instanceof PaymentRejectedError) return { ok: false, status: 409, code: "BAD_AMOUNT", message: "Someone just recorded a payment here. Check the amount and try again." };
+      throw err;
+    }
+    return { ok: true };
+  };
 
   const server = createServer(async (req, res) => {
     try {
@@ -258,6 +307,29 @@ export function createApp(deps: AppDeps): App {
         }
       }
       if (path.startsWith("/api/invites/")) return sendError(res, 404, "INVITE_INVALID", "This invite link is not valid.");
+      // Lifetime ledger (P4, LEDG-005): signed-in accounts only, their own sessions and settlements.
+      const pay = /^\/api\/v1\/(settlements\/(stl_[A-Za-z0-9_-]{8,40})\/payments|payments\/(pay_[A-Za-z0-9_-]{8,40})\/reverse)$/.exec(path);
+      if ((req.method === "GET" && path === "/api/v1/me/ledger") || (req.method === "POST" && pay)) {
+        if (!verifier || !deps.store) return sendError(res, 404, "NOT_FOUND", "Your ledger isn't available on this server.");
+        const who = await account(req);
+        if (!who.ok) return sendError(res, 401, "UNAUTHENTICATED", "Your sign-in has expired. Sign in again.");
+        if (!who.accountId) return sendError(res, 401, "ACCOUNT_REQUIRED", "Sign in to see your ledger.");
+        if (req.method === "POST" && pay) {
+          if (!paymentLimiter.take(who.accountId)) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
+          const body = await readJson(req);
+          if (!body.ok) return sendError(res, body.status, body.code, body.message);
+          let amount = 0;
+          if (pay[2]) {
+            const parsed = parseRecordPayment(body.body);
+            if (!parsed.ok) return sendError(res, 400, "VALIDATION", parsed.message);
+            amount = parsed.value.amount;
+          } else if (body.body !== null && (typeof body.body !== "object" || Object.keys(body.body as object).length > 0)) return sendError(res, 400, "VALIDATION", "A reversal takes no details.");
+          const r = await ledgerPayment(who.accountId, pay[2] ? "record" : "reverse", (pay[2] ?? pay[3])!, amount);
+          if (!r.ok) return sendError(res, r.status, r.code, r.message);
+        } else if (!ledgerLimiter.take(who.accountId)) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
+        const out: AccountLedger = await deps.store.accountLedger(who.accountId, clock.now());
+        return sendJson(res, 200, out);
+      }
       sendError(res, 404, "NOT_FOUND", "Not found.");
     } catch {
       logger("[vegas] unexpected error handling an HTTP request");

@@ -133,6 +133,7 @@ Both can sit at the same table. The host decides whether a table allows guests. 
 | View a hand replay | Participant in that hand, after the hand closed and the session ended (`HIST`) |
 | Open a shared hand link | Anyone with the link `[C]` RQ-34; shows only cards that were shown |
 | View own stats and lifetime ledger | The account itself; never other users |
+| Record or reverse a settlement payment (P4, `docs/ledger.md` §2) | After the session ended: the payer or the payee; the host or a co-host on the results page within 30 days (OQ-3). From the lifetime ledger: the payer or the payee only |
 | Manage the sign-up allowlist | Platform admin |
 | Club actions | Club roles (`PRD.md` §8.10) |
 

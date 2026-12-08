@@ -3,7 +3,7 @@
 // moving their session to an account, the account's seat on another device, and signing out.
 import { expect, test, type Page } from "@playwright/test";
 import { ACCOUNTS_WEB_PORT } from "../playwright.config";
-import { closePlayers, newPlayer } from "./helpers";
+import { actionPanel, actor, closePlayers, handNumber, newPlayer, requestSeat, startGame } from "./helpers";
 
 const BASE = `http://localhost:${ACCOUNTS_WEB_PORT}`;
 test.afterEach(closePlayers);
@@ -95,4 +95,86 @@ test("a guest moves the session to an account, which then gets the seat back on 
   await benPhone.page.goto(tableUrl);
   await expect(benPhone.page.getByTestId("table")).toBeVisible();
   await expect(benPhone.page.getByText("This table link doesn't work")).toHaveCount(0);
+});
+
+test("the lifetime ledger: a session's result and settle-up, a partial payment and a reversal from /ledger (P4)", async ({ browser }) => {
+  // Maya hosts and Ben joins, both signed in, so the session goes into both lifetime ledgers.
+  const maya = await newPlayer(browser, "Maya", undefined, { baseURL: BASE });
+  await maya.page.goto("/new");
+  await maya.page.getByLabel("Table name").fill("Ledger night");
+  await maya.page.getByLabel("Your name").fill("Maya");
+  await maya.page.getByRole("button", { name: "Sign in to host" }).click();
+  await signIn(maya.page, "maya@example.com", "maya-test-password");
+  await maya.page.getByRole("button", { name: "Create table", exact: true }).click();
+  await expect(maya.page).toHaveURL(/\/t\/tbl_/);
+  await requestSeat(maya, 1);
+  await expect(maya.page.getByTestId("hero")).toBeVisible();
+  const invite = await maya.page.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find((k) => k.startsWith("vegas.invite."))!));
+  const ben = await newPlayer(browser, "Ben", undefined, { baseURL: BASE });
+  await ben.page.goto("/");
+  await ben.page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await signIn(ben.page, "ben@example.com", "ben-test-password");
+  await ben.page.goto(invite!);
+  await expect(ben.page).toHaveURL(/\/t\/tbl_/);
+  await requestSeat(ben, 2);
+  await maya.page.getByRole("alertdialog", { name: "Seat request from Ben" }).getByRole("button", { name: "Approve" }).click();
+  await expect(ben.page.getByTestId("hero")).toBeVisible();
+
+  // Hand 1: the first to act folds. Hand 2: Maya ends the session during it.
+  await startGame(maya);
+  await actionPanel(await actor([maya, ben])).getByRole("button", { name: /^Fold/ }).click();
+  await expect.poll(() => handNumber(maya), { timeout: 20_000 }).toBe(2);
+  await maya.page.getByRole("button", { name: "Menu" }).click();
+  await maya.page.getByRole("menuitem", { name: "End session" }).click();
+  await maya.page.getByRole("alertdialog").getByRole("button", { name: "End session" }).click();
+  // As in ledger.spec.ts: the small blind min-raises and the big blind folds, so the two hands don't cancel out.
+  const second = await actor([maya, ben]);
+  await second.page.keyboard.press("r");
+  await second.page.keyboard.press("Enter");
+  await expect(actionPanel(second)).toBeHidden();
+  await actionPanel(await actor([maya, ben])).getByRole("button", { name: /^Fold/ }).click();
+  await expect(maya.page.getByRole("heading", { name: "Ledger night is over" })).toBeVisible({ timeout: 20_000 });
+  const settle = maya.page.getByRole("list", { name: "Settle up" });
+  await expect(settle.getByRole("listitem")).toHaveCount(1);
+  const row = (await settle.getByRole("listitem").innerText()).replace(/\s+/g, " ");
+  const amount = Number(/(\d+)/.exec(row.replace(/^.*?(pay|pays) \S+ /, ""))![1]);
+  const mayaPays = row.startsWith("You pay");
+
+  // Maya opens her ledger from the account menu (A2).
+  await maya.page.goto("/");
+  await maya.page.getByRole("button", { name: "Account" }).click();
+  await maya.page.getByRole("menuitem", { name: "Your ledger" }).click();
+  await expect(maya.page).toHaveURL(/\/ledger$/);
+  await expect(maya.page.getByRole("heading", { name: "Lifetime ledger" })).toBeVisible();
+  const sessions = maya.page.getByRole("table", { name: "Your sessions" });
+  await expect(sessions.getByRole("row")).toHaveCount(2);
+  await expect(sessions.getByRole("link", { name: "Ledger night" })).toBeVisible(); // ended minutes ago: inside the window
+  await expect(maya.page.getByText(mayaPays ? `You pay Ben` : `Ben pays you`)).toBeVisible();
+
+  // A partial payment (L3), then its reversal (L4, L5): both entries stay.
+  const part = Math.max(1, Math.floor(amount / 2));
+  await maya.page.getByRole("button", { name: /^Record payment/ }).click();
+  const record = maya.page.getByRole("dialog", { name: "Record a payment" });
+  await record.getByLabel("Chips paid").fill(String(part));
+  await record.getByRole("button", { name: "Record" }).click();
+  await expect(record).toBeHidden();
+  await expect(maya.page.getByRole("status")).toContainText(`Recorded ${part} chips.`);
+  await maya.page.getByRole("button", { name: /^Payments: / }).click();
+  const history = maya.page.getByRole("dialog", { name: /· Ledger night, .* · \d+ chips$/ });
+  await expect(history).toContainText("You recorded a payment");
+  await history.getByRole("button", { name: /^Reverse the payment of/ }).click();
+  await maya.page.getByRole("alertdialog", { name: "Reverse this payment?" }).getByRole("button", { name: "Reverse payment" }).click();
+  await expect(history).toContainText(`You reversed the payment of ${part}`);
+  await history.getByRole("button", { name: "Close" }).last().click(); // the footer button (the header X is also "Close")
+  await expect(maya.page.getByText("Outstanding · 1")).toBeVisible();
+
+  // Ben sees the same settlement, with both entries, in his own ledger on another device.
+  const benPhone = await newPlayer(browser, "Ben", { width: 390, height: 844 }, { baseURL: BASE });
+  await benPhone.page.goto("/");
+  await benPhone.page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await signIn(benPhone.page, "ben@example.com", "ben-test-password");
+  await benPhone.page.goto("/ledger");
+  await benPhone.page.getByRole("tab", { name: "Settle up" }).click();
+  await benPhone.page.getByRole("button", { name: /^Payments: / }).click();
+  await expect(benPhone.page.getByRole("dialog")).toContainText("Maya reversed the payment of");
 });

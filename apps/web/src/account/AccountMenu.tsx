@@ -1,13 +1,14 @@
 // A2 · The signed-in header (docs/design-system/screens/A2SignedIn.md): the account's Avatar, initials from the
-// email, in a ghost button labelled "Account"; its Menu shows "Signed in", the email and Sign out.
+// email, in a ghost button labelled "Account"; its Menu shows "Signed in", the email, Your ledger (P4) and Sign out.
 import { useEffect, useRef, useState } from "react";
+import { navigate } from "../lib/router";
 import { Menu } from "../ui/panels";
 import { Avatar } from "../ui/table";
 import { avatarName, signOut } from "./auth";
 import "./account.css";
 
-export function AccountMenu({ email }: { email: string }) {
-  const [open, setOpen] = useState(false);
+export function AccountMenu({ email, initialOpen = false }: { email: string; initialOpen?: boolean }) {
+  const [open, setOpen] = useState(initialOpen);
   const ref = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -38,7 +39,17 @@ export function AccountMenu({ email }: { email: string }) {
             head={{ name: "Signed in", sub: email }}
             items={[
               {
+                id: "ledger",
+                label: "Your ledger",
+                icon: "ledger",
+                onSelect: () => {
+                  setOpen(false);
+                  navigate("/ledger");
+                },
+              },
+              {
                 id: "signout",
+                divider: true,
                 label: "Sign out",
                 icon: "door",
                 onSelect: () => {

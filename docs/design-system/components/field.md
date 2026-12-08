@@ -29,6 +29,7 @@ Text and numeric entry.
 |---|---|
 | focus | border `theme.accent` + `shadow.focus` (2px `color.bg` gap + 2px `theme.focusRing`) |
 | error | border `danger`; message below Geist 13 `dangerText` (e.g. 'Minimum buy-in is 100') |
+| error + focus | border `danger` + the focus shadow in `danger` (2px `color.bg` gap + 2px `danger`): never the green ring around a red border (owner, 2026-12-07) |
 | disabled | opacity .4 |
 | placeholder | text `text3` |
 

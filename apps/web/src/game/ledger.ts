@@ -82,10 +82,12 @@ export function timelineLine(e: LedgerEvent, you: string): TimelineLine {
 }
 
 /** P9 "Copy summary" (NEW): the settle-up list as plain text for the group chat. */
-export function settleSummary(tableName: string, transfers: readonly { fromNickname: string; toNickname: string; amount: number; paid: boolean }[], final: boolean): string {
+export function settleSummary(tableName: string, transfers: readonly { fromNickname: string; toNickname: string; amount: number; paid: boolean; paidAmount?: number | undefined }[], final: boolean): string {
   const head = `${tableName} · settle up${final ? "" : " (so far)"}`;
   if (transfers.length === 0) return `${head}\nEveryone is square.`;
-  return [head, ...transfers.map((t) => `${t.fromNickname} pays ${t.toNickname} ${t.amount}${t.paid ? " (paid)" : ""}`), "Play chips only."].join("\n");
+  // P4: "Priya pays Maya 204 (100 paid, 104 left)".
+  const state = (t: (typeof transfers)[number]) => (t.paid ? " (paid)" : t.paidAmount ? ` (${t.paidAmount} paid, ${t.amount - t.paidAmount} left)` : "");
+  return [head, ...transfers.map((t) => `${t.fromNickname} pays ${t.toNickname} ${t.amount}${state(t)}`), "Play chips only."].join("\n");
 }
 
 /** One timeline line in plain words, e.g. "Host set Cat's stack +20 (Paid in cash)". */
@@ -139,8 +141,11 @@ export function ledgerCsv(l: LedgerView, tableName: string): string {
   for (const e of l.timeline) out.push(line([e.at, e.handNumber, EVENT_LABEL[e.kind], e.nickname, e.amount, e.by, e.reason]));
   if (l.settlement) {
     out.push("");
-    out.push(line(["Settle up: from", "To", "Chips"]));
-    for (const s of l.settlement) out.push(line([s.fromNickname, s.toNickname, s.amount]));
+    out.push(line(["Settle up: from", "To", "Chips", "Paid", "Left"]));
+    for (const s of l.settlement) {
+      const paid = s.paidAmount ?? (s.paid ? s.amount : 0);
+      out.push(line([s.fromNickname, s.toNickname, s.amount, paid, s.amount - paid]));
+    }
   }
   return out.join("\r\n") + "\r\n";
 }

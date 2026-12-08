@@ -562,6 +562,12 @@
 .c-field.is-error .c-field__box {
   border-color: var(--color-danger);
 }
+/* Error while focused: the focus ring takes the error colour too (owner, 2026-12-07), never green around red. */
+.c-field.is-error .c-field__box:has(.c-field__input:focus-visible),
+.c-field.is-error .c-field__box[data-force="focus"] {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-danger);
+}
 .c-field__error,
 .c-field__hint {
   margin: 0;

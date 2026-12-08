@@ -1,0 +1,66 @@
+/* Lifetime ledger and payments (P4: L1-L5). Tokens only; the page reuses E7's layout (pages/entry.css .t-ended). */
+
+/* L3-L5 dialog bodies (as A1's form: pages share the gap and the caption note). */
+.t-pay {
+  display: grid;
+  gap: var(--space-8);
+}
+.t-pay__who {
+  margin: 0;
+  font: var(--type-body);
+  color: var(--color-text2);
+}
+.t-pay__who b {
+  font-weight: 600;
+  color: var(--color-text1);
+}
+.t-pay__note {
+  margin: 0;
+  font: var(--type-caption);
+  color: var(--color-text3);
+}
+.t-pay__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+/* A reversed payment: text3, its amount struck through (SPEC-GAP approved P4). */
+.t-pay__entry.is-reversed .c-row__label,
+.t-pay__entry.is-reversed .t-pay__amount {
+  color: var(--color-text3);
+}
+.t-pay__entry.is-reversed .t-pay__amount {
+  text-decoration: line-through;
+}
+
+/* E7's divided settle rows with a second line. */
+.t-ended__settle .c-settle.has-sub {
+  padding-block: var(--space-3);
+}
+
+/* L1: P7's ledger table with the session in the first column (name, then date and game on Row's sub line). */
+.t-life__sessions tbody tr {
+  height: 60px;
+}
+.t-life__session {
+  display: flex;
+  flex-direction: column;
+}
+.t-life__session .c-row__sub {
+  font-weight: 400;
+}
+.t-life__section + .t-life__section {
+  margin-top: var(--space-2);
+}
+.t-life__more {
+  margin: var(--space-6) 0 0;
+  font: var(--type-body-s);
+}
+.t-life__status {
+  margin: var(--space-6) 0 0;
+  font: var(--type-body-s);
+  color: var(--color-text2);
+}
+.t-life__status.is-error {
+  color: var(--color-danger-text);
+}
