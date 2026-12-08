@@ -88,6 +88,7 @@ describe("server-authoritative play and redaction", () => {
     await host.intent({ type: "START" });
     const all = [host, b, c];
     await allUntil(all, (v) => v.handNumber === 1, "hand 1");
+    await sync(all); // START broadcasts more than once: check the latest state, not the first of hand 1
     for (const cl of all) {
       const v = cl.latest!;
       expect(cl.myCards()).toHaveLength(2);

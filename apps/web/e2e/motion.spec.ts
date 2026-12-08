@@ -91,17 +91,49 @@ function watchFor(players: readonly Player[], label: RegExp): Promise<{ player: 
 }
 
 /**
+ * Records, inside each page, when a click lands and when an ACTION intent leaves on the WebSocket, both on the
+ * page's own clock. Install before the page loads.
+ */
+async function recordClicksAndActions(p: Player): Promise<void> {
+  await p.context.addInitScript(() => {
+    const w = window as unknown as { __vegasClicks: number[]; __vegasActions: number[] };
+    w.__vegasClicks = [];
+    w.__vegasActions = [];
+    document.addEventListener("click", (e) => w.__vegasClicks.push(e.timeStamp), true);
+    const send = WebSocket.prototype.send;
+    WebSocket.prototype.send = function (data) {
+      if (typeof data === "string" && data.includes('"type":"ACTION"')) w.__vegasActions.push(performance.now());
+      return send.call(this, data);
+    };
+  });
+}
+
+/**
  * The player who got the action acts as soon as the button is there: on its first frame the button must be ready
- * (on top, enabled, still) while the table may still be animating, and the server must take the action at once
- * (`accepted` waits for the server's next state, the turn passing on or the next street, within 2.5 s).
+ * (on top, enabled, still) while the table may still be animating; the action must leave for the server at once;
+ * and the server must take it (`accepted` waits for the server's next state, the turn passing on or the next
+ * street, within 2.5 s).
+ *
+ * "At once" is measured inside the page, from the click event to the ACTION message being sent (2026-12-09). It used
+ * to be a stopwatch in the test process around Playwright's click and the acceptance check, so it counted
+ * Playwright's own round trips: on a loaded machine (four workers and busy CPUs) it read 2.5-2.6 s against a 2.5 s
+ * limit, on main as on any branch, while the page itself had sent the action immediately. If input ever waited for
+ * an animation, the gap would be the animation's length: hundreds of milliseconds.
  */
 async function actNow(found: { player: Player; frame: FirstFrame }, label: RegExp, accepted: (p: Player) => Promise<void>): Promise<{ player: Player; animating: boolean }> {
   const { player, frame } = found;
   expect({ onTop: frame.onTop, enabled: frame.enabled, still: frame.still }).toEqual({ onTop: true, enabled: true, still: true });
-  const t0 = Date.now();
+  const before = await player.page.evaluate(() => (window as unknown as { __vegasActions: number[] }).__vegasActions.length);
   await actionPanel(player).getByRole("button", { name: label }).click();
   await accepted(player);
-  expect(Date.now() - t0).toBeLessThan(2_500);
+  const gap = await player.page.evaluate((n) => {
+    const w = window as unknown as { __vegasClicks: number[]; __vegasActions: number[] };
+    const sent = w.__vegasActions[n];
+    const click = sent === undefined ? undefined : w.__vegasClicks.filter((c) => c <= sent).at(-1);
+    return sent === undefined || click === undefined ? null : sent - click;
+  }, before);
+  expect(gap, "the action left for the server on the click, not after an animation").not.toBeNull();
+  expect(gap!).toBeLessThan(100);
   return { player, animating: frame.animating };
 }
 
@@ -111,6 +143,7 @@ test("input never waits on an animation: acting during the deal, the bets, the g
   const ben = await newPlayer(browser, "Ben");
   // Animations on (the default is Normal unless the system asks for reduced motion).
   for (const p of [ana, ben]) await p.context.addInitScript(() => localStorage.setItem("vegas.prefs.v1", JSON.stringify({ animation: "normal" })));
+  for (const p of [ana, ben]) await recordClicksAndActions(p);
   const invite = await createTable(ana);
   await joinAndSit(ben, ana, invite, 2);
   const players = [ana, ben];
