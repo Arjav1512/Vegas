@@ -25,7 +25,7 @@ export const CHECKS: readonly Check[] = [
   // ---------------------------------------------------------------- entry and results
   // Honest fairness wording (owner, 2026-12-09): shuffle verification isn't built, so nothing promises it. Phones
   // show the points' titles only (E1 layout).
-  { screen: "E1Landing", labels: ["Your home game, online.", "Play money, real friends. Create a table, send the link, deal. No download, and no account needed.", "Create a table", "Join", "Sign in", "Secure shuffle"], desktop: ["A secure random generator shuffles every deck. Hand checks are coming."], absent: ["Provably fair shuffle"] },
+  { screen: "E1Landing", labels: ["Your home game, online.", "Play money, real friends. Create a table, send the link, deal. No download. Friends join with just a link.", "Create a table", "Join", "Sign in", "Secure shuffle"], desktop: ["A secure random generator shuffles every deck. Hand checks are coming."], absent: ["Provably fair shuffle"] },
   // Exception to "the same words on both layouts" (owner, 2026-12-08): the phone button carries the summary that
   // desktop shows in its side panel (foundations.md §6, Wording).
   { screen: "E2CreateTable", desktop: ["Create table"], phone: ["Create table · NLH 1/2"], labels: ["Create a table", "Run it twice", "Rabbit hunt", "7-2 bounty", "Bomb pots", "Bad beat jackpot", "High hand"] },
@@ -105,6 +105,8 @@ export const CHECKS: readonly Check[] = [
     desktop: ["You pay Raj · Friday Night, Nov 29 · 140 chips"],
     phone: ["You pay Raj", "Friday Night, Nov 29 · 140 chips"],
   },
+  // Nothing left to record: Close alone, spanning a phone sheet's footer.
+  { screen: "L4PaymentsPaid", labels: ["Close"] },
   { screen: "L5ReversePayment", labels: ["Reverse this payment?", "The 60 chips Raj recorded on Nov 29 stop counting toward what you owe Raj. The entry stays in the history, with your reversal under it.", "Cancel", "Reverse payment"] },
 ];
 

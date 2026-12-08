@@ -116,6 +116,8 @@ export const MATCHED: ReadonlyArray<readonly [screen: string, frame: "desktop" |
   ["L3RecordPaymentError", "phone"],
   ["L4Payments", "desktop"],
   ["L4Payments", "phone"],
+  ["L4PaymentsPaid", "desktop"],
+  ["L4PaymentsPaid", "phone"],
   ["L5ReversePayment", "desktop"],
   ["L5ReversePayment", "phone"],
   // The account menu with Change password, and A6 (frames approved 2026-12-09).

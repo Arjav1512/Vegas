@@ -54,6 +54,8 @@ const PAGES: Record<string, () => React.ReactElement> = {
   L2SettleUp: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" initialTab="settle" />,
   L3RecordPayment: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" initialTab="settle" fixture={{ open: { kind: "record", id: "stl_fxraj00001", back: false }, ...(keyboard ? { keyboard } : {}) }} />,
   L3RecordPaymentError: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" initialTab="settle" fixture={{ open: { kind: "record", id: "stl_fxraj00001", back: false }, amount: "120" }} />,
+  // L4 with nothing left to record (Priya paid in full): Close alone.
+  L4PaymentsPaid: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" initialTab="settle" fixture={{ open: { kind: "history", id: "stl_fxpriya001" } }} />,
   L4Payments: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" initialTab="settle" fixture={{ open: { kind: "history", id: "stl_fxraj00001" } }} />,
   L5ReversePayment: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" initialTab="settle" fixture={{ open: { kind: "reverse", id: "stl_fxraj00001", paymentId: "pay_fxraj0001" } }} />,
   // P3 accounts (A1-A4; A5 is a table fixture in SCREENS): for the text checks.

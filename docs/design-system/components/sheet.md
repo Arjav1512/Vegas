@@ -9,7 +9,7 @@ Phone panels and dialogs.
 - Dialog sheet: top varies (300-420), header 22 6 4 20, footer 2 equal buttons 52 high, padding 12 20 28
 - Dialog sheet with a single action (A6 "Password changed", owner 2026-12-09): the one button spans the footer's full
   width, same height. Every new single-button dialog sheet matches: give the button the class `c-sheet__solo`
-  (`panels.css`). L4's Close-only state (nothing left to record) still sits in the left column, pending the owner.
+  (`panels.css`). L4's Close-only state (nothing left to record) spans too (owner, 2026-12-09).
 
 ## Variants
 

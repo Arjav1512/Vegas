@@ -161,12 +161,14 @@ export function PaymentHistory({ item, phone, you, onClose, onRecord, onReverse 
       <p className="t-pay__note">Payments are never edited or deleted. A mistake is fixed by reversing it, and both entries stay here. {PLAY_MONEY}</p>
     </div>
   );
+  const canRecord = item.canRecord && statusOf(item) !== "paid";
   const footer = (
     <>
-      <Button variant="secondary" onClick={onClose}>
+      {/* Alone (nothing left to record), Close spans a phone sheet's footer (sheet.md, owner 2026-12-09). */}
+      <Button variant="secondary" onClick={onClose} className={phone && !canRecord ? "c-sheet__solo" : undefined}>
         Close
       </Button>
-      {item.canRecord && statusOf(item) !== "paid" && (
+      {canRecord && (
         <Button variant="primary" onClick={onRecord}>
           Record payment
         </Button>
