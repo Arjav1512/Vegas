@@ -252,3 +252,22 @@ test("changing the password from the account menu (A6), on desktop and on a phon
     await maya.context.close();
   }
 });
+
+test("closing Sign in returns focus to the button that opened it, by Escape or Cancel (QA-05, WCAG 2.4.3)", async ({ page }) => {
+  await page.goto(BASE);
+  const opener = page.getByRole("banner").getByRole("button", { name: "Sign in" });
+  const dialog = page.getByRole("dialog", { name: "Sign in" });
+  // Opened from the keyboard, closed with Escape.
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Email")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+  // Opened with the mouse, closed with Cancel.
+  await opener.click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});

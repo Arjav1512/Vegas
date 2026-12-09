@@ -188,8 +188,8 @@ interface Participant {
   pendingAdjust: { delta: number; reason: string; byNickname: string } | null;
   /** Chips asked for while "Approve added chips" is on, waiting for the host or a co-host. */
   chipRequest: number | null;
-  /** Who approved chips queued during a hand (shown in the ledger timeline). */
-  pendingChipsBy: string | null;
+  /** Each rebuy queued during the hand, added one by one when it closes, so the ledger counts each (QA-10). */
+  pendingRebuys: { amount: number; by: string | null }[];
   /** Seconds left in this player's time bank. */
   timeBank: number;
   handsSinceRefill: number;
@@ -346,7 +346,7 @@ export class Table {
       pendingChips: 0,
       pendingAdjust: null,
       chipRequest: null,
-      pendingChipsBy: null,
+      pendingRebuys: [],
       timeBank: this.settings.timeBankSec,
       handsSinceRefill: 0,
       lastReactionAt: Number.NEGATIVE_INFINITY,
@@ -861,7 +861,7 @@ export class Table {
   private grantChips(p: Participant, amount: number, approvedBy?: string): Outcome {
     if (this.inLiveHand(p)) {
       p.pendingChips += amount;
-      if (approvedBy) p.pendingChipsBy = approvedBy;
+      p.pendingRebuys.push({ amount, by: approvedBy ?? null });
       this.record(this.sessionStream, [{ type: "REBUY_QUEUED", visibility: "PUBLIC", payload: { alias: p.alias, amount } }]);
       return ok;
     }
@@ -1090,7 +1090,7 @@ export class Table {
   private vacate(p: Participant): void {
     if (p.seat !== null) this.seats[p.seat - 1] = null;
     this.record(this.sessionStream, [{ type: "SEAT_LEFT", visibility: "PUBLIC", payload: { alias: p.alias, stack: p.stack } }]);
-    Object.assign(p, { seat: null, stack: 0, pendingChips: 0, pendingAdjust: null, chipRequest: null, leaveAfterHand: false, sitOutAfterHand: false, sittingOut: false, sitOutReason: null, needsBigBlind: false });
+    Object.assign(p, { seat: null, stack: 0, pendingChips: 0, pendingRebuys: [], pendingAdjust: null, chipRequest: null, leaveAfterHand: false, sitOutAfterHand: false, sittingOut: false, sitOutReason: null, needsBigBlind: false });
   }
 
   // ------------------------------------------------------------ hand lifecycle
@@ -1487,9 +1487,9 @@ export class Table {
         this.applyAdjust(p, a.delta, a.reason, a.byNickname);
       }
       if (p.pendingChips > 0 && p.seat !== null && !p.leaveAfterHand) {
-        this.addChips(p, p.pendingChips, p.pendingChipsBy ?? undefined);
+        for (const r of p.pendingRebuys) this.addChips(p, r.amount, r.by ?? undefined);
         p.pendingChips = 0;
-        p.pendingChipsBy = null;
+        p.pendingRebuys = [];
       }
       if (p.leaveAfterHand) this.vacate(p);
       else if (p.sitOutAfterHand) {

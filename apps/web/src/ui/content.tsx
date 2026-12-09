@@ -175,8 +175,11 @@ export function SettleRow({ from, to, amount, sub, status = "outstanding", onRec
   return (
     <li className={cx("c-settle", status === "paid" && "is-paid", sub && "has-sub")}>
       {onOpen ? (
-        <button type="button" className="c-settle__who c-settle__open" onClick={onOpen} aria-label={`Payments: ${from} ${from === "You" ? "pay" : "pays"} ${to}, ${amount} chips`}>
+        // The name is the visible text with "Payments:" and the amount around it (label in name, WCAG 2.5.3).
+        <button type="button" className="c-settle__who c-settle__open" onClick={onOpen}>
+          <span className="sr-only">Payments: </span>
           {who}
+          <span className="sr-only">, {amount} chips</span>
         </button>
       ) : (
         <span className="c-settle__who">{who}</span>

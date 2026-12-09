@@ -6,7 +6,7 @@ import { actionPanel, actor, boardCount, createTable, insideWindow, joinAndSit, 
 // Close every player opened by the test, so stale table pages never slow the next one.
 test.afterEach(closePlayers);
 
-test("action panel: amounts, key hints, pre-actions, raise sizing and keyboard", async ({ browser }) => {
+test("action panel: amounts, key hints, pre-actions, raise sizing and keyboard", { tag: "@webkit" }, async ({ browser }) => {
   const ana = await newPlayer(browser, "Ana");
   const ben = await newPlayer(browser, "Ben");
   const invite = await createTable(ana);

@@ -946,13 +946,15 @@ function DiscardConsole(p: StateProps) {
     <>
       Discard {picked[0]}
       <SuitGlyph suit={picked[1]!} className={`t-show__suit t-show__suit--${picked[1]}`} />
+      {/* The suit glyph is a picture: its name is spoken from here, so the button's name is its visible text (WCAG 2.5.3). */}
+      <span className="sr-only"> of {cardLabel(picked).split(" of ")[1]}</span>
     </>
   ) : (
     "Discard"
   );
   // SPEC-GAP: after you discard and others are still choosing is not drawn: the button is replaced by the status.
   const button = pending ? (
-    <ActionButton tone="strong" phone={phone} label={<span className="t-discard__label">{label}</span>} hint="D" onClick={discard} disabled={!picked} ariaLabel={picked ? `Discard ${cardLabel(picked)}` : "Discard"} className="t-discard__go" />
+    <ActionButton tone="strong" phone={phone} label={<span className="t-discard__label">{label}</span>} hint="D" onClick={discard} disabled={!picked} className="t-discard__go" />
   ) : null;
   const title = pending ? "Discard one card" : "Waiting for the others to discard";
   if (phone) {

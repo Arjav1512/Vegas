@@ -29,12 +29,18 @@ interface FirstFrame {
  * before the test looked, so the run proved nothing. The page answers both questions on the very frame the button
  * appears, so the machine's speed doesn't matter, and an overlay, a disabled state or a moving target still fails.
  */
-function watchFor(players: readonly Player[], label: RegExp): Promise<{ player: Player; frame: FirstFrame }> {
+/**
+ * `boardCards`: the button counts only once the board shows this many cards. Needed when the same player gets the same
+ * button twice in a row (heads-up, the big blind checks preflop and acts first on the flop): the button may never be
+ * absent in between. Chrome happened to render a frame with it disabled while the first action was sent; WebKit often
+ * gets the server's answer before its next frame, so "absent first" waited forever (QA-14).
+ */
+function watchFor(players: readonly Player[], label: RegExp, boardCards?: number): Promise<{ player: Player; frame: FirstFrame }> {
   const token = String(Math.random());
   const watch = (p: Player) =>
     p.page
       .evaluate(
-        async ({ source, token }) => {
+        async ({ source, token, boardCards }) => {
           const w = window as unknown as { __vegasWatches?: Set<string> };
           const live = (w.__vegasWatches ??= new Set());
           live.add(token);
@@ -44,16 +50,21 @@ function watchFor(players: readonly Player[], label: RegExp): Promise<{ player: 
             Array.from(document.querySelectorAll<HTMLButtonElement>('[role="group"][aria-label="Your action"] button')).find(
               (b) => !b.disabled && re.test((b.getAttribute("aria-label") ?? b.querySelector(".c-act__label")?.textContent ?? "").trim()),
             );
-          // Absent first (a button still showing from the previous action doesn't count), then the first frame it is there.
-          while (find()) {
-            if (!live.has(token)) return null;
-            await next();
+          const board = () => document.querySelectorAll('[data-testid="board"] [role="img"]').length;
+          // Absent first (a button still showing from the previous action doesn't count), then the first frame it is
+          // there; or, with `boardCards`, the first frame it is there with that many board cards.
+          if (boardCards === undefined) {
+            while (find()) {
+              if (!live.has(token)) return null;
+              await next();
+            }
           }
-          let el = find();
+          const ready = () => (boardCards === undefined || board() >= boardCards ? find() : undefined);
+          let el = ready();
           while (!el) {
             if (!live.has(token)) return null; // another page got the action
             await next();
-            el = find();
+            el = ready();
           }
           live.delete(token);
           // A sprite is part of the animation while it waits for its turn (the deal is staggered: no inline opacity
@@ -78,7 +89,7 @@ function watchFor(players: readonly Player[], label: RegExp): Promise<{ player: 
             still: before.x === box.x && before.y === box.y && before.width === box.width && before.height === box.height,
           };
         },
-        { source: label.source, token },
+        { source: label.source, token, boardCards },
       )
       .then((frame) => (frame ? { player: p, frame } : new Promise<never>(() => {})));
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -160,7 +171,7 @@ test("input never waits on an animation: acting during the deal, the bets, the g
   // blind's preflop Check is showing, so it waits for that button to go and the flop's to come.
   // (Heads-up the big blind also acts first on the flop, so here the server's answer is the flop itself.)
   const check = await bigBlind;
-  const flopFirst = watchFor(players, /^Check$/);
+  const flopFirst = watchFor(players, /^Check$/, 3);
   await actNow(check, /^Check$/, (p) => expect.poll(() => boardCount(p), { timeout: 2_500 }).toBe(3));
 
   // Flop: the first player acts while the gather and the board deal are still animating.
