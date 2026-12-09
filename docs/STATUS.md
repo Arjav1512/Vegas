@@ -15,12 +15,14 @@ The owner's working agreement (2026-12-08):
   unapproved visual change.
 - **Flaky tests** are fixed at the cause, never with retries.
 - **PRs:** few, with short descriptions.
+- **CI runs** on pull requests and on pushes to `main` only (owner, 2026-12-09), to save Actions minutes on the
+  private repository.
 - **Branch protection:** a ruleset on `main` requires "lint · typecheck · test" and "end-to-end (Playwright,
   Chrome)" to pass. GitHub enforces it once GitHub Pro is active (Student Developer Pack); until then, Claude still
   merges only when both are green.
 - **Commands:** `pnpm check` (lint, typecheck, tests) and `pnpm e2e`.
 - **Visual snapshot baselines are generated only on Linux CI:**
-  1. push a commit whose message contains `[visual-baselines]`;
+  1. run the workflow by hand on the branch: `gh workflow run CI --ref <branch>` (or Actions → CI → Run workflow);
   2. download the `visual-baselines` artifact;
   3. commit only the snapshots that really changed.
 
