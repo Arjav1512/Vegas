@@ -83,6 +83,14 @@ The owner's working agreement (2026-12-08):
   negotiate WebSocket compression, so the budget is about 750 player-hours a month (`docs/deploy-checklist.md` §3).
   The server logs once per start whether the offer reached it. A workaround needs the owner's decision.
 
+- **Audit fixes, group 3 (PR #22, waiting for the owner's review of two migrations):** SEC-04 and SEC-07.
+  - `20261211120000_vegas_bigint_chips.sql`: chip columns to `bigint`.
+  - `20261211130000_vegas_hosts.sql`: the hosting allowlist; the owner adds hosts with SQL (`docs/accounts.md` §3).
+  - Chip maximums (owner, 2026-12-09): blinds 100,000; a buy-in or rebuy 10,000,000; a stack 100,000,000; one
+    player's buy-ins in a session 1,000,000,000.
+  - A write the database refuses for good is stored row by row, skipping only the bad row, with a log line; a deleted
+    user's seat is stored as a guest's.
+
 ## In progress
 - **Fixing both audits (2026-12-09 brief), six groups, one PR each:**
   1. card secrecy and payouts (PR #20);

@@ -138,6 +138,8 @@ export interface Store {
   loadOpen(now: number): Promise<LoadedTable[]>;
   /** The lifetime ledger of one account (LEDG-005): its sessions and the settlements it pays or receives. */
   accountLedger(accountId: string, now: number): Promise<AccountLedger>;
+  /** Whether this account may host tables: it is on the owner's allowlist, vegas.hosts (SEC-07). */
+  canHost(accountId: string): Promise<boolean>;
   /** A settlement by its id, or the one a payment belongs to. */
   settlement(id: string): Promise<StoredSettlement | null>;
   settlementOfPayment(paymentId: string): Promise<StoredSettlement | null>;
@@ -276,6 +278,14 @@ export class MemoryStore implements Store {
       payments: [...t.payments.values()].filter((p) => p.settlementId === s.id),
       nicknames,
     };
+  }
+
+  /** Accounts allowed to host (tests); null lets every account host, like a development server without a database. */
+  hosts: Set<string> | null = null;
+
+  async canHost(accountId: string): Promise<boolean> {
+    await Promise.resolve();
+    return this.hosts === null || this.hosts.has(accountId);
   }
 
   async accountLedger(accountId: string, now: number): Promise<AccountLedger> {

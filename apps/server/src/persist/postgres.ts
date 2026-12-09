@@ -129,6 +129,11 @@ export class PostgresStore implements Store {
              on conflict (id) do nothing`;
   }
 
+  async canHost(accountId: string): Promise<boolean> {
+    const [row] = await this.sql<{ ok: number }[]>`select 1 as ok from vegas.hosts where account_id = ${accountId}`;
+    return row !== undefined;
+  }
+
   async accountLedger(accountId: string, now: number): Promise<AccountLedger> {
     const sessions = await this.sql<{ table_id: string; alias: string; nickname: string; buy_in: number | string; rebuys: number | string; adjustments: number | string; cash_out: number | string; net: number | string; ended_at: Date; name: string; settings: Record<string, unknown> }[]>`
       select r.table_id, r.alias, r.nickname, r.buy_in, r.rebuys, r.adjustments, r.cash_out, r.net, r.ended_at, t.name, t.settings

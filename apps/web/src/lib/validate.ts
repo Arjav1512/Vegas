@@ -2,6 +2,8 @@
  * Create-table and buy-in validation (client side, mirrored by the server's protocol validators).
  * Whole positive numbers only: no leading zeros, decimals, signs, spaces or exponents.
  */
+import { LIMITS } from "@vegas/protocol";
+
 export type TableField = "tableName" | "hostNickname" | "smallBlind" | "bigBlind" | "maxSeats" | "minBuyIn" | "actionTimeoutSec";
 export type TableForm = Record<TableField, string>;
 
@@ -15,8 +17,9 @@ export interface ValidTable {
   readonly actionTimeoutSec: number;
 }
 
-const BLIND_MAX = 1_000_000;
-const BUY_IN_MAX = 1_000_000_000;
+// The chip maximums (owner, 2026-12-09; SEC-04), the same as the server's.
+const BLIND_MAX: number = LIMITS.blind.max;
+const BUY_IN_MAX: number = LIMITS.buyIn.max;
 
 /** A whole positive number written plainly ("40", not "040", "4.0", "+40" or "4e1"), or null. */
 export function parseWhole(text: string, max = BUY_IN_MAX): number | null {

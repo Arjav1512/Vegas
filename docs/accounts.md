@@ -124,6 +124,17 @@ the two public values in step 5 go anywhere: your local `.env`, and later Vercel
 
    The Data API being off doesn't affect sign-in: Auth is a separate service.
 
+   **Who may host (SEC-07, migration `20261211130000_vegas_hosts.sql`):** creating a table also needs the account in
+   `vegas.hosts`, so hosting stays closed even if sign-up were ever switched on. Everyone who had used Vegas when the
+   migration ran was added. To let a new friend host, copy their **User UID** from **Authentication** → **Users**,
+   then in the **SQL Editor** run:
+   ```sql
+   insert into vegas.hosts (account_id, note) values ('<User UID>', '<who it is>');
+   ```
+   To stop someone hosting: `delete from vegas.hosts where account_id = '<User UID>';`. Joining tables and the
+   lifetime ledger don't need it. An account that isn't listed sees "This account can't host tables yet. Ask the
+   owner to add it." Deleting the user in Supabase removes them from the list too.
+
 7. **Your local `.env`** (public values only; local development stays in memory, so `DATABASE_URL` stays empty):
    ```
    VITE_SUPABASE_URL=<Project URL from step 5>

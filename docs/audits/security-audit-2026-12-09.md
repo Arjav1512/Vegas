@@ -82,13 +82,13 @@ or "Open" with the group of the fix plan it belongs to (groups 1 to 6, owner's b
 | SEC-01 | Critical | Fixed in PR #20 (`apps/server/test/secrecy.test.ts` is the proof of concept, kept as a test) |
 | SEC-02 | High | Open: group 2 |
 | SEC-03 | Medium | Fixed in PR #21 as far as Vegas can: the budget now says 750 player-hours; Render's edge doesn't negotiate compression (disabled since 2023); a log line shows where it is dropped. A workaround needs the owner's decision |
-| SEC-04 | Medium | Open: group 3 (migration, owner's review) |
+| SEC-04 | Medium | Fixed in PR #22: chip maximums, bigint columns (migration), refused writes stored row by row with a log line, a deleted user's seat stored as a guest's |
 | SEC-05 | Medium | Open: group 2 |
 | SEC-06 | Medium | Open: group 2 |
-| SEC-07 | Medium | Open: group 2 or 3 (an allowlist table is a migration) |
+| SEC-07 | Medium | Fixed in PR #22: `vegas.hosts` allowlist (migration), checked when a table is created |
 | SEC-08 | Low | Open: group 6 |
 | SEC-09 | Low | Open: group 2 (with the per-IP caps) |
-| SEC-10 | Low | Open: group 3 (deleted users) and 6 (docs) |
+| SEC-10 | Low | Deleted users handled in PR #22; docs corrected in group 6 |
 | SEC-11 | Low | Open: group 6 |
 | SEC-12 | Low | Open: group 6 |
 | SEC-13 | Low | Open: owner's dashboard step (`docs/accounts.md` §3 step 2) |

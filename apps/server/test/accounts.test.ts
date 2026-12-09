@@ -215,3 +215,19 @@ describe("tokens never reach the logs", () => {
     for (const secret of [hostToken, badToken, t.body.guestToken as string]) for (const line of logs) expect(line).not.toContain(secret);
   });
 });
+
+describe("hosting allowlist (SEC-07): only accounts in vegas.hosts host, whatever Supabase's sign-up switch says", () => {
+  it("an account not on the list can't create a table but can still join one", async () => {
+    const store = new MemoryStore();
+    const owner = randomUUID();
+    store.hosts = new Set([owner]);
+    const srv = await boot({ store });
+    const stranger = await supa.token(randomUUID());
+    const refused = await create(srv.base, await stranger);
+    expect(refused.status).toBe(403);
+    expect(refused.body.error?.code).toBe("HOST_NOT_ALLOWED");
+    const ok = await create(srv.base, await supa.token(owner));
+    expect(ok.status).toBe(201);
+    expect((await join(srv.base, ok.inviteToken, await stranger)).status).toBe(200);
+  });
+});

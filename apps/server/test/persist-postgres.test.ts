@@ -182,6 +182,22 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     }
   });
 
+  it("hosting allowlist (SEC-07): the server reads vegas.hosts and can't change it; existing accounts were added", async () => {
+    const owner = randomUUID();
+    const stranger = randomUUID();
+    await admin`insert into vegas.hosts (account_id, note) values (${owner}, 'Owner')`;
+    expect(await store.canHost(owner)).toBe(true);
+    expect(await store.canHost(stranger)).toBe(false);
+    await expect(server`insert into vegas.hosts (account_id) values (${stranger})`).rejects.toMatchObject({ code: "42501" });
+    await expect(server`delete from vegas.hosts where account_id = ${owner}`).rejects.toMatchObject({ code: "42501" });
+    // The migration added every account that existed when it ran (here: one created before it, by replaying it).
+    const early = randomUUID();
+    await admin`insert into vegas.accounts (id) values (${early})`;
+    const seed = /insert into vegas\.hosts \(account_id, note\)\s+select[\s\S]*?;/.exec(readFileSync(join(MIGRATIONS, "20261211130000_vegas_hosts.sql"), "utf8"))![0];
+    await admin.unsafe(seed);
+    expect(await store.canHost(early)).toBe(true);
+  });
+
   it("chip totals past 2^31 are stored and read back as numbers (bigint columns, SEC-04)", async () => {
     const id = `tbl_${randomUUID().slice(0, 8)}`;
     const maya = randomUUID();

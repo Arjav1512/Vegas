@@ -33,7 +33,7 @@ import {
   type RuleErrorCode,
 } from "@vegas/engine";
 import type { ChatMessage, Cue, ErrorCode, IntentMessage, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, SitOutReason, TableView, TableSettings } from "@vegas/protocol";
-import { IMMEDIATE_SETTINGS, PROTOCOL_VERSION, REACTION_COOLDOWN_MS, RUNOUT_PAUSE_MS } from "@vegas/protocol";
+import { IMMEDIATE_SETTINGS, LIMITS, PROTOCOL_VERSION, REACTION_COOLDOWN_MS, RUNOUT_PAUSE_MS } from "@vegas/protocol";
 import { blindsAtLevel, levelAt, type Blinds } from "./blinds";
 import { cuesFrom, postHandExtraMs } from "./cues";
 import type { Clock, Timers } from "./clock";
@@ -514,6 +514,8 @@ export class Table {
     const askedByOther = [...this.participants.values()].some((q) => q.request?.seat === seat);
     if (this.seats[seat - 1] !== null || askedByOther) return no("SEAT_TAKEN", "Someone already has or asked for that seat.");
     if (stack < this.settings.minBuyIn) return no("BUY_IN_TOO_SMALL", `Bring at least ${this.settings.minBuyIn}.`);
+    const limit = this.chipLimit(p, stack, 0);
+    if (limit) return limit;
     if (this.nicknameTaken(nickname, p.alias)) return no("NICKNAME_TAKEN", "Someone at this table already uses that nickname.");
     p.nickname = nickname;
     if (p.isHost || this.settings.autoApprove) {
@@ -537,6 +539,10 @@ export class Table {
     const target = this.participants.get(alias);
     if (!target?.request) return no("NO_REQUEST", "That request is no longer waiting.");
     if (stack !== undefined && stack < this.settings.minBuyIn) return no("BUY_IN_TOO_SMALL", `The stack must be at least ${this.settings.minBuyIn}.`);
+    if (accept) {
+      const limit = this.chipLimit(target, stack ?? target.request.stack, 0);
+      if (limit) return limit;
+    }
     const req = target.request;
     target.request = null;
     if (accept) {
@@ -827,7 +833,7 @@ export class Table {
   }
 
   /**
-   * Adds chips: any number of times, any amount at or above the min buy-in, no maximum (RQ-44).
+   * Adds chips: any number of times, any amount at or above the min buy-in, within the chip maximums (chipLimit).
    * Between hands the chips are added at once; during a hand they are queued and added when it closes.
    */
   private rebuy(p: Participant, amount: number): Outcome {
@@ -835,6 +841,8 @@ export class Table {
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
     if (!this.settings.allowRebuys) return no("REBUYS_OFF", "The host turned rebuys off.");
     if (amount < this.settings.minBuyIn) return no("BUY_IN_TOO_SMALL", `Add at least ${this.settings.minBuyIn}.`);
+    const limit = this.chipLimit(p, amount, this.liveStack(p));
+    if (limit) return limit;
     if (this.settings.approveAddedChips && !manages(p)) {
       // Waits for the host or a co-host; a new ask replaces an earlier one.
       p.chipRequest = amount;
@@ -858,7 +866,27 @@ export class Table {
   }
 
   /** Adds chips now between hands, or queues them for the end of the hand the player is in. */
+  /**
+   * Chip maximums (owner, 2026-12-09; SEC-04): a stack stays at or under LIMITS.stack.max, and a player's buy-ins and
+   * rebuys in one session at or under LIMITS.sessionChips.max. Null when `amount` more chips fit.
+   */
+  private chipLimit(p: Participant, amount: number, stack: number): Outcome | null {
+    if (stack + p.pendingChips + amount > LIMITS.stack.max) return no("CHIP_LIMIT", `A stack can't go over ${LIMITS.stack.max.toLocaleString("en")} chips.`);
+    const row = this.ledger.rows.get(p.alias);
+    const inSoFar = (row ? row.buyIn + row.rebuyAmount : 0) + p.pendingChips;
+    if (inSoFar + amount > LIMITS.sessionChips.max) return no("CHIP_LIMIT", `One player can bring at most ${LIMITS.sessionChips.max.toLocaleString("en")} chips in a session.`);
+    return null;
+  }
+
+  /** The player's stack now: the engine's during a hand they are in. */
+  private liveStack(p: Participant): number {
+    const ds = this.dealtSeat(p);
+    return this.inLiveHand(p) && ds !== null ? this.hand!.seats.find((s) => s.seat === ds)!.stack : p.stack;
+  }
+
   private grantChips(p: Participant, amount: number, approvedBy?: string): Outcome {
+    const limit = this.chipLimit(p, amount, this.liveStack(p));
+    if (limit) return limit;
     if (this.inLiveHand(p)) {
       p.pendingChips += amount;
       if (approvedBy) p.pendingChipsBy = approvedBy;

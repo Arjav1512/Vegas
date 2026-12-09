@@ -1,6 +1,7 @@
 // Game settings · Game tab (docs/design-system/screens/P2SettingsGame.md): presets saved in this browser, the game,
 // blinds, rising blinds, timing and house rules. Edits go into the shared draft (useGameDraft); changed rows carry the
 // accent dot; the drawer footer saves with "Update on next hand". Read-only for players who do not manage the table.
+import { LIMITS } from "@vegas/protocol";
 import type { BadBeatQualifierKind, TableView, VariantKind } from "@vegas/protocol";
 import { useState } from "react";
 import { BOUNTY_VARIANTS, loadPresets, savePresets, withPreset, type GameDraft, type Preset } from "../game/settings";
@@ -50,8 +51,8 @@ export function GameTab({ view, send, game }: { view: TableView; send: Send; gam
         changed={dot("smallBlind") || dot("bigBlind")}
         control={
           <span className="t-settings__pair">
-            <NumberField label="Small blind" value={d.smallBlind} min={1} max={1_000_000} suffix="SB" width={64} disabled={ro} onChange={(v) => edit({ smallBlind: v })} />
-            <NumberField label="Big blind" value={d.bigBlind} min={1} max={1_000_000} suffix="BB" width={64} disabled={ro} onChange={(v) => edit({ bigBlind: v })} />
+            <NumberField label="Small blind" value={d.smallBlind} min={1} max={LIMITS.blind.max} suffix="SB" width={64} disabled={ro} onChange={(v) => edit({ smallBlind: v })} />
+            <NumberField label="Big blind" value={d.bigBlind} min={1} max={LIMITS.blind.max} suffix="BB" width={64} disabled={ro} onChange={(v) => edit({ bigBlind: v })} />
           </span>
         }
       />
@@ -104,7 +105,7 @@ export function GameTab({ view, send, game }: { view: TableView; send: Send; gam
         changed={dot("bounty72")}
         control={
           <span className="t-settings__pair">
-            {d.bounty72 > 0 && <NumberField label="Bounty per player" value={d.bounty72} min={1} max={1_000_000} suffix="each" width={72} disabled={ro || !bountyOk} onChange={(v) => edit({ bounty72: v })} />}
+            {d.bounty72 > 0 && <NumberField label="Bounty per player" value={d.bounty72} min={1} max={LIMITS.blind.max} suffix="each" width={72} disabled={ro || !bountyOk} onChange={(v) => edit({ bounty72: v })} />}
             <Switch
               label="7-2 bounty"
               checked={d.bounty72 > 0}
@@ -127,7 +128,7 @@ export function GameTab({ view, send, game }: { view: TableView; send: Send; gam
 
       {/* SPEC-GAP: these rules exist but are not drawn in P2; built from the same rows. */}
       <SectionHeader>More rules</SectionHeader>
-      <Row label="Ante" changed={dot("ante")} control={<NumberField label="Ante" value={d.ante} min={0} max={1_000_000} width={72} disabled={ro} onChange={(v) => edit({ ante: v })} />} />
+      <Row label="Ante" changed={dot("ante")} control={<NumberField label="Ante" value={d.ante} min={0} max={LIMITS.blind.max} width={72} disabled={ro} onChange={(v) => edit({ ante: v })} />} />
       <Row label="Show cards after the hand" changed={dot("showCards")} control={<Switch label="Show cards after the hand" checked={d.showCards} disabled={ro} onChange={(v) => edit({ showCards: v })} />} />
       <Row label="Reveal hands at an all-in" sub="When no more betting is possible" changed={dot("revealAllIn")} control={<Switch label="Reveal hands at an all-in" checked={d.revealAllIn} disabled={ro} onChange={(v) => edit({ revealAllIn: v })} />} />
       <Row label="Deal to away players" sub="They post blinds and check or fold at once" changed={dot("dealToAway")} control={<Switch label="Deal to away players" checked={d.dealToAway} disabled={ro} onChange={(v) => edit({ dealToAway: v })} />} />

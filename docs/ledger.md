@@ -77,7 +77,9 @@ All three endpoints need `Authorization: Bearer <access token>`, as for hosting:
 
 Migration `20261209120000_vegas_ledger.sql`:
 - **Three tables:** `vegas.session_results`, `vegas.settlements` and `vegas.settlement_payments`. All amounts are
-  integers (chips).
+  whole numbers of chips, `bigint` since `20261211120000_vegas_bigint_chips.sql` (SEC-04: a total over 2,147,483,647
+  used to be refused for good). The server also caps chips: a buy-in or rebuy at 10,000,000, a stack at 100,000,000
+  and one player's buy-ins in a session at 1,000,000,000 (`LIMITS` in `packages/protocol`).
 - **No account ids in them.** A person's account comes from `vegas.participants.account_id` (P3). So:
   - deleting a user anonymizes their ledger;
   - a guest who keeps the session on their account (A4), even after it ended, gets it in their lifetime ledger.
