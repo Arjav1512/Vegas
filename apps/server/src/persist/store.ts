@@ -226,6 +226,8 @@ export class MemoryStore implements Store {
   readonly tables = new Map<string, MemoryTable>();
   failNext = 0;
   writes = 0;
+  /** Refuses a batch for good with this SQLSTATE, like a database constraint would (tests of SEC-04). */
+  refuse: ((b: Batch) => string | null) | null = null;
 
   async write(tableId: string, b: Batch): Promise<void> {
     await Promise.resolve();
@@ -233,6 +235,8 @@ export class MemoryStore implements Store {
       this.failNext -= 1;
       throw new Error("store unavailable (test)");
     }
+    const refused = this.refuse?.(b);
+    if (refused) throw Object.assign(new Error("refused (test)"), { code: refused });
     this.writes += 1;
     let t = this.tables.get(tableId);
     if (b.table) t ??= { table: b.table, endedAt: null, invites: new Map(), participants: new Map(), events: new Map(), snapshot: null, results: new Map(), settlements: new Map(), payments: new Map() };
