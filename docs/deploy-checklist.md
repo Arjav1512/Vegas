@@ -24,7 +24,7 @@ checks only read. Last run 2026-12-09: **all pass**.
 
 | # | Check | How | Result |
 |---|---|---|---|
-| 1 | Health | `curl -i https://vegas-server-taaa.onrender.com/api/health`, and `curl -I` (HEAD) | 200, `{"ok":true,"engineVersion":"0.4.0","protocolVersion":1,"accounts":true}`; HEAD: 200, the same headers, no body (from PR #16; it answered 404 before) |
+| 1 | Health | `curl -i https://vegas-server-taaa.onrender.com/api/health`, and `curl -I` (HEAD) | 200, `{"ok":true,"engineVersion":"0.4.1","protocolVersion":1,"accounts":true}` (0.4.0 before the build with the audit fixes); HEAD: 200, the same headers, no body (from PR #16; it answered 404 before) |
 | 2 | Security headers | `curl -I https://vegas-web-pi.vercel.app/` | CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, `no-referrer`, COOP, Permissions-Policy all present |
 | 3 | CSP `connect-src` | The header allows `*.onrender.com` and `*.supabase.co`; the page's meta policy narrows it to `https://vegas-server-taaa.onrender.com`, `wss://vegas-server-taaa.onrender.com` and the one Supabase project, and browsers enforce both | In Chrome, `fetch` to another `*.onrender.com` app and to another Supabase project were both blocked as CSP violations; the real server answered |
 | 4 | CORS, allowed origin | `curl -X OPTIONS …/api/v1/me/ledger -H "Origin: https://vegas-web-pi.vercel.app" -H "Access-Control-Request-Method: GET"` | 204 with `access-control-allow-origin` set to that origin |

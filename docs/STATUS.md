@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-09, with PR #19 (L4's lone Close, the landing intro).
+**Last updated:** 2026-12-09, with PR #20 (audit fixes, group 1: card secrecy and the bad beat jackpot).
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -70,8 +70,27 @@ The owner's working agreement (2026-12-08):
 - **The same words on both layouts (PR #15):** Edit buy-in, Shuffle seats, Run it twice / Run it once, Show both,
   ½ pot / ¾ pot, and H6 cards "A♥". The rule and its exceptions are in `docs/design-system/foundations.md` §8.
 
+- **Audit fixes, group 1 (PR #20):** both audit reports are committed in `docs/audits/`, each with a status per
+  finding.
+  - SEC-01: private cards go to the participant dealt into the hand, never by seat number
+    (`apps/server/test/secrecy.test.ts`).
+  - QA-01 and QA-13: a hand that could qualify for the bad beat jackpot is always shown, so the jackpot no longer
+    depends on showdown order. Engine 0.4.1. Every order is tested, plus a property test against an order-free
+    oracle (`packages/engine/test/showdown-order.test.ts`). The high hand and the 7-2 bounty were checked the same
+    way; they were already order-free.
+
 ## In progress
-- Nothing open.
+- **Fixing both audits (2026-12-09 brief), six groups, one PR each:**
+  1. card secrecy and payouts (PR #20);
+  2. abuse limits: SEC-02, SEC-05, SEC-06, SEC-07, SEC-09;
+  3. SEC-04, with the wider chip columns (a migration, for the owner's review);
+  4. table life: QA-02, transfer host, "disconnected", fast reconnect;
+  5. SEC-03 (compression in production);
+  6. the rest: the remaining Lows, focus return, axe-core, the WebKit flakes and a WebKit smoke job.
+
+  The status of each finding is in the audit reports. The owner's product decisions for groups 2 to 4 were asked
+  on 2026-12-09 (spectator chat, chip maximums, what "remove" means, the host successor, the hosting allowlist,
+  where the guest seat is kept, idle end, the high hand minimum).
 
 ## Blocked
 - Nothing is blocked on code. The owner's dashboard steps (not blocking), in `docs/deploy-checklist.md` §4:
@@ -81,6 +100,7 @@ The owner's working agreement (2026-12-08):
   - the monthly Render billing check.
 
 ## Next step
+0. Groups 2 to 6 of the audit fixes, after the owner's product decisions (see In progress).
 1. The owner's dashboard steps, in `docs/deploy-checklist.md` §4:
    - UptimeRobot HTTP(s) monitors (they check with HEAD);
    - Supabase minimum password length 10;

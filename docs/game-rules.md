@@ -337,7 +337,7 @@ Before pots are built, the part of the highest contribution that no other seat m
 - The last aggressor on the final betting street shows first; then clockwise.
 - No bet on the final street → first non-folded seat left of the button shows first; then clockwise.
 - All-in with runout: all non-folded hands are revealed automatically. `[C]`
-- A seat that cannot win any portion of any pot may muck when it is its turn to show. `[C]`
+- A seat that cannot win any portion of any pot may muck when it is its turn to show. `[C]` Exception: with the bad beat jackpot on, a hand that could qualify is always shown (§16.2).
 - Mucked hands are never revealed during the session (`security.md` §3). The session-end seed reveal makes them computable; that disclosure is accepted and stated in the UI (`security.md` §5.7).
 
 ---
@@ -486,6 +486,12 @@ The engine supplies pure functions. The Table service and projections hold the j
 - the losing hand ranks at or above the variant's qualifier (separate qualifiers for Hold'em and Omaha families);
 - the losing hand uses **both** hole cards in its best five (always true in Omaha);
 - it lost to a better hand.
+
+Every hand that reached showdown counts, in any showdown order. Auto-mucking (§11.3) would otherwise hide a beaten
+hand whenever the winner showed first, so when the jackpot is on, a hand that meets the qualifier with both hole cards
+in a hand that can qualify is always shown, never auto-mucked (modifier `badBeat`, engine 0.4.1; QA-01, audit
+2026-12-09). Ties between equal losing hands go to the first seat clockwise from the button. The high hand (§16.3)
+and the 7-2 bounty (§15.3) don't depend on showdown order: the best hand and every winner are always shown.
 
 Payout split defaults `[A]`: loser 50%, winner 25%, the rest of the dealt-in seats share 25% equally. Each share is floored; remainder chips go to the loser.
 

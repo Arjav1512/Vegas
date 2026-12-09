@@ -232,6 +232,12 @@ export class Table {
   readonly settings: { -readonly [K in keyof TableSettings]: TableSettings[K] };
   private readonly seats: (string | null)[];
   private hand: HandState | null = null;
+  /**
+   * Who was dealt into the current hand: alias → seat. Private cards (hole cards, discards) and hand inputs go by
+   * this, never by the seat a participant holds now (SEC-01): a closed hand stays here while the game is paused, and
+   * someone else may take that seat number by then.
+   */
+  private dealt = new Map<string, number>();
   private handNumber = 0;
   private button: number | null = null;
   private started = false;
@@ -483,8 +489,15 @@ export class Table {
   }
 
   private inLiveHand(p: Participant): boolean {
-    if (!this.hand || p.seat === null || this.hand.status === "CLOSED") return false;
-    return this.hand.seats.some((s) => s.seat === p.seat);
+    if (!this.hand || this.hand.status === "CLOSED") return false;
+    return this.dealtSeat(p) !== null;
+  }
+
+  /** The seat this participant was dealt into in the current hand, or null if they weren't dealt in (SEC-01). */
+  private dealtSeat(p: Participant): number | null {
+    if (!this.hand) return null;
+    const seat = this.dealt.get(p.alias);
+    return seat !== undefined && this.hand.seats.some((s) => s.seat === seat) ? seat : null;
   }
 
   private handRunning(): boolean {
@@ -657,10 +670,12 @@ export class Table {
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
     if (!this.hand || this.hand.status !== "BETTING") return no("NO_HAND", "There is no hand to act in.");
     if (handNumber !== this.handNumber) return no("STALE_HAND", "That action was for a previous hand.");
-    const input: HandInput = amount === undefined ? { type: "ACTION", seat: p.seat, action } : { type: "ACTION", seat: p.seat, action, amount };
+    const seat = this.dealtSeat(p);
+    if (seat === null) return no("NOT_SEATED", "You were not dealt in.");
+    const input: HandInput = amount === undefined ? { type: "ACTION", seat, action } : { type: "ACTION", seat, action, amount };
     const r = apply(this.hand, input);
     if (!r.ok) return no(ENGINE_TO_WIRE[r.error.code], r.error.message);
-    if (this.turnUsesBank && this.hand.toAct === p.seat) this.spendBank(p);
+    if (this.turnUsesBank && this.hand.toAct === seat) this.spendBank(p);
     p.consecutiveTimeouts = 0;
     this.commit(r.state, r.events);
     return ok;
@@ -796,10 +811,11 @@ export class Table {
 
   private leaveSeat(p: Participant): Outcome {
     if (p.seat === null) return no("NOT_SEATED", "You are not seated.");
-    const live = this.hand?.status === "BETTING" ? this.hand.seats.find((s) => s.seat === p.seat) : undefined;
+    const ds = this.dealtSeat(p);
+    const live = this.hand?.status === "BETTING" && ds !== null ? this.hand.seats.find((s) => s.seat === ds) : undefined;
     if (live && !live.folded) {
       p.leaveAfterHand = true;
-      if (this.hand!.toAct === p.seat) this.autoFold(p.seat);
+      if (this.hand!.toAct === ds) this.autoFold(ds!);
       return ok;
     }
     if (this.inLiveHand(p)) {
@@ -864,7 +880,7 @@ export class Table {
     if (this.ended) return no("SESSION_ENDED", "This session has ended.");
     const target = this.participants.get(alias);
     if (!target || target.seat === null) return no("NOT_SEATED", "That player is not seated.");
-    const live = this.inLiveHand(target) ? this.hand!.seats.find((s) => s.seat === target.seat)!.stack : target.stack;
+    const live = this.inLiveHand(target) ? this.hand!.seats.find((s) => s.seat === this.dealtSeat(target))!.stack : target.stack;
     const delta = stack - live;
     if (delta === 0) return no("NO_CHANGE", "That is already their stack.");
     const byNickname = by.nickname || "Host";
@@ -1049,8 +1065,9 @@ export class Table {
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
     if (!this.hand || this.hand.status === "CLOSED") return no("NO_HAND", "There is no hand for that.");
     if (handNumber !== this.handNumber) return no("STALE_HAND", "That was for a previous hand.");
-    if (!this.hand.seats.some((s) => s.seat === p.seat)) return no("NOT_SEATED", "You were not dealt in.");
-    const r = apply(this.hand, make(p.seat));
+    const seat = this.dealtSeat(p);
+    if (seat === null) return no("NOT_SEATED", "You were not dealt in.");
+    const r = apply(this.hand, make(seat));
     if (!r.ok) return no(ENGINE_TO_WIRE[r.error.code], r.error.message);
     this.commit(r.state, r.events);
     return ok;
@@ -1166,6 +1183,8 @@ export class Table {
       const room = st.jackpotCapBB * blindsNow.bigBlind - this.jackpotBalance;
       const drop = Math.min(st.jackpotDropBB * blindsNow.bigBlind, room);
       if (drop > 0) mods.jackpotDrop = { amount: drop };
+      // Hands that could be the bad beat are always shown, so the jackpot doesn't depend on showdown order (QA-01).
+      mods.badBeat = { minValue: BAD_BEAT_QUALIFIERS[st.badBeatQualifier], minDealtIn: st.jackpotMinDealtIn };
     }
     const before = { button: this.button, bombPotNext: this.bombPotNext, jackpotBalance: this.jackpotBalance, jackpotFrom: [...this.jackpotFrom.entries()], highHand: this.highHand, needsBigBlind: players.filter((p) => p.needsBigBlind).map((p) => p.alias) };
     const r = newHand(
@@ -1187,6 +1206,7 @@ export class Table {
     this.handNumber += 1;
     for (const p of players) p.needsBigBlind = false;
     this.hand = null;
+    this.dealt = new Map(players.map((p) => [p.alias, p.seat!]));
     this.commit(r.state, r.events);
   }
 
@@ -1683,13 +1703,13 @@ export class Table {
     const p = this.participants.get(alias);
     if (!p) return null;
     const hand = this.hand;
-    const viewerSeat = hand && p.seat !== null && hand.seats.some((s) => s.seat === p.seat) ? p.seat : null;
+    const viewerSeat = this.dealtSeat(p);
     const handView = hand ? viewFor(hand, viewerSeat) : null;
     const seats: SeatSlot[] = this.seats.map((a, i) => {
       const seat = i + 1;
       const occ = a ? this.participants.get(a) : undefined;
       if (!occ) return { seat, player: null };
-      const inHand = handView?.seats.find((s) => s.seat === seat);
+      const inHand = this.dealtSeat(occ) === seat ? handView?.seats.find((s) => s.seat === seat) : undefined;
       const stack = inHand && hand!.status !== "CLOSED" ? inHand.stack : occ.stack;
       const status = occ.sittingOut ? "SITTING_OUT" : stack === 0 && !inHand ? "BUSTED" : "ACTIVE";
       return { seat, player: { alias: occ.alias, nickname: occ.nickname, stack, status, connected: occ.sockets.size > 0, isHost: occ.isHost, isCohost: occ.isCohost, inHand: Boolean(inHand) } };
@@ -1697,8 +1717,8 @@ export class Table {
     const turn =
       hand && hand.status === "BETTING" && hand.toAct !== null && this.turnDeadline !== null ? { seat: hand.toAct, deadline: this.turnDeadline, timeBank: this.turnUsesBank } : null;
     let legal: LegalView | null = null;
-    if (turn && turn.seat === p.seat) {
-      const la = legalActions(hand!, p.seat);
+    if (turn && turn.seat === viewerSeat) {
+      const la = legalActions(hand!, viewerSeat);
       if (la) legal = { canCheck: la.canCheck, callAmount: la.callAmount, raise: la.raise, allInTo: la.allInTo, presets: raisePresets(la) };
     }
     // Own made hand only (amended INV-8): computed from the viewer's own cards and the public board.
@@ -1711,7 +1731,7 @@ export class Table {
         handBest = handBestFor(hand, own.holeCards);
       }
     }
-    const bankLeft = turn?.timeBank && turn.seat === p.seat ? Math.max(0, Math.ceil((turn.deadline - this.deps.clock.now()) / 1000)) : p.timeBank;
+    const bankLeft = turn?.timeBank && turn.seat === viewerSeat ? Math.max(0, Math.ceil((turn.deadline - this.deps.clock.now()) / 1000)) : p.timeBank;
     const requests: SeatRequestView[] = manages(p)
       ? [...this.participants.values()].filter((q) => q.request).map((q) => ({ alias: q.alias, nickname: q.nickname, seat: q.request!.seat, stack: q.request!.stack, away: q.request!.away }))
       : [];
