@@ -141,9 +141,11 @@ the two public values in step 5 go anywhere: your local `.env`, and later Vercel
 
 ## 4. Known limits (pilot)
 
-- **Sign-out:** the server checks tokens locally and doesn't ask Supabase each time, so a token stays usable until
-  it expires, at most one hour after sign-out. To cut someone off at once, delete or ban the user in Supabase. Their
-  seats become pseudonyms, and they can't sign in again.
+- **Sign-out, deleting or banning:** the server checks tokens locally and doesn't ask Supabase each time, so a token
+  stays usable until it expires, at most one hour after sign-out. Deleting or banning a user in Supabase stops them
+  signing in again and turns their seats into pseudonyms, but an access token they already hold keeps working at the
+  tables for up to that hour (SEC-10, security audit 2026-12-09). Their seat is then stored as a guest's (SEC-04). To
+  remove someone from a table at once, the host removes them there.
 - **Passwords:** players change their own (A6), but there's no "forgot password" email until custom SMTP (Resend)
   is set up. The owner resets a forgotten password in the dashboard.
 - **Names:** accounts have no display name in P3. The nickname is still chosen per table.

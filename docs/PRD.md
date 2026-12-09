@@ -73,7 +73,7 @@ Positioning: a better home-game tool than PokerNow.club, with more variants, hom
 - As a host, I create a table, choose the variant and stakes, and share an invite link.
 - As a guest, I open the link, type a nickname, and play without an account.
 - As a host, I approve buy-ins and rebuys, pause, change blinds for the next hand, and remove a disruptive player.
-- As a player, I close the tab by accident and get my seat back when I return.
+- As a player, I close the tab by accident and get my seat back when I return. (Today only signed-in players do; a guest's seat lives in the tab, `security.md` §4.3, until QA-02 is fixed.)
 - As a player, I see at the end of the night who pays whom, in the fewest transfers.
 - As a regular, my results, hands and stats are saved across sessions.
 - As a skeptic, I verify every hand of the session after it ends.
