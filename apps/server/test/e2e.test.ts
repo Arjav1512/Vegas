@@ -4,6 +4,7 @@
  * player refreshes mid-hand. Decks are stacked through the engine's real shuffle (test-only RNG).
  */
 import { RUNOUT_PAUSE_MS } from "@vegas/protocol";
+import { OFFLINE_GRACE_MS } from "../src/table";
 import { afterEach, describe, expect, it } from "vitest";
 import { rngForDecks, stackedDeck } from "../../../packages/engine/test-support/decks";
 import { seededRng } from "../../../packages/engine/test-support/seeded-rng";
@@ -98,7 +99,10 @@ describe("full session end to end", () => {
 
     // Ana refreshes before acting: her seat, cards and turn survive.
     const anaCards = ana.myCards();
+    const seqA = ben.latestSeq;
     await ana.close();
+    await ben.until(() => ben.latestSeq > seqA, "the server noticed");
+    srv.time.advance(OFFLINE_GRACE_MS); // "disconnected" shows after a short grace (QA-03)
     await ben.until(() => ben.latest!.seats[0]!.player!.connected === false, "Ana offline");
     const ana2 = await TestClient.connect(srv.port, t.tableId, t.hostToken);
     open.push(ana2);

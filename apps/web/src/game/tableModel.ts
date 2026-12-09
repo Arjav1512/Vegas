@@ -72,13 +72,15 @@ export function seatModel(view: TableView, seat: number, now: number): SeatModel
       const pill = won > 0 ? { text: `+${won}`, variant: "win" as const } : pays ? pays : hs.allIn && !hand.result ? { text: "All in", variant: "label" as const } : result === "show" ? { text: "Shown", variant: "label" as const } : undefined;
       return { ...base, state: "showdown", cards: visible, result, used, pill };
     }
-    if (hs.folded) return { ...base, state: "folded", pill: pays };
+    if (hs.folded) return { ...base, state: "folded", pill: pays ?? (base.offline ? { text: "Disconnected", variant: "label" } : undefined) };
     const acting = view.turn?.seat === seat;
     const clock = acting ? turnClock(view, now) : null;
     let pill: SeatModel["pill"];
     if (won > 0) pill = { text: `+${won}`, variant: "win" };
     else if (view.discard) pill = { text: view.discard.waiting.includes(seat) ? "Choosing" : "Done", variant: "label" };
     else if (hs.allIn) pill = { text: "All in", variant: "label" };
+    // QA-03 (owner, 2026-12-09): a dropped player's seat says so, in the label pill.
+    pill ??= base.offline ? { text: "Disconnected", variant: "label" } : undefined;
     return {
       ...base,
       state: acting ? "acting" : p.status === "SITTING_OUT" ? "away" : "in",
@@ -88,8 +90,9 @@ export function seatModel(view: TableView, seat: number, now: number): SeatModel
       pill,
     };
   }
-  if (p.status === "SITTING_OUT") return { ...base, state: "away" };
-  return { ...base, state: "wait" };
+  const offlinePill = base.offline ? ({ text: "Disconnected", variant: "label" } as const) : undefined;
+  if (p.status === "SITTING_OUT") return { ...base, state: "away", pill: offlinePill };
+  return { ...base, state: "wait", pill: offlinePill };
 }
 
 /** Bets in front of each seat this street. */

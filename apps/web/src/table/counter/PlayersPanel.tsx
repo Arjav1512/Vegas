@@ -17,6 +17,7 @@ export function PlayersPanel({ view, send, frame, onClose, initialMenu }: { view
   const [menu, setMenu] = useState<string | null>(initialMenu ?? null);
   const [editing, setEditing] = useState<ParticipantView | null>(null);
   const [removing, setRemoving] = useState<ParticipantView | null>(null);
+  const [handing, setHanding] = useState<ParticipantView | null>(null);
   const seated = rosterOrder(view);
   const unseated = view.players.filter((p) => p.seat === null && p.alias !== view.you.alias && p.nickname);
   const waiting = view.requests.length + view.chipRequests.length;
@@ -65,6 +66,8 @@ export function PlayersPanel({ view, send, frame, onClose, initialMenu }: { view
           const items: MenuItem[] = [
             ...(can.editStack ? [{ id: "stack", label: "Edit stack", icon: "edit" as const, onSelect: () => setEditing(p) }] : []),
             ...(can.cohost ? [{ id: "cohost", label: p.isCohost ? "Remove co-host" : "Make co-host", icon: "crown" as const, onSelect: () => void send({ type: "SET_COHOST", alias: p.alias, on: !p.isCohost }) }] : []),
+            // SPEC-GAP: "Make host" isn't drawn; a row-menu item like "Make co-host" (QA-06).
+            ...(can.makeHost ? [{ id: "host", label: "Make host", icon: "crown" as const, onSelect: () => setHanding(p) }] : []),
             ...(can.markAway ? [{ id: "away", label: "Mark away", icon: "clock" as const, onSelect: () => void send({ type: "MARK_AWAY", alias: p.alias }) }] : []),
             ...(can.mute ? [{ id: "mute", label: p.muted ? "Unmute in chat" : "Mute in chat", icon: "mute" as const, onSelect: () => void send({ type: "MUTE", alias: p.alias, on: !p.muted }) }] : []),
             ...(can.remove ? [{ id: "remove", label: "Remove from table", icon: "trash" as const, danger: true, divider: true, onSelect: () => setRemoving(p) }] : []),
@@ -99,6 +102,7 @@ export function PlayersPanel({ view, send, frame, onClose, initialMenu }: { view
             {unseated.map((p) => {
               const can = actionsFor(view, p);
               const items: MenuItem[] = [
+                ...(can.makeHost ? [{ id: "host", label: "Make host", icon: "crown" as const, onSelect: () => setHanding(p) }] : []),
                 ...(can.mute ? [{ id: "mute", label: p.muted ? "Unmute in chat" : "Mute in chat", icon: "mute" as const, onSelect: () => void send({ type: "MUTE", alias: p.alias, on: !p.muted }) }] : []),
                 ...(can.remove ? [{ id: "remove", label: "Remove from table", icon: "trash" as const, danger: true, divider: true, onSelect: () => setRemoving(p) }] : []),
               ];
@@ -131,6 +135,31 @@ export function PlayersPanel({ view, send, frame, onClose, initialMenu }: { view
         </Drawer>
       )}
       {editing && <StackEditor view={view} player={editing} send={send} frame={frame} onClose={() => setEditing(null)} />}
+      {handing && (
+        // SPEC-GAP: the confirmation uses the alert dialog of "Remove", unchanged, with a primary action (QA-06).
+        <Dialog
+          title={`Make ${displayName(handing)} the host?`}
+          variant="alert"
+          width={400}
+          onClose={() => setHanding(null)}
+          footer={
+            <>
+              <Button onClick={() => setHanding(null)}>Cancel</Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  void send({ type: "TRANSFER_HOST", alias: handing.alias });
+                  setHanding(null);
+                }}
+              >
+                Make host
+              </Button>
+            </>
+          }
+        >
+          <p className="t-dialog__text">{displayName(handing)} gets every host control. You stay at the table as a player, and they can hand it back.</p>
+        </Dialog>
+      )}
       {removing && (
         <Dialog
           title={`Remove ${displayName(removing)}?`}

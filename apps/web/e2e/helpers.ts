@@ -39,8 +39,8 @@ export async function createTable(host: Player, opts: { seat?: number; tableName
   await requestSeat(host, opts.seat ?? 1);
   await expect(page.getByTestId("hero")).toBeVisible();
   const invite = await page.evaluate(() => {
-    const key = Object.keys(sessionStorage).find((k) => k.startsWith("vegas.invite."));
-    return key ? sessionStorage.getItem(key) : null;
+    const key = Object.keys(localStorage).find((k) => k.startsWith("vegas.invite."));
+    return key ? localStorage.getItem(key) : null;
   });
   if (!invite) throw new Error("no invite path saved for the host");
   return invite;

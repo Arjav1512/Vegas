@@ -3,7 +3,7 @@ import { CHAT_KEEP, LOG_KEEP, mergeFeed } from "../game/feed";
 import { play } from "../lib/sound";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { messageFor } from "../lib/copy";
-import { randomId, saveSeatToken } from "../lib/session";
+import { clearSeat, randomId, saveSeatToken } from "../lib/session";
 import { accessToken } from "../account/auth";
 import { wsUrl } from "../lib/server";
 import { isSilent, PING_EVERY_MS, reconnectDelayMs, WATCHDOG_EVERY_MS } from "./reconnect";
@@ -90,6 +90,9 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
             break;
           case "SNAPSHOT":
             setView(msg.table);
+            // The session is over: this browser forgets its seat there (owner, 2026-12-09). This tab keeps showing
+            // the results.
+            if (msg.table.ended) clearSeat(tableId);
             break;
           case "PONG": {
             const now = Date.now();

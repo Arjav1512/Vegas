@@ -373,6 +373,7 @@ describe("disconnected players (QA-03)", () => {
     const other = s6.seats.find((x) => x.player && x.seat !== s6.you.seat)!.seat;
     expect(seatModel(s6, other, NOW).offline).toBe(false);
     expect(seatModel(drop(s6, other), other, NOW).offline).toBe(true);
+    expect(seatModel(drop(s6, other), other, NOW).pill).toEqual({ text: "Disconnected", variant: "label" }); // not "Away" (owner)
     expect(seatModel(drop(s6, s6.you.seat!), s6.you.seat!, NOW).offline).toBe(false);
   });
 });

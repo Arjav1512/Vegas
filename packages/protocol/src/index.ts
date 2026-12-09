@@ -105,8 +105,14 @@ export interface InvitePreview {
   readonly guestsAllowed: boolean;
 }
 
-/** Following an invite link needs no details: the nickname comes with the seat request (RQ-55). */
-export type JoinRequest = Record<string, never>;
+/**
+ * Following an invite link needs no details: the nickname comes with the seat request (RQ-55). `seatTokens`: the seat
+ * tokens this browser already holds (up to 10); if one is for this table, that seat comes back instead of a new
+ * participant (QA-02: one device, one seat).
+ */
+export interface JoinRequest {
+  readonly seatTokens?: readonly string[];
+}
 
 export interface JoinResponse {
   readonly tableId: string;
@@ -261,6 +267,8 @@ export type ClientMessage =
   | { readonly type: "REVERSE_PAYMENT"; readonly intentId: string; readonly paymentId: string }
   /** Host or co-host marks a seated player away (P5, NEW): they sit out from the next hand and sit back in themselves. */
   | { readonly type: "MARK_AWAY"; readonly intentId: string; readonly alias: string }
+  /** The host hands the table to another signed-in participant (HOST-008, QA-06). */
+  | { readonly type: "TRANSFER_HOST"; readonly intentId: string; readonly alias: string }
   | { readonly type: "REMOVE_PLAYER"; readonly intentId: string; readonly alias: string }
   | { readonly type: "MUTE"; readonly intentId: string; readonly alias: string; readonly on: boolean }
   | { readonly type: "CHAT"; readonly intentId: string; readonly text: string }
@@ -404,6 +412,8 @@ export interface ParticipantView {
   readonly isHost: boolean;
   readonly isCohost: boolean;
   readonly muted: boolean;
+  /** Signed in: only accounts can be host (RQ-83), so only they can be handed the table. Older servers don't send it. */
+  readonly account?: boolean;
 }
 
 /** Intents a table handles (LINK_ACCOUNT is handled by the server's account layer, not the table). */
@@ -811,9 +821,12 @@ export function parseRecordPayment(body: unknown): Parsed<RecordPaymentRequest> 
 
 export function parseJoin(body: unknown): Parsed<JoinRequest> {
   if (body !== null && body !== undefined && !isObj(body)) return fail("body must be an object");
-  const extra = isObj(body) ? onlyKeys(body, []) : null;
+  const extra = isObj(body) ? onlyKeys(body, ["seatTokens"]) : null;
   if (extra) return fail(extra);
-  return { ok: true, value: {} };
+  const tokens = isObj(body) ? body.seatTokens : undefined;
+  if (tokens === undefined) return { ok: true, value: {} };
+  if (!Array.isArray(tokens) || tokens.length > 10 || !tokens.every((t) => str(t, LIMITS.token.min, LIMITS.token.max))) return fail("seatTokens must be up to 10 seat tokens");
+  return { ok: true, value: { seatTokens: tokens as string[] } };
 }
 
 const ACTIONS: readonly ActionKind[] = ["FOLD", "CHECK", "CALL", "BET", "RAISE", "ALL_IN"];
@@ -960,11 +973,12 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       if (!intentOk || !isId(data.paymentId, "pay")) return fail("REVERSE_PAYMENT needs intentId and paymentId");
       return { ok: true, value: { type: "REVERSE_PAYMENT", intentId: data.intentId as string, paymentId: data.paymentId } };
     }
-    case "MARK_AWAY": {
+    case "MARK_AWAY":
+    case "TRANSFER_HOST": {
       const e = check(["intentId", "alias"]);
       if (e) return fail(e);
-      if (!intentOk || !str(data.alias, 1, 64)) return fail("MARK_AWAY needs intentId and alias");
-      return { ok: true, value: { type: "MARK_AWAY", intentId: data.intentId as string, alias: data.alias } };
+      if (!intentOk || !str(data.alias, 1, 64)) return fail(`${data.type} needs intentId and alias`);
+      return { ok: true, value: { type: data.type, intentId: data.intentId as string, alias: data.alias } };
     }
     case "SET_COHOST":
     case "MUTE": {

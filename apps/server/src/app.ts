@@ -309,7 +309,7 @@ export function createApp(deps: AppDeps): App {
           if (!parsed.ok) return sendError(res, 400, "VALIDATION", parsed.message);
           const who = await account(req);
           if (!who.ok) return sendError(res, 401, "UNAUTHENTICATED", "Your sign-in has expired. Sign in again.");
-          const r = registry.join(token, who.accountId);
+          const r = registry.join(token, who.accountId, parsed.value.seatTokens ?? []);
           if (!r.ok) return sendError(res, r.status, r.code, r.message);
           await registry.settled(r.tableId);
           const out: JoinResponse = { tableId: r.tableId, guestToken: r.guestToken };

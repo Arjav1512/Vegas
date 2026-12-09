@@ -215,3 +215,58 @@ describe("tokens never reach the logs", () => {
     for (const secret of [hostToken, badToken, t.body.guestToken as string]) for (const line of logs) expect(line).not.toContain(secret);
   });
 });
+
+describe("transfer host (HOST-008, QA-06)", () => {
+  /** A host (account), Ben (account) and Gus (guest), all seated. */
+  async function table() {
+    const srv = await boot();
+    const hostTok = await supa.token(randomUUID());
+    const made = await create(srv.base, hostTok);
+    const tableId = String(made.body.tableId);
+    const host = await hello(srv, { tableId, guestToken: String(made.body.guestToken) });
+    const benJoin = await join(srv.base, made.inviteToken, await supa.token(randomUUID()));
+    const ben = await hello(srv, { tableId, guestToken: String(benJoin.body.guestToken) });
+    const gusJoin = await join(srv.base, made.inviteToken);
+    const gus = await hello(srv, { tableId, guestToken: String(gusJoin.body.guestToken) });
+    await sit(host, 1, 100, host, { nickname: "Ana" });
+    await sit(ben, 2, 100, host, { nickname: "Ben" });
+    await sit(gus, 3, 100, host, { nickname: "Gus" });
+    return { srv, host, ben, gus, tableId, hostSeat: String(made.body.guestToken) };
+  }
+
+  it("the host hands the table to a signed-in player, never to a guest; the old host keeps playing", async () => {
+    const { host, ben, gus } = await table();
+    const alias = (c: TestClient) => c.latest!.you.alias;
+    expect(await ben.intent({ type: "TRANSFER_HOST", alias: alias(gus) })).toMatchObject({ type: "REJECT", code: "NOT_HOST" });
+    expect(await host.intent({ type: "TRANSFER_HOST", alias: alias(gus) })).toMatchObject({ type: "REJECT", code: "ACCOUNT_REQUIRED" });
+    expect(await host.intent({ type: "TRANSFER_HOST", alias: alias(ben) })).toMatchObject({ type: "ACK" });
+    await ben.until(() => ben.latest!.you.isHost, "Ben is the host");
+    expect(host.latest!.you.isHost).toBe(false);
+    expect(host.latest!.you.seat).toBe(1);
+    expect(await host.intent({ type: "PAUSE" })).toMatchObject({ type: "REJECT", code: "NOT_HOST" });
+    // Ben can hand it back.
+    expect(await ben.intent({ type: "TRANSFER_HOST", alias: alias(host) })).toMatchObject({ type: "ACK" });
+    await host.until(() => host.latest!.you.isHost, "back to the host");
+  });
+
+  it("a host disconnected for 5 minutes hands over to the longest co-host; coming back changes nothing", async () => {
+    const { srv, host, ben, gus, tableId, hostSeat } = await table();
+    expect(await host.intent({ type: "SET_COHOST", alias: gus.latest!.you.alias, on: true })).toMatchObject({ type: "ACK" }); // a guest: can't host
+    srv.time.advance(1000);
+    expect(await host.intent({ type: "SET_COHOST", alias: ben.latest!.you.alias, on: true })).toMatchObject({ type: "ACK" });
+    const seq = ben.latestSeq;
+    await host.close();
+    await ben.until(() => ben.latestSeq > seq, "the server noticed");
+    srv.time.advance(5 * 60_000 - 1);
+    expect(ben.latest!.you.isHost).toBe(false);
+    srv.time.advance(1);
+    await ben.until(() => ben.latest!.you.isHost, "Ben took over");
+    expect(ben.latest!.you.isCohost).toBe(false);
+    // The old host comes back as a player; Ben stays the host until he hands it back (owner, 2026-12-09).
+    const back = await hello(srv, { tableId, guestToken: hostSeat });
+    expect(back.latest!.you.isHost).toBe(false);
+    expect(back.latest!.you.seat).toBe(1);
+    srv.time.advance(10 * 60_000);
+    expect(ben.latest!.you.isHost).toBe(true);
+  });
+});

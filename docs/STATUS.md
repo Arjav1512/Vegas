@@ -83,6 +83,10 @@ The owner's working agreement (2026-12-08):
   negotiate WebSocket compression, so the budget is about 750 player-hours a month (`docs/deploy-checklist.md` §3).
   The server logs once per start whether the offer reached it. A workaround needs the owner's decision.
 
+- **Audit fixes, group 4 (PR #25, waiting for the owner's approval of its frames):** QA-02, QA-03, QA-04, QA-06:
+  guest seats survive new tabs and reopened links (localStorage, cleared at session end), "Disconnected" for dropped
+  players, reconnecting within 3 s, and Make host with a 5-minute hand-over.
+
 ## In progress
 - **Fixing both audits (2026-12-09 brief), six groups, one PR each:**
   1. card secrecy and payouts (PR #20);
