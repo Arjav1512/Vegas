@@ -194,11 +194,15 @@ interface Participant {
   timeBank: number;
   handsSinceRefill: number;
   lastReactionAt: number;
+  /** When the last connection closed (null while connected): others see "disconnected" after a short grace (QA-03). */
+  offlineSince: number | null;
   readonly sockets: Set<Connection>;
   readonly intents: Map<string, ServerMessage>;
 }
 
 const MAX_REMEMBERED_INTENTS = 200;
+/** How long a dropped connection may be gone before other players see "disconnected" (QA-03). */
+export const OFFLINE_GRACE_MS = 5000;
 /** Chat: a burst of CHAT_BURST messages, then one every CHAT_REFILL_MS (CHAT-003). */
 export const CHAT_BURST = 5;
 export const CHAT_REFILL_MS = 2000;
@@ -350,6 +354,7 @@ export class Table {
       timeBank: this.settings.timeBankSec,
       handsSinceRefill: 0,
       lastReactionAt: Number.NEGATIVE_INFINITY,
+      offlineSince: null,
       sockets: new Set(),
       intents: new Map(),
     });
@@ -380,6 +385,7 @@ export class Table {
       return;
     }
     p.sockets.add(conn);
+    p.offlineSince = null;
     conn.send({ type: "WELCOME", you: { alias, nickname: p.nickname, isHost: p.isHost } });
     conn.send({ type: "LEDGER", ledger: ledgerView(this.ledger) });
     conn.send({ type: "CHAT", messages: [...this.chat], replace: true });
@@ -391,7 +397,17 @@ export class Table {
     const p = this.participants.get(alias);
     if (!p) return;
     p.sockets.delete(conn);
+    if (p.sockets.size === 0) {
+      p.offlineSince = this.deps.clock.now();
+      // A phone switching networks is back within seconds: only then do others see "disconnected".
+      this.deps.timers.setTimeout(() => this.broadcast(), OFFLINE_GRACE_MS);
+    }
     this.broadcast();
+  }
+
+  /** Connected, or dropped less than OFFLINE_GRACE_MS ago. */
+  private online(p: Participant): boolean {
+    return p.sockets.size > 0 || (p.offlineSince !== null && this.deps.clock.now() - p.offlineSince < OFFLINE_GRACE_MS);
   }
 
   // ------------------------------------------------------------ intents
@@ -1712,7 +1728,7 @@ export class Table {
       const inHand = this.dealtSeat(occ) === seat ? handView?.seats.find((s) => s.seat === seat) : undefined;
       const stack = inHand && hand!.status !== "CLOSED" ? inHand.stack : occ.stack;
       const status = occ.sittingOut ? "SITTING_OUT" : stack === 0 && !inHand ? "BUSTED" : "ACTIVE";
-      return { seat, player: { alias: occ.alias, nickname: occ.nickname, stack, status, connected: occ.sockets.size > 0, isHost: occ.isHost, isCohost: occ.isCohost, inHand: Boolean(inHand) } };
+      return { seat, player: { alias: occ.alias, nickname: occ.nickname, stack, status, connected: this.online(occ), isHost: occ.isHost, isCohost: occ.isCohost, inHand: Boolean(inHand) } };
     });
     const turn =
       hand && hand.status === "BETTING" && hand.toAct !== null && this.turnDeadline !== null ? { seat: hand.toAct, deadline: this.turnDeadline, timeBank: this.turnUsesBank } : null;
@@ -1829,7 +1845,7 @@ export class Table {
       if (q.removed) continue;
       const slot = q.seat !== null ? seats[q.seat - 1]?.player : null;
       const status: ParticipantView["status"] = slot ? (slot.status === "SITTING_OUT" ? "AWAY" : slot.status === "BUSTED" ? "BUSTED" : "PLAYING") : q.request ? "REQUESTED" : "WATCHING";
-      out.push({ alias: q.alias, nickname: q.nickname, seat: q.seat, stack: slot?.stack ?? 0, status, connected: q.sockets.size > 0, isHost: q.isHost, isCohost: q.isCohost, muted: q.muted });
+      out.push({ alias: q.alias, nickname: q.nickname, seat: q.seat, stack: slot?.stack ?? 0, status, connected: this.online(q), isHost: q.isHost, isCohost: q.isCohost, muted: q.muted });
     }
     return out.sort((a, b) => (a.seat ?? 99) - (b.seat ?? 99));
   }

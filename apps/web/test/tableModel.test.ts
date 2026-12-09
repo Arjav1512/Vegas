@@ -365,3 +365,14 @@ describe("best hand during play (you.handBest, option B)", () => {
     expect(Object.values(boardModel(done)[0]!.states)).not.toContain("best");
   });
 });
+
+describe("disconnected players (QA-03)", () => {
+  const drop = (view: typeof s6, seat: number) => ({ ...view, seats: view.seats.map((x) => (x.seat === seat && x.player ? { ...x, player: { ...x.player, connected: false } } : x)) });
+
+  it("another player's dropped connection marks their seat offline; never your own", () => {
+    const other = s6.seats.find((x) => x.player && x.seat !== s6.you.seat)!.seat;
+    expect(seatModel(s6, other, NOW).offline).toBe(false);
+    expect(seatModel(drop(s6, other), other, NOW).offline).toBe(true);
+    expect(seatModel(drop(s6, s6.you.seat!), s6.you.seat!, NOW).offline).toBe(false);
+  });
+});

@@ -77,6 +77,8 @@ export function PlayersPanel({ view, send, frame, onClose, initialMenu }: { view
                 {p.isHost && <Tag variant="accent">Host</Tag>}
                 {p.isCohost && <Tag variant="accent">Co-host</Tag>}
                 {p.status === "AWAY" && <Tag variant="warning">Away</Tag>}
+                {/* SPEC-GAP: no "disconnected" tag; the warning tag unchanged (QA-03). */}
+                {!you && !p.connected && <Tag variant="warning">Disconnected</Tag>}
                 {p.muted && <Tag>Muted</Tag>}
               </span>
               <span className="t-roster__stack num">{p.stack}</span>

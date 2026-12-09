@@ -330,6 +330,7 @@ function statusFor(view: TableView, now: number, phone: boolean) {
     };
   }
   const actor = nameOf(view, view.turn?.seat);
+  const actorOffline = view.seats.find((x) => x.seat === view.turn?.seat)?.player?.connected === false;
   const pot = potModel(view);
   const words = [facingLine(view), orderLine(view)].filter(Boolean).join(" ");
   const line = (
@@ -344,7 +345,8 @@ function statusFor(view: TableView, now: number, phone: boolean) {
   );
   return {
     kicker: phone ? undefined : "Waiting",
-    title: actor ? `${actor} is deciding` : "Waiting",
+    // QA-03: say why the clock is running down when the actor's connection dropped.
+    title: actor ? (actorOffline ? `Waiting for ${actor} (disconnected)` : `${actor} is deciding`) : "Waiting",
     time: clock ? mmss(clock.seconds) : undefined,
     progress: clock ? clock.seconds / clock.total : undefined,
     line: words || (!phone && pot) ? line : undefined,

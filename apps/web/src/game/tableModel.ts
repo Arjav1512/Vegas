@@ -24,6 +24,8 @@ export interface SeatModel {
   readonly result: "win" | "show" | "lose" | undefined;
   readonly used: readonly number[];
   readonly pill: { readonly text: string; readonly variant: PillVariant } | undefined;
+  /** Another player whose connection dropped (QA-03); never the viewer's own seat. */
+  readonly offline: boolean;
 }
 
 function names(view: TableView): Map<number, string> {
@@ -55,7 +57,7 @@ export function seatModel(view: TableView, seat: number, now: number): SeatModel
   const hs = handSeat(view, seat);
   const hand = view.hand;
   const pending = !p && (view.requests.some((r) => r.seat === seat) || view.you.request?.seat === seat);
-  const base = { seat, name: p?.nickname ?? (pending ? (view.requests.find((r) => r.seat === seat)?.nickname ?? view.you.nickname) : ""), stack: p?.stack ?? 0, backs: 0, secondsLeft: 0, totalSeconds: view.config.actionTimeoutSec, dealer: Boolean(hand && hand.status !== "CLOSED" && hand.button === seat), cards: undefined, result: undefined, used: [], pill: undefined } as const;
+  const base = { seat, name: p?.nickname ?? (pending ? (view.requests.find((r) => r.seat === seat)?.nickname ?? view.you.nickname) : ""), stack: p?.stack ?? 0, backs: 0, secondsLeft: 0, totalSeconds: view.config.actionTimeoutSec, dealer: Boolean(hand && hand.status !== "CLOSED" && hand.button === seat), cards: undefined, result: undefined, used: [], pill: undefined, offline: Boolean(p && !p.connected && seat !== view.you.seat) } as const;
   if (!p) return { ...base, state: pending ? "pending" : "empty" };
   const win = winningCards(view);
   const won = totalWon(view, seat);
