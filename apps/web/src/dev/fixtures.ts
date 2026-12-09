@@ -966,6 +966,8 @@ export const SCREENS: Record<string, ScreenFixture> = {
     }),
   },
   S7Paused: { view: { ...s6(false), paused: true, pausedAt: NOW - 134_000, status: "WAITING" }, preAction: "checkFold" },
+  // QA-07: the same card after a server restart cancelled the hand in progress (review pack, not a design reference).
+  S7bPausedRestart: { view: { ...s6(false), hand: null, paused: true, pausedAt: NOW - 3_000, pauseReason: "RESTART_HAND_CANCELLED", status: "WAITING" } },
   S8Reconnecting: { view: s6(false), preAction: "checkFold", reconnecting: true },
   S6bPreActionsBet: { view: s6(true), preAction: "call" },
 };

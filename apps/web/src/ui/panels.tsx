@@ -565,7 +565,7 @@ export function ApprovalCard({ name, seat, buyIn, who = "guest", more, phone, bu
  * Paused card (notice-card.md, S7): over a scrim, timers frozen. `ago` is how long the game has been paused ("2:14"),
  * when known. Resume shows for the host and co-hosts only.
  */
-export function PausedCard({ ago, byYou, canResume, onResume, phone }: { readonly ago?: string | undefined; readonly byYou: boolean; readonly canResume: boolean; readonly onResume?: (() => void) | undefined; readonly phone?: boolean | undefined }) {
+export function PausedCard({ ago, byYou, canResume, onResume, phone, restart }: { readonly ago?: string | undefined; readonly byYou: boolean; readonly canResume: boolean; readonly onResume?: (() => void) | undefined; readonly phone?: boolean | undefined; readonly restart?: "RESTART" | "RESTART_HAND_CANCELLED" | undefined }) {
   return (
     <div className={cx("c-notice", "c-notice--paused", phone && "c-notice--phone")} role="status">
       <span className="c-notice__disc">
@@ -573,7 +573,18 @@ export function PausedCard({ ago, byYou, canResume, onResume, phone }: { readonl
       </span>
       <span className="c-notice__big">Game paused</span>
       <span className="c-notice__body">
-        {ago ? (
+        {/* SPEC-GAP: S7 words only the host's pause; a server restart says so instead of "You paused it" (QA-07). */}
+        {restart ? (
+          <>
+            The game server restarted{ago ? (
+              <>
+                {" "}
+                <span className="num">{ago}</span> ago
+              </>
+            ) : null}
+            .{restart === "RESTART_HAND_CANCELLED" ? " The hand in progress was cancelled and every stack is back." : ""}
+          </>
+        ) : ago ? (
           <>
             {byYou ? "You" : "The host"} paused it <span className="num">{ago}</span> ago.
           </>

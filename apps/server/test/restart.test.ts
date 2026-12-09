@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { seededRng } from "../../../packages/engine/test-support/seeded-rng";
 import { MemoryStore, type Batch } from "../src/persist/store";
-import { actorReady, allUntil, createTable, get, joinTable, sit, startServer, sync, TestClient, type TestServer, waitFor } from "./helpers";
+import { actorReady, allUntil, createTable, get, joinTable, sit, startServer, sync, TestClient, type TestServer, waitFor, passive } from "./helpers";
 
 const servers: TestServer[] = [];
 const clients: TestClient[] = [];
@@ -61,6 +61,7 @@ describe("restart recovery", () => {
     const v = host2.latest!;
     expect(v.hand).toBeNull();
     expect(v.paused).toBe(true);
+    expect(v.pauseReason).toBe("RESTART_HAND_CANCELLED"); // not "the host paused it" (QA-07)
     expect(v.seats[0]!.player).toMatchObject({ nickname: "Host", stack: 200 });
     expect(v.seats[1]!.player).toMatchObject({ nickname: "Ben", stack: 300 });
     expect(ben2.latest!.you.seat).toBe(2);
@@ -174,5 +175,27 @@ describe("chip-moving changes wait for the database", () => {
     await srv.app.registry.settled(t.tableId);
     const types = () => [...store.tables.get(t.tableId)!.events.values()].map((e) => e.type);
     await waitFor(() => types().includes("SEAT_TAKEN") && types().includes("REBUY"), "the queued writes to land");
+  });
+});
+
+describe("snapshots stored by an older server", () => {
+  it("a snapshot without queued rebuys (before QA-10) restores, and rebuys during a hand still count one by one", async () => {
+    const store = new MemoryStore();
+    const srv = await boot(store);
+    const { t, benToken } = await game(srv);
+    await srv.app.registry.settled(t.tableId);
+    const snap = store.tables.get(t.tableId)!.snapshot!;
+    for (const p of (snap.state as { participants: Record<string, unknown>[] }).participants) delete p.pendingRebuys;
+    const srv2 = await restart(srv, store);
+    const host = await connect(srv2, t.tableId, t.hostToken);
+    const ben = await connect(srv2, t.tableId, benToken);
+    expect(await host.intent({ type: "RESUME" })).toMatchObject({ type: "ACK" });
+    srv2.time.advance(10_000);
+    await allUntil([host, ben], (v) => v.hand?.status === "BETTING", "a hand");
+    expect(await ben.intent({ type: "REBUY", amount: 100 })).toMatchObject({ type: "ACK" });
+    expect(await ben.intent({ type: "REBUY", amount: 100 })).toMatchObject({ type: "ACK" });
+    while (host.latest!.hand?.status === "BETTING") await passive([host, ben], "fold");
+    srv2.time.advance(10_000);
+    await host.until(() => host.ledger!.rows.find((r) => r.nickname === "Ben")!.rebuys.count === 2, "two rebuys");
   });
 });

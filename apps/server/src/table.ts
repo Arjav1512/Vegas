@@ -124,7 +124,8 @@ export const STORE_WAIT_MS = 5000;
 const SNAPSHOT_VERSION = 1;
 
 /** A participant as stored in a snapshot: everything but connections and rate-limit state. */
-type ParticipantState = Omit<Participant, "sockets" | "intents" | "chatTokens" | "chatRefilledAt" | "lastReactionAt">;
+/** Fields added later are optional: a snapshot stored by an older server lacks them (restore() fills them in). */
+type ParticipantState = Omit<Participant, "sockets" | "intents" | "chatTokens" | "chatRefilledAt" | "lastReactionAt" | "pendingRebuys"> & Partial<Pick<Participant, "pendingRebuys">>;
 
 /** The table's live state with any hand in progress left out (stacks as before that hand). Never hidden information. */
 export interface TableSnapshotState {
@@ -134,6 +135,8 @@ export interface TableSnapshotState {
   readonly started: boolean;
   readonly paused: boolean;
   readonly pausedAt: number | null;
+  /** Absent in snapshots stored before QA-07: a stored pause then counts as the host's. */
+  readonly pauseReason?: "HOST" | "RESTART" | "RESTART_HAND_CANCELLED" | null;
   readonly ended: boolean;
   readonly endPending: boolean;
   readonly settings: TableSettings;
@@ -245,6 +248,8 @@ export class Table {
   private pausePending = false;
   /** Server time the pause took effect (null while not paused), so every client can show "paused 2:14 ago". */
   private pausedAt: number | null = null;
+  /** Why the game is paused (QA-07). */
+  private pauseReason: "HOST" | "RESTART" | "RESTART_HAND_CANCELLED" | null = null;
   private ended = false;
   private endPending = false;
   private turnDeadline: number | null = null;
@@ -616,6 +621,7 @@ export class Table {
     } else {
       this.paused = true;
       this.pausedAt = this.deps.clock.now();
+      this.pauseReason = "HOST";
       this.runLevelClock(false);
       this.cancelNextHand();
     }
@@ -1506,6 +1512,7 @@ export class Table {
       this.paused = true;
       this.pausePending = false;
       this.pausedAt = this.deps.clock.now();
+      this.pauseReason = "HOST";
       this.runLevelClock(false);
       this.broadcast();
       return;
@@ -1620,6 +1627,7 @@ export class Table {
       started: this.started,
       paused: this.paused,
       pausedAt: this.pausedAt,
+      pauseReason: this.pauseReason,
       ended: this.ended,
       endPending: this.endPending,
       settings: { ...this.settings },
@@ -1667,7 +1675,9 @@ export class Table {
     this.reactionSeq = state.counters.reactionSeq;
     const now = this.deps.clock.now();
     for (const p of state.participants) {
-      this.participants.set(p.alias, { ...p, account: p.account ?? false, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, chatTokens: CHAT_BURST, chatRefilledAt: now, lastReactionAt: Number.NEGATIVE_INFINITY, sockets: new Set(), intents: new Map() });
+      // Snapshots from before a field existed lack it: each gets its default (queued rebuys, QA-10).
+      const pendingRebuys = p.pendingRebuys ? p.pendingRebuys.map((r) => ({ ...r })) : p.pendingChips > 0 ? [{ amount: p.pendingChips, by: null }] : [];
+      this.participants.set(p.alias, { ...p, account: p.account ?? false, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, pendingRebuys, chatTokens: CHAT_BURST, chatRefilledAt: now, lastReactionAt: Number.NEGATIVE_INFINITY, sockets: new Set(), intents: new Map() });
     }
     Object.assign(this.ledger, rebuildLedger(this.deps.log, this.id));
     this.ledgerDirty = true;
@@ -1676,10 +1686,13 @@ export class Table {
       this.paused = true;
       this.pausePending = false;
       this.pausedAt = state.paused && state.pausedAt !== null ? state.pausedAt : now;
+      // A table the host had paused stays the host's pause; otherwise the restart paused it.
+      this.pauseReason = state.paused ? (state.pauseReason ?? "HOST") : voided.length > 0 ? "RESTART_HAND_CANCELLED" : "RESTART";
       this.system(voided.length > 0 ? "The game server restarted. The hand in progress was cancelled and every stack is back to where it was before it. The host can resume the game." : "The game server restarted. The host can resume the game.");
     } else {
       this.paused = state.paused;
       this.pausedAt = state.pausedAt;
+      this.pauseReason = state.paused ? (state.pauseReason ?? "HOST") : null;
     }
   }
 
@@ -1784,6 +1797,7 @@ export class Table {
       chipRequests,
       paused: this.paused,
       pausedAt: this.paused ? this.pausedAt : null,
+      pauseReason: this.paused ? this.pauseReason : null,
       pausePending: this.pausePending,
       ended: this.ended,
       canShuffle: manages(p) && !this.started && idle && this.seats.filter((s) => s !== null).length >= 2,

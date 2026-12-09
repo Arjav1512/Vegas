@@ -603,6 +603,11 @@ export interface TableView {
   readonly paused: boolean;
   /** Server epoch ms when the current pause took effect; null when not paused. */
   readonly pausedAt: number | null;
+  /**
+   * Why the game is paused (QA-07): the host or a co-host, or a server restart (which cancels a hand in progress and
+   * puts the stacks back). Null when not paused. Older servers don't send it.
+   */
+  readonly pauseReason?: "HOST" | "RESTART" | "RESTART_HAND_CANCELLED" | null;
   /** The host asked to pause during a hand; it takes effect when the hand ends. */
   readonly pausePending: boolean;
   readonly ended: boolean;
