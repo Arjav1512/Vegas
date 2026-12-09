@@ -28,7 +28,7 @@ import type {
 } from "./types";
 import { ENABLED_VARIANTS, STREET_ORDER, VARIANTS, type Street } from "./variants";
 
-export const ENGINE_VERSION = "0.4.0";
+export const ENGINE_VERSION = "0.4.1";
 
 const isPosInt = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0;
 const isNonNegInt = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0;
@@ -83,6 +83,7 @@ function applyModifiers(m: HandModifiers): AppliedModifiers | string {
   if (m.bounty72 !== undefined && !isPosInt(m.bounty72?.amount)) return "bounty72.amount must be a positive integer";
   if (m.jackpotDrop !== undefined && !isPosInt(m.jackpotDrop?.amount)) return "jackpotDrop.amount must be a positive integer";
   for (const k of ["ritAllowed", "revealAllIn", "rabbitHunt", "showCards"] as const) if (m[k] !== undefined && typeof m[k] !== "boolean") return `${k} must be a boolean`;
+  if (m.badBeat !== undefined && (!isPosInt(m.badBeat?.minValue) || !isPosInt(m.badBeat?.minDealtIn))) return "badBeat needs positive integers minValue and minDealtIn";
   return {
     bombPot: m.bombPot?.amount ?? 0,
     ritAllowed: m.ritAllowed ?? false,
@@ -91,6 +92,8 @@ function applyModifiers(m: HandModifiers): AppliedModifiers | string {
     revealAllIn: m.revealAllIn ?? false,
     rabbitHunt: m.rabbitHunt ?? false,
     showCards: m.showCards ?? true,
+    badBeatMinValue: m.badBeat?.minValue ?? 0,
+    badBeatMinDealtIn: m.badBeat?.minDealtIn ?? 0,
   };
 }
 
@@ -707,7 +710,7 @@ function showdown(s: HandState, events: DomainEvent[]): void {
   for (const st of order) {
     const v = values.get(st.seat)!;
     const canWin = pots.some((p, pi) => p.eligible.includes(st.seat) && v.some((val, q) => val >= (bestShown.get(`${pi}:${q}`) ?? -1)));
-    if (s.allInRunout || st.shown || reveals.length === 0 || canWin) {
+    if (s.allInRunout || st.shown || reveals.length === 0 || canWin || couldBeBadBeat(s, st, v[0]!, portionsCount)) {
       st.shown = true;
       const names = v.map(describeHand);
       const bestCards = v.map((_, p) => bestFive(s.handUse, st.holeCards, portionBoard(s, Math.floor(p / B), p % B)));
@@ -744,6 +747,18 @@ function showdown(s: HandState, events: DomainEvent[]): void {
     awarded.unshift({ index: i, amount: pot.amount, eligible: pot.eligible, portions });
   }
   settle(s, events, { endedBy: "SHOWDOWN", pots: awarded, reveals, mucks, runs, jackpotDrop: drop });
+}
+
+/**
+ * Bad beat jackpot (§16.2): a hand that meets the qualifier with both hole cards, in a hand that can qualify (one run,
+ * one board, no bomb pot, enough dealt in), is always shown. Otherwise it would be auto-mucked whenever a better hand
+ * showed first, and the jackpot would depend on showdown order (QA-01, audit 2026-12-09).
+ */
+function couldBeBadBeat(s: HandState, st: SeatState, value: number, portionsCount: number): boolean {
+  const min = s.modifiers.badBeatMinValue ?? 0;
+  if (min <= 0 || portionsCount !== 1 || s.modifiers.bombPot > 0 || s.seats.length < (s.modifiers.badBeatMinDealtIn ?? 0)) return false;
+  if (value < min) return false;
+  return s.handUse === "EXACTLY_TWO_PLUS_THREE" || st.holeCards.every((c) => bestFive(s.handUse, st.holeCards, portionBoard(s, 0, 0)).includes(c));
 }
 
 // ------------------------------------------------------------------ post-hand: show cards, rabbit hunt, 7-2 bounty

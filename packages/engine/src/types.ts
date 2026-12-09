@@ -27,6 +27,11 @@ export interface HandModifiers {
   readonly rabbitHunt?: boolean;
   /** Players may show cards after the hand (§15.5). Default true. */
   readonly showCards?: boolean;
+  /**
+   * Bad beat jackpot rules for this hand (§16.2). A hand that could be the qualifying losing hand is always shown at
+   * showdown, never auto-mucked, so whether the jackpot pays doesn't depend on who shows first.
+   */
+  readonly badBeat?: { readonly minValue: number; readonly minDealtIn: number };
 }
 
 /** Modifiers as applied to a hand (defaults filled in). */
@@ -38,6 +43,9 @@ export interface AppliedModifiers {
   readonly revealAllIn: boolean;
   readonly rabbitHunt: boolean;
   readonly showCards: boolean;
+  /** Bad beat qualifier (a hand value) and minimum dealt in; 0 when the jackpot is off. Absent in hands before 0.4.1. */
+  readonly badBeatMinValue?: number;
+  readonly badBeatMinDealtIn?: number;
 }
 
 export interface SeatInput {

@@ -56,6 +56,9 @@
 - A viewer receives: own hole cards and own discard; boards; public actions; stacks; pots; cards revealed at showdown or shown by choice; rabbit-hunt cards.
 - A viewer NEVER receives during the session: other players' hole cards or discards, mucked or folded cards, burn cards, undealt deck order, server or client seeds (other than their own client seed). (Run-it-twice votes are public as they arrive since RQ-45, 2026-12-02; they are choices, not hidden cards.)
 - `legalActions` are sent only to the acting seat.
+- "Own" means the participant who was dealt that seat in that hand, never whoever holds the seat number now. A
+  closed hand stays on the table while the game is paused, and its seat may change hands by then (SEC-01, security
+  audit 2026-12-09; `apps/server/test/secrecy.test.ts`).
 - Folded and mucked hands are never shown by any API, replay, history, share link or export. After the session-end reveal they become computable from the seeds by participants who run the verifier; that is the accepted disclosure in §5.7, and no Vegas screen ever renders them.
 
 ### 3.2 Event visibility classes `[C]`

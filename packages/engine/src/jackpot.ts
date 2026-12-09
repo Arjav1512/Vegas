@@ -26,6 +26,7 @@ export interface BadBeatRules {
  * A hand qualifies only if: it reached showdown with one run and one board and was not a bomb pot; enough seats were
  * dealt in; the best losing hand ranks at or above the qualifier, uses both hole cards in its best five (always true
  * in Omaha), and lost the main pot to a better hand. Returns the loser and the main-pot winner, or null.
+ * The engine shows every hand that could qualify (HandModifiers.badBeat), so the result never depends on showdown order.
  */
 export function qualifiesBadBeat(state: HandState, rules: BadBeatRules): { loser: number; winner: number } | null {
   const r = state.result;
@@ -36,7 +37,10 @@ export function qualifiesBadBeat(state: HandState, rules: BadBeatRules): { loser
   const winners = new Set(main.winners);
   const best = Math.max(...r.reveals.filter((x) => winners.has(x.seat)).map((x) => x.values[0]!));
   let loser: { seat: number; value: number } | null = null;
-  for (const rev of r.reveals) {
+  // Clockwise from the button, so a tie between equal losing hands never depends on who showed first.
+  const pos = (seat: number) => (seat > state.button ? seat - state.button : seat - state.button + 100);
+  const ordered = [...r.reveals].sort((a, b) => pos(a.seat) - pos(b.seat));
+  for (const rev of ordered) {
     if (winners.has(rev.seat) || !r.pots[0]!.eligible.includes(rev.seat)) continue;
     const value = rev.values[0]!;
     if (value < rules.minLosingValue || value >= best) continue;

@@ -312,6 +312,27 @@ describe("7-2 bounty and the session bad beat jackpot (stacked decks)", () => {
     expect(l.totals.net).toBe(0);
   });
 
+  it("pays when the winning hand shows first: the beaten quads are shown, not mucked (QA-01)", async () => {
+    // Seat 2 (first left of the button, no river bet) shows the straight flush first; seat 3's quads must still count.
+    const deck = stackedDeck({
+      seats: [1, 2, 3, 4],
+      button: 1,
+      holes: { 2: ["Qc", "Kc"], 3: ["8d", "8c"], 4: ["2d", "3h"], 1: ["4s", "5d"] },
+      boards: [["8s", "8h", "9c", "Tc", "Jc"]],
+    });
+    const { host, all } = await seated(["Ben", "Cat", "Dee"], 200, rngForDecks([deck], seededRng(5)));
+    await host.intent({ type: "UPDATE_SETTINGS", settings: { jackpot: true, jackpotDropBB: 5 } });
+    await host.intent({ type: "START" });
+    const opener = await actorReady(all);
+    await opener.act("RAISE", 20);
+    await callDown(all);
+    await allUntil(all, (v) => v.hand!.status === "POST_HAND", "showdown");
+    for (const c of all) expect(c.latest!.hand!.seats.find((x) => x.seat === 3)!.cards).toEqual(["8d", "8c"]);
+    await host.until(() => chatOf(host).some((m) => m.text.startsWith("Bad beat jackpot! Cat lost with four of a kind")), "announced");
+    expect(host.latest!.jackpotHit).toMatchObject({ total: 10, loser: { seat: 3, amount: 6 }, winner: { seat: 2, amount: 2 } });
+    expect(started(host.latest!.tableId, 1).modifiers).toMatchObject({ badBeatMinValue: expect.any(Number), badBeatMinDealtIn: 4 });
+  });
+
   it("at session end the jackpot goes back pro rata; the ledger shows it and stays zero", async () => {
     const { host, all } = await seated(["Ben"]);
     await host.intent({ type: "UPDATE_SETTINGS", settings: { jackpot: true } });
