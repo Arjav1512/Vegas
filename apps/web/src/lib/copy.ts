@@ -23,6 +23,8 @@ const MESSAGES: Record<string, string> = {
   ACCOUNT_REQUIRED: "Sign in to host a table.",
   ALREADY_LINKED: "That account already has a seat at this table.",
   UNAVAILABLE: "The table server is restarting. Try again in a moment.",
+  TOO_MANY_CONNECTIONS: "This table is open in too many tabs. Close one, then reload this page.",
+  TABLE_CROWDED: "This table is full of people already. Ask the host.",
   INTERNAL: "Something went wrong. Try again.",
 };
 

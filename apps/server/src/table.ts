@@ -33,7 +33,7 @@ import {
   type RuleErrorCode,
 } from "@vegas/engine";
 import type { ChatMessage, Cue, ErrorCode, IntentMessage, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, SitOutReason, TableView, TableSettings } from "@vegas/protocol";
-import { IMMEDIATE_SETTINGS, PROTOCOL_VERSION, REACTION_COOLDOWN_MS, RUNOUT_PAUSE_MS } from "@vegas/protocol";
+import { IMMEDIATE_SETTINGS, PROTOCOL_VERSION, nameSkeleton, REACTION_COOLDOWN_MS, RUNOUT_PAUSE_MS } from "@vegas/protocol";
 import { blindsAtLevel, levelAt, type Blinds } from "./blinds";
 import { cuesFrom, postHandExtraMs } from "./cues";
 import type { Clock, Timers } from "./clock";
@@ -194,11 +194,17 @@ interface Participant {
   timeBank: number;
   handsSinceRefill: number;
   lastReactionAt: number;
+  /** When this participant last cancelled a seat request or had one declined: the next waits SEAT_REQUEST_COOLDOWN_MS. */
+  lastRequestEndAt: number;
   readonly sockets: Set<Connection>;
   readonly intents: Map<string, ServerMessage>;
 }
 
 const MAX_REMEMBERED_INTENTS = 200;
+/** Abuse limits (SEC-02, security audit 2026-12-09). */
+export const MAX_SOCKETS_PER_PARTICIPANT = 3;
+export const MAX_PARTICIPANTS_PER_TABLE = 40;
+export const SEAT_REQUEST_COOLDOWN_MS = 10_000;
 /** Chat: a burst of CHAT_BURST messages, then one every CHAT_REFILL_MS (CHAT-003). */
 export const CHAT_BURST = 5;
 export const CHAT_REFILL_MS = 2000;
@@ -350,6 +356,7 @@ export class Table {
       timeBank: this.settings.timeBankSec,
       handsSinceRefill: 0,
       lastReactionAt: Number.NEGATIVE_INFINITY,
+      lastRequestEndAt: Number.NEGATIVE_INFINITY,
       sockets: new Set(),
       intents: new Map(),
     });
@@ -358,13 +365,31 @@ export class Table {
     return alias;
   }
 
+  /** Taken if it looks like someone else's name: case, accents and look-alike letters fold together (SEC-06). */
   nicknameTaken(nickname: string, except?: string): boolean {
-    const n = nickname.toLocaleLowerCase();
-    return [...this.participants.values()].some((p) => p.alias !== except && p.nickname !== "" && p.nickname.toLocaleLowerCase() === n);
+    const n = nameSkeleton(nickname);
+    return [...this.participants.values()].some((p) => p.alias !== except && p.nickname !== "" && nameSkeleton(p.nickname) === n);
   }
 
   get hostNickname(): string {
     return [...this.participants.values()].find((p) => p.isHost)?.nickname ?? "";
+  }
+
+  /** Host or co-host (and not removed). */
+  canManage(alias: string): boolean {
+    const p = this.participants.get(alias);
+    return Boolean(p && !p.removed && manages(p));
+  }
+
+  get isEnded(): boolean {
+    return this.ended;
+  }
+
+  /** Participants who weren't removed. */
+  get participantCount(): number {
+    let n = 0;
+    for (const p of this.participants.values()) if (!p.removed) n++;
+    return n;
   }
 
   get freeSeats(): number {
@@ -376,6 +401,12 @@ export class Table {
     if (!p) return;
     if (p.removed) {
       conn.send({ type: "ERROR", code: "REMOVED", message: "The host removed you from this table." });
+      conn.close?.();
+      return;
+    }
+    if (p.sockets.size >= MAX_SOCKETS_PER_PARTICIPANT) {
+      // One person, a few tabs or devices at most (SEC-02): each socket gets every snapshot.
+      conn.send({ type: "ERROR", code: "TOO_MANY_CONNECTIONS", message: "This table is open in too many tabs." });
       conn.close?.();
       return;
     }
@@ -515,20 +546,27 @@ export class Table {
     if (this.seats[seat - 1] !== null || askedByOther) return no("SEAT_TAKEN", "Someone already has or asked for that seat.");
     if (stack < this.settings.minBuyIn) return no("BUY_IN_TOO_SMALL", `Bring at least ${this.settings.minBuyIn}.`);
     if (this.nicknameTaken(nickname, p.alias)) return no("NICKNAME_TAKEN", "Someone at this table already uses that nickname.");
+    if (!p.isHost && this.deps.clock.now() - p.lastRequestEndAt < SEAT_REQUEST_COOLDOWN_MS) return no("RATE_LIMITED", "Wait a few seconds before asking for a seat again.");
     p.nickname = nickname;
     if (p.isHost || this.settings.autoApprove) {
       this.seatPlayer(p, seat, stack, away, p.isHost ? "HOST" : "AUTO");
       return ok;
     }
+    // Kept in memory until the host answers (SEC-02): a request cancelled by the player never reaches the
+    // append-only log. A restart drops waiting requests; the player asks again.
     p.request = { seat, stack, away };
-    this.record(this.sessionStream, [{ type: "SEAT_REQUESTED", visibility: "PUBLIC", payload: { alias: p.alias, nickname, seat, stack } }]);
     return ok;
+  }
+
+  /** The request goes into the log when the host or co-host answers it (or auto-approve seats it). */
+  private recordRequest(p: Participant, req: SeatRequest): void {
+    this.record(this.sessionStream, [{ type: "SEAT_REQUESTED", visibility: "PUBLIC", payload: { alias: p.alias, nickname: p.nickname, seat: req.seat, stack: req.stack } }]);
   }
 
   private cancelRequest(p: Participant): Outcome {
     if (!p.request) return no("NO_REQUEST", "There is no seat request to cancel.");
     p.request = null;
-    this.record(this.sessionStream, [{ type: "SEAT_REQUEST_CANCELLED", visibility: "PUBLIC", payload: { alias: p.alias } }]);
+    p.lastRequestEndAt = this.deps.clock.now();
     return ok;
   }
 
@@ -539,9 +577,11 @@ export class Table {
     if (stack !== undefined && stack < this.settings.minBuyIn) return no("BUY_IN_TOO_SMALL", `The stack must be at least ${this.settings.minBuyIn}.`);
     const req = target.request;
     target.request = null;
+    this.recordRequest(target, req);
     if (accept) {
       this.seatPlayer(target, req.seat, stack ?? req.stack, req.away, "HOST");
     } else {
+      target.lastRequestEndAt = this.deps.clock.now();
       this.record(this.sessionStream, [{ type: "SEAT_REQUEST_REJECTED", visibility: "PUBLIC", payload: { alias } }]);
       this.notify(target, "The host declined your seat request.", "warn");
     }
@@ -562,6 +602,7 @@ export class Table {
       if (q.request) {
         const r = q.request;
         q.request = null;
+        this.recordRequest(q, r);
         this.seatPlayer(q, r.seat, r.stack, r.away, "AUTO");
       }
     }

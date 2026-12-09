@@ -5,7 +5,7 @@
 import type { CreateTableRequest, ErrorCode, InvitePreview } from "@vegas/protocol";
 import { InMemoryEventLog } from "./eventlog";
 import type { LoadedTable } from "./persist/store";
-import { Table, type TableDeps, type TableSnapshotState } from "./table";
+import { MAX_PARTICIPANTS_PER_TABLE, Table, type TableDeps, type TableSnapshotState } from "./table";
 import { hashToken, newId, newToken } from "./tokens";
 
 export const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
@@ -117,6 +117,10 @@ export class Registry {
     if (!r.ok) return r;
     const tableId = r.table.id;
     const existing = accountId ? this.accountsOf(tableId).get(accountId) : undefined;
+    if (!existing && r.table.participantCount >= MAX_PARTICIPANTS_PER_TABLE) {
+      // Every participant gets every snapshot: a table can't grow without limit (SEC-02).
+      return { ok: false, status: 409, code: "TABLE_CROWDED", message: "This table is full of people already. Ask the host." };
+    }
     const alias = existing ?? r.table.addParticipant("", false, accountId !== null);
     if (accountId) this.accountsOf(tableId).set(accountId, alias);
     // Another device of the same account: both tabs keep working (only the newest token survives a restart; the
@@ -129,6 +133,26 @@ export class Registry {
     });
     r.table.persistNow();
     return { ok: true, tableId, guestToken };
+  }
+
+  /**
+   * A new invite link for a table; every older one is revoked at once (SEC-05, INV-002). The new link lives as long
+   * as a first one (24 hours).
+   */
+  replaceInvite(tableId: string): string | null {
+    if (!this.tables.has(tableId)) return null;
+    const revokedAt = this.deps.clock.now();
+    const revoked: { tokenHash: string; tableId: string; expiresAt: number; revokedAt: number }[] = [];
+    for (const [hash, rec] of this.invites) {
+      if (rec.tableId !== tableId || rec.revoked) continue;
+      rec.revoked = true;
+      revoked.push({ tokenHash: hash, tableId, expiresAt: rec.expiresAt, revokedAt });
+    }
+    const inviteToken = newToken();
+    const expiresAt = revokedAt + INVITE_TTL_MS;
+    this.invites.set(hashToken(inviteToken), { tableId, expiresAt, revoked: false });
+    void this.deps.durable?.write(tableId, { invites: [...revoked, { tokenHash: hashToken(inviteToken), tableId, expiresAt, revokedAt: null }] });
+    return inviteToken;
   }
 
   /** The seat of a signed-in account at this table (an account reconnects from any device, HELLO with its token). */
