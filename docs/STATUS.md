@@ -79,6 +79,10 @@ The owner's working agreement (2026-12-08):
     oracle (`packages/engine/test/showdown-order.test.ts`). The high hand and the 7-2 bounty were checked the same
     way; they were already order-free.
 
+- **Audit fixes, group 5 (PR #21):** SEC-03. Production runs the compression build but Render's edge doesn't
+  negotiate WebSocket compression, so the budget is about 750 player-hours a month (`docs/deploy-checklist.md` §3).
+  The server logs once per start whether the offer reached it. A workaround needs the owner's decision.
+
 ## In progress
 - **Fixing both audits (2026-12-09 brief), six groups, one PR each:**
   1. card secrecy and payouts (PR #20);

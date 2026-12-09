@@ -48,3 +48,20 @@ describe("WebSocket compression", () => {
     expect(r.wire).toBeGreaterThanOrEqual(r.payload);
   });
 });
+
+describe("the server logs once whether compression was offered and taken (SEC-03)", () => {
+  it("one line per start, no addresses or headers' values", async () => {
+    const lines: string[] = [];
+    const s = await startServer(undefined, { deps: { logger: (l) => lines.push(l) } });
+    try {
+      for (const perMessageDeflate of [true, false]) {
+        const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`, { perMessageDeflate });
+        await new Promise((r) => ws.once("open", r));
+        ws.close();
+      }
+      expect(lines.filter((l) => l.startsWith("[vegas] WebSocket compression:"))).toEqual(["[vegas] WebSocket compression: offered by the client; negotiated"]);
+    } finally {
+      await s.close();
+    }
+  });
+});

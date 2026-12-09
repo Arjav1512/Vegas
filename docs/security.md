@@ -75,7 +75,8 @@ Not in v1 `[C]` RQ-14. A connected user without a seat receives `viewFor(state, 
 ### 3.4 WebSocket compression `[C]` (owner, 2026-12-09)
 - The game server compresses WebSocket messages with permessage-deflate (RFC 7692), **without context takeover in
   either direction**, and only messages over 1 KiB (`WS_COMPRESSION` in `apps/server/src/app.ts`). It saves about
-  three quarters of the outbound traffic (`docs/deploy-checklist.md` §3).
+  three quarters of the outbound traffic (`docs/deploy-checklist.md` §3). In production Render's edge doesn't
+  negotiate it, so nothing is compressed there today (SEC-03); the rules below still hold wherever it is.
 - **Why no context takeover:** compression makes a message's size depend on its content. A snapshot carries the
   viewer's hole cards next to text other players chose. With a shared compression window, earlier messages
   (including another player's chosen text) would become the dictionary for later ones. Then someone who can watch

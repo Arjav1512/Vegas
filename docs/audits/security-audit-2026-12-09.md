@@ -81,7 +81,7 @@ or "Open" with the group of the fix plan it belongs to (groups 1 to 6, owner's b
 |---|---|---|
 | SEC-01 | Critical | Fixed in PR #20 (`apps/server/test/secrecy.test.ts` is the proof of concept, kept as a test) |
 | SEC-02 | High | Open: group 2 |
-| SEC-03 | Medium | Open: group 5 |
+| SEC-03 | Medium | Fixed in PR #21 as far as Vegas can: the budget now says 750 player-hours; Render's edge doesn't negotiate compression (disabled since 2023); a log line shows where it is dropped. A workaround needs the owner's decision |
 | SEC-04 | Medium | Open: group 3 (migration, owner's review) |
 | SEC-05 | Medium | Open: group 2 |
 | SEC-06 | Medium | Open: group 2 |
