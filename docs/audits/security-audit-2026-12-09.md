@@ -88,9 +88,9 @@ or "Open" with the group of the fix plan it belongs to (groups 1 to 6, owner's b
 | SEC-07 | Medium | Open: group 2 or 3 (an allowlist table is a migration) |
 | SEC-08 | Low | Open: group 6 |
 | SEC-09 | Low | Open: group 2 (with the per-IP caps) |
-| SEC-10 | Low | Open: group 3 (deleted users) and 6 (docs) |
+| SEC-10 | Low | Deleted users handled in PR #22; docs corrected in PR #26 |
 | SEC-11 | Low | Open: group 6 |
-| SEC-12 | Low | Open: group 6 |
+| SEC-12 | Low | Fixed in PR #26: a session nobody is connected to for 2 hours ends, results saved |
 | SEC-13 | Low | Open: owner's dashboard step (`docs/accounts.md` §3 step 2) |
 
 Each finding gives its severity, the threat it falls under (A–D from the brief), the evidence, how to reproduce it

@@ -145,7 +145,7 @@ Hard gates: `security.md` §1 (`INV-1`…`INV-13`). Summary: server authoritativ
 | TBL-003 | Table states: `OPEN` (waiting) → `RUNNING` → `PAUSED` → `RUNNING` … → `ENDED`. | `[A]` |
 | TBL-004 | The first hand starts when the host presses Start with ≥ 2 eligible players; later hands auto-start after `betweenHandsSec`. | `[A]` |
 | TBL-005 | Settings changes (blinds, ante, timers, rules) take effect from the next hand. | `[C]` |
-| TBL-006 | A session ends when the host ends it or after 30 minutes with no hands. Ending mid-hand finishes the hand first. On end: all seated players are cashed out, the ledger is final, and the seed reveal is produced. | `[C]` RQ-5 |
+| TBL-006 | A session ends when the host ends it or after 2 hours with nobody connected (owner, 2026-12-09; SEC-12), with the results saved as usual. Ending mid-hand finishes the hand first. On end: all seated players are cashed out, the ledger is final, and the seed reveal is produced. | `[C]` RQ-5 |
 | TBL-007 | A table MAY start a new session after one ends (same settings, new ledger). | `[A]` |
 | TBL-008 | The Table service is the single source of truth for live play; clients send intents only. | `[C]` INV-1 |
 | TBL-009 | Server restart MUST NOT lose an in-progress hand; state is recoverable from the live snapshot plus the event log. | `[C]` |

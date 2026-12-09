@@ -496,7 +496,7 @@ and the 7-2 bounty (§15.3) don't depend on showdown order: the best hand and ev
 Payout split defaults `[A]`: loser 50%, winner 25%, the rest of the dealt-in seats share 25% equally. Each share is floored; remainder chips go to the loser.
 
 ### 16.3 High hand of the night `[C]` RQ-25
-`highHandCandidate(settlement)` returns the best hand shown at showdown that uses at least one hole card. The session projection keeps the best one (ties: earliest hand). Recognition only; no chips move.
+`highHandCandidate(settlement)` returns the best hand shown at showdown that uses at least one hole card. The session projection keeps the best one (ties: earliest hand). Recognition only; no chips move. The table announces it (the chat line, the header and the H10 card) only from a full house up; a weaker best hand is still recorded in the log (owner, 2026-12-09; QA-08).
 
 ---
 

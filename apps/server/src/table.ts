@@ -11,6 +11,7 @@ import {
   badBeatShares,
   bestFive,
   describeHand,
+  evaluateHand,
   ENABLED_VARIANTS,
   highHandCandidate,
   legalActions,
@@ -202,6 +203,10 @@ interface Participant {
 }
 
 const MAX_REMEMBERED_INTENTS = 200;
+/** A session nobody has been connected to for this long ends on its own (owner, 2026-12-09; SEC-12). */
+export const IDLE_END_MS = 2 * 60 * 60_000;
+/** The weakest high hand announced at the table: a full house (owner, 2026-12-09; QA-08). */
+const HIGH_HAND_ANNOUNCE_MIN = evaluateHand(["2c", "2d", "2h", "3c", "3d"]);
 /** Chat: a burst of CHAT_BURST messages, then one every CHAT_REFILL_MS (CHAT-003). */
 export const CHAT_BURST = 5;
 export const CHAT_REFILL_MS = 2000;
@@ -359,6 +364,7 @@ export class Table {
       intents: new Map(),
     });
     this.record(this.sessionStream, [{ type: "PLAYER_JOINED", visibility: "PUBLIC", payload: { alias, isHost } }]);
+    this.armIdleEnd(); // a table nobody ever opens ends too
     this.broadcast();
     return alias;
   }
@@ -385,6 +391,7 @@ export class Table {
       return;
     }
     p.sockets.add(conn);
+    this.cancelIdleEnd();
     conn.send({ type: "WELCOME", you: { alias, nickname: p.nickname, isHost: p.isHost } });
     conn.send({ type: "LEDGER", ledger: ledgerView(this.ledger) });
     conn.send({ type: "CHAT", messages: [...this.chat], replace: true });
@@ -396,7 +403,32 @@ export class Table {
     const p = this.participants.get(alias);
     if (!p) return;
     p.sockets.delete(conn);
+    this.armIdleEnd();
     this.broadcast();
+  }
+
+  private idleTimer: unknown = null;
+
+  /**
+   * Ends a session nobody has been connected to for IDLE_END_MS (owner, 2026-12-09; SEC-12): results and the settle-up
+   * are saved as usual. Any connection cancels it.
+   */
+  private armIdleEnd(): void {
+    if (this.ended || this.idleTimer !== null) return;
+    for (const q of this.participants.values()) if (q.sockets.size > 0) return;
+    this.idleTimer = this.deps.timers.setTimeout(() => {
+      this.idleTimer = null;
+      if (this.ended || [...this.participants.values()].some((q) => q.sockets.size > 0)) return;
+      this.system("The session ended after 2 hours with nobody at the table. The results are saved.");
+      if (this.handRunning()) this.endPending = true;
+      else this.finishSession();
+      this.broadcast();
+    }, IDLE_END_MS);
+  }
+
+  private cancelIdleEnd(): void {
+    if (this.idleTimer !== null) this.deps.timers.clearTimeout(this.idleTimer);
+    this.idleTimer = null;
   }
 
   // ------------------------------------------------------------ intents
@@ -1380,7 +1412,8 @@ export class Table {
         const nickname = this.participantAt(hh.seat)?.nickname ?? `Seat ${hh.seat}`;
         this.highHand = { nickname, handName: describeHand(hh.value), cards: hh.cards, handNumber: this.handNumber, value: hh.value };
         this.record(this.sessionStream, [{ type: "HIGH_HAND_SET", visibility: "PUBLIC", payload: { alias: this.seats[hh.seat - 1] ?? "", nickname, handName: describeHand(hh.value) } }]);
-        this.system(`New high hand: ${nickname}, ${describeHand(hh.value).toLowerCase()}.`);
+        // Announced from a full house up (owner, 2026-12-09; QA-08); the session's best hand is recorded either way.
+        if (hh.value >= HIGH_HAND_ANNOUNCE_MIN) this.system(`New high hand: ${nickname}, ${describeHand(hh.value).toLowerCase()}.`);
       }
     }
   }
@@ -1694,6 +1727,8 @@ export class Table {
       this.pausedAt = state.pausedAt;
       this.pauseReason = state.paused ? (state.pauseReason ?? "HOST") : null;
     }
+    // Nobody is connected right after a restart.
+    this.armIdleEnd();
   }
 
   /** The current ledger (also sent to everyone as a LEDGER frame whenever it changes). */
@@ -1765,7 +1800,7 @@ export class Table {
       bombPotNext: this.bombPotNext,
       jackpot: this.settings.jackpot || this.jackpotBalance > 0 ? { balance: this.jackpotBalance } : null,
       jackpotHit: this.jackpotHit && this.jackpotHit.handNumber === this.handNumber ? this.jackpotHit : null,
-      highHand: this.settings.highHand && this.highHand ? { nickname: this.highHand.nickname, handName: this.highHand.handName, cards: this.highHand.cards, handNumber: this.highHand.handNumber } : null,
+      highHand: this.settings.highHand && this.highHand && this.highHand.value >= HIGH_HAND_ANNOUNCE_MIN ? { nickname: this.highHand.nickname, handName: this.highHand.handName, cards: this.highHand.cards, handNumber: this.highHand.handNumber } : null,
       status: this.handRunning() ? "RUNNING" : "WAITING",
       started: this.started,
       handNumber: this.handNumber,

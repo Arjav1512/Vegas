@@ -83,6 +83,12 @@ The owner's working agreement (2026-12-08):
   negotiate WebSocket compression, so the budget is about 750 player-hours a month (`docs/deploy-checklist.md` §3).
   The server logs once per start whether the offer reached it. A workaround needs the owner's decision.
 
+- **Audit fixes, group 6 (PR #26, waiting for the owner's approval of its frames):** the remaining Lows. Focus return
+  (QA-05), restart wording (QA-07), high hand from a full house (QA-08), contrast tokens (QA-09), rebuy count (QA-10),
+  docs (QA-11, SEC-10), the WebKit cause and a WebKit smoke job on PRs (QA-14), no fixed sleeps (QA-15), sign-out of
+  other devices tested (QA-16), idle sessions end after 2 hours (SEC-12), an axe-core scan (TD-028). QA-12 deferred to
+  the owner (design).
+
 ## In progress
 - **Fixing both audits (2026-12-09 brief), six groups, one PR each:**
   1. card secrecy and payouts (PR #20);

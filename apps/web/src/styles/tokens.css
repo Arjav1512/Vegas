@@ -17,7 +17,7 @@
   --color-line-popover: #3a4048;
   --color-text1: #ededef;
   --color-text2: #b4b8bf;
-  --color-text3: #8b9099;
+  --color-text3: #999ea8;
   --color-text-seat-stack: #c9cdd3;
   --color-avatar-bg: #1b1f24;
   --color-avatar-text: #d4d7dc;
@@ -522,7 +522,7 @@
   --accent-hover: #a3c4ff;
   --accent-pressed: #73a2f5;
   --card-back: #13284a;
-  --card-back-border: #4a6fab;
+  --card-back-border: #5e84c4;
   --pot-label: #a8bcdc;
   --accent-tint-08: rgba(138,180,255,0.08);
   --accent-tint-10: rgba(138,180,255,0.1);
