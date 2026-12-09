@@ -117,6 +117,8 @@ export class Registry {
     if (!r.ok) return r;
     const tableId = r.table.id;
     const existing = accountId ? this.accountsOf(tableId).get(accountId) : undefined;
+    // Removing a player bans their account from this table (owner, 2026-12-09; SEC-05).
+    if (existing && r.table.participants.get(existing)?.removed) return { ok: false, status: 403, code: "REMOVED", message: "The host removed you from this table." };
     if (!existing && r.table.participantCount >= MAX_PARTICIPANTS_PER_TABLE) {
       // Every participant gets every snapshot: a table can't grow without limit (SEC-02).
       return { ok: false, status: 409, code: "TABLE_CROWDED", message: "This table is full of people already. Ask the host." };

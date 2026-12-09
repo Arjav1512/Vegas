@@ -80,16 +80,16 @@ or "Open" with the group of the fix plan it belongs to (groups 1 to 6, owner's b
 | ID | Severity | Status |
 |---|---|---|
 | SEC-01 | Critical | Fixed in PR #20 (`apps/server/test/secrecy.test.ts` is the proof of concept, kept as a test) |
-| SEC-02 | High | Open: group 2 |
+| SEC-02 | High | Fixed in PR #24: per-participant message limit, connection caps (participant, address, table), seat requests out of the log until answered, a 10 s request cooldown, slow connections dropped |
 | SEC-03 | Medium | Fixed in PR #21 as far as Vegas can: the budget now says 750 player-hours; Render's edge doesn't negotiate compression (disabled since 2023); a log line shows where it is dropped. A workaround needs the owner's decision |
 | SEC-04 | Medium | Open: group 3 (migration, owner's review) |
-| SEC-05 | Medium | Open: group 2 |
-| SEC-06 | Medium | Open: group 2 |
+| SEC-05 | Medium | Fixed in PR #24: "New invite link" revokes older links; removing bans the account and replaces the link by default |
+| SEC-06 | Medium | Fixed in PR #24: names normalized, look-alikes refused; spectators can't chat unless the host allows it |
 | SEC-07 | Medium | Open: group 2 or 3 (an allowlist table is a migration) |
-| SEC-08 | Low | Open: group 6 |
-| SEC-09 | Low | Open: group 2 (with the per-IP caps) |
+| SEC-08 | Low | Fixed in PR #24: the 10 s seat-request cooldown limits how fast that nickname can change |
+| SEC-09 | Low | Fixed in PR #24: 20 sockets per address (from Cloudflare's client-address header), health checks limited |
 | SEC-10 | Low | Open: group 3 (deleted users) and 6 (docs) |
-| SEC-11 | Low | Open: group 6 |
+| SEC-11 | Low | Fixed in PR #24: an error in one message closes that connection, logged by code |
 | SEC-12 | Low | Open: group 6 |
 | SEC-13 | Low | Open: owner's dashboard step (`docs/accounts.md` §3 step 2) |
 

@@ -62,6 +62,7 @@ export const DEFAULT_SETTINGS: TableSettings = {
   showHandStrength: true,
   chatEnabled: true,
   guestChat: true,
+  spectatorChat: false,
   liveLog: false,
   allowRebuys: true,
   approveAddedChips: false,
@@ -1004,6 +1005,9 @@ export class Table {
     if (this.ended) return no("SESSION_ENDED", "This session has ended.");
     if (!this.settings.chatEnabled) return no("CHAT_OFF", "The host turned chat off.");
     if (!this.settings.guestChat && !manages(p)) return no("CHAT_OFF", "Only the host and co-hosts can chat at this table.");
+    // Spectators, waiting seat requests included, can't chat unless the host allows it (SEC-06: no posting under a
+    // name without a seat).
+    if (p.seat === null && !manages(p) && !this.settings.spectatorChat) return no("CHAT_OFF", "Only seated players can chat at this table.");
     if (p.muted) return no("MUTED", "The host muted you in chat.");
     if (p.nickname === "") return no("VALIDATION", "Pick a nickname first: ask for a seat.");
     return ok;
@@ -1932,6 +1936,7 @@ const LABEL: Record<keyof TableSettings, string> = {
   showHandStrength: '"show my hand strength"',
   chatEnabled: "chat",
   guestChat: "guest chat",
+  spectatorChat: "spectator chat",
   liveLog: "the live log",
   allowRebuys: "rebuys",
   approveAddedChips: "approval for added chips",
@@ -1966,6 +1971,7 @@ const QUALIFIER_TEXT = { ACES_FULL: "aces full or better", QUAD_EIGHTS: "four ei
 /** Notice text for a settings change, e.g. "turned run it twice on", "set the big blind to 4". */
 function settingText<K extends keyof TableSettings>(k: K, v: TableSettings[K]): string {
   if (k === "guestChat") return v ? "let everyone chat" : "limited chat to the host and co-hosts";
+  if (k === "spectatorChat") return v ? "let spectators chat" : "limited chat to seated players";
   if (typeof v === "boolean") return `turned ${LABEL[k]} ${onOff(v)}`;
   if (k === "bounty72" || k === "bombPotEvery") return v === 0 ? `turned ${LABEL[k]} off` : k === "bounty72" ? `set the 7-2 bounty to ${v}` : `set a bomb pot every ${v} hands`;
   if (k === "badBeatQualifier") return `set the bad beat qualifier to ${QUALIFIER_TEXT[v as keyof typeof QUALIFIER_TEXT]}`;

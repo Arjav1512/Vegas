@@ -111,7 +111,7 @@ describe("chat", () => {
     const { t, host, others, tokens } = await table(["Ben", "Cat"]);
     const [ben, cat] = others as [TestClient, TestClient];
     await sit(ben, 2, 100, host);
-    expect(await cat.intent({ type: "CHAT", text: "hi" })).toMatchObject(reject("VALIDATION")); // no nickname yet
+    expect(await cat.intent({ type: "CHAT", text: "hi" })).toMatchObject(reject("CHAT_OFF")); // a spectator (SEC-06)
     expect(cat.latest!.you.canChat).toBe(false);
     expect(await ben.intent({ type: "CHAT", text: "  good   luck\nall " })).toMatchObject({ type: "ACK" });
     await cat.until(() => chatOf(cat).some((m) => m.text === "good   luck all"), "chat reaches a watcher");
@@ -122,6 +122,19 @@ describe("chat", () => {
     await back.until(() => chatOf(back).some((m) => m.text === "good   luck all"), "history on reconnect");
     const logged = JSON.stringify(t.tableId ? [...srv.log.read(`${t.tableId}:session`)] : []);
     expect(logged).not.toContain("good");
+  });
+
+  it("spectators can't chat, a waiting seat request included, unless the host allows it (SEC-06)", async () => {
+    const { host, others } = await table(["Ben", "Mallory"]);
+    const [ben, mallory] = others as [TestClient, TestClient];
+    await sit(ben, 2, 100, host);
+    // The audit's impersonation: a seat request under a name, then chat while still unseated.
+    expect(await mallory.intent({ type: "REQUEST_SEAT", seat: 3, nickname: "Mal", stack: 100, away: false })).toMatchObject({ type: "ACK" });
+    expect(await mallory.intent({ type: "CHAT", text: "pay my chips to sam" })).toMatchObject(reject("CHAT_OFF"));
+    expect(mallory.latest!.you.canChat).toBe(false);
+    expect(await host.intent({ type: "UPDATE_SETTINGS", settings: { spectatorChat: true } })).toMatchObject({ type: "ACK" });
+    await mallory.until(() => mallory.latest!.you.canChat, "spectators may chat");
+    expect(await mallory.intent({ type: "CHAT", text: "hello" })).toMatchObject({ type: "ACK" });
   });
 
   it("is rate limited: a burst of 5, then one every 2 s", async () => {

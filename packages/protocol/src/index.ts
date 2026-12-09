@@ -295,6 +295,8 @@ export interface TableSettings {
   readonly chatEnabled: boolean;
   /** Players other than the host and co-hosts may chat (RQ-60). */
   readonly guestChat: boolean;
+  /** Spectators (no seat) may chat too; off by default (owner, 2026-12-09; SEC-06). Older servers don't send it. */
+  readonly spectatorChat?: boolean;
   /** Human-readable log of public actions (amended INV-9, RQ-52). */
   readonly liveLog: boolean;
   /** Players may add chips between hands (RQ-44). */
@@ -350,6 +352,7 @@ export const SETTING_RULES: Readonly<Record<keyof TableSettings, Rule>> = {
   showHandStrength: bool,
   chatEnabled: bool,
   guestChat: bool,
+  spectatorChat: bool,
   liveLog: bool,
   allowRebuys: bool,
   approveAddedChips: bool,
@@ -383,7 +386,7 @@ export const SETTING_RULES: Readonly<Record<keyof TableSettings, Rule>> = {
 export const SETTINGS_KEYS = Object.keys(SETTING_RULES) as readonly (keyof TableSettings)[];
 
 /** Settings that apply at once; every other setting applies from the next hand. */
-export const IMMEDIATE_SETTINGS: readonly (keyof TableSettings)[] = ["autoApprove", "showHandStrength", "chatEnabled", "guestChat", "liveLog", "allowRebuys", "approveAddedChips"];
+export const IMMEDIATE_SETTINGS: readonly (keyof TableSettings)[] = ["autoApprove", "showHandStrength", "chatEnabled", "guestChat", "spectatorChat", "liveLog", "allowRebuys", "approveAddedChips"];
 
 /** One chat line, or a system notice about the table (settings, stacks, co-hosts, removals). Never hand information. */
 export interface ChatMessage {
