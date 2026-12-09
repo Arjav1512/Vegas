@@ -124,7 +124,7 @@ export const STORE_WAIT_MS = 5000;
 const SNAPSHOT_VERSION = 1;
 
 /** A participant as stored in a snapshot: everything but connections and rate-limit state. */
-type ParticipantState = Omit<Participant, "sockets" | "intents" | "chatTokens" | "chatRefilledAt" | "lastReactionAt">;
+type ParticipantState = Omit<Participant, "sockets" | "intents" | "chatTokens" | "chatRefilledAt" | "lastReactionAt" | "offlineSince">;
 
 /** The table's live state with any hand in progress left out (stacks as before that hand). Never hidden information. */
 export interface TableSnapshotState {
@@ -1649,7 +1649,7 @@ export class Table {
       highHand: pre ? pre.highHand : this.highHand,
       counters: { seq: this.seq, chatSeq: this.chatSeq, logSeq: this.logSeq, reactionSeq: this.reactionSeq },
       participants: [...this.participants.values()].map((p) => {
-        const { sockets: _s, intents: _i, chatTokens: _c, chatRefilledAt: _r, lastReactionAt: _l, ...rest } = p;
+        const { sockets: _s, intents: _i, chatTokens: _c, chatRefilledAt: _r, lastReactionAt: _l, offlineSince: _o, ...rest } = p;
         return { ...rest, needsBigBlind: p.needsBigBlind || needsBB.has(p.alias) };
       }),
     };
@@ -1683,7 +1683,7 @@ export class Table {
     this.reactionSeq = state.counters.reactionSeq;
     const now = this.deps.clock.now();
     for (const p of state.participants) {
-      this.participants.set(p.alias, { ...p, account: p.account ?? false, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, chatTokens: CHAT_BURST, chatRefilledAt: now, lastReactionAt: Number.NEGATIVE_INFINITY, sockets: new Set(), intents: new Map() });
+      this.participants.set(p.alias, { ...p, account: p.account ?? false, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, chatTokens: CHAT_BURST, chatRefilledAt: now, lastReactionAt: Number.NEGATIVE_INFINITY, offlineSince: null, sockets: new Set(), intents: new Map() });
     }
     Object.assign(this.ledger, rebuildLedger(this.deps.log, this.id));
     this.ledgerDirty = true;
