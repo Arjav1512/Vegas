@@ -24,6 +24,10 @@ export class ManualTime implements Clock, Timers {
   clearTimeout(handle: unknown): void {
     this.tasks = this.tasks.filter((x) => x.id !== handle);
   }
+  /** Timers waiting to fire (tests wait for one to be set before advancing, instead of sleeping). */
+  pending(): number {
+    return this.tasks.length;
+  }
   advance(ms: number): void {
     const target = this.t + ms;
     for (;;) {
@@ -34,6 +38,15 @@ export class ManualTime implements Clock, Timers {
       due.fn();
     }
     this.t = target;
+  }
+}
+
+/** Waits for a condition the server reaches on its own (no client frame to wait on), one event-loop turn at a time. */
+export async function waitFor(cond: () => boolean, label: string, timeoutMs = 3000): Promise<void> {
+  const until = Date.now() + timeoutMs;
+  while (!cond()) {
+    if (Date.now() > until) throw new Error(`timed out waiting for ${label}`);
+    await new Promise((r) => setImmediate(r));
   }
 }
 

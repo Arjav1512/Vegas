@@ -22,7 +22,12 @@ for (const frame of ["desktop", "phone"] as const) {
       await page.goto(`/dev/screen/${screen}?frame=${frame}`);
       await expect(page.locator("main, [data-testid='table'], .t-create, .t-notice-page, .t-ended").first()).toBeVisible();
       const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).disableRules(["color-contrast"]).analyze();
-      for (const v of r.violations) found.push(`${screen}: ${v.id} (${v.nodes.length}) ${v.nodes[0]?.target.join(" ") ?? ""}`);
+      for (const v of r.violations) {
+        // The one exception: Discard's name starts with its visible label ("Discard 7, seven of clubs", WCAG 2.5.3 as
+        // W3C explains it), but axe's experimental rule also wants the key hint "D" inside the name.
+        const nodes = v.id === "label-content-name-mismatch" ? v.nodes.filter((n) => !n.html.includes("t-discard__go")) : v.nodes;
+        if (nodes.length > 0) found.push(`${screen}: ${v.id} (${nodes.length}) ${nodes[0]!.target.join(" ")}`);
+      }
     }
     expect(found).toEqual([]);
   });

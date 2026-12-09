@@ -45,8 +45,8 @@ test("action panel: amounts, key hints, pre-actions, raise sizing and keyboard",
   await first.page.keyboard.press("Escape");
   for (const size of [{ width: 390, height: 844 }, { width: 360, height: 640 }, { width: 844, height: 390 }]) {
     await first.page.setViewportSize(size);
-    await first.page.waitForTimeout(300);
-    expect(await insideWindow(first.page, actionPanel(first).getByRole("button", { name: "Raise 4" })), `raise button at ${size.width}x${size.height}`).toBe(true);
+    // The stage rescales on resize: wait for the button to fit rather than a fixed 300 ms (QA-15).
+    await expect.poll(() => insideWindow(first.page, actionPanel(first).getByRole("button", { name: "Raise 4" })), { message: `raise button at ${size.width}x${size.height}` }).toBe(true);
     await first.page.screenshot({ path: test.info().outputPath(`your-turn-${size.width}x${size.height}.png`) });
   }
   await first.page.setViewportSize({ width: 1440, height: 900 });

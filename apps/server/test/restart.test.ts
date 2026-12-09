@@ -3,7 +3,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { seededRng } from "../../../packages/engine/test-support/seeded-rng";
 import { MemoryStore, type Batch } from "../src/persist/store";
-import { actorReady, allUntil, createTable, get, joinTable, sit, startServer, sync, TestClient, type TestServer } from "./helpers";
+import { actorReady, allUntil, createTable, get, joinTable, sit, startServer, sync, TestClient, type TestServer, waitFor } from "./helpers";
 
 const servers: TestServer[] = [];
 const clients: TestClient[] = [];
@@ -126,8 +126,12 @@ describe("chip-moving changes wait for the database", () => {
   it("a rebuy is announced and acknowledged only once stored; in-hand actions are not held back", async () => {
     class GatedStore extends MemoryStore {
       gate: Promise<void> | null = null;
+      held = false;
       override async write(tableId: string, b: Batch): Promise<void> {
-        if (this.gate && b.events?.some((e) => e.type === "REBUY")) await this.gate;
+        if (this.gate && b.events?.some((e) => e.type === "REBUY")) {
+          this.held = true;
+          await this.gate;
+        }
         return super.write(tableId, b);
       }
     }
@@ -141,7 +145,8 @@ describe("chip-moving changes wait for the database", () => {
     const reply = host.intent({ type: "REBUY", amount: 50 });
     let acked = false;
     void reply.then(() => (acked = true));
-    await new Promise((r) => setTimeout(r, 50));
+    // The write is held at the gate: the reply must still be waiting (QA-15: a condition, not a 50 ms sleep).
+    await waitFor(() => store.held, "the rebuy's write to reach the store");
     expect(acked).toBe(false); // not before it is stored
     expect(host.latest!.seats[0]!.player!.stack).toBe(100);
     open();
@@ -155,8 +160,10 @@ describe("chip-moving changes wait for the database", () => {
     const t = await createTable(srv.base);
     const host = await connect(srv, t.tableId, t.hostToken);
     store.failNext = 1_000_000; // down
+    const timers = srv.time.pending();
     const reply = host.intent({ type: "REQUEST_SEAT", seat: 1, nickname: "Host", stack: 100, away: false });
-    await new Promise((r) => setTimeout(r, 20));
+    // Advance only once the bounded wait's timer is set (it used to sleep 20 ms and hope; QA-15).
+    await waitFor(() => srv.time.pending() > timers, "the bounded wait to start");
     srv.time.advance(5_000); // the bounded wait (STORE_WAIT_MS)
     expect(await reply).toMatchObject({ type: "ACK" });
     // Once failing, later chip changes are not held at all.
@@ -165,9 +172,7 @@ describe("chip-moving changes wait for the database", () => {
     expect(second).toMatchObject({ type: "ACK" });
     store.failNext = 0; // back up: the queued writes land, in order
     await srv.app.registry.settled(t.tableId);
-    await new Promise((r) => setTimeout(r, 50));
-    const types = [...store.tables.get(t.tableId)!.events.values()].map((e) => e.type);
-    expect(types).toContain("SEAT_TAKEN");
-    expect(types).toContain("REBUY");
+    const types = () => [...store.tables.get(t.tableId)!.events.values()].map((e) => e.type);
+    await waitFor(() => types().includes("SEAT_TAKEN") && types().includes("REBUY"), "the queued writes to land");
   });
 });
