@@ -360,8 +360,21 @@ export function createApp(deps: AppDeps): App {
       return;
     }
     demand();
-    wss.handleUpgrade(req, socket, head, (ws) => onSocket(ws));
+    const offered = /permessage-deflate/i.test(String(req.headers["sec-websocket-extensions"] ?? ""));
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      logCompressionOnce(offered, /permessage-deflate/i.test(ws.extensions));
+      onSocket(ws);
+    });
   });
+
+  // Once per start: whether the browser's offer of compression reached the server and was taken (SEC-03). In
+  // production the answer never reaches the browser; this line shows which side of the server drops it.
+  let compressionLogged = false;
+  const logCompressionOnce = (offered: boolean, negotiated: boolean) => {
+    if (compressionLogged) return;
+    compressionLogged = true;
+    logger(`[vegas] WebSocket compression: ${offered ? "offered by the client" : "not offered (removed before the server?)"}; ${negotiated ? "negotiated" : "not negotiated"}`);
+  };
 
   const alive = new WeakMap<WebSocket, boolean>();
   const heartbeat = setInterval(() => {

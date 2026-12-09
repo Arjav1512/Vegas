@@ -46,10 +46,11 @@ players act at random, loose and passive: 1,118 actions, 31 showdowns. The scrip
 writes to each socket, WebSocket framing included. TLS adds about 1% more (some 22 bytes on each of about 1,400
 messages).
 
-Since PR #18 the server compresses WebSocket messages over 1 KiB, each message on its own (permessage-deflate
-without context takeover; why: `docs/security.md` §3.4).
+Since PR #18 the server offers to compress WebSocket messages over 1 KiB, each message on its own (permessage-deflate
+without context takeover; why: `docs/security.md` §3.4). **In production it is not used:** Render's edge doesn't
+negotiate it (SEC-03, below), so production sends everything uncompressed. Budget with the uncompressed column.
 
-| What | Server outbound, compressed (today) | Uncompressed (before PR #18) |
+| What | Compressed (local, or a host that negotiates it) | **Uncompressed (production today)** |
 |---|---|---|
 | Per player, joining (first snapshot to seated) | about 31 KiB | about 98 KiB |
 | Per player, per hand | about 28 KiB | about 116 KiB |
@@ -57,9 +58,20 @@ without context takeover; why: `docs/security.md` §3.4).
 | A full 9-player table, per hour | about 15 MiB | about 61 MiB |
 | Landing-page visit | 272 bytes (one `/api/health`, uncompressed); the page itself (about 345 KiB on a first visit, cached afterwards) comes from Vercel, not Render | |
 
-**What fits in 5 GB a month:** about **3,000 player-hours** (it was about 750 uncompressed). That's about 330 hours
-of a full 9-player table, or about 110 three-hour, 9-player sessions a month. A weekly home game uses a small part
-of it.
+**What fits in 5 GB a month:** about **750 player-hours** uncompressed, as production runs today (about 3,000 if
+compression were negotiated). That's about 80 hours of a full 9-player table, or about 27 three-hour, 9-player
+sessions a month. A weekly home game still fits: four 3-hour sessions of 9 players use about 110 player-hours.
+
+**Why production doesn't compress (SEC-03, security audit 2026-12-09):** production runs the build with compression
+(`/api/health` reports engine 0.4.1, which came after PR #18), yet every handshake through
+`vegas-server-taaa.onrender.com` comes back without `Sec-WebSocket-Extensions`, whatever the client offers; the same
+code negotiates it locally. Render serves every app through its Cloudflare Workers proxy, and after an incident in
+October 2023 Render "disabled the Cloudflare Workers feature around WebSocket Compression for the near-term"
+(status.render.com, incident "Large WebSocket messages reported to be failing"); nothing says it was turned back on.
+The server logs once per start whether the upgrade request offered compression
+(`[vegas] WebSocket compression: …`), which tells whether the offer is removed before it reaches the server or the
+answer after. There's no setting on our side to change it; any workaround (compressing inside our own messages, or
+sending changes instead of whole snapshots) needs the owner's decision first.
 
 Almost all of it is table snapshots: 1,205 of the host's 1,439 messages. Each is the whole table as that player
 sees it, about 5 KiB for 9 players before compression (the largest 15 KiB), sent after every action.
@@ -68,8 +80,8 @@ sees it, about 5 KiB for 9 players before compression (the largest 15 KiB), sent
 
 | | Per player-hour | Player-hours in 5 GB |
 |---|---|---|
-| Uncompressed | 6.8 MiB | about 750 |
-| **Each message on its own (no context takeover): on since PR #18** | 1.7 MiB (−75%) | about 3,000 |
+| **Uncompressed: what production gets today (SEC-03)** | 6.8 MiB | about 750 |
+| Each message on its own (no context takeover): offered since PR #18; Render's edge doesn't negotiate it | 1.7 MiB (−75%) | about 3,000 |
 | One stream per connection (context takeover): not used | 0.22 MiB (−97%) | about 23,000 |
 
 - **Decision (owner, 2026-12-09):** on, without context takeover. A shared compression window would let earlier
