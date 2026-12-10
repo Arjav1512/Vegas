@@ -23,7 +23,7 @@ for (const vp of PHONES) {
       const w = window as unknown as { __cards: [number, number][]; __stop?: boolean };
       w.__cards = [];
       const frame = () => {
-        for (const el of document.querySelectorAll<HTMLElement>(".t-flight")) {
+        for (const el of Array.from(document.querySelectorAll<HTMLElement>(".t-flight"))) {
           if (!el.querySelector(".t-flight__card") || Number(getComputedStyle(el).opacity) < 0.05) continue;
           const r = el.getBoundingClientRect();
           w.__cards.push([r.left + r.width / 2, r.top + r.height / 2]);

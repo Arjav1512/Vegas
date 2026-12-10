@@ -138,19 +138,21 @@
   gap: var(--space-3);
   zoom: var(--hand-zoom, 1);
 }
-/* Info right of the cards: 160 with two cards (136 wide), 258 with four (234 wide); they move in as the cards shrink. */
+/* Info right of the cards: 160 with two cards (136 wide), 258 with four (234 wide); they move in as the cards shrink.
+   Edge-anchored in the console's 372 px inner box (inside its border): 200 wide at full size, 108 with four cards. */
 .c-hand--phone .c-hand__info {
   left: calc(24px + 136px * var(--hand-zoom, 1));
   top: 13px;
-  right: 14px;
+  right: 12px;
+  width: auto;
 }
 .c-hand--phone.c-hand--four .c-hand__info {
   left: calc(24px + 234px * var(--hand-zoom, 1));
-  right: 8px;
+  right: 6px;
 }
 /* Squeezed, the time bank rises beside the hand info: the info stops short of it. */
 .c-turn--phone:has(.c-timebank--phone) .c-hand__info {
-  right: calc(14px + 80px * var(--sq-k, 0));
+  right: calc(12px + 80px * var(--sq-k, 0));
 }
 .c-hand--phone .c-hand__stack {
   font: var(--type-num-stack-phone);
@@ -279,7 +281,7 @@
 .c-raise__box {
   position: absolute;
   left: 12px;
-  right: 12px;
+  right: 10px;
   top: calc(108px - var(--sq, 0px));
   height: 96px;
 }
@@ -310,7 +312,7 @@
 }
 .c-raise--phone .c-raise__presets {
   left: 12px;
-  right: 12px;
+  right: 10px;
   top: calc(208px - var(--sq, 0px));
   width: auto;
   height: 52px;
@@ -350,7 +352,7 @@
 .c-actions--phone {
   position: absolute;
   left: var(--layout-phone-action-row-left);
-  right: var(--layout-phone-action-row-left);
+  right: 10px;
   top: calc(var(--layout-phone-action-row-top) - var(--sq, 0px));
   width: auto;
   gap: var(--layout-phone-action-row-gap);
@@ -524,7 +526,7 @@
 .c-timebank--phone {
   position: absolute;
   left: auto;
-  right: 12px;
+  right: 10px;
   top: calc(62px - 49px * var(--sq-k, 0));
   width: 72px;
   height: 44px;
@@ -562,13 +564,13 @@
 .c-pre--phone .c-pre__group {
   top: calc(var(--layout-phone-action-row-top) - var(--sq, 0px));
   left: var(--layout-phone-action-row-left);
-  right: var(--layout-phone-action-row-left);
+  right: 10px;
   width: auto;
 }
 .c-pre--phone .c-pre__rule {
   top: calc(226px - var(--sq, 0px));
   left: 12px;
-  right: 12px;
+  right: 10px;
   width: auto;
   text-align: center;
 }
