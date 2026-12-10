@@ -198,8 +198,13 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     expect(await store.canHost(early)).toBe(true);
   });
 
+  // The postgres client returns int8 as a string; every read converts it (postgres.ts: accountLedger, settlements).
+  // Each assertion below would fail with strings: buyIn is buy-in + rebuys + adjustments, totals.net and paid start
+  // from 0 + …, so strings would concatenate ("0-3000000100"), not add. The payments also run the trigger's sum()
+  // past 2^31 (owed and paid are bigint in settlement_payment_check).
   it("chip totals past 2^31 are stored and read back as numbers (bigint columns, SEC-04)", async () => {
     const id = `tbl_${randomUUID().slice(0, 8)}`;
+    const settlementId = `stl_${randomUUID().slice(0, 8)}`;
     const maya = randomUUID();
     const end = "2026-12-06T22:00:00.000Z";
     const big = 3_000_000_100;
@@ -215,12 +220,25 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
         { alias: "sp_maya", nickname: "Maya", buyIn: big, rebuys: big, adjustments: -big, cashOut: 0, net: -big, endedAt: end },
         { alias: "sp_raj", nickname: "Raj", buyIn: 100, rebuys: 0, adjustments: 0, cashOut: big + 100, net: big, endedAt: end },
       ],
-      settlements: [{ id: `stl_${randomUUID().slice(0, 8)}`, fromAlias: "sp_maya", toAlias: "sp_raj", amount: big, createdAt: end }],
+      settlements: [{ id: settlementId, fromAlias: "sp_maya", toAlias: "sp_raj", amount: big, createdAt: end }],
     });
-    const ledger = await store.accountLedger(maya, Date.parse("2026-12-07T12:00:00.000Z"));
-    expect(ledger.sessions[0]).toMatchObject({ buyIn: big, net: -big });
-    expect(typeof ledger.sessions[0]!.buyIn).toBe("number");
-    expect(ledger.totals.youOwe).toBe(big);
+    const now = Date.parse("2026-12-07T12:00:00.000Z");
+    const before = await store.accountLedger(maya, now);
+    expect(before.sessions[0]).toMatchObject({ buyIn: big, net: -big });
+    expect(typeof before.sessions[0]!.buyIn).toBe("number");
+    expect(before.totals).toMatchObject({ net: -big, youOwe: big });
+    // Two payments that together pass 2^31, then one that would overpay by a chip.
+    const pay = (pid: string, amount: number) =>
+      store.appendPayment(id, { event: { type: "SETTLEMENT_PAYMENT_RECORDED", payload: { paymentId: pid, settlementId, amount, by: "sp_maya", byNickname: "Maya" } }, row: { id: pid, settlementId, amount, reverses: null, recordedBy: "sp_maya", recordedAt: "2026-12-07T10:00:00.000Z" } }, "2026-12-07T10:00:00.000Z");
+    await pay("pay_big00001", 2_000_000_000);
+    await pay("pay_big00002", 1_000_000_000);
+    await expect(pay("pay_big00003", 101)).rejects.toThrow();
+    const after = await store.accountLedger(maya, now);
+    const s = after.settlements[0]!;
+    expect(typeof s.amount).toBe("number");
+    expect(s.payments.map((p) => typeof p.amount)).toEqual(["number", "number"]);
+    expect(s.paid).toBe(3_000_000_000);
+    expect(after.totals).toMatchObject({ net: -big, youOwe: 100 });
   });
 
   it("lifetime ledger (P4): results, settlements and payments are append-only, add up, and anonymize with the account", async () => {
