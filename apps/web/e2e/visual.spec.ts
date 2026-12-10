@@ -2,7 +2,7 @@
 // the dev screen fixtures (/dev/screen/<Screen>) at the reference frame size with motion off.
 //
 // Baselines are generated on Linux in CI (fonts anti-alias differently on macOS), so these run only on Linux. To
-// regenerate them, push a commit whose message contains [visual-baselines]: the "visual baselines" CI job runs with
+// regenerate them, run the CI workflow by hand on the branch (`gh workflow run CI --ref <branch>`): the "visual baselines" job runs with
 // --update-snapshots and uploads the images as an artifact to commit into e2e/__screenshots__/.
 import { expect, test } from "@playwright/test";
 
