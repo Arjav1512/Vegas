@@ -20,6 +20,7 @@ export function whyNot(view: TableView): string {
   if (!view.config.chatEnabled) return "The host turned chat off.";
   if (view.you.muted) return "The host muted you.";
   if (!view.config.guestChat && !view.you.canManage) return "Only the host and co-hosts can write.";
+  if (view.you.seat === null && !view.you.canManage && !view.config.spectatorChat) return "Take a seat to chat";
   if (!view.you.nickname) return "Take a seat to chat";
   return "";
 }

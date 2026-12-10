@@ -1,5 +1,6 @@
-# CI: lint, typecheck and test on every push and pull request (owner-approved, 2026-12-02), plus the
-# Playwright end-to-end tests (TD-020) against the runner's preinstalled Google Chrome.
+# CI: lint, typecheck and test on pull requests and on pushes to main (owner, 2026-12-09: a push to a PR branch used
+# to run everything twice), plus the Playwright end-to-end tests (TD-020) against the runner's preinstalled Google
+# Chrome. The visual baselines are generated on request: Actions → CI → Run workflow, on the branch.
 # Every action is pinned to a full commit SHA (the version tag is only a comment), so a moved or
 # compromised tag cannot change what runs. Action releases follow the same ≥ 7-day rule as npm
 # packages (ADR 0002).
@@ -7,7 +8,9 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,6 +22,7 @@ concurrency:
 jobs:
   check:
     name: lint · typecheck · test
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # A throwaway Postgres for the storage integration tests (ADR 0005). Pinned by digest: postgres 17.12 (alpine),
@@ -67,6 +71,7 @@ jobs:
 
   e2e:
     name: end-to-end (Playwright, Chrome)
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -155,10 +160,10 @@ jobs:
           retention-days: 7
 
   visual-baselines:
-    # Regenerates the Playwright visual snapshot baselines on Linux (e2e/visual.spec.ts). Runs only for a push whose
-    # commit message contains [visual-baselines]; the images are uploaded as an artifact to review and commit.
+    # Regenerates the Playwright visual snapshot baselines on Linux (e2e/visual.spec.ts), only when run by hand
+    # (`gh workflow run CI --ref <branch>`); the images are uploaded as an artifact to review and commit.
     name: visual baselines (on request)
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[visual-baselines]')
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

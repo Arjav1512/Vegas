@@ -42,6 +42,7 @@ const CONFIG: TableView["config"] = {
   showHandStrength: true,
   chatEnabled: true,
   guestChat: true,
+  spectatorChat: false,
   liveLog: false,
   allowRebuys: true,
   approveAddedChips: false,
@@ -911,6 +912,17 @@ export const SCREENS: Record<string, ScreenFixture> = {
     view: { ...s6(false), requests: [{ alias: "sp_k", nickname: "Kabir", seat: 4, stack: 200, away: false }], players: roster([6]).map((p) => (p.seat === 9 ? { ...p, muted: true } : p)) },
     preAction: "checkFold",
     roster: { menu: "sp_8" },
+  },
+  // QA-03 (review pack, not a design reference): Maya, deciding, and Leo dropped their connections.
+  S6cDisconnected: {
+    view: { ...s6(false), seats: s6(false).seats.map((x) => (x.player && (x.seat === 6 || x.seat === 8) ? { ...x, player: { ...x.player, connected: false } } : x)) },
+    preAction: "checkFold",
+  },
+  // QA-03, QA-06 (review pack): Leo disconnected; Maya signed in, her menu open with "Make host".
+  P5bPlayersHost: {
+    view: { ...s6(false), players: roster([6]).map((p) => ({ ...p, connected: p.seat !== 8, account: p.seat === 1 || p.seat === 6 })) },
+    preAction: "checkFold",
+    roster: { menu: "sp_6" },
   },
   // P6: editing Leo's stack: 265 → 300, a correction.
   P6EditStack: {

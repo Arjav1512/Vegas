@@ -1,7 +1,7 @@
 // A session nobody has been connected to for 2 hours ends on its own, results saved (owner, 2026-12-09; SEC-12).
 import { afterEach, describe, expect, it } from "vitest";
 import { IDLE_END_MS } from "../src/table";
-import { createTable, joinTable, sit, startServer, TestClient, type TestServer, waitFor } from "./helpers";
+import { closeHandled, createTable, joinTable, sit, startServer, TestClient, type TestServer, waitFor } from "./helpers";
 
 let srv: TestServer;
 afterEach(async () => srv.close());
@@ -17,9 +17,9 @@ describe("idle sessions end (SEC-12)", () => {
     await sit(ben, 2, 150, host);
     const table = () => srv.app.registry.table(t.tableId)!;
     const nobodyHere = () => waitFor(() => [...table().participants.values()].every((q) => q.sockets.size === 0), "every connection closed");
-    const seq = host.latestSeq;
+    const benAlias = ben.latest!.you.alias;
     await ben.close();
-    await host.until(() => host.latestSeq > seq, "Ben's close noticed");
+    await closeHandled(srv, t.tableId, benAlias);
     srv.time.advance(IDLE_END_MS); // Ana is still here: nothing happens
     expect(table().ledgerSnapshot().final).toBe(false);
     await host.close();

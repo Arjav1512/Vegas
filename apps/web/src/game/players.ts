@@ -16,6 +16,8 @@ export interface PlayerActions {
   readonly remove: boolean;
   /** Mark away (P5, NEW): a seated player who is not already away. */
   readonly markAway: boolean;
+  /** Make host (HOST-008, QA-06): the host hands the table to a signed-in player with a nickname. */
+  readonly makeHost: boolean;
 }
 
 /** Mirrors the server's rules (HOST-005…007, HOST-011) so buttons only show when they would work. */
@@ -29,6 +31,7 @@ export function actionsFor(view: TableView, p: ParticipantView): PlayerActions {
     mute: manage && !self && !p.isHost,
     remove: manage && !self && !p.isHost,
     markAway: manage && !self && !p.isHost && p.seat !== null && p.status === "PLAYING",
+    makeHost: me.isHost && !view.ended && !self && p.account === true && p.nickname !== "",
   };
 }
 

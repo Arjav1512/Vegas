@@ -57,7 +57,8 @@ export const api = {
   createTable: (req: CreateTableRequest) => call<CreateTableResponse>("/api/tables", { method: "POST", body: JSON.stringify(req) }),
   preview: (token: string) => call<InvitePreview>(`/api/invites/${encodeURIComponent(token)}`),
   /** Following an invite link: no details needed (the nickname is asked in the seat popover). */
-  join: (token: string) => call<JoinResponse>(`/api/invites/${encodeURIComponent(token)}/join`, { method: "POST", body: "{}" }),
+  join: (token: string, seatTokens: readonly string[] = []) =>
+    call<JoinResponse>(`/api/invites/${encodeURIComponent(token)}/join`, { method: "POST", body: JSON.stringify(seatTokens.length > 0 ? { seatTokens } : {}) }),
   /** The signed-in account's lifetime ledger (P4, L1/L2). */
   ledger: () => call<AccountLedger>("/api/v1/me/ledger"),
   /** Records chips paid against one of your settlements; answers with the updated ledger. */

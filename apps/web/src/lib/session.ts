@@ -1,37 +1,59 @@
 /**
- * Per-tab guest identity (approved temporary deviation, security.md §4.3): the guest token lives in this tab's
- * sessionStorage so several players can be tested from one browser and a refresh keeps the seat. Fixed in Phase 3.
+ * A guest's seat at each table (security.md §4.3; owner, 2026-12-09; QA-02): the seat token lives in this browser's
+ * localStorage, per table, so a new tab or reopening the link keeps the seat. It is cleared when the session ends.
+ * (An HTTP-only cookie can't work: the game server is on another site, and Safari blocks its cookies.)
  */
 const tokenKey = (tableId: string) => `vegas.token.${tableId}`;
 const inviteKey = (tableId: string) => `vegas.invite.${tableId}`;
 
 export function saveSeatToken(tableId: string, token: string): void {
-  sessionStorage.setItem(tokenKey(tableId), token);
+  localStorage.setItem(tokenKey(tableId), token);
 }
 
 export function seatToken(tableId: string): string | null {
-  return sessionStorage.getItem(tokenKey(tableId));
+  return localStorage.getItem(tokenKey(tableId));
 }
 
 /** The host's invite path is shown once by the server; keep it in this tab so the host can copy it again. */
 export function saveInvitePath(tableId: string, path: string): void {
-  sessionStorage.setItem(inviteKey(tableId), path);
+  localStorage.setItem(inviteKey(tableId), path);
 }
 
 export function invitePath(tableId: string): string | null {
-  return sessionStorage.getItem(inviteKey(tableId));
+  return localStorage.getItem(inviteKey(tableId));
 }
 
 const joinedKey = (inviteToken: string) => `vegas.joined.${inviteToken}`;
 
 /** Which table this tab already joined through an invite token, so reopening the link returns to the same seat. */
 export function joinedTable(inviteToken: string): string | null {
-  const tableId = sessionStorage.getItem(joinedKey(inviteToken));
+  const tableId = localStorage.getItem(joinedKey(inviteToken));
   return tableId && seatToken(tableId) ? tableId : null;
 }
 
 export function saveJoined(inviteToken: string, tableId: string): void {
-  sessionStorage.setItem(joinedKey(inviteToken), tableId);
+  localStorage.setItem(joinedKey(inviteToken), tableId);
+}
+
+/** This browser's seat tokens (up to 10): a join sends them, so a table it already sits at gives the same seat back. */
+export function seatTokens(): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < localStorage.length && out.length < 10; i++) {
+    const k = localStorage.key(i);
+    const v = k?.startsWith("vegas.token.") ? localStorage.getItem(k) : null;
+    if (v) out.push(v);
+  }
+  return out;
+}
+
+/** Forgets this browser's seat at a table: the session ended (owner, 2026-12-09). */
+export function clearSeat(tableId: string): void {
+  localStorage.removeItem(tokenKey(tableId));
+  localStorage.removeItem(inviteKey(tableId));
+  for (let i = localStorage.length - 1; i >= 0; i--) {
+    const k = localStorage.key(i);
+    if (k?.startsWith("vegas.joined.") && localStorage.getItem(k) === tableId) localStorage.removeItem(k);
+  }
 }
 
 /** Random id for intents; getRandomValues works on plain-http LAN origins where randomUUID does not. */
