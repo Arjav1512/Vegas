@@ -13,6 +13,12 @@ plan, and the owner's routine after launch. How it is set up: `docs/deployment.m
 
 - All six migrations are applied (`docs/ledger.md` §4); accounts are on (`/api/health` says `"accounts":true`).
 - Render deploys only after CI passes on `main`, and only when server files change (`render.yaml`).
+- **Blueprint Auto Sync is off (the owner's choice, 2026-12-10):** a change to `render.yaml` does not reach Render on
+  its own. Any new or changed setting there (an environment variable, the health check path, the plan) needs either a
+  manual Blueprint sync in the Render dashboard, after checking the diff Render shows, or the same change made by hand
+  in the service's settings. Say which in the PR that changes `render.yaml`.
+  - `CLIENT_IP_HEADER=cf-connecting-ip` (PR #24): the owner adds it in the dashboard (2026-12-10). Check afterwards
+    that the log line `[vegas] client address headers: …` names `cf-connecting-ip`.
 - The Blueprint can only declare the free web service: `tests/render-billing.test.ts` fails CI on any other plan,
   on a service without a plan (Render's default is paid), and on databases, disks, workers, private services, cron
   jobs, key-value stores, scaling or preview environments.

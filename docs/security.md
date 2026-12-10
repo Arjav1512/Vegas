@@ -275,7 +275,7 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
 - Validate every REST body and WebSocket frame against a schema; reject unknown fields. `[C]`
 - Maximum frame size and message rate per connection; exceeding them → `RATE_LIMITED`, then disconnect.
 - Abuse limits (SEC-02, SEC-09; security audit 2026-12-09): 20 messages a second per participant across all their
-  connections; at most 3 connections per participant, 20 open WebSockets per client address and 40 participants per
+  connections; at most 3 connections per participant, 40 open WebSockets per client address (a home game on one Wi-Fi shares an address; owner, 2026-12-10) and 40 participants per
   table; 10 seconds between seat requests after a cancel or a refusal (this also limits how fast a nickname next to
   the host's cards can change, SEC-08); health checks 120 a minute per address; a connection with more than 1 MiB
   unsent is dropped.

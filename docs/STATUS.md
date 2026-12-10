@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-10, with PRs #24, #25 and #26 merged (audit fixes, groups 2, 4 and 6).
+**Last updated:** 2026-12-10: PRs #24, #25 and #26 merged; per-address socket cap 40; touch targets in review.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -87,8 +87,9 @@ The owner's working agreement (2026-12-08):
 
 - **Audit fixes, group 2 (PR #24, merged 2026-12-10):** SEC-02, SEC-05, SEC-06, SEC-08, SEC-09 and SEC-11: abuse
   limits, names, spectator chat (seated only unless the host allows it), "New invite link", removal as a ban that also
-  replaces the link. Production must get `CLIENT_IP_HEADER=cf-connecting-ip` (in `render.yaml`); check the log line
-  `[vegas] client address headers: …` after the deploy.
+  replaces the link. Production needs `CLIENT_IP_HEADER=cf-connecting-ip`: Blueprint Auto Sync is off, so the owner
+  adds it in the Render dashboard (2026-12-10); then check the log line `[vegas] client address headers: …`.
+  The per-address socket cap is 40 since 2026-12-10 (owner: a home game on one Wi-Fi shares an address).
 - **Audit fixes, group 4 (PR #25, merged 2026-12-10):** QA-02, QA-03, QA-04, QA-06: guest seats survive new tabs and
   reopened links (localStorage, cleared at session end), "Disconnected" for dropped players, reconnecting within 3 s,
   and Make host with a 5-minute hand-over.
@@ -104,10 +105,11 @@ The owner's working agreement (2026-12-08):
   - **Group 3, PR #22 (SEC-04, SEC-07):** chip maximums, bigint ledger columns, the `vegas.hosts` hosting allowlist
     (seeded with every existing account), recoverable saves. Two migrations; CI green; **waiting for the owner's
     migration review** (never merged without it).
-  - **QA-12, touch targets (owner, 2026-12-10: fix before the pilot):** on short phone screens the action console
-    never scales below its designed size (only the table area shrinks), bet-size presets 44 pt tall, and a WebKit
-    test at 390×664 and 375×600 that fails on any console target under 44 pt. Built on branch `fix/touch-targets`
-    (not pushed); **frames sent to the owner for approval**, then its own PR.
+  - **QA-12, touch targets (owner, 2026-12-10: fix before the pilot):** every console target stays at least 44 pt
+    on short and narrow phones. Round 1 frames 1, 2, 4, 5, 6 approved; frame 3 (375×600) redone under the owner's
+    rule (the console compresses its spacing and hero cards before the table shrinks; narrow phones reflow), plus
+    the 360 px case and flights to your cards on short screens. Branch `fix/touch-targets`; **round 2 frames sent
+    to the owner**; merged after approval.
   - **SEC-13:** an owner dashboard step (`docs/accounts.md` §3 step 2).
 
 ## Blocked
@@ -119,8 +121,9 @@ The owner's working agreement (2026-12-08):
 
 ## Next step
 0. The owner reviews PR #22's migrations and the touch-target frames (see In progress); then merge #22 and open the
-   touch-target PR. After the deploy: set `CLIENT_IP_HEADER` on Render if the Blueprint doesn't sync, and check the
-   log lines `[vegas] client address headers:` and `[vegas] WebSocket compression:`.
+   touch-target PR. After the deploy: check the log lines `[vegas] client address headers:` (once the owner has
+   set `CLIENT_IP_HEADER` in the dashboard) and `[vegas] WebSocket compression:`. Any new `render.yaml` setting
+   needs a manual Blueprint sync or a dashboard change (`docs/deploy-checklist.md` §1).
 1. The owner's dashboard steps, in `docs/deploy-checklist.md` §4:
    - UptimeRobot HTTP(s) monitors (they check with HEAD);
    - Supabase minimum password length 10;

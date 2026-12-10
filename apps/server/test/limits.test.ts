@@ -97,6 +97,10 @@ describe("connection caps (SEC-02, SEC-09)", () => {
     expect(await post(srv.base, `/api/invites/${t.inviteToken}/join`, {})).toMatchObject({ status: 409, body: { error: { code: "TABLE_CROWDED" } } });
   });
 
+  it("a home game on one Wi-Fi fits: 40 sockets from one address (owner, 2026-12-10)", () => {
+    expect(MAX_SOCKETS_PER_IP).toBe(40);
+  });
+
   it(`at most ${MAX_SOCKETS_PER_IP} open sockets per client address`, async () => {
     srv = await startServer();
     const sockets: WebSocket[] = [];
