@@ -262,7 +262,7 @@
   width: 360px;
 }
 /* Phone (action-panel.md): slider box left 12 top 108, 350x96; −/+ at 96 / 210 top 52 inside it with the amount
-   between; presets top 210 (items 44, 13px); actions top 264. */
+   between; presets top 208, 52 high so each item is 44 x 44 or more (QA-12; 13px); actions top 264. */
 .c-raise--phone {
   position: absolute;
   inset: 0;
@@ -301,9 +301,9 @@
 }
 .c-raise--phone .c-raise__presets {
   left: 12px;
-  top: 210px;
+  top: 208px;
   width: 350px;
-  height: 50px;
+  height: 52px;
 }
 .c-raise--phone .c-seg__item {
   font-size: 13px;

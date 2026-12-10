@@ -17,6 +17,14 @@
   position: absolute;
   transform-origin: 0 0;
 }
+/* QA-12: the phone header-and-console layer covers the table layer but passes its taps through. --chrome-h is its
+   height in stage pixels (844 at full size); --console-bottom the gap under the console (24, down to 8 when short). */
+.t-chrome {
+  pointer-events: none;
+}
+.t-chrome > * {
+  pointer-events: auto;
+}
 .t-header-slot {
   position: absolute;
   left: 0;
@@ -45,8 +53,9 @@
 .t-menu--phone {
   left: 0;
   right: 0;
-  top: 196px;
-  height: 648px;
+  /* 196 to the bottom at full size; on a short screen it starts under the header. */
+  top: max(56px, calc(var(--chrome-h, 844px) - 648px));
+  height: min(648px, calc(var(--chrome-h, 844px) - 56px));
   padding-top: var(--space-4);
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   border-bottom: 0;
@@ -55,6 +64,8 @@
 .t-menu--phone {
   display: flex;
   flex-direction: column;
+  /* A short screen (375 x 600) has less room than the menu: it scrolls rather than cutting off End session. */
+  overflow-y: auto;
 }
 .t-menu--phone > .c-sheet__handle {
   margin: 0 0 var(--space-2);
@@ -75,7 +86,7 @@
   left: 0;
   top: 0;
   width: 390px;
-  height: 844px;
+  height: var(--chrome-h, 844px);
   background: var(--color-scrim);
 }
 .t-seat {
@@ -226,8 +237,9 @@
 /* P12 phone: the tray is a bottom sheet from y 590 with a handle. */
 .t-react--phone {
   left: 0;
+  /* 590 at full size: 254 high, at the bottom. */
   right: 0;
-  top: 590px;
+  top: calc(var(--chrome-h, 844px) - 254px);
   bottom: 0;
 }
 .t-react--phone .c-tray {
@@ -325,13 +337,13 @@
 .t-approval--phone {
   left: 8px;
   top: auto;
-  bottom: 24px;
+  bottom: var(--console-bottom, 24px);
 }
 /* H10 phone: the high-hand notice at 16,714 (358 x 117). */
 .t-approval--phone-high {
   left: 16px;
   top: auto;
-  bottom: 13px;
+  bottom: max(0px, calc(var(--console-bottom, 24px) - 11px));
 }
 
 /* Waiting room (S4, S5) */
