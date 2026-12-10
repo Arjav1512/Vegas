@@ -104,6 +104,14 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
       </EntryNotice>
     );
   }
+  if (status === "tooMany") {
+    // SPEC-GAP: no screen specifies "open in too many tabs"; uses the E-series entry notice unchanged (SEC-02).
+    return (
+      <EntryNotice icon="door" title="This table is open in too many tabs" join={false}>
+        Close one of the other tabs, then reload this page.
+      </EntryNotice>
+    );
+  }
   if (status === "denied") {
     return <LinkInvalid />;
   }

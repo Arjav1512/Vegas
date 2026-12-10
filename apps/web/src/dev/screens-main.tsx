@@ -29,7 +29,7 @@ import { KeepSessionDialog } from "../account/KeepSession";
 import type { SettleActions } from "../ledger/PaymentDialogs";
 import { Landing } from "../pages/Landing";
 import { CreateTable } from "../pages/CreateTable";
-import { LinkInvalid } from "../pages/LinkInvalid";
+import { EntryNotice, LinkInvalid } from "../pages/LinkInvalid";
 import { SessionEnded } from "../pages/SessionEnded";
 
 const name = decodeURIComponent(location.pathname.replace(/^\/dev\/screen\/?/, ""));
@@ -47,6 +47,12 @@ const PAGES: Record<string, () => React.ReactElement> = {
   E1Landing: () => <Landing />,
   E2CreateTable: () => <CreateTable initialName="Arjav" />,
   E5LinkInvalid: () => <LinkInvalid attempted="vegas.gg/t/fridy-night" />,
+  // SEC-02: a fourth tab of the same seat (review pack; a SPEC-GAP, not a design reference).
+  E8TooManyTabs: () => (
+    <EntryNotice icon="door" title="This table is open in too many tabs" join={false}>
+      Close one of the other tabs, then reload this page.
+    </EntryNotice>
+  ),
   E7SessionEnded: () => <SessionEnded {...sessionEndedFixture()} send={() => Promise.resolve()} now={ENDED_NOW} />,
   // P4: the results page as a guest sees it, and the lifetime ledger (L1-L5) with its dialogs open.
   E7SessionEndedGuest: () => <SessionEnded {...sessionEndedGuestFixture()} send={() => Promise.resolve()} now={ENDED_NOW} initialTab="settle" />,

@@ -15,12 +15,14 @@ The owner's working agreement (2026-12-08):
   unapproved visual change.
 - **Flaky tests** are fixed at the cause, never with retries.
 - **PRs:** few, with short descriptions.
+- **CI runs** on pull requests and on pushes to `main` only (owner, 2026-12-09), to save Actions minutes on the
+  private repository.
 - **Branch protection:** a ruleset on `main` requires "lint · typecheck · test" and "end-to-end (Playwright,
   Chrome)" to pass. GitHub enforces it once GitHub Pro is active (Student Developer Pack); until then, Claude still
   merges only when both are green.
 - **Commands:** `pnpm check` (lint, typecheck, tests) and `pnpm e2e`.
 - **Visual snapshot baselines are generated only on Linux CI:**
-  1. push a commit whose message contains `[visual-baselines]`;
+  1. run the workflow by hand on the branch: `gh workflow run CI --ref <branch>` (or Actions → CI → Run workflow);
   2. download the `visual-baselines` artifact;
   3. commit only the snapshots that really changed.
 
@@ -83,9 +85,13 @@ The owner's working agreement (2026-12-08):
   negotiate WebSocket compression, so the budget is about 750 player-hours a month (`docs/deploy-checklist.md` §3).
   The server logs once per start whether the offer reached it. A workaround needs the owner's decision.
 
-- **Audit fixes, group 4 (PR #25, waiting for the owner's approval of its frames):** QA-02, QA-03, QA-04, QA-06:
-  guest seats survive new tabs and reopened links (localStorage, cleared at session end), "Disconnected" for dropped
-  players, reconnecting within 3 s, and Make host with a 5-minute hand-over.
+- **Audit fixes, group 2 (PR #24, merged 2026-12-10):** SEC-02, SEC-05, SEC-06, SEC-08, SEC-09 and SEC-11: abuse
+  limits, names, spectator chat (seated only unless the host allows it), "New invite link", removal as a ban that also
+  replaces the link. Production must get `CLIENT_IP_HEADER=cf-connecting-ip` (in `render.yaml`); check the log line
+  `[vegas] client address headers: …` after the deploy.
+- **Audit fixes, group 4 (PR #25, frames approved 2026-12-10, merging):** QA-02, QA-03, QA-04, QA-06: guest seats
+  survive new tabs and reopened links (localStorage, cleared at session end), "Disconnected" for dropped players,
+  reconnecting within 3 s, and Make host with a 5-minute hand-over.
 
 ## In progress
 - **Fixing both audits (2026-12-09 brief), six groups, one PR each:**

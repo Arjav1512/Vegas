@@ -3,12 +3,12 @@ import { CHAT_KEEP, LOG_KEEP, mergeFeed } from "../game/feed";
 import { play } from "../lib/sound";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { messageFor } from "../lib/copy";
-import { clearSeat, randomId, saveSeatToken } from "../lib/session";
+import { clearSeat, randomId, saveInvitePath, saveSeatToken } from "../lib/session";
 import { accessToken } from "../account/auth";
 import { wsUrl } from "../lib/server";
 import { isSilent, PING_EVERY_MS, reconnectDelayMs, WATCHDOG_EVERY_MS } from "./reconnect";
 
-export type SocketStatus = "connecting" | "open" | "reconnecting" | "denied" | "removed";
+export type SocketStatus = "connecting" | "open" | "reconnecting" | "denied" | "removed" | "tooMany";
 type IntentInput = ClientMessage extends infer M ? (M extends { intentId: string } ? Omit<M, "intentId"> : never) : never;
 type Reply = Extract<ServerMessage, { type: "ACK" | "REJECT" }>;
 
@@ -81,6 +81,10 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
           case "WELCOME":
             setStatus("open");
             break;
+          case "INVITE":
+            // A new invite link (NEW_INVITE): older links stopped working (SEC-05).
+            if (msg.tableId === tableId) saveInvitePath(tableId, `/join/${msg.inviteToken}`);
+            break;
           case "SEAT_TOKEN":
             // Linking an account revoked the guest token; this tab keeps its seat with the new one (RQ-7).
             if (msg.tableId === tableId) {
@@ -130,6 +134,10 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
             if (msg.code === "UNAUTHENTICATED") {
               stopped = true;
               setStatus("denied");
+            } else if (msg.code === "TOO_MANY_CONNECTIONS") {
+              // Open in too many tabs (SEC-02): this one stops reconnecting and says why.
+              stopped = true;
+              setStatus("tooMany");
             } else if (msg.code === "REMOVED") {
               stopped = true;
               setStatus("removed");

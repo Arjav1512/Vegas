@@ -33,7 +33,7 @@ import {
   type RuleErrorCode,
 } from "@vegas/engine";
 import type { ChatMessage, Cue, ErrorCode, IntentMessage, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, SitOutReason, TableView, TableSettings } from "@vegas/protocol";
-import { IMMEDIATE_SETTINGS, PROTOCOL_VERSION, REACTION_COOLDOWN_MS, RUNOUT_PAUSE_MS } from "@vegas/protocol";
+import { IMMEDIATE_SETTINGS, PROTOCOL_VERSION, nameSkeleton, REACTION_COOLDOWN_MS, RUNOUT_PAUSE_MS } from "@vegas/protocol";
 import { blindsAtLevel, levelAt, type Blinds } from "./blinds";
 import { cuesFrom, postHandExtraMs } from "./cues";
 import type { Clock, Timers } from "./clock";
@@ -62,6 +62,7 @@ export const DEFAULT_SETTINGS: TableSettings = {
   showHandStrength: true,
   chatEnabled: true,
   guestChat: true,
+  spectatorChat: false,
   liveLog: false,
   allowRebuys: true,
   approveAddedChips: false,
@@ -125,7 +126,7 @@ const SNAPSHOT_VERSION = 1;
 
 /** A participant as stored in a snapshot: everything but connections and rate-limit state. */
 /** Fields added later are optional: a snapshot stored by an older server lacks them (restore() fills them in). */
-type ParticipantState = Omit<Participant, "sockets" | "intents" | "chatTokens" | "chatRefilledAt" | "lastReactionAt" | "offlineSince" | "cohostSince" | "seatedSince"> &
+type ParticipantState = Omit<Participant, "sockets" | "intents" | "chatTokens" | "chatRefilledAt" | "lastReactionAt" | "lastRequestEndAt" | "offlineSince" | "cohostSince" | "seatedSince"> &
   Partial<Pick<Participant, "cohostSince" | "seatedSince">>;
 
 /** The table's live state with any hand in progress left out (stacks as before that hand). Never hidden information. */
@@ -203,6 +204,8 @@ interface Participant {
   lastReactionAt: number;
   /** When the last connection closed (null while connected): others see "disconnected" after a short grace (QA-03). */
   offlineSince: number | null;
+  /** When this participant last cancelled a seat request or had one declined: the next waits SEAT_REQUEST_COOLDOWN_MS. */
+  lastRequestEndAt: number;
   readonly sockets: Set<Connection>;
   readonly intents: Map<string, ServerMessage>;
 }
@@ -212,6 +215,10 @@ const MAX_REMEMBERED_INTENTS = 200;
 export const OFFLINE_GRACE_MS = 5000;
 /** A host disconnected this long hands the table to the next in line (owner, 2026-12-09; QA-06). */
 export const HOST_AWAY_MS = 5 * 60_000;
+/** Abuse limits (SEC-02, security audit 2026-12-09). */
+export const MAX_SOCKETS_PER_PARTICIPANT = 3;
+export const MAX_PARTICIPANTS_PER_TABLE = 40;
+export const SEAT_REQUEST_COOLDOWN_MS = 10_000;
 /** Chat: a burst of CHAT_BURST messages, then one every CHAT_REFILL_MS (CHAT-003). */
 export const CHAT_BURST = 5;
 export const CHAT_REFILL_MS = 2000;
@@ -366,6 +373,7 @@ export class Table {
       offlineSince: null,
       cohostSince: null,
       seatedSince: null,
+      lastRequestEndAt: Number.NEGATIVE_INFINITY,
       sockets: new Set(),
       intents: new Map(),
     });
@@ -374,13 +382,31 @@ export class Table {
     return alias;
   }
 
+  /** Taken if it looks like someone else's name: case, accents and look-alike letters fold together (SEC-06). */
   nicknameTaken(nickname: string, except?: string): boolean {
-    const n = nickname.toLocaleLowerCase();
-    return [...this.participants.values()].some((p) => p.alias !== except && p.nickname !== "" && p.nickname.toLocaleLowerCase() === n);
+    const n = nameSkeleton(nickname);
+    return [...this.participants.values()].some((p) => p.alias !== except && p.nickname !== "" && nameSkeleton(p.nickname) === n);
   }
 
   get hostNickname(): string {
     return [...this.participants.values()].find((p) => p.isHost)?.nickname ?? "";
+  }
+
+  /** Host or co-host (and not removed). */
+  canManage(alias: string): boolean {
+    const p = this.participants.get(alias);
+    return Boolean(p && !p.removed && manages(p));
+  }
+
+  get isEnded(): boolean {
+    return this.ended;
+  }
+
+  /** Participants who weren't removed. */
+  get participantCount(): number {
+    let n = 0;
+    for (const p of this.participants.values()) if (!p.removed) n++;
+    return n;
   }
 
   get freeSeats(): number {
@@ -392,6 +418,12 @@ export class Table {
     if (!p) return;
     if (p.removed) {
       conn.send({ type: "ERROR", code: "REMOVED", message: "The host removed you from this table." });
+      conn.close?.();
+      return;
+    }
+    if (p.sockets.size >= MAX_SOCKETS_PER_PARTICIPANT) {
+      // One person, a few tabs or devices at most (SEC-02): each socket gets every snapshot.
+      conn.send({ type: "ERROR", code: "TOO_MANY_CONNECTIONS", message: "This table is open in too many tabs." });
       conn.close?.();
       return;
     }
@@ -546,20 +578,27 @@ export class Table {
     if (this.seats[seat - 1] !== null || askedByOther) return no("SEAT_TAKEN", "Someone already has or asked for that seat.");
     if (stack < this.settings.minBuyIn) return no("BUY_IN_TOO_SMALL", `Bring at least ${this.settings.minBuyIn}.`);
     if (this.nicknameTaken(nickname, p.alias)) return no("NICKNAME_TAKEN", "Someone at this table already uses that nickname.");
+    if (!p.isHost && this.deps.clock.now() - p.lastRequestEndAt < SEAT_REQUEST_COOLDOWN_MS) return no("RATE_LIMITED", "Wait a few seconds before asking for a seat again.");
     p.nickname = nickname;
     if (p.isHost || this.settings.autoApprove) {
       this.seatPlayer(p, seat, stack, away, p.isHost ? "HOST" : "AUTO");
       return ok;
     }
+    // Kept in memory until the host answers (SEC-02): a request cancelled by the player never reaches the
+    // append-only log. A restart drops waiting requests; the player asks again.
     p.request = { seat, stack, away };
-    this.record(this.sessionStream, [{ type: "SEAT_REQUESTED", visibility: "PUBLIC", payload: { alias: p.alias, nickname, seat, stack } }]);
     return ok;
+  }
+
+  /** The request goes into the log when the host or co-host answers it (or auto-approve seats it). */
+  private recordRequest(p: Participant, req: SeatRequest): void {
+    this.record(this.sessionStream, [{ type: "SEAT_REQUESTED", visibility: "PUBLIC", payload: { alias: p.alias, nickname: p.nickname, seat: req.seat, stack: req.stack } }]);
   }
 
   private cancelRequest(p: Participant): Outcome {
     if (!p.request) return no("NO_REQUEST", "There is no seat request to cancel.");
     p.request = null;
-    this.record(this.sessionStream, [{ type: "SEAT_REQUEST_CANCELLED", visibility: "PUBLIC", payload: { alias: p.alias } }]);
+    p.lastRequestEndAt = this.deps.clock.now();
     return ok;
   }
 
@@ -570,9 +609,11 @@ export class Table {
     if (stack !== undefined && stack < this.settings.minBuyIn) return no("BUY_IN_TOO_SMALL", `The stack must be at least ${this.settings.minBuyIn}.`);
     const req = target.request;
     target.request = null;
+    this.recordRequest(target, req);
     if (accept) {
       this.seatPlayer(target, req.seat, stack ?? req.stack, req.away, "HOST");
     } else {
+      target.lastRequestEndAt = this.deps.clock.now();
       this.record(this.sessionStream, [{ type: "SEAT_REQUEST_REJECTED", visibility: "PUBLIC", payload: { alias } }]);
       this.notify(target, "The host declined your seat request.", "warn");
     }
@@ -593,6 +634,7 @@ export class Table {
       if (q.request) {
         const r = q.request;
         q.request = null;
+        this.recordRequest(q, r);
         this.seatPlayer(q, r.seat, r.stack, r.away, "AUTO");
       }
     }
@@ -1050,6 +1092,9 @@ export class Table {
     if (this.ended) return no("SESSION_ENDED", "This session has ended.");
     if (!this.settings.chatEnabled) return no("CHAT_OFF", "The host turned chat off.");
     if (!this.settings.guestChat && !manages(p)) return no("CHAT_OFF", "Only the host and co-hosts can chat at this table.");
+    // Spectators, waiting seat requests included, can't chat unless the host allows it (SEC-06: no posting under a
+    // name without a seat).
+    if (p.seat === null && !manages(p) && !this.settings.spectatorChat) return no("CHAT_OFF", "Only seated players can chat at this table.");
     if (p.muted) return no("MUTED", "The host muted you in chat.");
     if (p.nickname === "") return no("VALIDATION", "Pick a nickname first: ask for a seat.");
     return ok;
@@ -1720,7 +1765,7 @@ export class Table {
       highHand: pre ? pre.highHand : this.highHand,
       counters: { seq: this.seq, chatSeq: this.chatSeq, logSeq: this.logSeq, reactionSeq: this.reactionSeq },
       participants: [...this.participants.values()].map((p) => {
-        const { sockets: _s, intents: _i, chatTokens: _c, chatRefilledAt: _r, lastReactionAt: _l, offlineSince: _o, ...rest } = p;
+        const { sockets: _s, intents: _i, chatTokens: _c, chatRefilledAt: _r, lastReactionAt: _l, offlineSince: _o, lastRequestEndAt: _q, ...rest } = p;
         return { ...rest, needsBigBlind: p.needsBigBlind || needsBB.has(p.alias) };
       }),
     };
@@ -1754,7 +1799,7 @@ export class Table {
     this.reactionSeq = state.counters.reactionSeq;
     const now = this.deps.clock.now();
     for (const p of state.participants) {
-      this.participants.set(p.alias, { ...p, account: p.account ?? false, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, chatTokens: CHAT_BURST, chatRefilledAt: now, lastReactionAt: Number.NEGATIVE_INFINITY, offlineSince: null, cohostSince: p.cohostSince ?? (p.isCohost ? 0 : null), seatedSince: p.seatedSince ?? (p.seat !== null ? 0 : null), sockets: new Set(), intents: new Map() });
+      this.participants.set(p.alias, { ...p, account: p.account ?? false, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, chatTokens: CHAT_BURST, chatRefilledAt: now, lastReactionAt: Number.NEGATIVE_INFINITY, lastRequestEndAt: Number.NEGATIVE_INFINITY, offlineSince: null, cohostSince: p.cohostSince ?? (p.isCohost ? 0 : null), seatedSince: p.seatedSince ?? (p.seat !== null ? 0 : null), sockets: new Set(), intents: new Map() });
     }
     Object.assign(this.ledger, rebuildLedger(this.deps.log, this.id));
     this.ledgerDirty = true;
@@ -1981,6 +2026,7 @@ const LABEL: Record<keyof TableSettings, string> = {
   showHandStrength: '"show my hand strength"',
   chatEnabled: "chat",
   guestChat: "guest chat",
+  spectatorChat: "spectator chat",
   liveLog: "the live log",
   allowRebuys: "rebuys",
   approveAddedChips: "approval for added chips",
@@ -2015,6 +2061,7 @@ const QUALIFIER_TEXT = { ACES_FULL: "aces full or better", QUAD_EIGHTS: "four ei
 /** Notice text for a settings change, e.g. "turned run it twice on", "set the big blind to 4". */
 function settingText<K extends keyof TableSettings>(k: K, v: TableSettings[K]): string {
   if (k === "guestChat") return v ? "let everyone chat" : "limited chat to the host and co-hosts";
+  if (k === "spectatorChat") return v ? "let spectators chat" : "limited chat to seated players";
   if (typeof v === "boolean") return `turned ${LABEL[k]} ${onOff(v)}`;
   if (k === "bounty72" || k === "bombPotEvery") return v === 0 ? `turned ${LABEL[k]} off` : k === "bounty72" ? `set the 7-2 bounty to ${v}` : `set a bomb pot every ${v} hands`;
   if (k === "badBeatQualifier") return `set the bad beat qualifier to ${QUALIFIER_TEXT[v as keyof typeof QUALIFIER_TEXT]}`;

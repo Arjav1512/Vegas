@@ -19,7 +19,7 @@ import {
   type JoinResponse,
   type ServerMessage,
 } from "@vegas/protocol";
-import { WebSocketServer, type WebSocket } from "ws";
+import { WebSocketServer, type RawData, type WebSocket } from "ws";
 import { bearer, type Verifier } from "./auth";
 import { realClock, realTimers, type Clock, type Timers } from "./clock";
 import { InMemoryEventLog, type EventLog } from "./eventlog";
@@ -37,7 +37,7 @@ export interface AppDeps {
   readonly log?: EventLog;
   readonly logger?: (line: string) => void;
   /** Per-IP limits per minute for creating tables and following invites. Defaults follow security.md §6. */
-  readonly limits?: { readonly createPerMinute?: number; readonly joinPerMinute?: number };
+  readonly limits?: { readonly createPerMinute?: number; readonly joinPerMinute?: number; readonly socketsPerIp?: number };
   /** Seconds between hands (default 5). Only the end-to-end test server sets it, for slow CI machines. */
   readonly betweenHandsSec?: number;
   /** Durable storage (ADR 0005); without it everything lives in memory. */
@@ -53,6 +53,11 @@ export interface AppDeps {
   readonly allowedOrigins?: readonly string[] | null;
   /** Proxies in front of the server whose X-Forwarded-For entries are trusted, for per-IP limits (Render: 1). */
   readonly trustProxy?: number;
+  /**
+   * A header that a trusted proxy in front sets to the client's address, taking precedence over X-Forwarded-For
+   * (Render's edge is Cloudflare: `cf-connecting-ip`). Clients can't forge it there: Cloudflare overwrites it.
+   */
+  readonly clientIpHeader?: string | null;
   /**
    * Accounts (Supabase Auth, auth.ts). When present: only signed-in accounts create tables (RQ-83), invites and
    * HELLO accept an access token, and guests can link their seat to an account (RQ-7). Absent: guests only.
@@ -81,6 +86,31 @@ const READY_WAIT_MS = 25_000;
 const HELLO_TIMEOUT_MS = 10_000;
 const HEARTBEAT_MS = 30_000;
 const WS_MESSAGES_PER_SECOND = 20;
+/** Abuse limits (SEC-02, SEC-09; security audit 2026-12-09). */
+/** Messages per second from one participant, across all their connections. */
+const PARTICIPANT_MESSAGES_PER_SECOND = 20;
+/** Open WebSockets per client address (a household behind one address still fits). */
+export const MAX_SOCKETS_PER_IP = 20;
+/** Health checks per client address per minute (Render's own check and the uptime monitor fit easily). */
+const HEALTH_PER_MINUTE = 120;
+/** A connection that can't keep up (this much unsent) is dropped rather than buffered without bound. */
+const MAX_BUFFERED_BYTES = 1024 * 1024;
+
+/**
+ * Names the client-address headers a request arrived with, and which X-Forwarded-For entry matches the configured
+ * header, without logging any address. Logged once per process, so the first real request shows how the proxies in
+ * front pass the client's address (SEC-02: per-IP limits must see the real client).
+ */
+export function describeIpHeaders(req: IncomingMessage, header: string | null): string {
+  const xff = req.headers["x-forwarded-for"];
+  const list = (Array.isArray(xff) ? xff.join(",") : (xff ?? "")).split(",").map((x) => x.trim()).filter(Boolean);
+  const present = ["cf-connecting-ip", "true-client-ip", "x-real-ip", "forwarded"].filter((h) => req.headers[h] !== undefined);
+  const ref = header ? req.headers[header] : undefined;
+  const refOne = (Array.isArray(ref) ? ref[0] : ref)?.trim();
+  const pos = refOne ? list.findIndex((x) => x === refOne) : -1;
+  const where = !header ? "no client IP header configured" : !refOne ? `${header} absent` : pos < 0 ? `${header} not in x-forwarded-for` : `${header} is x-forwarded-for entry ${pos + 1} of ${list.length}`;
+  return `[vegas] client address headers: x-forwarded-for (${list.length} entries)${present.length ? `, ${present.join(", ")}` : ""}; ${where}`;
+}
 /**
  * WebSocket compression (permessage-deflate, RFC 7692; owner, 2026-12-09; docs/security.md §3.4). Each message is
  * compressed on its own (no context takeover, both ways), so no message's size depends on what came before it; that
@@ -136,8 +166,13 @@ function readJson(req: IncomingMessage): Promise<{ ok: true; body: unknown } | {
  * The client's IP for per-IP limits. Behind `trustProxy` proxies (Render: 1), it is that many entries from the right
  * of X-Forwarded-For: each proxy appends the address it saw, and anything further left was written by the client.
  */
-export function clientIp(req: IncomingMessage, trustProxy = 0): string {
+export function clientIp(req: IncomingMessage, trustProxy = 0, ipHeader: string | null = null): string {
   const socket = req.socket.remoteAddress ?? "unknown";
+  if (ipHeader) {
+    const v = req.headers[ipHeader];
+    const one = (Array.isArray(v) ? v[0] : v)?.trim();
+    if (one) return one;
+  }
   if (trustProxy <= 0) return socket;
   const header = req.headers["x-forwarded-for"];
   const list = (Array.isArray(header) ? header.join(",") : (header ?? "")).split(",").map((s) => s.trim()).filter(Boolean);
@@ -189,6 +224,17 @@ export function createApp(deps: AppDeps): App {
   const allowed = deps.allowedOrigins ?? null;
   const originOk = (origin: string | undefined) => allowed === null || origin === undefined || allowed.includes(origin);
   const trustProxy = deps.trustProxy ?? 0;
+  const ipHeader = deps.clientIpHeader ?? null;
+  const ipOf = (req: IncomingMessage) => clientIp(req, trustProxy, ipHeader);
+  let ipHeadersLogged = false;
+  const logIpHeaders = (req: IncomingMessage) => {
+    if (ipHeadersLogged) return;
+    ipHeadersLogged = true;
+    logger(describeIpHeaders(req, ipHeader));
+  };
+  const healthLimiter = new RateLimiter(HEALTH_PER_MINUTE, 60_000, clock);
+  const participantLimiter = new RateLimiter(PARTICIPANT_MESSAGES_PER_SECOND, 1000, clock);
+  const socketsPerIp = new Map<string, number>();
   const verifier = deps.verifier ?? null;
   /** The signed-in account behind an HTTP request: none without a Bearer token (or with accounts off); not ok if the
    * token is there but invalid or expired. */
@@ -268,18 +314,20 @@ export function createApp(deps: AppDeps): App {
       // HEAD as well as GET: uptime monitors (UptimeRobot's free plan) check with HEAD. The other GET routes are not
       // for monitors: the invite preview needs a secret token and the ledger a sign-in.
       if ((req.method === "GET" || req.method === "HEAD") && path === "/api/health") {
+        if (!healthLimiter.take(ipOf(req))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
         // `accounts`: only signed-in accounts can create tables here (the web app shows "Sign in to host").
         sendJson(res, 200, { ok: true, engineVersion: ENGINE_VERSION, protocolVersion: PROTOCOL_VERSION, accounts: verifier !== null });
         return;
       }
       // A player request: a starting server asks the old one to hand over, then waits for its tables.
+      logIpHeaders(req);
       demand();
       if (!(await waitReady())) {
         res.setHeader("retry-after", "2");
         return sendError(res, 503, "UNAVAILABLE", "The table server is restarting. Try again in a moment.");
       }
       if (req.method === "POST" && path === "/api/tables") {
-        if (!createLimiter.take(clientIp(req, trustProxy))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
+        if (!createLimiter.take(ipOf(req))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
         const body = await readJson(req);
         if (!body.ok) return sendError(res, body.status, body.code, body.message);
         const parsed = parseCreateTable(body.body);
@@ -297,12 +345,12 @@ export function createApp(deps: AppDeps): App {
       if (invite) {
         const token = invite[1]!;
         if (req.method === "GET" && !invite[2]) {
-          if (!previewLimiter.take(clientIp(req, trustProxy))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
+          if (!previewLimiter.take(ipOf(req))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
           const r = registry.preview(token);
           return r.ok ? sendJson(res, 200, r.preview) : sendError(res, r.status, r.code, r.message);
         }
         if (req.method === "POST" && invite[2]) {
-          if (!joinLimiter.take(clientIp(req, trustProxy))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
+          if (!joinLimiter.take(ipOf(req))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
           const body = await readJson(req);
           if (!body.ok) return sendError(res, body.status, body.code, body.message);
           const parsed = parseJoin(body.body);
@@ -359,10 +407,23 @@ export function createApp(deps: AppDeps): App {
       socket.end(`HTTP/1.1 ${retired ? "503 Service Unavailable" : "403 Forbidden"}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
       return;
     }
+    logIpHeaders(req);
+    const ip = ipOf(req);
+    const open = socketsPerIp.get(ip) ?? 0;
+    if (open >= (deps.limits?.socketsPerIp ?? MAX_SOCKETS_PER_IP)) {
+      socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+      return;
+    }
+    socketsPerIp.set(ip, open + 1);
     demand();
     const offered = /permessage-deflate/i.test(String(req.headers["sec-websocket-extensions"] ?? ""));
     wss.handleUpgrade(req, socket, head, (ws) => {
       logCompressionOnce(offered, /permessage-deflate/i.test(ws.extensions));
+      ws.once("close", () => {
+        const n = (socketsPerIp.get(ip) ?? 1) - 1;
+        if (n <= 0) socketsPerIp.delete(ip);
+        else socketsPerIp.set(ip, n);
+      });
       onSocket(ws);
     });
   });
@@ -393,7 +454,10 @@ export function createApp(deps: AppDeps): App {
     alive.set(ws, true);
     ws.on("pong", () => alive.set(ws, true));
     const send = (msg: ServerMessage) => {
-      if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(msg));
+      if (ws.readyState !== ws.OPEN) return;
+      // A client that stops reading would otherwise pile snapshots up in memory (SEC-02).
+      if (ws.bufferedAmount > MAX_BUFFERED_BYTES) return ws.terminate();
+      ws.send(JSON.stringify(msg));
     };
     const conn: Connection = { send, close: () => ws.close(4004, "removed") };
     let session: { table: Table; alias: string } | null = null;
@@ -406,6 +470,16 @@ export function createApp(deps: AppDeps): App {
     helloTimer.unref();
 
     ws.on("message", (data, isBinary) => {
+      // A bug in one message's handling must not stop the server and every table on it (SEC-11).
+      try {
+        onMessage(data, isBinary);
+      } catch {
+        logger(`[vegas] error handling a WebSocket message${session ? ` at ${session.table.id}` : ""}; connection closed`);
+        ws.close(1011, "internal error");
+      }
+    });
+
+    const onMessage = (data: RawData, isBinary: boolean): void => {
       if (isBinary) return ws.close(4002, "text frames only");
       if (!limiter.take("ws")) {
         send({ type: "ERROR", code: "RATE_LIMITED", message: "Too many messages." });
@@ -452,9 +526,24 @@ export function createApp(deps: AppDeps): App {
         send({ type: "ERROR", code: "UNAUTHENTICATED", message: "Say HELLO first." });
         return;
       }
+      // Per participant across all their connections, so more tabs don't mean more messages (SEC-02).
+      if (!participantLimiter.take(`${session.table.id}:${session.alias}`)) {
+        send({ type: "ERROR", code: "RATE_LIMITED", message: "Too many messages." });
+        return;
+      }
       if (msg.type === "REACT") {
         const r = session.table.react(session.alias, "phrase" in msg ? { phrase: msg.phrase } : { emoji: msg.emoji });
         if (!r.ok) send({ type: "ERROR", code: r.code, message: r.message });
+        return;
+      }
+      if (msg.type === "NEW_INVITE") {
+        const { table } = session;
+        if (!table.canManage(session.alias)) return send({ type: "REJECT", intentId: msg.intentId, code: "NOT_HOST", message: "Only the host or a co-host can make a new invite link." });
+        if (table.isEnded) return send({ type: "REJECT", intentId: msg.intentId, code: "SESSION_ENDED", message: "This session has ended." });
+        const inviteToken = registry.replaceInvite(table.id);
+        if (!inviteToken) return send({ type: "REJECT", intentId: msg.intentId, code: "NOT_FOUND", message: "That table is gone." });
+        send({ type: "INVITE", tableId: table.id, inviteToken });
+        send({ type: "ACK", intentId: msg.intentId });
         return;
       }
       if (msg.type === "LINK_ACCOUNT") {
@@ -476,7 +565,7 @@ export function createApp(deps: AppDeps): App {
       // A chip-moving change is acknowledged once stored (bounded wait, decision D2); everything else at once.
       if (outbox) void table.whenStored().then(() => send(out));
       else send(out);
-    });
+    };
 
     ws.on("close", () => {
       clearTimeout(helloTimer);

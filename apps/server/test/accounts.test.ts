@@ -270,3 +270,21 @@ describe("transfer host (HOST-008, QA-06)", () => {
     expect(ben.latest!.you.isHost).toBe(true);
   });
 });
+
+describe("removing a player bans their account from the table (SEC-05)", () => {
+  it("a removed account can't come back through the invite link, nor by its access token", async () => {
+    const srv = await boot();
+    const hostToken = await supa.token(randomUUID());
+    const made = await create(srv.base, hostToken);
+    const mallory = await supa.token(randomUUID());
+    const joined = await join(srv.base, made.inviteToken, mallory);
+    expect(joined.status).toBe(200);
+    const host = await TestClient.connect(srv.port, String(made.body.tableId), String(made.body.guestToken));
+    const m = await TestClient.connect(srv.port, String(made.body.tableId), String(joined.body.guestToken));
+    clients.push(host, m);
+    expect(await host.intent({ type: "REMOVE_PLAYER", alias: m.latest!.you.alias })).toMatchObject({ type: "ACK" });
+    const again = await join(srv.base, made.inviteToken, mallory);
+    expect(again.status).toBe(403);
+    expect(again.body.error?.code).toBe("REMOVED");
+  });
+});

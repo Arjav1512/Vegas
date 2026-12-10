@@ -307,7 +307,7 @@ function TableMenu({
   const toast = usePushToast();
   const me = view.seats.find((s) => s.seat === view.you.seat)?.player;
   const away = me?.status === "SITTING_OUT";
-  const invite = invitePath(view.tableId);
+  const [invite, setInvite] = useState(() => invitePath(view.tableId));
   // The latest onClose without re-running the effect: a re-run on each server frame would pull focus back to the first item.
   const close = useRef(onClose);
   close.current = onClose;
@@ -419,6 +419,26 @@ function TableMenu({
               void copyText(location.origin + invite).then((ok) => {
                 setCopied(ok);
                 if (ok) toast({ kind: "success", text: "Invite link copied" });
+              }),
+          },
+        ]
+      : []),
+    // SEC-05: the host or a co-host replaces the link; every older one stops working at once.
+    ...(view.you.canManage && !view.ended
+      ? [
+          {
+            id: "new-invite",
+            label: "New invite link",
+            icon: "link" as const,
+            sub: "Old links stop working",
+            ...(invite ? {} : { divider: true }),
+            onSelect: () =>
+              void send({ type: "NEW_INVITE" }).then(async (r) => {
+                if (r.type !== "ACK") return;
+                const path = invitePath(view.tableId);
+                setInvite(path);
+                const ok = path !== null && (await copyText(location.origin + path));
+                toast({ kind: "success", text: ok ? "New invite link copied. Old links no longer work." : "New invite link ready. Old links no longer work." });
               }),
           },
         ]

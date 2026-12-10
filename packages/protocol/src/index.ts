@@ -3,6 +3,10 @@
  * No dependencies. Validators reject unknown fields, wrong types and out-of-range values (security.md §7).
  * Frames identify players by per-session alias only, never by account or token (security.md §7).
  */
+import { mixesScripts, normalizeName } from "./names";
+
+export { mixesScripts, nameSkeleton, normalizeName } from "./names";
+
 export const PROTOCOL_VERSION = 1;
 
 export type ErrorCode =
@@ -40,11 +44,14 @@ export type ErrorCode =
   | "ACCOUNT_REQUIRED"
   | "ALREADY_LINKED"
   | "UNAVAILABLE"
+  | "TOO_MANY_CONNECTIONS"
+  | "TABLE_CROWDED"
   | "INTERNAL";
 
 export interface ErrorBody {
   readonly error: { readonly code: ErrorCode; readonly message: string; readonly details: Readonly<Record<string, unknown>> };
 }
+
 
 // ---------------------------------------------------------------- limits
 
@@ -239,6 +246,8 @@ export type ClientMessage =
   | { readonly type: "HELLO"; readonly tableId: string; readonly guestToken?: string; readonly accessToken?: string }
   /** A guest who signed in moves this session's seat and records to the account (RQ-7), after confirming. */
   | { readonly type: "LINK_ACCOUNT"; readonly intentId: string; readonly accessToken: string }
+  /** Host or co-host: revoke every invite link of this table and get a new one (SEC-05, INV-002). */
+  | { readonly type: "NEW_INVITE"; readonly intentId: string }
   | { readonly type: "PING"; readonly t: number }
   | { readonly type: "REACT"; readonly emoji: Reaction }
   | { readonly type: "REACT"; readonly phrase: QuickPhrase }
@@ -294,6 +303,8 @@ export interface TableSettings {
   readonly chatEnabled: boolean;
   /** Players other than the host and co-hosts may chat (RQ-60). */
   readonly guestChat: boolean;
+  /** Spectators (no seat) may chat too; off by default (owner, 2026-12-09; SEC-06). Older servers don't send it. */
+  readonly spectatorChat?: boolean;
   /** Human-readable log of public actions (amended INV-9, RQ-52). */
   readonly liveLog: boolean;
   /** Players may add chips between hands (RQ-44). */
@@ -349,6 +360,7 @@ export const SETTING_RULES: Readonly<Record<keyof TableSettings, Rule>> = {
   showHandStrength: bool,
   chatEnabled: bool,
   guestChat: bool,
+  spectatorChat: bool,
   liveLog: bool,
   allowRebuys: bool,
   approveAddedChips: bool,
@@ -382,7 +394,7 @@ export const SETTING_RULES: Readonly<Record<keyof TableSettings, Rule>> = {
 export const SETTINGS_KEYS = Object.keys(SETTING_RULES) as readonly (keyof TableSettings)[];
 
 /** Settings that apply at once; every other setting applies from the next hand. */
-export const IMMEDIATE_SETTINGS: readonly (keyof TableSettings)[] = ["autoApprove", "showHandStrength", "chatEnabled", "guestChat", "liveLog", "allowRebuys", "approveAddedChips"];
+export const IMMEDIATE_SETTINGS: readonly (keyof TableSettings)[] = ["autoApprove", "showHandStrength", "chatEnabled", "guestChat", "spectatorChat", "liveLog", "allowRebuys", "approveAddedChips"];
 
 /** One chat line, or a system notice about the table (settings, stacks, co-hosts, removals). Never hand information. */
 export interface ChatMessage {
@@ -416,8 +428,8 @@ export interface ParticipantView {
   readonly account?: boolean;
 }
 
-/** Intents a table handles (LINK_ACCOUNT is handled by the server's account layer, not the table). */
-export type IntentMessage = Exclude<Extract<ClientMessage, { intentId: string }>, { type: "LINK_ACCOUNT" }>;
+/** Intents a table handles (LINK_ACCOUNT and NEW_INVITE are handled by the server's registry, not the table). */
+export type IntentMessage = Exclude<Extract<ClientMessage, { intentId: string }>, { type: "LINK_ACCOUNT" | "NEW_INVITE" }>;
 
 export interface HandSeatView {
   readonly seat: number;
@@ -633,6 +645,8 @@ export type ServerMessage =
   | { readonly type: "ACK"; readonly intentId: string }
   /** A new seat token for this tab (sent after LINK_ACCOUNT, which revokes the guest token; RQ-7). */
   | { readonly type: "SEAT_TOKEN"; readonly tableId: string; readonly guestToken: string }
+  /** The new invite link's token, to the host or co-host who asked (NEW_INVITE); older links stop working. */
+  | { readonly type: "INVITE"; readonly tableId: string; readonly inviteToken: string }
   | { readonly type: "REJECT"; readonly intentId: string; readonly code: ErrorCode; readonly message: string }
   | { readonly type: "ERROR"; readonly code: ErrorCode; readonly message: string }
   | { readonly type: "PONG"; readonly t: number; readonly serverNow: number }
@@ -746,8 +760,10 @@ function onlyKeys(o: Obj, allowed: readonly string[]): string | null {
 /** Trims and checks a display name; returns the clean value or an error message. */
 export function cleanName(v: unknown, limits: { min: number; max: number }, label: string): Parsed<string> {
   if (typeof v !== "string") return fail(`${label} must be text`);
-  const s = v.trim().replace(/\s+/g, " ");
+  // NFKC, invisible and bidirectional characters dropped (SEC-06).
+  const s = normalizeName(v);
   if (CONTROL.test(s)) return fail(`${label} contains invalid characters`);
+  if (mixesScripts(s)) return fail(`${label} mixes alphabets; use one`);
   if ([...s].length < limits.min || [...s].length > limits.max) return fail(`${label} must be ${limits.min}–${limits.max} characters`);
   return { ok: true, value: s };
 }
@@ -755,7 +771,8 @@ export function cleanName(v: unknown, limits: { min: number; max: number }, labe
 /** Chat text: plain text, trimmed, 1–280 characters, no control characters (line breaks become spaces). */
 export function cleanChat(v: unknown): Parsed<string> {
   if (typeof v !== "string") return fail("Message must be text");
-  const s = v.replace(/[\r\n\t]+/g, " ").trim();
+  // Bidirectional controls could make a message read as something else; they are dropped (SEC-06).
+  const s = v.replace(/[\r\n\t]+/g, " ").replace(/\p{Bidi_Control}/gu, "").trim();
   if (CONTROL.test(s)) return fail("Message contains invalid characters");
   const len = [...s].length;
   if (len < LIMITS.chat.min || len > LIMITS.chat.max) return fail(`Message must be ${LIMITS.chat.min}–${LIMITS.chat.max} characters`);
@@ -1022,6 +1039,7 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
     case "SIT_IN":
     case "LEAVE_SEAT":
     case "CANCEL_SEAT_REQUEST":
+    case "NEW_INVITE":
     case "SHUFFLE_SEATS":
     case "PAUSE":
     case "RESUME":
