@@ -89,8 +89,11 @@ const WS_MESSAGES_PER_SECOND = 20;
 /** Abuse limits (SEC-02, SEC-09; security audit 2026-12-09). */
 /** Messages per second from one participant, across all their connections. */
 const PARTICIPANT_MESSAGES_PER_SECOND = 20;
-/** Open WebSockets per client address (a household behind one address still fits). */
-export const MAX_SOCKETS_PER_IP = 20;
+/**
+ * Open WebSockets per client address. A home game on one Wi-Fi shares an address: nine players and the spectators, each
+ * with up to three connections (tabs, a phone reconnecting), fit in 40 (owner, 2026-12-10; was 20).
+ */
+export const MAX_SOCKETS_PER_IP = 40;
 /** Health checks per client address per minute (Render's own check and the uptime monitor fit easily). */
 const HEALTH_PER_MINUTE = 120;
 /** A connection that can't keep up (this much unsent) is dropped rather than buffered without bound. */
