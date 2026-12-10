@@ -101,14 +101,15 @@ export function frameSize(frame: Frame): { readonly w: number; readonly h: numbe
 }
 
 /** Seat and bet positions as % of the stage, for the animation planner (lib/cuePlan.ts works in %). */
-export function stagePercentPositions(frame: Frame, maxSeats: number, anchor: number): Map<number, StagePoint> {
+export function stagePercentPositions(frame: Frame, maxSeats: number, anchor: number, hero?: StagePoint): Map<number, StagePoint> {
   const { w, h } = frameSize(frame);
   const out = new Map<number, StagePoint>();
   for (const [seat, slot] of seatSlots(maxSeats, anchor)) {
     const c = slotCenter(frame, slot);
     out.set(seat, { x: (c.x / w) * 100, y: (c.y / h) * 100 });
   }
-  const me = consoleCenter(frame);
+  // QA-12: on a short phone the console is drawn apart from the table; the caller passes where your cards really are.
+  const me = hero ?? consoleCenter(frame);
   out.set(anchor, { x: (me.x / w) * 100, y: (me.y / h) * 100 });
   return out;
 }

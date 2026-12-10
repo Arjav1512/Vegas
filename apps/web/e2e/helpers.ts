@@ -50,6 +50,9 @@ export async function createTable(host: Player, opts: { seat?: number; tableName
 export async function requestSeat(p: Player, seat: number, stack?: number): Promise<void> {
   await p.page.getByRole("button", { name: new RegExp(`^(Sit in seat ${seat}|Seat ${seat}, open\\. Sit here)$`) }).first().click();
   const dialog = p.page.getByRole("dialog", { name: `Sit in seat ${seat}` });
+  // The phone sheet slides up: a click while it moves can land where the button was (below the screen), which happened
+  // in WebKit on a loaded runner (the request was never sent). Act once it has arrived.
+  await dialog.evaluate((el) => Promise.all(el.getAnimations({ subtree: true }).filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished)));
   await dialog.getByLabel("Your name").fill(p.name);
   if (stack !== undefined) await dialog.getByLabel("Buy-in").fill(String(stack));
   await dialog.getByRole("button", { name: "Request seat" }).click();

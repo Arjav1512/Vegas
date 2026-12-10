@@ -544,6 +544,20 @@ function ploTurn(stack: number): TableView {
   };
 }
 
+/** V1c: the same spot in No-Limit Hold'em with A♥ K♣: all five raise presets (Min, ½ Pot, ¾ Pot, Pot, All-in). */
+function nlheTurn(): TableView {
+  const v = ploTurn(436);
+  const hand: Hand = { ...v.hand!, variant: "NLHE", seats: v.hand!.seats.map((x) => ({ ...x, cardCount: 2, cards: x.seat === 1 ? ["Ah", "Kc"] : x.cards })) };
+  const presets = [
+    { label: "Min", amount: 40 },
+    { label: "½ Pot", amount: 70 },
+    { label: "¾ Pot", amount: 95 },
+    { label: "Pot", amount: 120 },
+    { label: "All-in", amount: 436 },
+  ] as const;
+  return { ...v, config: { ...v.config, variant: "NLHE" }, hand, legal: { ...v.legal!, raise: { kind: "RAISE", min: 40, max: 436 }, allInTo: 436, presets: [...presets] } };
+}
+
 /** V2: PLO showdown: Maya's K♠ K♦ make three kings and beat your pair of aces. */
 function ploShowdown(): TableView {
   const v = showdown({
@@ -883,6 +897,7 @@ export const SCREENS: Record<string, ScreenFixture> = {
   H9Jackpot: { view: jackpotHit() },
   V1PLOTurn: { view: ploTurn(436), raise: 70 },
   V1bPLOAllIn: { view: ploTurn(96), raise: 96 },
+  V1cNLHETurn: { view: nlheTurn(), raise: 70 },
   V2PLOShowdown: { view: ploShowdown() },
   V3PineappleDiscard: { view: pineappleDiscard() },
   V4DoubleBoardOmaha: { view: doubleBoard() },

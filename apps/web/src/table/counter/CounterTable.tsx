@@ -13,7 +13,7 @@ import { Jackpot } from "./Jackpot";
 import { PausedCard, ReconnectingBanner } from "../../ui/panels";
 import { TableConsole, type TableConsoleProps } from "./TableConsole";
 import { TableHeader, type TableHeaderProps } from "./TableHeader";
-import type { StageFit } from "./useStage";
+import { CONSOLE_SQUEEZE_MAX, handZoom, phoneSplit, type StageFit, type StageLayer } from "./useStage";
 import { useTableMotion } from "./useTableMotion";
 import { CountingNumber } from "./CountingNumber";
 import { useMotionPlan } from "../motionPlan";
@@ -82,13 +82,12 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
   const stageRef = useRef<HTMLDivElement>(null);
   useTableMotion(stageRef, view.you.seat);
   const mp = useMotionPlan();
-  return (
-    <div className={`t-app t-app--${frame}`} data-testid="table" data-hand={view.handNumber} data-live={mp ? "" : undefined}>
-      <div
-        ref={stageRef}
-        className="t-stage"
-        style={{ left: fit.left, top: fit.top, width: phone ? LAYOUT.frame.phone[0] : LAYOUT.frame.desktop[0], height: phone ? LAYOUT.frame.phone[1] : LAYOUT.frame.desktop[1], transform: `scale(${fit.scale})` }}
-      >
+  // QA-12: on the phone the header and console are their own layer (never below their designed size) and the table
+  // fits between them; the hero point and the banner follow.
+  const split = phone ? (fit.split ?? phoneSplit(fit.width / fit.scale, fit.height / fit.scale, { scale: fit.scale, left: fit.left, top: fit.top })) : null;
+  const heroAt = split ? split.hero : consoleCenter(frame);
+  const table = (
+    <>
         <TableFelt phone={phone} />
         {pot && (
           <div data-testid="pot" className="t-pot" style={result || (phone && double) ? at(L.pot.centerX, phone ? (double ? 216 : bounty ? 221 : 229) : 252, { transform: "translateX(-50%)" }) : at(L.pot.centerX, L.pot.centerY, { transform: "translate(-50%, -50%)" })}>
@@ -177,7 +176,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
         {view.hand?.result &&
           [...winnings(view).keys()].map((seat) => {
             const slot = slots.get(seat);
-            const to = slot ? slotCenter(frame, slot) : consoleCenter(frame);
+            const to = slot ? slotCenter(frame, slot) : heroAt;
             return (
               <span key={`${view.handNumber}-${seat}`} className="t-trail">
                 <ChipTrail animate phone={phone} from={[L.pot.centerX, L.pot.centerY]} to={[to.x, to.y]} />
@@ -185,7 +184,14 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
             );
           })}
         {effects && <div className="t-fx">{effects}</div>}
-        <div className="t-console" data-testid={view.you.seat !== null ? "hero" : "console"} style={at(L.console.left, L.console.top)}>
+    </>
+  );
+  const consoleAt = split
+    ? at((split.chrome.width - split.chrome.consoleWidth) / 2, split.chrome.height - split.chrome.bottom - (L.console.height - split.chrome.squeeze))
+    : at(L.console.left, L.console.top);
+  const chrome = (
+    <>
+        <div className="t-console" data-testid={view.you.seat !== null ? "hero" : "console"} style={consoleAt}>
           <TableConsole {...consoleProps} view={view} frame={frame} now={now} dimmed={paused || reconnecting} />
         </div>
         <div className="t-header-slot">
@@ -207,7 +213,42 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
         {notices}
         <Jackpot view={view} frame={frame} now={now} />
         {overlay}
-      </div>
+    </>
+  );
+  const [w, h]: readonly [number, number] = phone ? LAYOUT.frame.phone : LAYOUT.frame.desktop;
+  const layer = (l: StageLayer, height: number = h): CSSProperties => ({ left: l.left, top: l.top, width: w, height, transform: `scale(${l.scale})` });
+  return (
+    <div ref={stageRef} className={`t-app t-app--${frame}`} data-testid="table" data-hand={view.handNumber} data-live={mp ? "" : undefined}>
+      {split ? (
+        <>
+          <div className="t-stage" style={{ ...layer(split.table), "--banner-top": `${split.bannerTop}px` } as CSSProperties}>
+            {table}
+          </div>
+          <div
+            className="t-stage t-chrome"
+            data-testid="phone-chrome"
+            style={
+              {
+                ...layer(split.chrome, split.chrome.height),
+                width: split.chrome.width,
+                "--chrome-h": `${split.chrome.height}px`,
+                "--console-bottom": `${split.chrome.bottom}px`,
+                "--console-w": `${split.chrome.consoleWidth}px`,
+                "--sq": `${split.chrome.squeeze}px`,
+                "--sq-k": split.chrome.squeeze / CONSOLE_SQUEEZE_MAX,
+                "--hand-zoom": handZoom(split.chrome.squeeze),
+              } as CSSProperties
+            }
+          >
+            {chrome}
+          </div>
+        </>
+      ) : (
+        <div className="t-stage" style={layer(fit)}>
+          {table}
+          {chrome}
+        </div>
+      )}
     </div>
   );
 }

@@ -73,8 +73,10 @@ export function useTableMotion(stage: RefObject<HTMLElement | null>, heroSeat: n
     // #9 A new hand: the dealer button glides from the last dealer's seat to the new one. Measured in stage pixels
     // (the stage is scaled to the window). Your own seat has no button on the table, so to or from you it appears.
     const button = root.querySelector<HTMLElement>(".c-dealer");
-    const stageBox = root.getBoundingClientRect();
-    const scale = stageBox.width / (root.offsetWidth || 1);
+    // The table layer (on the phone the console and header are a separate layer, QA-12).
+    const tableLayer = root.querySelector<HTMLElement>(".t-stage") ?? root;
+    const stageBox = tableLayer.getBoundingClientRect();
+    const scale = stageBox.width / (tableLayer.offsetWidth || 1);
     const box = button?.getBoundingClientRect();
     const at = button && box ? { hand, x: (box.left - stageBox.left) / scale, y: (box.top - stageBox.top) / scale } : null;
     const was = dealer.current;

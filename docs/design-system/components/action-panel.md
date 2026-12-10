@@ -9,7 +9,7 @@ Raise sizing and Fold / Call / Raise.
 - Presets segmented (raise presets size) at top 180, 360 wide
 - Action slots: grid 3 x 106.67x72 gap 8 at left 836 top 64 (the row is centred on the hole cards, console band 27-173), [action buttons](action-button.md): Fold (danger, key F), Call N (accent, C) or Check (accent, K) when there is nothing to call, Bet N / Raise N / All-in N (strong, R). Owner-approved 2026-12-06; top and height are derived layout tokens, pending designer confirmation
 - Time bank: 336x52 radius 12 transparent border `lineStrong` at top 148 (12 under the action row), 'Time bank +30s' (mono value `text2`)
-- Phone: slider box left 12 top 108 350x96 (path M14 66 Q175 4 336 66), −/+ at 96/210 top 52, amount mono 30 between; presets top 210 (items 44, 13px); actions top 264, 3 x 56 [action buttons](action-button.md) (no key notch); time bank 72x44 at top right
+- Phone: slider box left 12 top 108 350x96 (path M14 66 Q175 4 336 66), −/+ at 96/210 top 52, amount mono 30 between; presets top 208, 52 high, so each item is at least 44x44 (13px; QA-12: 50 high left the items at 42); actions top 264, 3 x 56 [action buttons](action-button.md) (no key notch); time bank 72x44 at top right
 
 ## Variants
 

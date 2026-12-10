@@ -17,6 +17,14 @@
   position: absolute;
   transform-origin: 0 0;
 }
+/* QA-12: the phone header-and-console layer covers the table layer but passes its taps through. --chrome-h is its
+   height in stage pixels (844 at full size); --console-bottom the gap under the console (24, down to 8 when short). */
+.t-chrome {
+  pointer-events: none;
+}
+.t-chrome > * {
+  pointer-events: auto;
+}
 .t-header-slot {
   position: absolute;
   left: 0;
@@ -45,8 +53,9 @@
 .t-menu--phone {
   left: 0;
   right: 0;
-  top: 196px;
-  height: 648px;
+  /* 196 to the bottom at full size; on a short screen it starts under the header. */
+  top: max(56px, calc(var(--chrome-h, 844px) - 648px));
+  height: min(648px, calc(var(--chrome-h, 844px) - 56px));
   padding-top: var(--space-4);
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   border-bottom: 0;
@@ -55,6 +64,8 @@
 .t-menu--phone {
   display: flex;
   flex-direction: column;
+  /* A short screen (375 x 600) has less room than the menu: it scrolls rather than cutting off End session. */
+  overflow-y: auto;
 }
 .t-menu--phone > .c-sheet__handle {
   margin: 0 0 var(--space-2);
@@ -75,7 +86,7 @@
   left: 0;
   top: 0;
   width: 390px;
-  height: 844px;
+  height: var(--chrome-h, 844px);
   background: var(--color-scrim);
 }
 .t-seat {
@@ -192,7 +203,7 @@
   position: absolute;
   left: 13px;
   right: 13px;
-  top: 116px;
+  top: calc(116px - var(--sq, 0px));
 }
 .t-phone-status .c-status {
   position: static;
@@ -201,7 +212,7 @@
   position: absolute;
   left: 13px;
   right: 13px;
-  top: 214px;
+  top: calc(214px - var(--sq, 0px));
 }
 .t-phone-next .c-status {
   position: static;
@@ -226,14 +237,16 @@
 /* P12 phone: the tray is a bottom sheet from y 590 with a handle. */
 .t-react--phone {
   left: 0;
+  /* 590 at full size: 254 high, at the bottom. */
   right: 0;
-  top: 590px;
+  top: calc(var(--chrome-h, 844px) - 254px);
   bottom: 0;
 }
 .t-react--phone .c-tray {
   width: auto;
   height: 100%;
-  padding: var(--space-10) var(--space-8) var(--space-8);
+  /* Eight 44 px emoji need 352: on a narrow phone (QA-12) the side padding gives way first, down to 4. */
+  padding: var(--space-10) clamp(4px, calc((100% - 352px) / 2), var(--space-8)) var(--space-8);
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   border-bottom: 0;
   position: relative;
@@ -282,7 +295,7 @@
   position: absolute;
   left: 17px;
   right: 15px;
-  top: 197px;
+  top: calc(197px - var(--sq, 0px));
 }
 .t-phone-foot {
   margin: var(--space-7) 0 0;
@@ -323,15 +336,15 @@
 }
 /* Phone: bottom-aligned with the console (S3: 8,690, 130 high), so a taller card (Don't ask again, Edit) grows up. */
 .t-approval--phone {
-  left: 8px;
+  left: calc((100% - var(--console-w, 374px)) / 2);
   top: auto;
-  bottom: 24px;
+  bottom: var(--console-bottom, 24px);
 }
 /* H10 phone: the high-hand notice at 16,714 (358 x 117). */
 .t-approval--phone-high {
-  left: 16px;
+  left: calc((100% - var(--console-w, 374px)) / 2 + 8px);
   top: auto;
-  bottom: 13px;
+  bottom: max(0px, calc(var(--console-bottom, 24px) - 11px));
 }
 
 /* Waiting room (S4, S5) */
@@ -360,14 +373,15 @@
   background: var(--color-surface2);
   width: 46px;
 }
+/* Squeezed (QA-12), the waiting room's spacing tightens: 16 to 10 at the top, each gap 4 px less. */
 .t-phone-stack {
   position: absolute;
   left: 17px;
   right: 15px;
-  top: 16px;
+  top: calc(16px - 6px * var(--sq-k, 0));
   display: flex;
   flex-direction: column;
-  gap: var(--space-6);
+  gap: calc(var(--space-6) - 4px * var(--sq-k, 0));
 }
 .t-phone-stack .c-you {
   padding-top: 0;
@@ -452,7 +466,7 @@ p.t-felt-note {
   letter-spacing: var(--type-num-l-tracking);
 }
 .t-phone-status--result {
-  top: 124px;
+  top: calc(124px - var(--sq, 0px));
 }
 .t-phone-status--result .c-status--compact .c-status__title {
   font: 600 18px/24px var(--font-sans);
@@ -464,7 +478,7 @@ p.t-felt-note {
   position: absolute;
   left: 17px;
   right: 15px;
-  top: 214px;
+  top: calc(214px - var(--sq, 0px));
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
@@ -556,14 +570,14 @@ p.t-felt-note {
   position: absolute;
   left: 17px;
   right: 15px;
-  top: 120px;
+  top: calc(120px - var(--sq, 0px));
   padding-top: 0;
 }
 .t-rit-buttons--phone {
   position: absolute;
   left: 17px;
   right: 15px;
-  top: 208px;
+  top: calc(208px - var(--sq, 0px));
   flex-direction: row;
 }
 .t-rit-buttons--phone > * {
@@ -573,7 +587,7 @@ p.t-felt-note {
   position: absolute;
   left: 0;
   right: 0;
-  top: 275px;
+  top: calc(275px - var(--sq, 0px));
   text-align: center;
 }
 
@@ -615,7 +629,7 @@ p.t-felt-note {
   font-weight: 600;
 }
 .t-phone-after--runs {
-  top: 214px;
+  top: calc(214px - var(--sq, 0px));
 }
 
 /* H5: rabbit shown / Show cards, then NEXT HAND and the time on one row. */
@@ -629,7 +643,7 @@ p.t-felt-note {
   position: absolute;
   left: 17px;
   right: 15px;
-  top: 231px;
+  top: calc(231px - var(--sq, 0px));
   display: flex;
   flex-direction: column;
   gap: var(--space-8);
@@ -684,7 +698,7 @@ p.t-felt-note {
   position: absolute;
   left: 17px;
   right: 15px;
-  top: 197px;
+  top: calc(197px - var(--sq, 0px));
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -692,10 +706,10 @@ p.t-felt-note {
 
 /* H10 phone: result at 118, NEXT HAND at 188, above the high-hand notice. */
 .t-phone-status--high {
-  top: 118px;
+  top: calc(118px - var(--sq, 0px));
 }
 .t-phone-after--high {
-  top: 186px;
+  top: calc(186px - var(--sq, 0px));
 }
 
 /* H9: the jackpot alert inside the stage: desktop 460,130 (520 wide); phone 16,132 (358 wide). */
@@ -770,13 +784,13 @@ p.t-felt-note {
   align-items: center;
 }
 .t-phone-status--discard {
-  top: 152px;
+  top: calc(152px - var(--sq, 0px) / 2);
 }
 .t-phone-discard {
   position: absolute;
   left: 13px;
   right: 11px;
-  top: 265px;
+  top: calc(265px - var(--sq, 0px));
 }
 .t-strong {
   font-weight: 600;
@@ -1121,7 +1135,8 @@ p.t-felt-note {
 }
 .t-banner--phone {
   left: 50%;
-  top: 62px;
+  /* QA-12: on a short phone the table layer moves; the table passes where "just under the header" is. */
+  top: var(--banner-top, 62px);
   transform: translateX(-50%);
 }
 

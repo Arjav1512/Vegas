@@ -32,7 +32,9 @@ function FlightSprite({ flight, phone }: { flight: Flight; phone?: boolean | und
     return () => void tl.kill();
   }, [flight]);
   return (
-    <div ref={ref} className="t-flight" style={{ left: `${flight.from.x}%`, top: `${flight.from.y}%` }}>
+    // data-to: where it lands, in % of the stage (the short-phone test reads it: a starved browser may finish the
+    // flight before painting a frame of it).
+    <div ref={ref} className="t-flight" data-kind={flight.kind} data-to={`${flight.to.x},${flight.to.y}`} style={{ left: `${flight.from.x}%`, top: `${flight.from.y}%` }}>
       {flight.kind === "card" ? <span className="c-back t-flight__card" /> : <ChipGlyph size={phone ? 20 : 24} />}
     </div>
   );
