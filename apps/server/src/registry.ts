@@ -112,10 +112,18 @@ export class Registry {
    * popover. A signed-in account that already has a seat at this table gets that seat back (another device), with a
    * new seat token for this tab.
    */
-  join(inviteToken: string, accountId: string | null = null): { ok: true; tableId: string; guestToken: string } | Failure {
+  join(inviteToken: string, accountId: string | null = null, seatTokens: readonly string[] = []): { ok: true; tableId: string; guestToken: string } | Failure {
     const r = this.inviteTable(inviteToken);
     if (!r.ok) return r;
     const tableId = r.table.id;
+    // This browser is already at the table (an older link, another tab): the same seat, not a second one (QA-02). A
+    // participant the host removed stays out (SEC-05).
+    for (const seatToken of seatTokens) {
+      const found = this.resolveGuest(tableId, seatToken);
+      if (!found) continue;
+      if (r.table.participants.get(found.alias)?.removed) return { ok: false, status: 403, code: "REMOVED", message: "The host removed you from this table." };
+      return { ok: true, tableId, guestToken: seatToken };
+    }
     const existing = accountId ? this.accountsOf(tableId).get(accountId) : undefined;
     // Removing a player bans their account from this table (owner, 2026-12-09; SEC-05).
     if (existing && r.table.participants.get(existing)?.removed) return { ok: false, status: 403, code: "REMOVED", message: "The host removed you from this table." };

@@ -155,6 +155,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
             reaction: reactions?.get(seat),
             onClick: pick,
             selected: selectedSeat === seat,
+            offline: m.offline,
           } as const;
           return phone ? (
             <div key={seat} data-testid={`seat-${seat}`} className="t-seat" style={at(c.x - LAYOUT.phone.plate.width / 2, c.y - LAYOUT.phone.plate.height / 2)}>

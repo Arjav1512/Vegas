@@ -67,8 +67,8 @@ test("a guest moves the session to an account, which then gets the seat back on 
   await expect(maya.page).toHaveURL(/\/t\/tbl_/);
   const tableUrl = maya.page.url();
   const invite = await maya.page.evaluate(() => {
-    const key = Object.keys(sessionStorage).find((k) => k.startsWith("vegas.invite."));
-    return key ? sessionStorage.getItem(key) : null;
+    const key = Object.keys(localStorage).find((k) => k.startsWith("vegas.invite."));
+    return key ? localStorage.getItem(key) : null;
   });
   expect(invite).toBeTruthy();
 
@@ -113,7 +113,7 @@ test("the lifetime ledger: a session's result and settle-up, a partial payment a
   await expect(maya.page).toHaveURL(/\/t\/tbl_/);
   await requestSeat(maya, 1);
   await expect(maya.page.getByTestId("hero")).toBeVisible();
-  const invite = await maya.page.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find((k) => k.startsWith("vegas.invite."))!));
+  const invite = await maya.page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("vegas.invite."))!));
   const ben = await newPlayer(browser, "Ben", undefined, { baseURL: BASE });
   await ben.page.goto("/");
   await ben.page.getByRole("button", { name: "Sign in", exact: true }).click();

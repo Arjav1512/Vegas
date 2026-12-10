@@ -3,9 +3,10 @@ import { CHAT_KEEP, LOG_KEEP, mergeFeed } from "../game/feed";
 import { play } from "../lib/sound";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { messageFor } from "../lib/copy";
-import { randomId, saveInvitePath, saveSeatToken } from "../lib/session";
+import { clearSeat, randomId, saveInvitePath, saveSeatToken } from "../lib/session";
 import { accessToken } from "../account/auth";
 import { wsUrl } from "../lib/server";
+import { isSilent, PING_EVERY_MS, reconnectDelayMs, WATCHDOG_EVERY_MS } from "./reconnect";
 
 export type SocketStatus = "connecting" | "open" | "reconnecting" | "denied" | "removed" | "tooMany";
 type IntentInput = ClientMessage extends infer M ? (M extends { intentId: string } ? Omit<M, "intentId"> : never) : never;
@@ -53,6 +54,8 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
     let stopped = false;
     let attempt = 0;
     let retry: ReturnType<typeof setTimeout> | undefined;
+    /** When this tab last heard from the server (any frame, PONGs included). */
+    let lastHeardAt = Date.now();
     const sendRaw = (msg: ClientMessage) => {
       const ws = wsRef.current;
       if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
@@ -62,6 +65,7 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
       wsRef.current = ws;
       ws.onopen = () => {
         attempt = 0;
+        lastHeardAt = Date.now();
         // A signed-in account also sends its access token: it reopens the account's seat from any device.
         void accessToken().then((token) => {
           if (ws.readyState !== WebSocket.OPEN) return;
@@ -71,6 +75,7 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
         });
       };
       ws.onmessage = (e: MessageEvent<string>) => {
+        lastHeardAt = Date.now();
         const msg = JSON.parse(e.data) as ServerMessage;
         switch (msg.type) {
           case "WELCOME":
@@ -89,6 +94,9 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
             break;
           case "SNAPSHOT":
             setView(msg.table);
+            // The session is over: this browser forgets its seat there (owner, 2026-12-09). This tab keeps showing
+            // the results.
+            if (msg.table.ended) clearSeat(tableId);
             break;
           case "PONG": {
             const now = Date.now();
@@ -143,7 +151,7 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
         setPending(false);
         if (stopped) return;
         setStatus("reconnecting");
-        retry = setTimeout(connect, Math.min(30_000, 1000 * 2 ** attempt++));
+        retry = setTimeout(connect, reconnectDelayMs(attempt++));
       };
     };
     retryNow.current = () => {
@@ -153,7 +161,12 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
     };
     connect();
     // The PING also keeps a free Render server awake: it counts WebSocket messages as traffic.
-    const ping = setInterval(() => sendRaw({ type: "PING", t: Date.now() }), 15_000);
+    const ping = setInterval(() => sendRaw({ type: "PING", t: Date.now() }), PING_EVERY_MS);
+    // A connection that went quiet without closing (QA-04): replace it instead of waiting for the browser to notice.
+    const watchdog = setInterval(() => {
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN && isSilent(lastHeardAt, Date.now())) ws.close();
+    }, WATCHDOG_EVERY_MS);
     // A phone waking up or a network coming back: reconnect now instead of waiting out the back-off.
     const wake = () => {
       if (document.visibilityState === "visible") retryNow.current();
@@ -164,6 +177,7 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
       stopped = true;
       clearTimeout(retry);
       clearInterval(ping);
+      clearInterval(watchdog);
       window.removeEventListener("online", wake);
       document.removeEventListener("visibilitychange", wake);
       wsRef.current?.close();

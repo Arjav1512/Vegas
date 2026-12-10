@@ -97,7 +97,7 @@ function changePassword(initial: NonNullable<Parameters<typeof ChangePasswordDia
 const page = PAGES[name];
 const { w, h } = frameSize(frame);
 // The waiting room shows the invite link the host saved when creating the table.
-if (fx) sessionStorage.setItem(`vegas.invite.${fx.view.tableId}`, "/t/friday-night");
+if (fx) localStorage.setItem(`vegas.invite.${fx.view.tableId}`, "/t/friday-night");
 // P2: the host's presets in this browser (the reference shows three).
 localStorage.setItem("vegas.presets.v1", JSON.stringify(fx?.presets ?? []));
 const noop = () => undefined;

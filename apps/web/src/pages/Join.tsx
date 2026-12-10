@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { ApiError, api } from "../lib/api";
 import { navigate } from "../lib/router";
 import { EntryLoading, EntryNotice, LinkInvalid } from "./LinkInvalid";
-import { joinedTable, saveInvitePath, saveJoined, saveSeatToken } from "../lib/session";
+import { joinedTable, saveInvitePath, saveJoined, saveSeatToken, seatTokens } from "../lib/session";
 
 /** One join per invite token per page load (React StrictMode runs effects twice in development). */
 const inFlight = new Map<string, Promise<string>>();
@@ -12,7 +12,9 @@ function joinOnce(token: string): Promise<string> {
   if (existing) return Promise.resolve(existing);
   let p = inFlight.get(token);
   if (!p) {
-    p = api.join(token).then((r) => {
+    // The seat tokens this browser holds go along: a table it already sits at (through an older link, say) gives the
+    // same seat back, never a second one (QA-02).
+    p = api.join(token, seatTokens()).then((r) => {
       saveSeatToken(r.tableId, r.guestToken);
       saveJoined(token, r.tableId);
       saveInvitePath(r.tableId, `/join/${token}`);

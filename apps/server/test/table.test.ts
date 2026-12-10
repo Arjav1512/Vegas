@@ -1,4 +1,5 @@
 // Table service over WebSocket: auth, server authority, redaction, timers, next hand, reconnect.
+import { OFFLINE_GRACE_MS } from "../src/table";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TIMEOUTS_BEFORE_SIT_OUT } from "../src/table";
 import { actorReady, allUntil, createTable, joinTable, passive, sit, startServer, sync, TestClient, type TestServer } from "./helpers";
@@ -200,7 +201,10 @@ describe("reconnect", () => {
     await allUntil([host, b, c], (v) => v.handNumber === 1, "hand 1");
     const cardsBefore = b.myCards();
     const seatBefore = b.seat;
+    const seqB = host.latestSeq;
     await b.close();
+    await host.until(() => host.latestSeq > seqB, "the server noticed");
+    srv.time.advance(OFFLINE_GRACE_MS); // "disconnected" shows after a short grace (QA-03)
     await host.until(() => host.latest!.seats.find((s) => s.seat === seatBefore)!.player!.connected === false, "b offline");
     expect(host.latest!.seats.find((s) => s.seat === seatBefore)!.player!.inHand).toBe(true);
 
@@ -288,7 +292,10 @@ describe("cues and reactions", () => {
     await a.act("FOLD");
     await sync(all);
     expect(host.latest!.cues).toEqual([expect.objectContaining({ kind: "ACTION", seat: a.seat, action: "FOLD" })]);
+    const seqC = host.latestSeq;
     await b.close();
+    await host.until(() => host.latestSeq > seqC, "the server noticed");
+    srv.time.advance(OFFLINE_GRACE_MS);
     await host.until(() => host.latest!.seats[2]!.player!.connected === false, "presence");
     expect(host.latest!.cues).toEqual([]);
   });
