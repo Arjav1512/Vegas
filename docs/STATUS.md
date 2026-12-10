@@ -121,8 +121,9 @@ The owner's working agreement (2026-12-08):
   - the monthly Render billing check.
 
 ## Next step
-0. The owner reviews PR #22's migrations (see In progress); then merge #22. After the deploy: check the log lines `[vegas] client address headers:` (once the owner has
-   set `CLIENT_IP_HEADER` in the dashboard) and `[vegas] WebSocket compression:`. Any new `render.yaml` setting
+0. The owner reviews PR #22's migrations (see In progress); then merge #22. After the deploy: check the log lines
+   `[vegas] client address headers:` (once the owner has set `CLIENT_IP_HEADER` in the dashboard) and
+   `[vegas] WebSocket compression:`. Any new `render.yaml` setting
    needs a manual Blueprint sync or a dashboard change (`docs/deploy-checklist.md` §1).
 1. The owner's dashboard steps, in `docs/deploy-checklist.md` §4:
    - UptimeRobot HTTP(s) monitors (they check with HEAD);
