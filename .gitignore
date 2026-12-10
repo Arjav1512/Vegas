@@ -57,3 +57,5 @@ supabase/.branches/
 apps/web/e2e-results/
 apps/web/e2e-report/
 apps/web/e2e-dist/
+apps/web/e2e-results-webkit/
+apps/web/e2e-report-webkit/

@@ -2,7 +2,7 @@
 import { OFFLINE_GRACE_MS } from "../src/table";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TIMEOUTS_BEFORE_SIT_OUT } from "../src/table";
-import { actorReady, allUntil, createTable, joinTable, passive, sit, startServer, sync, TestClient, type TestServer } from "./helpers";
+import { actorReady, allUntil, closeHandled, createTable, joinTable, passive, sit, startServer, sync, TestClient, type TestServer } from "./helpers";
 
 let srv: TestServer;
 let clients: TestClient[] = [];
@@ -201,9 +201,9 @@ describe("reconnect", () => {
     await allUntil([host, b, c], (v) => v.handNumber === 1, "hand 1");
     const cardsBefore = b.myCards();
     const seatBefore = b.seat;
-    const seqB = host.latestSeq;
+    const bAlias = b.latest!.you.alias;
     await b.close();
-    await host.until(() => host.latestSeq > seqB, "the server noticed");
+    await closeHandled(srv, tableId, bAlias);
     srv.time.advance(OFFLINE_GRACE_MS); // "disconnected" shows after a short grace (QA-03)
     await host.until(() => host.latest!.seats.find((s) => s.seat === seatBefore)!.player!.connected === false, "b offline");
     expect(host.latest!.seats.find((s) => s.seat === seatBefore)!.player!.inHand).toBe(true);
@@ -282,7 +282,7 @@ describe("leaving and buying in again", () => {
 
 describe("cues and reactions", () => {
   it("attaches cues to the snapshot that follows an action, and not to later presence updates", async () => {
-    const { host, b, c } = await threeSeated();
+    const { host, b, c, tableId } = await threeSeated();
     await host.intent({ type: "START" });
     const all = [host, b, c];
     await allUntil(all, (v) => v.handNumber === 1 && v.turn !== null, "hand 1");
@@ -292,9 +292,9 @@ describe("cues and reactions", () => {
     await a.act("FOLD");
     await sync(all);
     expect(host.latest!.cues).toEqual([expect.objectContaining({ kind: "ACTION", seat: a.seat, action: "FOLD" })]);
-    const seqC = host.latestSeq;
+    const bAlias = b.latest!.you.alias;
     await b.close();
-    await host.until(() => host.latestSeq > seqC, "the server noticed");
+    await closeHandled(srv, tableId, bAlias);
     srv.time.advance(OFFLINE_GRACE_MS);
     await host.until(() => host.latest!.seats[2]!.player!.connected === false, "presence");
     expect(host.latest!.cues).toEqual([]);

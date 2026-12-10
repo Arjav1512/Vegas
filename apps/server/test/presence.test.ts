@@ -1,7 +1,7 @@
 // Other players see when someone's connection dropped (QA-03, QA audit 2026-12-09), after a short grace.
 import { afterEach, describe, expect, it } from "vitest";
 import { OFFLINE_GRACE_MS } from "../src/table";
-import { createTable, joinTable, sit, startServer, TestClient, type TestServer } from "./helpers";
+import { closeHandled, createTable, joinTable, sit, startServer, TestClient, type TestServer } from "./helpers";
 
 let srv: TestServer;
 const open: TestClient[] = [];
@@ -24,9 +24,9 @@ describe("disconnected players (QA-03)", () => {
     const benSlot = () => host.latest!.seats[1]!.player!;
     const benRow = () => host.latest!.players.find((p) => p.nickname === "Ben")!;
     await host.until(() => benSlot().connected, "Ben connected");
-    const seq = host.latestSeq;
+    const benAlias = ben.latest!.you.alias;
     await ben.close();
-    await host.until(() => host.latestSeq > seq, "the server noticed the close");
+    await closeHandled(srv, t.tableId, benAlias);
     // A quick network switch: still shown as connected.
     srv.time.advance(OFFLINE_GRACE_MS - 1);
     expect(benSlot().connected).toBe(true);

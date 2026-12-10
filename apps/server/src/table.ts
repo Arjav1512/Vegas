@@ -11,6 +11,7 @@ import {
   badBeatShares,
   bestFive,
   describeHand,
+  evaluateHand,
   ENABLED_VARIANTS,
   highHandCandidate,
   legalActions,
@@ -126,8 +127,9 @@ const SNAPSHOT_VERSION = 1;
 
 /** A participant as stored in a snapshot: everything but connections and rate-limit state. */
 /** Fields added later are optional: a snapshot stored by an older server lacks them (restore() fills them in). */
-type ParticipantState = Omit<Participant, "sockets" | "intents" | "chatTokens" | "chatRefilledAt" | "lastReactionAt" | "lastRequestEndAt" | "offlineSince" | "cohostSince" | "seatedSince"> &
-  Partial<Pick<Participant, "cohostSince" | "seatedSince">>;
+/** Fields added later are optional: a snapshot stored by an older server lacks them (restore() fills them in). */
+type ParticipantState = Omit<Participant, "sockets" | "intents" | "chatTokens" | "chatRefilledAt" | "lastReactionAt" | "lastRequestEndAt" | "offlineSince" | "cohostSince" | "seatedSince" | "pendingRebuys"> &
+  Partial<Pick<Participant, "cohostSince" | "seatedSince" | "pendingRebuys">>;
 
 /** The table's live state with any hand in progress left out (stacks as before that hand). Never hidden information. */
 export interface TableSnapshotState {
@@ -137,6 +139,8 @@ export interface TableSnapshotState {
   readonly started: boolean;
   readonly paused: boolean;
   readonly pausedAt: number | null;
+  /** Absent in snapshots stored before QA-07: a stored pause then counts as the host's. */
+  readonly pauseReason?: "HOST" | "RESTART" | "RESTART_HAND_CANCELLED" | null;
   readonly ended: boolean;
   readonly endPending: boolean;
   readonly settings: TableSettings;
@@ -196,8 +200,8 @@ interface Participant {
   pendingAdjust: { delta: number; reason: string; byNickname: string } | null;
   /** Chips asked for while "Approve added chips" is on, waiting for the host or a co-host. */
   chipRequest: number | null;
-  /** Who approved chips queued during a hand (shown in the ledger timeline). */
-  pendingChipsBy: string | null;
+  /** Each rebuy queued during the hand, added one by one when it closes, so the ledger counts each (QA-10). */
+  pendingRebuys: { amount: number; by: string | null }[];
   /** Seconds left in this player's time bank. */
   timeBank: number;
   handsSinceRefill: number;
@@ -211,6 +215,10 @@ interface Participant {
 }
 
 const MAX_REMEMBERED_INTENTS = 200;
+/** A session nobody has been connected to for this long ends on its own (owner, 2026-12-09; SEC-12). */
+export const IDLE_END_MS = 2 * 60 * 60_000;
+/** The weakest high hand announced at the table: a full house (owner, 2026-12-09; QA-08). */
+const HIGH_HAND_ANNOUNCE_MIN = evaluateHand(["2c", "2d", "2h", "3c", "3d"]);
 /** How long a dropped connection may be gone before other players see "disconnected" (QA-03). */
 export const OFFLINE_GRACE_MS = 5000;
 /** A host disconnected this long hands the table to the next in line (owner, 2026-12-09; QA-06). */
@@ -265,6 +273,8 @@ export class Table {
   private pausePending = false;
   /** Server time the pause took effect (null while not paused), so every client can show "paused 2:14 ago". */
   private pausedAt: number | null = null;
+  /** Why the game is paused (QA-07). */
+  private pauseReason: "HOST" | "RESTART" | "RESTART_HAND_CANCELLED" | null = null;
   private ended = false;
   private endPending = false;
   private turnDeadline: number | null = null;
@@ -366,7 +376,7 @@ export class Table {
       pendingChips: 0,
       pendingAdjust: null,
       chipRequest: null,
-      pendingChipsBy: null,
+      pendingRebuys: [],
       timeBank: this.settings.timeBankSec,
       handsSinceRefill: 0,
       lastReactionAt: Number.NEGATIVE_INFINITY,
@@ -378,6 +388,7 @@ export class Table {
       intents: new Map(),
     });
     this.record(this.sessionStream, [{ type: "PLAYER_JOINED", visibility: "PUBLIC", payload: { alias, isHost } }]);
+    this.armIdleEnd(); // a table nobody ever opens ends too
     this.broadcast();
     return alias;
   }
@@ -428,6 +439,7 @@ export class Table {
       return;
     }
     p.sockets.add(conn);
+    this.cancelIdleEnd();
     p.offlineSince = null;
     if (p.isHost) this.clearHostAwayTimer();
     conn.send({ type: "WELCOME", you: { alias, nickname: p.nickname, isHost: p.isHost } });
@@ -447,12 +459,37 @@ export class Table {
       // A phone switching networks is back within seconds: only then do others see "disconnected".
       this.deps.timers.setTimeout(() => this.broadcast(), OFFLINE_GRACE_MS);
     }
+    this.armIdleEnd();
     this.broadcast();
   }
 
   /** Connected, or dropped less than OFFLINE_GRACE_MS ago. */
   private online(p: Participant): boolean {
     return p.sockets.size > 0 || (p.offlineSince !== null && this.deps.clock.now() - p.offlineSince < OFFLINE_GRACE_MS);
+  }
+
+  private idleTimer: unknown = null;
+
+  /**
+   * Ends a session nobody has been connected to for IDLE_END_MS (owner, 2026-12-09; SEC-12): results and the settle-up
+   * are saved as usual. Any connection cancels it.
+   */
+  private armIdleEnd(): void {
+    if (this.ended || this.idleTimer !== null) return;
+    for (const q of this.participants.values()) if (q.sockets.size > 0) return;
+    this.idleTimer = this.deps.timers.setTimeout(() => {
+      this.idleTimer = null;
+      if (this.ended || [...this.participants.values()].some((q) => q.sockets.size > 0)) return;
+      this.system("The session ended after 2 hours with nobody at the table. The results are saved.");
+      if (this.handRunning()) this.endPending = true;
+      else this.finishSession();
+      this.broadcast();
+    }, IDLE_END_MS);
+  }
+
+  private cancelIdleEnd(): void {
+    if (this.idleTimer !== null) this.deps.timers.clearTimeout(this.idleTimer);
+    this.idleTimer = null;
   }
 
   // ------------------------------------------------------------ intents
@@ -689,6 +726,7 @@ export class Table {
     } else {
       this.paused = true;
       this.pausedAt = this.deps.clock.now();
+      this.pauseReason = "HOST";
       this.runLevelClock(false);
       this.cancelNextHand();
     }
@@ -934,7 +972,7 @@ export class Table {
   private grantChips(p: Participant, amount: number, approvedBy?: string): Outcome {
     if (this.inLiveHand(p)) {
       p.pendingChips += amount;
-      if (approvedBy) p.pendingChipsBy = approvedBy;
+      p.pendingRebuys.push({ amount, by: approvedBy ?? null });
       this.record(this.sessionStream, [{ type: "REBUY_QUEUED", visibility: "PUBLIC", payload: { alias: p.alias, amount } }]);
       return ok;
     }
@@ -1222,7 +1260,7 @@ export class Table {
   private vacate(p: Participant): void {
     if (p.seat !== null) this.seats[p.seat - 1] = null;
     this.record(this.sessionStream, [{ type: "SEAT_LEFT", visibility: "PUBLIC", payload: { alias: p.alias, stack: p.stack } }]);
-    Object.assign(p, { seat: null, seatedSince: null, stack: 0, pendingChips: 0, pendingAdjust: null, chipRequest: null, leaveAfterHand: false, sitOutAfterHand: false, sittingOut: false, sitOutReason: null, needsBigBlind: false });
+    Object.assign(p, { seat: null, seatedSince: null, stack: 0, pendingChips: 0, pendingRebuys: [], pendingAdjust: null, chipRequest: null, leaveAfterHand: false, sitOutAfterHand: false, sittingOut: false, sitOutReason: null, needsBigBlind: false });
   }
 
   // ------------------------------------------------------------ hand lifecycle
@@ -1506,7 +1544,8 @@ export class Table {
         const nickname = this.participantAt(hh.seat)?.nickname ?? `Seat ${hh.seat}`;
         this.highHand = { nickname, handName: describeHand(hh.value), cards: hh.cards, handNumber: this.handNumber, value: hh.value };
         this.record(this.sessionStream, [{ type: "HIGH_HAND_SET", visibility: "PUBLIC", payload: { alias: this.seats[hh.seat - 1] ?? "", nickname, handName: describeHand(hh.value) } }]);
-        this.system(`New high hand: ${nickname}, ${describeHand(hh.value).toLowerCase()}.`);
+        // Announced from a full house up (owner, 2026-12-09; QA-08); the session's best hand is recorded either way.
+        if (hh.value >= HIGH_HAND_ANNOUNCE_MIN) this.system(`New high hand: ${nickname}, ${describeHand(hh.value).toLowerCase()}.`);
       }
     }
   }
@@ -1619,9 +1658,9 @@ export class Table {
         this.applyAdjust(p, a.delta, a.reason, a.byNickname);
       }
       if (p.pendingChips > 0 && p.seat !== null && !p.leaveAfterHand) {
-        this.addChips(p, p.pendingChips, p.pendingChipsBy ?? undefined);
+        for (const r of p.pendingRebuys) this.addChips(p, r.amount, r.by ?? undefined);
         p.pendingChips = 0;
-        p.pendingChipsBy = null;
+        p.pendingRebuys = [];
       }
       if (p.leaveAfterHand) this.vacate(p);
       else if (p.sitOutAfterHand) {
@@ -1638,6 +1677,7 @@ export class Table {
       this.paused = true;
       this.pausePending = false;
       this.pausedAt = this.deps.clock.now();
+      this.pauseReason = "HOST";
       this.runLevelClock(false);
       this.broadcast();
       return;
@@ -1752,6 +1792,7 @@ export class Table {
       started: this.started,
       paused: this.paused,
       pausedAt: this.pausedAt,
+      pauseReason: this.pauseReason,
       ended: this.ended,
       endPending: this.endPending,
       settings: { ...this.settings },
@@ -1799,7 +1840,9 @@ export class Table {
     this.reactionSeq = state.counters.reactionSeq;
     const now = this.deps.clock.now();
     for (const p of state.participants) {
-      this.participants.set(p.alias, { ...p, account: p.account ?? false, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, chatTokens: CHAT_BURST, chatRefilledAt: now, lastReactionAt: Number.NEGATIVE_INFINITY, lastRequestEndAt: Number.NEGATIVE_INFINITY, offlineSince: null, cohostSince: p.cohostSince ?? (p.isCohost ? 0 : null), seatedSince: p.seatedSince ?? (p.seat !== null ? 0 : null), sockets: new Set(), intents: new Map() });
+      // Snapshots from before a field existed lack it: each gets its default (queued rebuys, QA-10).
+      const pendingRebuys = p.pendingRebuys ? p.pendingRebuys.map((r) => ({ ...r })) : p.pendingChips > 0 ? [{ amount: p.pendingChips, by: null }] : [];
+      this.participants.set(p.alias, { ...p, account: p.account ?? false, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, pendingRebuys, chatTokens: CHAT_BURST, chatRefilledAt: now, lastReactionAt: Number.NEGATIVE_INFINITY, lastRequestEndAt: Number.NEGATIVE_INFINITY, offlineSince: null, cohostSince: p.cohostSince ?? (p.isCohost ? 0 : null), seatedSince: p.seatedSince ?? (p.seat !== null ? 0 : null), sockets: new Set(), intents: new Map() });
     }
     Object.assign(this.ledger, rebuildLedger(this.deps.log, this.id));
     this.ledgerDirty = true;
@@ -1808,11 +1851,16 @@ export class Table {
       this.paused = true;
       this.pausePending = false;
       this.pausedAt = state.paused && state.pausedAt !== null ? state.pausedAt : now;
+      // A table the host had paused stays the host's pause; otherwise the restart paused it.
+      this.pauseReason = state.paused ? (state.pauseReason ?? "HOST") : voided.length > 0 ? "RESTART_HAND_CANCELLED" : "RESTART";
       this.system(voided.length > 0 ? "The game server restarted. The hand in progress was cancelled and every stack is back to where it was before it. The host can resume the game." : "The game server restarted. The host can resume the game.");
     } else {
       this.paused = state.paused;
       this.pausedAt = state.pausedAt;
+      this.pauseReason = state.paused ? (state.pauseReason ?? "HOST") : null;
     }
+    // Nobody is connected right after a restart.
+    this.armIdleEnd();
     // Nobody is connected after a restart: a host who doesn't come back hands over like one who disconnected.
     const host = [...this.participants.values()].find((q) => q.isHost);
     if (host && !this.ended) this.armHostAway(host);
@@ -1887,7 +1935,7 @@ export class Table {
       bombPotNext: this.bombPotNext,
       jackpot: this.settings.jackpot || this.jackpotBalance > 0 ? { balance: this.jackpotBalance } : null,
       jackpotHit: this.jackpotHit && this.jackpotHit.handNumber === this.handNumber ? this.jackpotHit : null,
-      highHand: this.settings.highHand && this.highHand ? { nickname: this.highHand.nickname, handName: this.highHand.handName, cards: this.highHand.cards, handNumber: this.highHand.handNumber } : null,
+      highHand: this.settings.highHand && this.highHand && this.highHand.value >= HIGH_HAND_ANNOUNCE_MIN ? { nickname: this.highHand.nickname, handName: this.highHand.handName, cards: this.highHand.cards, handNumber: this.highHand.handNumber } : null,
       status: this.handRunning() ? "RUNNING" : "WAITING",
       started: this.started,
       handNumber: this.handNumber,
@@ -1919,6 +1967,7 @@ export class Table {
       chipRequests,
       paused: this.paused,
       pausedAt: this.paused ? this.pausedAt : null,
+      pauseReason: this.paused ? this.pauseReason : null,
       pausePending: this.pausePending,
       ended: this.ended,
       canShuffle: manages(p) && !this.started && idle && this.seats.filter((s) => s !== null).length >= 2,

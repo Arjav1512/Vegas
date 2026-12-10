@@ -10,6 +10,21 @@ import "./panels.css";
 
 // ---------------------------------------------------------------- Modal behaviour
 
+/**
+ * The control last pressed with a pointer. Safari (and so every iPhone) doesn't focus a button when it is clicked, so a
+ * dialog opened by a click finds nothing focused; focus then returns to this control instead (QA-05).
+ */
+let lastPressed: HTMLElement | null = null;
+if (typeof document !== "undefined") {
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      lastPressed = (e.target as Element | null)?.closest?.<HTMLElement>("button, [href], input, select, textarea, [tabindex]") ?? null;
+    },
+    true,
+  );
+}
+
 /** Esc closes, focus moves inside and is trapped, and returns to the opener on close (drawer.md, dialog.md, sheet.md). */
 /** `focus`: "field" focuses the first text field (forms: seat request, add chips); "panel" focuses the panel itself
  * (settings, ledger, log), so nothing inside starts with a focus ring. */
@@ -19,9 +34,17 @@ export function useModal<T extends HTMLElement = HTMLDivElement>(active: boolean
   // keeps the effect from re-running, which would move focus back to the first field while someone is typing.
   const close = useRef(onClose);
   close.current = onClose;
+  // The opener is read while rendering, before any child mounts: a field with autoFocus inside takes focus before
+  // effects run, and focus would then "return" to that field, gone after closing, leaving it on <body> (QA-05).
+  const opened = useRef<{ active: boolean; opener: HTMLElement | null }>({ active: false, opener: null });
+  if (active && !opened.current.active && typeof document !== "undefined") {
+    const focused = document.activeElement as HTMLElement | null;
+    opened.current.opener = focused && focused !== document.body ? focused : lastPressed;
+  }
+  opened.current.active = active;
   useEffect(() => {
     if (!active) return;
-    const opener = document.activeElement as HTMLElement | null;
+    const opener = opened.current.opener;
     const root = ref.current;
     const focusables = () => Array.from(root?.querySelectorAll<HTMLElement>('button:not(:disabled), [href], input:not(:disabled), select, textarea, [tabindex]:not([tabindex="-1"])') ?? []);
     // The first text field when there is one (name, amount), else the first control.
@@ -300,7 +323,10 @@ export function FloatPanel({ title, sub, mode, onClose, footer, children, classN
   return (
     <aside className={cx("c-float", `c-float--${mode}`, className)} style={style} role="complementary" aria-label={title}>
       <PanelHead title={title} sub={sub} onClose={onClose} />
-      <div className="c-float__body">{children}</div>
+      {/* Focusable, so keyboard users can scroll a long chat or log (axe scrollable-region-focusable). */}
+      <div className="c-float__body" tabIndex={0} aria-label={`${title}, scroll`}>
+        {children}
+      </div>
       {footer && <div className="c-float__footer">{footer}</div>}
     </aside>
   );
@@ -539,7 +565,7 @@ export function ApprovalCard({ name, seat, buyIn, who = "guest", more, phone, bu
  * Paused card (notice-card.md, S7): over a scrim, timers frozen. `ago` is how long the game has been paused ("2:14"),
  * when known. Resume shows for the host and co-hosts only.
  */
-export function PausedCard({ ago, byYou, canResume, onResume, phone }: { readonly ago?: string | undefined; readonly byYou: boolean; readonly canResume: boolean; readonly onResume?: (() => void) | undefined; readonly phone?: boolean | undefined }) {
+export function PausedCard({ ago, byYou, canResume, onResume, phone, restart }: { readonly ago?: string | undefined; readonly byYou: boolean; readonly canResume: boolean; readonly onResume?: (() => void) | undefined; readonly phone?: boolean | undefined; readonly restart?: "RESTART" | "RESTART_HAND_CANCELLED" | undefined }) {
   return (
     <div className={cx("c-notice", "c-notice--paused", phone && "c-notice--phone")} role="status">
       <span className="c-notice__disc">
@@ -547,7 +573,18 @@ export function PausedCard({ ago, byYou, canResume, onResume, phone }: { readonl
       </span>
       <span className="c-notice__big">Game paused</span>
       <span className="c-notice__body">
-        {ago ? (
+        {/* SPEC-GAP: S7 words only the host's pause; a server restart says so instead of "You paused it" (QA-07). */}
+        {restart ? (
+          <>
+            The game server restarted{ago ? (
+              <>
+                {" "}
+                <span className="num">{ago}</span> ago
+              </>
+            ) : null}
+            .{restart === "RESTART_HAND_CANCELLED" ? " The hand in progress was cancelled and every stack is back." : ""}
+          </>
+        ) : ago ? (
           <>
             {byYou ? "You" : "The host"} paused it <span className="num">{ago}</span> ago.
           </>

@@ -8,7 +8,7 @@ import { OFFLINE_GRACE_MS } from "../src/table";
 import { afterEach, describe, expect, it } from "vitest";
 import { rngForDecks, stackedDeck } from "../../../packages/engine/test-support/decks";
 import { seededRng } from "../../../packages/engine/test-support/seeded-rng";
-import { actorReady, allUntil, createTable, joinTable, sit, startServer, sync, TestClient, type TestServer } from "./helpers";
+import { actorReady, allUntil, closeHandled, createTable, joinTable, sit, startServer, sync, TestClient, type TestServer } from "./helpers";
 
 let srv: TestServer | null = null;
 const open: TestClient[] = [];
@@ -99,9 +99,9 @@ describe("full session end to end", () => {
 
     // Ana refreshes before acting: her seat, cards and turn survive.
     const anaCards = ana.myCards();
-    const seqA = ben.latestSeq;
+    const anaAlias = ana.latest!.you.alias;
     await ana.close();
-    await ben.until(() => ben.latestSeq > seqA, "the server noticed");
+    await closeHandled(srv, t.tableId, anaAlias);
     srv.time.advance(OFFLINE_GRACE_MS); // "disconnected" shows after a short grace (QA-03)
     await ben.until(() => ben.latest!.seats[0]!.player!.connected === false, "Ana offline");
     const ana2 = await TestClient.connect(srv.port, t.tableId, t.hostToken);

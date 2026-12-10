@@ -362,4 +362,18 @@ describe("high hand", () => {
     const hh = others[0]!.latest!.highHand as NonNullable<TableView["highHand"]>;
     expect(hh).toMatchObject({ nickname: "Ben", handName: "Four of a kind, nines", handNumber: 1 });
   });
+
+  it("a hand under a full house is recorded but not announced (owner, 2026-12-09; QA-08)", async () => {
+    // Ben wins with a pair of nines: the session's best so far, recorded in the log, but nothing on screen.
+    const deck = stackedDeck({ seats: [1, 2], button: 1, holes: { 2: ["9d", "8c"], 1: ["Ks", "2d"] }, boards: [["9s", "5h", "4c", "7d", "Jh"]] });
+    const { t, host, others, all } = await seated(["Ben"], 200, rngForDecks([deck], seededRng(9)));
+    await host.intent({ type: "UPDATE_SETTINGS", settings: { highHand: true } });
+    await host.intent({ type: "START" });
+    await callDown(all);
+    await allUntil(all, (v) => v.hand!.status === "POST_HAND", "showdown");
+    await sync(all);
+    expect(srv.log.read(`${t.tableId}:session`).filter((e) => e.type === "HIGH_HAND_SET").map((e) => e.payload.handName)).toEqual(["Pair of nines"]);
+    expect(others[0]!.latest!.highHand).toBeNull();
+    expect(chatOf(host).some((m) => m.text.startsWith("New high hand"))).toBe(false);
+  });
 });

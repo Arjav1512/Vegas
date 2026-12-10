@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-09, with PR #20 (audit fixes, group 1: card secrecy and the bad beat jackpot).
+**Last updated:** 2026-12-10, with PRs #24, #25 and #26 merged (audit fixes, groups 2, 4 and 6).
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -89,22 +89,26 @@ The owner's working agreement (2026-12-08):
   limits, names, spectator chat (seated only unless the host allows it), "New invite link", removal as a ban that also
   replaces the link. Production must get `CLIENT_IP_HEADER=cf-connecting-ip` (in `render.yaml`); check the log line
   `[vegas] client address headers: …` after the deploy.
-- **Audit fixes, group 4 (PR #25, frames approved 2026-12-10, merging):** QA-02, QA-03, QA-04, QA-06: guest seats
-  survive new tabs and reopened links (localStorage, cleared at session end), "Disconnected" for dropped players,
-  reconnecting within 3 s, and Make host with a 5-minute hand-over.
+- **Audit fixes, group 4 (PR #25, merged 2026-12-10):** QA-02, QA-03, QA-04, QA-06: guest seats survive new tabs and
+  reopened links (localStorage, cleared at session end), "Disconnected" for dropped players, reconnecting within 3 s,
+  and Make host with a 5-minute hand-over.
+- **Audit fixes, group 6 (PR #26, merged 2026-12-10):** the remaining Lows. Focus return (QA-05), restart wording
+  (QA-07), high hand from a full house (QA-08), contrast tokens (QA-09; folded seats and paid rows stay dimmed, owner
+  2026-12-10), rebuy count (QA-10), docs (QA-11, SEC-10), the WebKit cause and a WebKit smoke job on PRs (QA-14), no
+  fixed sleeps (QA-15), sign-out of other devices tested (QA-16), idle sessions end after 2 hours (SEC-12), an axe-core
+  scan (TD-028).
 
 ## In progress
-- **Fixing both audits (2026-12-09 brief), six groups, one PR each:**
-  1. card secrecy and payouts (PR #20);
-  2. abuse limits: SEC-02, SEC-05, SEC-06, SEC-07, SEC-09;
-  3. SEC-04, with the wider chip columns (a migration, for the owner's review);
-  4. table life: QA-02, transfer host, "disconnected", fast reconnect;
-  5. SEC-03 (compression in production);
-  6. the rest: the remaining Lows, focus return, axe-core, the WebKit flakes and a WebKit smoke job.
-
-  The status of each finding is in the audit reports. The owner's product decisions for groups 2 to 4 were asked
-  on 2026-12-09 (spectator chat, chip maximums, what "remove" means, the host successor, the hosting allowlist,
-  where the guest seat is kept, idle end, the high hand minimum).
+- **Fixing both audits (2026-12-09 brief):** groups 1, 2, 4, 5 and 6 are merged (PRs #20, #24, #25, #21, #26).
+  The status of each finding is in the audit reports (`docs/audits/`). Left:
+  - **Group 3, PR #22 (SEC-04, SEC-07):** chip maximums, bigint ledger columns, the `vegas.hosts` hosting allowlist
+    (seeded with every existing account), recoverable saves. Two migrations; CI green; **waiting for the owner's
+    migration review** (never merged without it).
+  - **QA-12, touch targets (owner, 2026-12-10: fix before the pilot):** on short phone screens the action console
+    never scales below its designed size (only the table area shrinks), bet-size presets 44 pt tall, and a WebKit
+    test at 390×664 and 375×600 that fails on any console target under 44 pt. Built on branch `fix/touch-targets`
+    (not pushed); **frames sent to the owner for approval**, then its own PR.
+  - **SEC-13:** an owner dashboard step (`docs/accounts.md` §3 step 2).
 
 ## Blocked
 - Nothing is blocked on code. The owner's dashboard steps (not blocking), in `docs/deploy-checklist.md` §4:
@@ -114,7 +118,9 @@ The owner's working agreement (2026-12-08):
   - the monthly Render billing check.
 
 ## Next step
-0. Groups 2 to 6 of the audit fixes, after the owner's product decisions (see In progress).
+0. The owner reviews PR #22's migrations and the touch-target frames (see In progress); then merge #22 and open the
+   touch-target PR. After the deploy: set `CLIENT_IP_HEADER` on Render if the Blueprint doesn't sync, and check the
+   log lines `[vegas] client address headers:` and `[vegas] WebSocket compression:`.
 1. The owner's dashboard steps, in `docs/deploy-checklist.md` §4:
    - UptimeRobot HTTP(s) monitors (they check with HEAD);
    - Supabase minimum password length 10;

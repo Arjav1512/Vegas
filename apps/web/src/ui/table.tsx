@@ -191,7 +191,7 @@ export function Seat(props: SeatProps) {
       </span>
       {state === "empty" ? (
         <>
-          <span className="c-seat__name">Seat {seatNumber}</span>
+          <span className="c-seat__name">Seat {seatNumber}</span>{" "}
           <span className="c-seat__note">Open</span>
         </>
       ) : (

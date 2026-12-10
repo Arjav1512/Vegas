@@ -73,7 +73,7 @@ Positioning: a better home-game tool than PokerNow.club, with more variants, hom
 - As a host, I create a table, choose the variant and stakes, and share an invite link.
 - As a guest, I open the link, type a nickname, and play without an account.
 - As a host, I approve buy-ins and rebuys, pause, change blinds for the next hand, and remove a disruptive player.
-- As a player, I close the tab by accident and get my seat back when I return.
+- As a player, I close the tab by accident and get my seat back when I return. (Today only signed-in players do; a guest's seat lives in the tab, `security.md` §4.3, until QA-02 is fixed.)
 - As a player, I see at the end of the night who pays whom, in the fewest transfers.
 - As a regular, my results, hands and stats are saved across sessions.
 - As a skeptic, I verify every hand of the session after it ends.
@@ -145,7 +145,7 @@ Hard gates: `security.md` §1 (`INV-1`…`INV-13`). Summary: server authoritativ
 | TBL-003 | Table states: `OPEN` (waiting) → `RUNNING` → `PAUSED` → `RUNNING` … → `ENDED`. | `[A]` |
 | TBL-004 | The first hand starts when the host presses Start with ≥ 2 eligible players; later hands auto-start after `betweenHandsSec`. | `[A]` |
 | TBL-005 | Settings changes (blinds, ante, timers, rules) take effect from the next hand. | `[C]` |
-| TBL-006 | A session ends when the host ends it or after 30 minutes with no hands. Ending mid-hand finishes the hand first. On end: all seated players are cashed out, the ledger is final, and the seed reveal is produced. | `[C]` RQ-5 |
+| TBL-006 | A session ends when the host ends it or after 2 hours with nobody connected (owner, 2026-12-09; SEC-12), with the results saved as usual. Ending mid-hand finishes the hand first. On end: all seated players are cashed out, the ledger is final, and the seed reveal is produced. | `[C]` RQ-5 |
 | TBL-007 | A table MAY start a new session after one ends (same settings, new ledger). | `[A]` |
 | TBL-008 | The Table service is the single source of truth for live play; clients send intents only. | `[C]` INV-1 |
 | TBL-009 | Server restart MUST NOT lose an in-progress hand; state is recoverable from the live snapshot plus the event log. | `[C]` |

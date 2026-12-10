@@ -954,7 +954,7 @@ function DiscardConsole(p: StateProps) {
   );
   // SPEC-GAP: after you discard and others are still choosing is not drawn: the button is replaced by the status.
   const button = pending ? (
-    <ActionButton tone="strong" phone={phone} label={<span className="t-discard__label">{label}</span>} hint="D" onClick={discard} disabled={!picked} ariaLabel={picked ? `Discard ${cardLabel(picked)}` : "Discard"} className="t-discard__go" />
+    <ActionButton tone="strong" phone={phone} label={<span className="t-discard__label">{label}</span>} hint="D" onClick={discard} disabled={!picked} ariaLabel={picked ? `Discard ${picked[0]}, ${cardLabel(picked).toLowerCase()}` : "Discard"} className="t-discard__go" />
   ) : null;
   const title = pending ? "Discard one card" : "Waiting for the others to discard";
   if (phone) {

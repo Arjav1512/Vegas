@@ -9,7 +9,7 @@ const WEB_PORT = 5183;
 export const PROD_WEB_PORT = 5184;
 /** Accounts on (P3, e2e/accounts.spec.ts): a fake Supabase Auth, a game server checking its tokens, and a web app
  * signing in against it. The other servers keep accounts off, whatever the local .env says. */
-const FAKE_SUPABASE_PORT = 54399;
+export const FAKE_SUPABASE_PORT = 54399;
 export const ACCOUNTS_SERVER_PORT = 8798;
 export const ACCOUNTS_WEB_PORT = 5185;
 const NO_ACCOUNTS = { VITE_SUPABASE_URL: "", VITE_SUPABASE_PUBLISHABLE_KEY: "" };

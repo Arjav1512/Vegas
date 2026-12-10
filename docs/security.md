@@ -215,7 +215,7 @@ Each client stores locally, for every hand it played: `C_h`, the commit set, its
 The verifier is the same engine and fairness code that the server runs (see ADR 0001). A plain-text description of the algorithm is published so anyone can write an independent verifier.
 
 ### 5.7 Session-end reveal `[C]` RQ-2, RQ-5
-- A session ends when the host ends it or after 30 minutes with no hands. The reveal bundle is produced then and never earlier.
+- A session ends when the host ends it or after 2 hours with nobody connected (owner, 2026-12-09; SEC-12). The reveal bundle is produced then and never earlier.
 - The bundle contains, for every hand: `serverSeed_h`, all revealed client seeds, all commits, and `engineVersion`.
 - **Only session participants** (anyone dealt into at least one hand) can download it.
 - **Accepted disclosure:** with the bundle, a participant can compute every card of every hand in the session, including folded and mucked hands, discards, burns and the undealt deck. Before a session starts, and on the verify page, the UI says so plainly, for example: "When this session ends, players can verify every hand. Verification also reveals folded and mucked cards."

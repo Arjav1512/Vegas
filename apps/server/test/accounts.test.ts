@@ -8,7 +8,7 @@ import { seededRng } from "../../../packages/engine/test-support/seeded-rng";
 import { supabaseVerifier } from "../src/auth";
 import { MemoryStore } from "../src/persist/store";
 import { fakeSupabase, type FakeSupabase } from "./auth-support";
-import { createTable, joinTable, sit, startServer, TABLE, TestClient, type TestServer } from "./helpers";
+import { closeHandled, createTable, joinTable, sit, startServer, TABLE, TestClient, type TestServer } from "./helpers";
 
 let supa: FakeSupabase;
 beforeAll(async () => {
@@ -254,9 +254,9 @@ describe("transfer host (HOST-008, QA-06)", () => {
     expect(await host.intent({ type: "SET_COHOST", alias: gus.latest!.you.alias, on: true })).toMatchObject({ type: "ACK" }); // a guest: can't host
     srv.time.advance(1000);
     expect(await host.intent({ type: "SET_COHOST", alias: ben.latest!.you.alias, on: true })).toMatchObject({ type: "ACK" });
-    const seq = ben.latestSeq;
+    const hostAlias = host.latest!.you.alias;
     await host.close();
-    await ben.until(() => ben.latestSeq > seq, "the server noticed");
+    await closeHandled(srv, tableId, hostAlias);
     srv.time.advance(5 * 60_000 - 1);
     expect(ben.latest!.you.isHost).toBe(false);
     srv.time.advance(1);
