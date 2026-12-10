@@ -13,9 +13,11 @@
   width: var(--layout-desktop-console-width);
   height: var(--layout-desktop-console-height);
 }
+/* QA-12: on a short screen the console gives up --sq px of height (its hero cards and spacing, never a target) and on
+   a narrow one it takes --console-w; both are set by the table (CounterTable) and default to the design. */
 .c-console--phone {
-  width: var(--layout-phone-console-width);
-  height: var(--layout-phone-console-height);
+  width: var(--console-w, var(--layout-phone-console-width));
+  height: calc(var(--layout-phone-console-height) - var(--sq, 0px));
   border-radius: var(--layout-phone-console-radius);
 }
 .c-console__content {
@@ -134,15 +136,21 @@
   left: 12px;
   top: 13px;
   gap: var(--space-3);
+  zoom: var(--hand-zoom, 1);
 }
+/* Info right of the cards: 160 with two cards (136 wide), 258 with four (234 wide); they move in as the cards shrink. */
 .c-hand--phone .c-hand__info {
-  left: 160px;
+  left: calc(24px + 136px * var(--hand-zoom, 1));
   top: 13px;
-  width: 200px;
+  right: 14px;
 }
 .c-hand--phone.c-hand--four .c-hand__info {
-  left: 258px;
-  width: 108px;
+  left: calc(24px + 234px * var(--hand-zoom, 1));
+  right: 8px;
+}
+/* Squeezed, the time bank rises beside the hand info: the info stops short of it. */
+.c-turn--phone:has(.c-timebank--phone) .c-hand__info {
+  right: calc(14px + 80px * var(--sq-k, 0));
 }
 .c-hand--phone .c-hand__stack {
   font: var(--type-num-stack-phone);
@@ -271,8 +279,8 @@
 .c-raise__box {
   position: absolute;
   left: 12px;
-  top: 108px;
-  width: 350px;
+  right: 12px;
+  top: calc(108px - var(--sq, 0px));
   height: 96px;
 }
 .c-raise--phone .c-slider {
@@ -285,15 +293,16 @@
   position: absolute;
   top: 52px;
 }
+/* Centred in the box (350 wide at full size: − at 96, the amount at 140, + at 210). */
 .c-raise--phone .c-raise__minus {
-  left: 96px;
+  left: calc(50% - 79px);
 }
 .c-raise--phone .c-raise__plus {
-  left: 210px;
+  left: calc(50% + 35px);
 }
 .c-raise--phone .c-raise__amount {
   position: absolute;
-  left: 140px;
+  left: calc(50% - 35px);
   width: 70px;
   top: 57px;
   font: 500 30px/34px var(--font-mono);
@@ -301,8 +310,9 @@
 }
 .c-raise--phone .c-raise__presets {
   left: 12px;
-  top: 208px;
-  width: 350px;
+  right: 12px;
+  top: calc(208px - var(--sq, 0px));
+  width: auto;
   height: 52px;
 }
 .c-raise--phone .c-seg__item {
@@ -340,8 +350,9 @@
 .c-actions--phone {
   position: absolute;
   left: var(--layout-phone-action-row-left);
-  top: var(--layout-phone-action-row-top);
-  width: var(--layout-phone-action-row-width);
+  right: var(--layout-phone-action-row-left);
+  top: calc(var(--layout-phone-action-row-top) - var(--sq, 0px));
+  width: auto;
   gap: var(--layout-phone-action-row-gap);
 }
 .c-slot-btn--phone {
@@ -509,10 +520,12 @@
   color: var(--color-text2);
   font-weight: var(--font-weight-medium);
 }
+/* Under the hand info at full size (290,62); squeezed, it rises to the info row (top 13) at the right. */
 .c-timebank--phone {
   position: absolute;
-  left: 290px;
-  top: 62px;
+  left: auto;
+  right: 12px;
+  top: calc(62px - 49px * var(--sq-k, 0));
   width: 72px;
   height: 44px;
   font: 600 13px/1 var(--font-sans);
@@ -547,14 +560,16 @@
   color: var(--color-text1);
 }
 .c-pre--phone .c-pre__group {
-  top: var(--layout-phone-action-row-top);
+  top: calc(var(--layout-phone-action-row-top) - var(--sq, 0px));
   left: var(--layout-phone-action-row-left);
-  width: var(--layout-phone-action-row-width);
+  right: var(--layout-phone-action-row-left);
+  width: auto;
 }
 .c-pre--phone .c-pre__rule {
-  top: 226px;
+  top: calc(226px - var(--sq, 0px));
   left: 12px;
-  width: 350px;
+  right: 12px;
+  width: auto;
   text-align: center;
 }
 

@@ -1,13 +1,15 @@
-// QA-12 (owner, 2026-12-10): on a short iPhone screen every target in your console stays at least 44 x 44 pt.
-// Safari leaves 390 x 664 for the page on an iPhone 13-15 (toolbar shown), and 375 x 600 is shorter still (iPhone SE
-// class). The dev screens with ?fit size the stage to the real window exactly as the table does (useStage), so these
-// measure what a player gets: the action buttons, pre-actions, bet-size presets, the −/+ steppers and the time bank.
+// QA-12 (owner, 2026-12-10): on a short or narrow phone every target in your console stays at least 44 x 44 pt.
+// Safari leaves 390 x 664 for the page on an iPhone 13-15 (toolbar shown), 375 x 600 on an iPhone SE, and 360 x 640 is
+// a common narrow Android phone (the console reflows to the width there instead of scaling down). The dev screens
+// with ?fit size the stage to the real window exactly as the table does (useStage), so these measure what a player
+// gets: the action buttons, pre-actions, bet-size presets, the −/+ steppers and the time bank.
 // Tagged @webkit: iPhones play in WebKit.
 import { expect, test } from "@playwright/test";
 
 const VIEWPORTS = [
   { width: 390, height: 664 },
   { width: 375, height: 600 },
+  { width: 360, height: 640 },
 ] as const;
 
 // Your turn (NLHE with five presets, PLO with four, PLO facing all-in), pre-actions (checked to you, facing a bet,
@@ -36,9 +38,11 @@ for (const vp of VIEWPORTS) {
         expect(targets.length).toBeGreaterThan(0);
         const small = targets.filter((t) => t.w < MIN || t.h < MIN).map((t) => `${t.name} ${t.w}x${t.h}`);
         expect(small, `targets under ${MIN} pt`).toEqual([]);
-        // The console is on screen in full: nothing hidden under the window's bottom edge.
+        // The console is on screen in full: nothing hidden under the window's edges.
         const box = (await hero.boundingBox())!;
         expect(box.y + box.height).toBeLessThanOrEqual(vp.height);
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(vp.width);
       });
     }
   });
