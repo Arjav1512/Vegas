@@ -73,7 +73,7 @@ Positioning: a better home-game tool than PokerNow.club, with more variants, hom
 - As a host, I create a table, choose the variant and stakes, and share an invite link.
 - As a guest, I open the link, type a nickname, and play without an account.
 - As a host, I approve buy-ins and rebuys, pause, change blinds for the next hand, and remove a disruptive player.
-- As a player, I close the tab by accident and get my seat back when I return.
+- As a player, I close the tab by accident and get my seat back when I return. (Today only signed-in players do; a guest's seat lives in the tab, `security.md` §4.3, until QA-02 is fixed.)
 - As a player, I see at the end of the night who pays whom, in the fewest transfers.
 - As a regular, my results, hands and stats are saved across sessions.
 - As a skeptic, I verify every hand of the session after it ends.
@@ -145,7 +145,7 @@ Hard gates: `security.md` §1 (`INV-1`…`INV-13`). Summary: server authoritativ
 | TBL-003 | Table states: `OPEN` (waiting) → `RUNNING` → `PAUSED` → `RUNNING` … → `ENDED`. | `[A]` |
 | TBL-004 | The first hand starts when the host presses Start with ≥ 2 eligible players; later hands auto-start after `betweenHandsSec`. | `[A]` |
 | TBL-005 | Settings changes (blinds, ante, timers, rules) take effect from the next hand. | `[C]` |
-| TBL-006 | A session ends when the host ends it or after 30 minutes with no hands. Ending mid-hand finishes the hand first. On end: all seated players are cashed out, the ledger is final, and the seed reveal is produced. | `[C]` RQ-5 |
+| TBL-006 | A session ends when the host ends it or after 2 hours with nobody connected (owner, 2026-12-09; SEC-12), with the results saved as usual. Ending mid-hand finishes the hand first. On end: all seated players are cashed out, the ledger is final, and the seed reveal is produced. | `[C]` RQ-5 |
 | TBL-007 | A table MAY start a new session after one ends (same settings, new ledger). | `[A]` |
 | TBL-008 | The Table service is the single source of truth for live play; clients send intents only. | `[C]` INV-1 |
 | TBL-009 | Server restart MUST NOT lose an in-progress hand; state is recoverable from the live snapshot plus the event log. | `[C]` |
@@ -187,7 +187,7 @@ Hard gates: `security.md` §1 (`INV-1`…`INV-13`). Summary: server authoritativ
 | HOST-005 | Adjust a player's stack with a mandatory reason (3–80 characters). Every adjustment is an event (`STACK_ADJUSTED`: who, by whom, from, to, reason) shown to all players as a notice and in the ledger timeline. It counts as a buy-in correction so the ledger stays zero-sum `[A]`. The host sets the new stack; for a player in the running hand the same change in chips is applied when the hand closes (E32). | `[C]` RQ-28 |
 | HOST-006 | Remove a player: they are cashed out after the current hand (folded at once if it is their turn), their tab is disconnected and can no longer connect. The host cannot be removed; nobody removes themselves (that is Leave seat). Until invite management exists (INV-001 revoke and new links), a removed player could follow the same invite link again as a new participant, still subject to seat approval `[A]`. | `[C]` |
 | HOST-007 | Appoint co-hosts. Co-hosts have every host power except removing the host, appointing co-hosts, transferring host or ending the session (and ending a club). | `[C]` RQ-27 |
-| HOST-008 | Transfer host to another participant. If the host disconnects, co-hosts keep acting; with no co-host, the table runs on with host-only actions unavailable until the host returns `[A]`. | `[A]` |
+| HOST-008 | Transfer host to another signed-in participant ("Make host"); guests can't be host (RQ-83). A host disconnected for 5 minutes hands the table to the co-host who has been one longest, else the signed-in player seated longest, else another signed-in participant who is connected; with nobody eligible, host-only actions wait. When the original host returns nothing changes automatically: the current host can hand it back (owner, 2026-12-09; QA-06). | `[C]` |
 | HOST-009 | Saved table presets (accounts only, Phase 9). | `[C]` |
 | HOST-010 | Trigger a bomb pot for the next hand (Phase 6). | `[C]` |
 | HOST-011 | Mute a player in chat (host and co-hosts; the host cannot be muted). | `[C]` RQ-33 |

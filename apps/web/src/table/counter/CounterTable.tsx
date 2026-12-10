@@ -155,6 +155,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
             reaction: reactions?.get(seat),
             onClick: pick,
             selected: selectedSeat === seat,
+            offline: m.offline,
           } as const;
           return phone ? (
             <div key={seat} data-testid={`seat-${seat}`} className="t-seat" style={at(c.x - LAYOUT.phone.plate.width / 2, c.y - LAYOUT.phone.plate.height / 2)}>
@@ -199,7 +200,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
           <div className="t-paused" data-testid="paused">
             <div className="c-scrim" aria-hidden="true" />
             <div className="t-paused__card" style={phone ? { left: 32, top: 220 } : { left: 530, top: 230 }}>
-              <PausedCard phone={phone} ago={view.pausedAt ? clockText(now - view.pausedAt) : undefined} byYou={view.you.isHost} canResume={view.you.canManage} onResume={onResume} />
+              <PausedCard phone={phone} ago={view.pausedAt ? clockText(now - view.pausedAt) : undefined} byYou={view.you.isHost} canResume={view.you.canManage} onResume={onResume} restart={view.pauseReason === "RESTART" || view.pauseReason === "RESTART_HAND_CANCELLED" ? view.pauseReason : undefined} />
             </div>
           </div>
         )}

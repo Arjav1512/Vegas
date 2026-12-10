@@ -42,6 +42,7 @@ const CONFIG: TableView["config"] = {
   showHandStrength: true,
   chatEnabled: true,
   guestChat: true,
+  spectatorChat: false,
   liveLog: false,
   allowRebuys: true,
   approveAddedChips: false,
@@ -912,6 +913,17 @@ export const SCREENS: Record<string, ScreenFixture> = {
     preAction: "checkFold",
     roster: { menu: "sp_8" },
   },
+  // QA-03 (review pack, not a design reference): Maya, deciding, and Leo dropped their connections.
+  S6cDisconnected: {
+    view: { ...s6(false), seats: s6(false).seats.map((x) => (x.player && (x.seat === 6 || x.seat === 8) ? { ...x, player: { ...x.player, connected: false } } : x)) },
+    preAction: "checkFold",
+  },
+  // QA-03, QA-06 (review pack): Leo disconnected; Maya signed in, her menu open with "Make host".
+  P5bPlayersHost: {
+    view: { ...s6(false), players: roster([6]).map((p) => ({ ...p, connected: p.seat !== 8, account: p.seat === 1 || p.seat === 6 })) },
+    preAction: "checkFold",
+    roster: { menu: "sp_6" },
+  },
   // P6: editing Leo's stack: 265 → 300, a correction.
   P6EditStack: {
     view: { ...s6(false), players: roster([6]) },
@@ -966,6 +978,8 @@ export const SCREENS: Record<string, ScreenFixture> = {
     }),
   },
   S7Paused: { view: { ...s6(false), paused: true, pausedAt: NOW - 134_000, status: "WAITING" }, preAction: "checkFold" },
+  // QA-07: the same card after a server restart cancelled the hand in progress (review pack, not a design reference).
+  S7bPausedRestart: { view: { ...s6(false), hand: null, paused: true, pausedAt: NOW - 3_000, pauseReason: "RESTART_HAND_CANCELLED", status: "WAITING" } },
   S8Reconnecting: { view: s6(false), preAction: "checkFold", reconnecting: true },
   S6bPreActionsBet: { view: s6(true), preAction: "call" },
 };

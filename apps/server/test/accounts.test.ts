@@ -8,7 +8,7 @@ import { seededRng } from "../../../packages/engine/test-support/seeded-rng";
 import { supabaseVerifier } from "../src/auth";
 import { MemoryStore } from "../src/persist/store";
 import { fakeSupabase, type FakeSupabase } from "./auth-support";
-import { createTable, joinTable, sit, startServer, TABLE, TestClient, type TestServer } from "./helpers";
+import { closeHandled, createTable, joinTable, sit, startServer, TABLE, TestClient, type TestServer } from "./helpers";
 
 let supa: FakeSupabase;
 beforeAll(async () => {
@@ -229,5 +229,78 @@ describe("hosting allowlist (SEC-07): only accounts in vegas.hosts host, whateve
     const ok = await create(srv.base, await supa.token(owner));
     expect(ok.status).toBe(201);
     expect((await join(srv.base, ok.inviteToken, await stranger)).status).toBe(200);
+  });
+});
+
+describe("transfer host (HOST-008, QA-06)", () => {
+  /** A host (account), Ben (account) and Gus (guest), all seated. */
+  async function table() {
+    const srv = await boot();
+    const hostTok = await supa.token(randomUUID());
+    const made = await create(srv.base, hostTok);
+    const tableId = String(made.body.tableId);
+    const host = await hello(srv, { tableId, guestToken: String(made.body.guestToken) });
+    const benJoin = await join(srv.base, made.inviteToken, await supa.token(randomUUID()));
+    const ben = await hello(srv, { tableId, guestToken: String(benJoin.body.guestToken) });
+    const gusJoin = await join(srv.base, made.inviteToken);
+    const gus = await hello(srv, { tableId, guestToken: String(gusJoin.body.guestToken) });
+    await sit(host, 1, 100, host, { nickname: "Ana" });
+    await sit(ben, 2, 100, host, { nickname: "Ben" });
+    await sit(gus, 3, 100, host, { nickname: "Gus" });
+    return { srv, host, ben, gus, tableId, hostSeat: String(made.body.guestToken) };
+  }
+
+  it("the host hands the table to a signed-in player, never to a guest; the old host keeps playing", async () => {
+    const { host, ben, gus } = await table();
+    const alias = (c: TestClient) => c.latest!.you.alias;
+    expect(await ben.intent({ type: "TRANSFER_HOST", alias: alias(gus) })).toMatchObject({ type: "REJECT", code: "NOT_HOST" });
+    expect(await host.intent({ type: "TRANSFER_HOST", alias: alias(gus) })).toMatchObject({ type: "REJECT", code: "ACCOUNT_REQUIRED" });
+    expect(await host.intent({ type: "TRANSFER_HOST", alias: alias(ben) })).toMatchObject({ type: "ACK" });
+    await ben.until(() => ben.latest!.you.isHost, "Ben is the host");
+    expect(host.latest!.you.isHost).toBe(false);
+    expect(host.latest!.you.seat).toBe(1);
+    expect(await host.intent({ type: "PAUSE" })).toMatchObject({ type: "REJECT", code: "NOT_HOST" });
+    // Ben can hand it back.
+    expect(await ben.intent({ type: "TRANSFER_HOST", alias: alias(host) })).toMatchObject({ type: "ACK" });
+    await host.until(() => host.latest!.you.isHost, "back to the host");
+  });
+
+  it("a host disconnected for 5 minutes hands over to the longest co-host; coming back changes nothing", async () => {
+    const { srv, host, ben, gus, tableId, hostSeat } = await table();
+    expect(await host.intent({ type: "SET_COHOST", alias: gus.latest!.you.alias, on: true })).toMatchObject({ type: "ACK" }); // a guest: can't host
+    srv.time.advance(1000);
+    expect(await host.intent({ type: "SET_COHOST", alias: ben.latest!.you.alias, on: true })).toMatchObject({ type: "ACK" });
+    const hostAlias = host.latest!.you.alias;
+    await host.close();
+    await closeHandled(srv, tableId, hostAlias);
+    srv.time.advance(5 * 60_000 - 1);
+    expect(ben.latest!.you.isHost).toBe(false);
+    srv.time.advance(1);
+    await ben.until(() => ben.latest!.you.isHost, "Ben took over");
+    expect(ben.latest!.you.isCohost).toBe(false);
+    // The old host comes back as a player; Ben stays the host until he hands it back (owner, 2026-12-09).
+    const back = await hello(srv, { tableId, guestToken: hostSeat });
+    expect(back.latest!.you.isHost).toBe(false);
+    expect(back.latest!.you.seat).toBe(1);
+    srv.time.advance(10 * 60_000);
+    expect(ben.latest!.you.isHost).toBe(true);
+  });
+});
+
+describe("removing a player bans their account from the table (SEC-05)", () => {
+  it("a removed account can't come back through the invite link, nor by its access token", async () => {
+    const srv = await boot();
+    const hostToken = await supa.token(randomUUID());
+    const made = await create(srv.base, hostToken);
+    const mallory = await supa.token(randomUUID());
+    const joined = await join(srv.base, made.inviteToken, mallory);
+    expect(joined.status).toBe(200);
+    const host = await TestClient.connect(srv.port, String(made.body.tableId), String(made.body.guestToken));
+    const m = await TestClient.connect(srv.port, String(made.body.tableId), String(joined.body.guestToken));
+    clients.push(host, m);
+    expect(await host.intent({ type: "REMOVE_PLAYER", alias: m.latest!.you.alias })).toMatchObject({ type: "ACK" });
+    const again = await join(srv.base, made.inviteToken, mallory);
+    expect(again.status).toBe(403);
+    expect(again.body.error?.code).toBe("REMOVED");
   });
 });

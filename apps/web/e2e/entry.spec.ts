@@ -21,7 +21,7 @@ test("landing: Create a table opens the form; the summary follows the choices", 
   await expect(page).toHaveURL(/\/t\/tbl_/);
 });
 
-test("landing: pasting an invite link opens the table; anything else says what a link looks like", async ({ browser }) => {
+test("landing: pasting an invite link opens the table; anything else says what a link looks like", { tag: "@webkit" }, async ({ browser }) => {
   const ana = await newPlayer(browser, "Ana");
   const ben = await newPlayer(browser, "Ben");
   const invitePath = await createTable(ana);

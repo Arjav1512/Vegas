@@ -2,7 +2,7 @@
 // checks its tokens (playwright.config.ts). Signing in to host, a wrong password, the signed-in header, a guest
 // moving their session to an account, the account's seat on another device, and signing out.
 import { expect, test, type Page } from "@playwright/test";
-import { ACCOUNTS_WEB_PORT } from "../playwright.config";
+import { ACCOUNTS_WEB_PORT, FAKE_SUPABASE_PORT } from "../playwright.config";
 import { actionPanel, actor, closePlayers, handNumber, newPlayer, requestSeat, startGame } from "./helpers";
 
 const BASE = `http://localhost:${ACCOUNTS_WEB_PORT}`;
@@ -67,8 +67,8 @@ test("a guest moves the session to an account, which then gets the seat back on 
   await expect(maya.page).toHaveURL(/\/t\/tbl_/);
   const tableUrl = maya.page.url();
   const invite = await maya.page.evaluate(() => {
-    const key = Object.keys(sessionStorage).find((k) => k.startsWith("vegas.invite."));
-    return key ? sessionStorage.getItem(key) : null;
+    const key = Object.keys(localStorage).find((k) => k.startsWith("vegas.invite."));
+    return key ? localStorage.getItem(key) : null;
   });
   expect(invite).toBeTruthy();
 
@@ -113,7 +113,7 @@ test("the lifetime ledger: a session's result and settle-up, a partial payment a
   await expect(maya.page).toHaveURL(/\/t\/tbl_/);
   await requestSeat(maya, 1);
   await expect(maya.page.getByTestId("hero")).toBeVisible();
-  const invite = await maya.page.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find((k) => k.startsWith("vegas.invite."))!));
+  const invite = await maya.page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("vegas.invite."))!));
   const ben = await newPlayer(browser, "Ben", undefined, { baseURL: BASE });
   await ben.page.goto("/");
   await ben.page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -193,6 +193,13 @@ test("changing the password from the account menu (A6), on desktop and on a phon
     await page.goto("/");
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await signIn(page, email, old);
+    // Another device, signed in to the same account before the change (QA-16).
+    const laptop = await newPlayer(browser, "Maya's laptop", undefined, { baseURL: BASE });
+    await laptop.page.goto("/");
+    await laptop.page.getByRole("button", { name: "Sign in", exact: true }).click();
+    await signIn(laptop.page, email, old);
+    const laptopRefresh = await laptop.page.evaluate(() => (JSON.parse(localStorage.getItem("vegas.auth") ?? "{}") as { refresh_token?: string }).refresh_token ?? "");
+    expect(laptopRefresh).not.toBe("");
     await page.getByRole("button", { name: "Account" }).click();
     await page.getByRole("menuitem", { name: "Change password" }).click();
     const dialog = page.getByRole("dialog", { name: "Change password" });
@@ -236,6 +243,11 @@ test("changing the password from the account menu (A6), on desktop and on a phon
     await done.getByRole("button", { name: "Done" }).click();
     await expect(done).toBeHidden();
 
+    // "Your other devices are signed out": the laptop's session can no longer be renewed (QA-16).
+    const renew = await fetch(`http://127.0.0.1:${FAKE_SUPABASE_PORT}/auth/v1/token?grant_type=refresh_token`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ refresh_token: laptopRefresh }) });
+    expect(renew.status).toBe(400);
+    await laptop.context.close();
+
     // The old password no longer signs in; the new one does.
     await page.getByRole("button", { name: "Account" }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
@@ -251,4 +263,23 @@ test("changing the password from the account menu (A6), on desktop and on a phon
     await expect(page.getByRole("button", { name: "Account" })).toBeVisible();
     await maya.context.close();
   }
+});
+
+test("closing Sign in returns focus to the button that opened it, by Escape or Cancel (QA-05, WCAG 2.4.3)", async ({ page }) => {
+  await page.goto(BASE);
+  const opener = page.getByRole("banner").getByRole("button", { name: "Sign in" });
+  const dialog = page.getByRole("dialog", { name: "Sign in" });
+  // Opened from the keyboard, closed with Escape.
+  await opener.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Email")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+  // Opened with the mouse, closed with Cancel.
+  await opener.click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
 });

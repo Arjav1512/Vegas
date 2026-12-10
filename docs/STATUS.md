@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-09, with PR #20 (audit fixes, group 1: card secrecy and the bad beat jackpot).
+**Last updated:** 2026-12-10, with PRs #24, #25 and #26 merged (audit fixes, groups 2, 4 and 6).
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -15,12 +15,14 @@ The owner's working agreement (2026-12-08):
   unapproved visual change.
 - **Flaky tests** are fixed at the cause, never with retries.
 - **PRs:** few, with short descriptions.
+- **CI runs** on pull requests and on pushes to `main` only (owner, 2026-12-09), to save Actions minutes on the
+  private repository.
 - **Branch protection:** a ruleset on `main` requires "lint · typecheck · test" and "end-to-end (Playwright,
   Chrome)" to pass. GitHub enforces it once GitHub Pro is active (Student Developer Pack); until then, Claude still
   merges only when both are green.
 - **Commands:** `pnpm check` (lint, typecheck, tests) and `pnpm e2e`.
 - **Visual snapshot baselines are generated only on Linux CI:**
-  1. push a commit whose message contains `[visual-baselines]`;
+  1. run the workflow by hand on the branch: `gh workflow run CI --ref <branch>` (or Actions → CI → Run workflow);
   2. download the `visual-baselines` artifact;
   3. commit only the snapshots that really changed.
 
@@ -83,7 +85,19 @@ The owner's working agreement (2026-12-08):
   negotiate WebSocket compression, so the budget is about 750 player-hours a month (`docs/deploy-checklist.md` §3).
   The server logs once per start whether the offer reached it. A workaround needs the owner's decision.
 
-- **Audit fixes, group 3 (PR #22, waiting for the owner's review of two migrations):** SEC-04 and SEC-07.
+- **Audit fixes, group 2 (PR #24, merged 2026-12-10):** SEC-02, SEC-05, SEC-06, SEC-08, SEC-09 and SEC-11: abuse
+  limits, names, spectator chat (seated only unless the host allows it), "New invite link", removal as a ban that also
+  replaces the link. Production must get `CLIENT_IP_HEADER=cf-connecting-ip` (in `render.yaml`); check the log line
+  `[vegas] client address headers: …` after the deploy.
+- **Audit fixes, group 4 (PR #25, merged 2026-12-10):** QA-02, QA-03, QA-04, QA-06: guest seats survive new tabs and
+  reopened links (localStorage, cleared at session end), "Disconnected" for dropped players, reconnecting within 3 s,
+  and Make host with a 5-minute hand-over.
+- **Audit fixes, group 6 (PR #26, merged 2026-12-10):** the remaining Lows. Focus return (QA-05), restart wording
+  (QA-07), high hand from a full house (QA-08), contrast tokens (QA-09; folded seats and paid rows stay dimmed, owner
+  2026-12-10), rebuy count (QA-10), docs (QA-11, SEC-10), the WebKit cause and a WebKit smoke job on PRs (QA-14), no
+  fixed sleeps (QA-15), sign-out of other devices tested (QA-16), idle sessions end after 2 hours (SEC-12), an axe-core
+  scan (TD-028).
+- **Audit fixes, group 3 (PR #22, two migrations, merged after the owner's review):** SEC-04 and SEC-07.
   - `20261211120000_vegas_bigint_chips.sql`: chip columns to `bigint`.
   - `20261211130000_vegas_hosts.sql`: the hosting allowlist; the owner adds hosts with SQL (`docs/accounts.md` §3).
   - Chip maximums (owner, 2026-12-09): blinds 100,000; a buy-in or rebuy 10,000,000; a stack 100,000,000; one
@@ -92,17 +106,16 @@ The owner's working agreement (2026-12-08):
     user's seat is stored as a guest's.
 
 ## In progress
-- **Fixing both audits (2026-12-09 brief), six groups, one PR each:**
-  1. card secrecy and payouts (PR #20);
-  2. abuse limits: SEC-02, SEC-05, SEC-06, SEC-07, SEC-09;
-  3. SEC-04, with the wider chip columns (a migration, for the owner's review);
-  4. table life: QA-02, transfer host, "disconnected", fast reconnect;
-  5. SEC-03 (compression in production);
-  6. the rest: the remaining Lows, focus return, axe-core, the WebKit flakes and a WebKit smoke job.
-
-  The status of each finding is in the audit reports. The owner's product decisions for groups 2 to 4 were asked
-  on 2026-12-09 (spectator chat, chip maximums, what "remove" means, the host successor, the hosting allowlist,
-  where the guest seat is kept, idle end, the high hand minimum).
+- **Fixing both audits (2026-12-09 brief):** groups 1, 2, 4, 5 and 6 are merged (PRs #20, #24, #25, #21, #26).
+  The status of each finding is in the audit reports (`docs/audits/`). Left:
+  - **Group 3, PR #22 (SEC-04, SEC-07):** chip maximums, bigint ledger columns, the `vegas.hosts` hosting allowlist
+    (seeded with every existing account), recoverable saves. Two migrations; CI green; **waiting for the owner's
+    migration review** (never merged without it).
+  - **QA-12, touch targets (owner, 2026-12-10: fix before the pilot):** on short phone screens the action console
+    never scales below its designed size (only the table area shrinks), bet-size presets 44 pt tall, and a WebKit
+    test at 390×664 and 375×600 that fails on any console target under 44 pt. Built on branch `fix/touch-targets`
+    (not pushed); **frames sent to the owner for approval**, then its own PR.
+  - **SEC-13:** an owner dashboard step (`docs/accounts.md` §3 step 2).
 
 ## Blocked
 - Nothing is blocked on code. The owner's dashboard steps (not blocking), in `docs/deploy-checklist.md` §4:
@@ -112,7 +125,9 @@ The owner's working agreement (2026-12-08):
   - the monthly Render billing check.
 
 ## Next step
-0. Groups 2 to 6 of the audit fixes, after the owner's product decisions (see In progress).
+0. The owner reviews PR #22's migrations and the touch-target frames (see In progress); then merge #22 and open the
+   touch-target PR. After the deploy: set `CLIENT_IP_HEADER` on Render if the Blueprint doesn't sync, and check the
+   log lines `[vegas] client address headers:` and `[vegas] WebSocket compression:`.
 1. The owner's dashboard steps, in `docs/deploy-checklist.md` §4:
    - UptimeRobot HTTP(s) monitors (they check with HEAD);
    - Supabase minimum password length 10;

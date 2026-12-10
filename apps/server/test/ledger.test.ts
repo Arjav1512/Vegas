@@ -80,6 +80,8 @@ describe("session ledger", () => {
     expect(await host.intent({ type: "START" })).toMatchObject({ type: "ACK" });
     await allUntil(all, (v) => v.hand?.status === "BETTING", "hand running");
     expect(await cat.intent({ type: "REBUY", amount: 40 })).toMatchObject({ type: "ACK" });
+    // A second rebuy in the same hand counts as a second rebuy, not one merged with the first (QA-10).
+    expect(await cat.intent({ type: "REBUY", amount: 50 })).toMatchObject({ type: "ACK" });
     const benAlias = ben.latest!.you.alias;
     const benLive = ben.latest!.hand!.seats.find((s) => s.seat === 2)!.stack;
     expect(await host.intent({ type: "ADJUST_STACK", alias: benAlias, stack: benLive + 10, reason: "Missed chips" })).toMatchObject({ type: "ACK" });
@@ -91,7 +93,7 @@ describe("session ledger", () => {
     await allUntil(all, (v) => v.handNumber === 2, "second hand");
     await sync(all);
     const after = host.ledger!;
-    expect(row(after, "Cat").rebuys).toEqual({ count: 1, amount: 40 });
+    expect(row(after, "Cat").rebuys).toEqual({ count: 2, amount: 90 });
     expect(row(after, "Ben").adjustments).toBe(10);
     zeroSum(after);
     // Between hands the ledger stacks match the stacks at the table (stacks as of the end of the last hand).

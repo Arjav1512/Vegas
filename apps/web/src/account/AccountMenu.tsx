@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { navigate } from "../lib/router";
 import { useNarrow } from "../lib/useNarrow";
 import { Menu } from "../ui/panels";
-import { Avatar } from "../ui/table";
+import { Avatar, initials } from "../ui/table";
 import { avatarName, signOut } from "./auth";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import "./account.css";
@@ -32,7 +32,7 @@ export function AccountMenu({ email, initialOpen = false }: { email: string; ini
   }, [open]);
   return (
     <span className="t-account" ref={ref}>
-      <button type="button" className="c-btn c-btn--ghost c-btn--default t-account__button" aria-label="Account" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+      <button type="button" className="c-btn c-btn--ghost c-btn--default t-account__button" aria-label={`Account, ${initials(avatarName(email))}`} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
         <span className="c-btn__content">
           <Avatar name={avatarName(email)} size={34} badge={false} />
         </span>

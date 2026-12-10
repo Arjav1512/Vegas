@@ -45,16 +45,17 @@ export async function fakeSupabase(opts: { users?: Record<string, string>; anyUs
   const { publicKey, privateKey } = await generateKeyPair("ES256");
   const other = await generateKeyPair("ES256");
   const jwk: JWK = { ...(await exportJWK(publicKey)), kid: "test-key", alg: "ES256", use: "sig" };
-  const refresh = new Map<string, string>(); // refresh token → email
+  const refresh = new Map<string, { email: string; sid: string }>(); // refresh token → account and session
   const json = (res: ServerResponse, status: number, data: unknown) => {
     res.writeHead(status, { "content-type": "application/json", "access-control-allow-origin": "*" });
     res.end(JSON.stringify(data));
   };
-  const session = async (email: string) => {
+  /** A session; a refresh keeps its session id, as Supabase does, so "sign out other devices" can tell them apart. */
+  const session = async (email: string, sid: string = randomUUID()) => {
     const id = accountIdFor(email);
-    const access = await mint(id, { email });
+    const access = await mint(id, { email, session_id: sid });
     const rt = randomUUID();
-    refresh.set(rt, email);
+    refresh.set(rt, { email, sid });
     const user = { id, aud: "authenticated", role: "authenticated", email, app_metadata: { provider: "email" }, user_metadata: {}, created_at: "2026-12-01T00:00:00Z" };
     return { access_token: access, token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: rt, user };
   };
@@ -75,8 +76,11 @@ export async function fakeSupabase(opts: { users?: Record<string, string>; anyUs
           if (password === undefined || password !== b.password) return json(res, 400, { code: 400, error_code: "invalid_credentials", msg: "Invalid login credentials" });
           return json(res, 200, await session(email));
         }
-        const email = refresh.get(String(b.refresh_token ?? ""));
-        return email ? json(res, 200, await session(email)) : json(res, 400, { code: 400, error_code: "refresh_token_not_found", msg: "Invalid Refresh Token" });
+        const rt = String(b.refresh_token ?? "");
+        const known = refresh.get(rt);
+        if (!known) return json(res, 400, { code: 400, error_code: "refresh_token_not_found", msg: "Invalid Refresh Token" });
+        refresh.delete(rt); // refresh tokens are single use
+        return json(res, 200, await session(known.email, known.sid));
       }
       // Password change (updateUser): Supabase refuses the same password and, by default, anything under 6 characters.
       if (path.pathname === "/auth/v1/user" && req.method === "PUT" && auth) {
@@ -89,7 +93,18 @@ export async function fakeSupabase(opts: { users?: Record<string, string>; anyUs
         users.set(email, next);
         return json(res, 200, (await session(email)).user);
       }
+      // Sign-out revokes refresh tokens like Supabase (QA-16): scope "local" this session, "others" every other session
+      // of the account, "global" all of them. Access tokens stay valid until they expire, as with Supabase.
       if (path.pathname === "/auth/v1/logout") {
+        const claims = await claimsOf(req.headers.authorization);
+        const scope = path.searchParams.get("scope") ?? "global";
+        if (claims) {
+          for (const [rt, s] of refresh) {
+            if (s.email !== claims.email) continue;
+            const mine = s.sid === claims.sid;
+            if (scope === "global" || (scope === "local" && mine) || (scope === "others" && !mine)) refresh.delete(rt);
+          }
+        }
         res.writeHead(204, { "access-control-allow-origin": "*" });
         return res.end();
       }
@@ -97,6 +112,14 @@ export async function fakeSupabase(opts: { users?: Record<string, string>; anyUs
       res.end();
     })();
   });
+  const claimsOf = async (authorization: string | undefined): Promise<{ email: string; sid: string } | null> => {
+    try {
+      const { payload } = await jwtVerify((authorization ?? "").replace(/^Bearer /, ""), publicKey);
+      return typeof payload.email === "string" && typeof payload.session_id === "string" ? { email: payload.email, sid: payload.session_id } : null;
+    } catch {
+      return null;
+    }
+  };
   const emailOf = async (authorization: string | undefined): Promise<string | null> => {
     try {
       const { payload } = await jwtVerify((authorization ?? "").replace(/^Bearer /, ""), publicKey);

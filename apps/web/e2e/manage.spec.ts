@@ -133,14 +133,17 @@ test("chat with unread badge and mute; live log with banner; reactions reach eve
   await ben.page.getByRole("button", { name: "Reactions" }).click();
   await ben.page.getByRole("group", { name: "Reactions" }).getByRole("button", { name: "clapping hands" }).click();
   for (const p of [ana, cat]) await expect(p.page.getByRole("img", { name: "Reaction 👏" })).toBeVisible();
-  await ana.page.waitForTimeout(2100);
+  // The tray is disabled during the 2 s cooldown: wait for it to come back instead of sleeping (QA-15).
   await ana.page.getByRole("button", { name: "Reactions" }).click();
-  await ana.page.getByRole("group", { name: "Reactions" }).getByRole("button", { name: "face with tears of joy" }).click();
+  const joy = ana.page.getByRole("group", { name: "Reactions" }).getByRole("button", { name: "face with tears of joy" });
+  await expect(joy).toBeEnabled();
+  await joy.click();
   await expect(ben.page.getByRole("img", { name: "Reaction 😂" })).toBeVisible();
   await expect(ana.page.getByRole("alert")).toHaveCount(0); // no "too fast" notice
   // Quick phrases (P12, NEW): from the same tray, shown beside the seat.
-  await ben.page.waitForTimeout(2100);
   await ben.page.getByRole("button", { name: "Reactions" }).click();
-  await ben.page.getByRole("group", { name: "Reactions" }).getByRole("button", { name: "Nice hand" }).click();
+  const nice = ben.page.getByRole("group", { name: "Reactions" }).getByRole("button", { name: "Nice hand" });
+  await expect(nice).toBeEnabled();
+  await nice.click();
   for (const p of [ana, cat]) await expect(p.page.getByRole("status", { name: "Reaction: Nice hand" })).toBeVisible();
 });

@@ -58,7 +58,7 @@ test("ledger walkthrough: two accounts and a guest, desktop and phone (P4)", asy
   await expect(maya.page).toHaveURL(/\/t\/tbl_/);
   await requestSeat(maya, 1);
   await expect(maya.page.getByTestId("hero")).toBeVisible();
-  const invite = await maya.page.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find((k) => k.startsWith("vegas.invite."))!));
+  const invite = await maya.page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("vegas.invite."))!));
 
   const ben = await newPlayer(browser, "Ben", PHONE, { baseURL: BASE });
   await ben.page.goto("/");
@@ -278,7 +278,7 @@ test("ledger walkthrough: two accounts and a guest, desktop and phone (P4)", asy
   await shot(ben, "lifetime-ledger");
   await ben.page.getByRole("tab", { name: "Settle up" }).click();
   await expect(ben.page.getByText("Completed · 2")).toBeVisible();
-  await expect(ben.page.getByRole("main")).toContainText(`You pay Sam (guest)Walkthrough`);
-  await expect(ben.page.getByRole("main")).toContainText(`You pay MayaWalkthrough`);
+  await expect(ben.page.getByRole("main")).toContainText(`You pay Sam (guest) Walkthrough`);
+  await expect(ben.page.getByRole("main")).toContainText(`You pay Maya Walkthrough`);
   await shot(ben, "lifetime-settle-up");
 });

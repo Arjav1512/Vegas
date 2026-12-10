@@ -24,7 +24,7 @@ All values are tokens in `tokens.json`. Token paths are given in `code`.
 | `color.linePopover` | `#3a4048` | Popover-on-drawer border, hover border |
 | `color.text1` | `#ededef` | Primary text, numbers |
 | `color.text2` | `#b4b8bf` | Secondary text, labels, inactive tabs |
-| `color.text3` | `#8b9099` | Tertiary text, timestamps, kickers in panels |
+| `color.text3` | `#999ea8` | Tertiary text, timestamps, kickers in panels (was `#8b9099`; QA-09, 2026-12-09: 4.5:1 on every felt) |
 | `color.textSeatStack` | `#c9cdd3` | Stack text on folded/inactive seats |
 | `color.avatarBg` | `#1b1f24` | Avatar fill |
 | `color.avatarText` | `#d4d7dc` | Avatar initials |
@@ -97,7 +97,7 @@ A theme bundles felt, accent and deck. `data-theme` on the root switches every `
 | `theme.*.accentBorder50` | `rgba(94,227,161,0.5)` | `rgba(232,180,92,0.5)` | `rgba(138,180,255,0.5)` | `rgba(237,237,239,0.5)` |
 | `theme.*.focusRing` | `#5ee3a1` | `#e8b45c` | `#8ab4ff` | `#ededef` |
 | `theme.*.cardBack` | `#123b30` | `#5a1a24` | `#13284a` | `#1b1d21` |
-| `theme.*.cardBackBorder` | `#3f8a70` | `#b0606b` | `#4a6fab` | `#6b727c` |
+| `theme.*.cardBackBorder` | `#3f8a70` | `#b0606b` | `#5e84c4` | `#6b727c` |
 | `theme.*.potLabel` | `#9fbfb2` | `#d2a9ae` | `#a8bcdc` | `#a9adb4` |
 | `theme.*.deck` | `two-colour` | `two-colour` | `four-colour` | `four-colour` |
 
@@ -413,12 +413,12 @@ Table moments are planned from each server snapshot (`lib/cuePlan.ts`) and playe
 |---|---|---|---|---|
 | text1 on bg | `#ededef` | `#0a0b0d` | 16.84 | AA |
 | text2 on bg | `#b4b8bf` | `#0a0b0d` | 9.89 | AA |
-| text3 on bg | `#8b9099` | `#0a0b0d` | 6.14 | AA |
+| text3 on bg | `#999ea8` | `#0a0b0d` | 7.32 | AA |
 | text1 on surface2 | `#ededef` | `#15181c` | 15.23 | AA |
 | text2 on surface2 | `#b4b8bf` | `#15181c` | 8.95 | AA |
-| text3 on surface2 | `#8b9099` | `#15181c` | 5.55 | AA |
+| text3 on surface2 | `#999ea8` | `#15181c` | 6.62 | AA |
 | text2 on panel | `#b4b8bf` | `#101215` | 9.42 | AA |
-| text3 on panel | `#8b9099` | `#101215` | 5.85 | AA |
+| text3 on panel | `#999ea8` | `#101215` | 6.98 | AA |
 | suitRed on card | `#c8233a` | `#eeece6` | 4.73 | AA |
 | suitBlack on card | `#15171a` | `#eeece6` | 15.2 | AA |
 | suitDiamond4 on card | `#1f5fd1` | `#eeece6` | 4.92 | AA |
@@ -444,7 +444,7 @@ Table moments are planned from each server snapshot (`lib/cuePlan.ts`) and playe
 | accent on bg (ink) | `#8ab4ff` | `#0a0b0d` | 9.43 | AA |
 | potLabel on felt (ink) | `#a8bcdc` | `#122544` | 7.93 | AA |
 | text1 on felt (ink) | `#ededef` | `#122544` | 13.07 | AA |
-| cardBackBorder vs felt (ink, non-text 3:1) | `#4a6fab` | `#122544` | 3.02 | 3:1 non-text |
+| cardBackBorder vs felt (ink, non-text 3:1) | `#5e84c4` | `#122544` | 4.06 | 3:1 non-text |
 | onAccent on accent (carbon) | `#0a0b0d` | `#ededef` | 16.84 | AA |
 | accent on bg (carbon) | `#ededef` | `#0a0b0d` | 16.84 | AA |
 | potLabel on felt (carbon) | `#a9adb4` | `#17181c` | 7.88 | AA |

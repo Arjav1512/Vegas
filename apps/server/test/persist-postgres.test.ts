@@ -14,7 +14,7 @@ import { LeaseLostError, PgLease } from "../src/persist/lease";
 import { PostgresStore } from "../src/persist/postgres";
 import { PaymentRejectedError } from "../src/persist/store";
 import { startDurable } from "../src/persist/writer";
-import { actorReady, allUntil, createTable, joinTable, sit, startServer, sync, TestClient } from "./helpers";
+import { actorReady, allUntil, createTable, joinTable, sit, startServer, sync, TestClient, waitFor } from "./helpers";
 
 const URL_ = process.env.TEST_DATABASE_URL;
 const MIGRATIONS = join(__dirname, "../../../supabase/migrations");
@@ -493,8 +493,7 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     expect(Date.now() - t0).toBeGreaterThanOrEqual(1000);
     let lost = false;
     a.start({ onTakeover: () => {}, onLost: () => (lost = true) });
-    await new Promise((r) => setTimeout(r, 300));
-    expect(lost).toBe(true);
+    await waitFor(() => lost, "the old holder to find out", 3000); // a condition, not a 300 ms sleep (QA-15)
     await b.release();
   });
 
@@ -506,7 +505,8 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     const laptop = new PgLease(server, { timings: FAST });
     let acquired = false;
     void laptop.acquire(Promise.resolve(), false).then(() => (acquired = true), () => {});
-    await new Promise((r) => setTimeout(r, 500));
+    // Something must NOT happen, so this one needs a window: ten of the laptop's lease polls (QA-15).
+    await new Promise((r) => setTimeout(r, 10 * FAST.pollMs));
     expect(tookOver).toBe(false);
     expect(acquired).toBe(false);
     const [row] = await admin<{ takeover_by: string | null }[]>`select takeover_by from vegas.server_lease`;

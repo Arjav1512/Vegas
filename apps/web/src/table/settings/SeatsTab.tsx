@@ -88,8 +88,8 @@ export function SeatsTab({ view, send, game }: { view: TableView; send: Send; ga
         ))}
 
       <SectionHeader>Chat and log</SectionHeader>
-      {/* SPEC-GAP: the design's "Everyone / Seated" does not match the table's rule (watchers never chat): the choice is
-          everyone seated, or the host and co-hosts only; chat itself has its own switch. */}
+      {/* SPEC-GAP: the design's "Everyone / Seated", plus "Hosts only" (RQ-60). Spectators chat only under "Everyone"
+          (owner, 2026-12-09; SEC-06); chat itself has its own switch. */}
       <Row
         label="Who can chat"
         control={
@@ -98,12 +98,13 @@ export function SeatsTab({ view, send, game }: { view: TableView; send: Send; ga
             size="compact"
             inline
             disabled={ro || !c.chatEnabled}
-            value={c.guestChat ? "all" : "hosts"}
+            value={!c.guestChat ? "hosts" : c.spectatorChat ? "all" : "seated"}
             options={[
               { value: "all", label: "Everyone" },
+              { value: "seated", label: "Seated" },
               { value: "hosts", label: "Hosts only" },
             ]}
-            onChange={(v) => setNow({ guestChat: v === "all" })}
+            onChange={(v) => setNow({ guestChat: v !== "hosts", spectatorChat: v === "all" })}
           />
         }
       />

@@ -24,7 +24,7 @@ test("menu: click or keyboard, Escape closes; items as designed", async ({ brows
 
 // Phones show the header (table name, Menu) at a live table; a toast takes its slot only while it shows (E3). Until
 // 2026-12-09 an empty toast slot replaced the header on every phone table, so there was no Menu at all.
-test("menu on a phone: the header is there, a toast borrows its slot and gives it back", async ({ browser }) => {
+test("menu on a phone: the header is there, a toast borrows its slot and gives it back", { tag: "@webkit" }, async ({ browser }) => {
   const ana = await newPlayer(browser, "Ana", { width: 390, height: 844 });
   await createTable(ana);
   const header = ana.page.getByTestId("table-header");

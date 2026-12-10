@@ -139,6 +139,8 @@ export interface SeatProps {
   readonly onClick?: (() => void) | undefined;
   /** Seat request open for this seat: accent ring 64 + 6px tint halo (seat-request.md). */
   readonly selected?: boolean | undefined;
+  /** The player's connection dropped (QA-03). */
+  readonly offline?: boolean | undefined;
   readonly className?: string | undefined;
   readonly style?: CSSProperties | undefined;
 }
@@ -152,6 +154,7 @@ function seatLabel(p: SeatProps): string {
   else if (p.state === "pending") parts.push("requested");
   else if (p.state === "showdown") parts.push(p.result === "win" ? "winner" : p.result === "lose" ? "lost" : "shown");
   else if (p.state === "in") parts.push("in hand");
+  if (p.offline && p.state !== "pending") parts.push("disconnected");
   if (p.dealer) parts.push("dealer");
   return parts.join(", ");
 }
@@ -159,7 +162,9 @@ function seatLabel(p: SeatProps): string {
 export function Seat(props: SeatProps) {
   const { state, name = "", stack, stackNode, seatNumber, backs, secondsLeft = 0, totalSeconds = 30, paused, dealer, cards, result, used, pill, reaction, onClick, selected, className, style } = props;
   const label = seatLabel(props);
-  const avatarVariant: AvatarVariant = state === "acting" ? (paused ? "in" : "acting") : state === "in" ? "in" : state === "away" ? "away" : state === "pending" ? "pending" : state === "empty" ? "empty" : state === "wait" ? "wait" : "plain";
+  // SPEC-GAP: no "disconnected" seat state; a dropped player who isn't acting shows the away avatar unchanged (QA-03).
+  const offline = props.offline && (state === "in" || state === "wait");
+  const avatarVariant: AvatarVariant = offline ? "away" : state === "acting" ? (paused ? "in" : "acting") : state === "in" ? "in" : state === "away" ? "away" : state === "pending" ? "pending" : state === "empty" ? "empty" : state === "wait" ? "wait" : "plain";
   const body = (
     <>
       <span className="c-seat__avatar">
@@ -186,7 +191,7 @@ export function Seat(props: SeatProps) {
       </span>
       {state === "empty" ? (
         <>
-          <span className="c-seat__name">Seat {seatNumber}</span>
+          <span className="c-seat__name">Seat {seatNumber}</span>{" "}
           <span className="c-seat__note">Open</span>
         </>
       ) : (
@@ -255,7 +260,9 @@ export function SeatPlate(props: SeatPlateProps) {
   const { state, name = "", stack, stackNode, seatNumber, backs, secondsLeft = 0, paused, dealer, cards, result, used, pill, reaction, selected, onClick, className, style } = props;
   const label = seatLabel(props);
   // S3: the requested plate is dashed in the accent; its avatar stays plain.
-  const avatarVariant: AvatarVariant = state === "acting" || state === "in" ? "in" : state === "away" ? "away" : "plain";
+  // SPEC-GAP: no "disconnected" plate state; a dropped player who isn't acting shows the away avatar unchanged (QA-03).
+  const offline = props.offline && (state === "in" || state === "wait");
+  const avatarVariant: AvatarVariant = offline ? "away" : state === "acting" || state === "in" ? "in" : state === "away" ? "away" : "plain";
   const cls = cx("c-plate", `c-plate--${state}`, result && `is-${result}`, selected && "is-selected", className);
   const inner = (
     <>

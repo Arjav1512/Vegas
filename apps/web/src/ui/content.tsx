@@ -168,14 +168,17 @@ export function SettleRow({ from, to, amount, sub, status = "outstanding", onRec
       <span className="c-settle__line">
         <strong>{from}</strong> <span className="c-settle__pays">{from === "You" ? "pay" : "pays"}</span> <strong>{to}</strong>
       </span>
-      {/* SPEC-GAP (approved P4): the second line uses Row's sub style. */}
+      {/* SPEC-GAP (approved P4): the second line uses Row's sub style. The space keeps the lines apart in the text
+          (both are blocks, so it isn't drawn): "Raj Friday", not "RajFriday" (label in name, WCAG 2.5.3). */}
+      {sub && " "}
       {sub && <span className="c-settle__sub">{sub}</span>}
     </>
   );
   return (
     <li className={cx("c-settle", status === "paid" && "is-paid", sub && "has-sub")}>
       {onOpen ? (
-        <button type="button" className="c-settle__who c-settle__open" onClick={onOpen} aria-label={`Payments: ${from} ${from === "You" ? "pay" : "pays"} ${to}, ${amount} chips`}>
+        // The name holds all the visible text, the second line included (label in name, WCAG 2.5.3).
+        <button type="button" className="c-settle__who c-settle__open" onClick={onOpen} aria-label={`Payments: ${from} ${from === "You" ? "pay" : "pays"} ${to}${sub ? ` ${sub}` : ""}, ${amount} chips`}>
           {who}
         </button>
       ) : (

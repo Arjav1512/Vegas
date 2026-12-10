@@ -5,7 +5,7 @@ import type { ParticipantView, TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState } from "react";
 import type { Frame } from "../../game/seating";
 import { actionsFor, displayName, rosterOrder } from "../../game/players";
-import { Button, IconButton, SectionHeader, Tag } from "../../ui/controls";
+import { Button, IconButton, Row, SectionHeader, Switch, Tag } from "../../ui/controls";
 import { Dialog, Drawer, Menu, Sheet, type MenuItem } from "../../ui/panels";
 import { Avatar } from "../../ui/table";
 import type { useTableSocket } from "../useTableSocket";
@@ -17,6 +17,9 @@ export function PlayersPanel({ view, send, frame, onClose, initialMenu }: { view
   const [menu, setMenu] = useState<string | null>(initialMenu ?? null);
   const [editing, setEditing] = useState<ParticipantView | null>(null);
   const [removing, setRemoving] = useState<ParticipantView | null>(null);
+  const [handing, setHanding] = useState<ParticipantView | null>(null);
+  // SEC-05 (owner, 2026-12-09): removing also replaces the invite link by default, so a guest can't walk back in.
+  const [newLink, setNewLink] = useState(true);
   const seated = rosterOrder(view);
   const unseated = view.players.filter((p) => p.seat === null && p.alias !== view.you.alias && p.nickname);
   const waiting = view.requests.length + view.chipRequests.length;
@@ -65,6 +68,8 @@ export function PlayersPanel({ view, send, frame, onClose, initialMenu }: { view
           const items: MenuItem[] = [
             ...(can.editStack ? [{ id: "stack", label: "Edit stack", icon: "edit" as const, onSelect: () => setEditing(p) }] : []),
             ...(can.cohost ? [{ id: "cohost", label: p.isCohost ? "Remove co-host" : "Make co-host", icon: "crown" as const, onSelect: () => void send({ type: "SET_COHOST", alias: p.alias, on: !p.isCohost }) }] : []),
+            // SPEC-GAP: "Make host" isn't drawn; a row-menu item like "Make co-host" (QA-06).
+            ...(can.makeHost ? [{ id: "host", label: "Make host", icon: "crown" as const, onSelect: () => setHanding(p) }] : []),
             ...(can.markAway ? [{ id: "away", label: "Mark away", icon: "clock" as const, onSelect: () => void send({ type: "MARK_AWAY", alias: p.alias }) }] : []),
             ...(can.mute ? [{ id: "mute", label: p.muted ? "Unmute in chat" : "Mute in chat", icon: "mute" as const, onSelect: () => void send({ type: "MUTE", alias: p.alias, on: !p.muted }) }] : []),
             ...(can.remove ? [{ id: "remove", label: "Remove from table", icon: "trash" as const, danger: true, divider: true, onSelect: () => setRemoving(p) }] : []),
@@ -77,6 +82,8 @@ export function PlayersPanel({ view, send, frame, onClose, initialMenu }: { view
                 {p.isHost && <Tag variant="accent">Host</Tag>}
                 {p.isCohost && <Tag variant="accent">Co-host</Tag>}
                 {p.status === "AWAY" && <Tag variant="warning">Away</Tag>}
+                {/* SPEC-GAP: no "disconnected" tag; the warning tag unchanged (QA-03). */}
+                {!you && !p.connected && <Tag variant="warning">Disconnected</Tag>}
                 {p.muted && <Tag>Muted</Tag>}
               </span>
               <span className="t-roster__stack num">{p.stack}</span>
@@ -97,6 +104,7 @@ export function PlayersPanel({ view, send, frame, onClose, initialMenu }: { view
             {unseated.map((p) => {
               const can = actionsFor(view, p);
               const items: MenuItem[] = [
+                ...(can.makeHost ? [{ id: "host", label: "Make host", icon: "crown" as const, onSelect: () => setHanding(p) }] : []),
                 ...(can.mute ? [{ id: "mute", label: p.muted ? "Unmute in chat" : "Mute in chat", icon: "mute" as const, onSelect: () => void send({ type: "MUTE", alias: p.alias, on: !p.muted }) }] : []),
                 ...(can.remove ? [{ id: "remove", label: "Remove from table", icon: "trash" as const, danger: true, divider: true, onSelect: () => setRemoving(p) }] : []),
               ];
@@ -129,6 +137,31 @@ export function PlayersPanel({ view, send, frame, onClose, initialMenu }: { view
         </Drawer>
       )}
       {editing && <StackEditor view={view} player={editing} send={send} frame={frame} onClose={() => setEditing(null)} />}
+      {handing && (
+        // SPEC-GAP: the confirmation uses the alert dialog of "Remove", unchanged, with a primary action (QA-06).
+        <Dialog
+          title={`Make ${displayName(handing)} the host?`}
+          variant="alert"
+          width={400}
+          onClose={() => setHanding(null)}
+          footer={
+            <>
+              <Button onClick={() => setHanding(null)}>Cancel</Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  void send({ type: "TRANSFER_HOST", alias: handing.alias });
+                  setHanding(null);
+                }}
+              >
+                Make host
+              </Button>
+            </>
+          }
+        >
+          <p className="t-dialog__text">{displayName(handing)} gets every host control. You stay at the table as a player, and they can hand it back.</p>
+        </Dialog>
+      )}
       {removing && (
         <Dialog
           title={`Remove ${displayName(removing)}?`}
@@ -141,8 +174,11 @@ export function PlayersPanel({ view, send, frame, onClose, initialMenu }: { view
               <Button
                 variant="danger"
                 onClick={() => {
-                  void send({ type: "REMOVE_PLAYER", alias: removing.alias });
+                  void send({ type: "REMOVE_PLAYER", alias: removing.alias }).then((r) => {
+                    if (r.type === "ACK" && newLink) void send({ type: "NEW_INVITE" });
+                  });
                   setRemoving(null);
+                  setNewLink(true);
                 }}
               >
                 Remove
@@ -150,7 +186,9 @@ export function PlayersPanel({ view, send, frame, onClose, initialMenu }: { view
             </>
           }
         >
-          <p className="t-dialog__text">{removing.seat !== null ? "They are cashed out when the current hand ends and" : "They"} can't come back from this list. They could use the invite link again.</p>
+          <p className="t-dialog__text">{removing.seat !== null ? "They are cashed out when the current hand ends and" : "They"} can't come back to this table.</p>
+          {/* SPEC-GAP: the alert dialog has no option row; the settings Row with a Switch, unchanged (SEC-05). */}
+          <Row label="Also replace the invite link" sub="The old link stops working. Share the new one from the menu." control={<Switch label="Also replace the invite link" checked={newLink} onChange={setNewLink} />} />
         </Dialog>
       )}
     </>

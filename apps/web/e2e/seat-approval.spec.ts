@@ -5,7 +5,7 @@ import { closePlayers, createTable, joinAndSit, newPlayer, requestSeat } from ".
 
 test.afterEach(closePlayers);
 
-test("\"Don't ask again\" approves this request and turns on auto-approve for the next", async ({ browser }) => {
+test("\"Don't ask again\" approves this request and turns on auto-approve for the next", { tag: "@webkit" }, async ({ browser }) => {
   const ana = await newPlayer(browser, "Ana");
   const ben = await newPlayer(browser, "Ben");
   const cat = await newPlayer(browser, "Cat");

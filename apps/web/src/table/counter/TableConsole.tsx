@@ -330,6 +330,7 @@ function statusFor(view: TableView, now: number, phone: boolean) {
     };
   }
   const actor = nameOf(view, view.turn?.seat);
+  const actorOffline = view.seats.find((x) => x.seat === view.turn?.seat)?.player?.connected === false;
   const pot = potModel(view);
   const words = [facingLine(view), orderLine(view)].filter(Boolean).join(" ");
   const line = (
@@ -344,7 +345,8 @@ function statusFor(view: TableView, now: number, phone: boolean) {
   );
   return {
     kicker: phone ? undefined : "Waiting",
-    title: actor ? `${actor} is deciding` : "Waiting",
+    // QA-03: say why the clock is running down when the actor's connection dropped.
+    title: actor ? (actorOffline ? `Waiting for ${actor} (disconnected)` : `${actor} is deciding`) : "Waiting",
     time: clock ? mmss(clock.seconds) : undefined,
     progress: clock ? clock.seconds / clock.total : undefined,
     line: words || (!phone && pot) ? line : undefined,
@@ -952,7 +954,7 @@ function DiscardConsole(p: StateProps) {
   );
   // SPEC-GAP: after you discard and others are still choosing is not drawn: the button is replaced by the status.
   const button = pending ? (
-    <ActionButton tone="strong" phone={phone} label={<span className="t-discard__label">{label}</span>} hint="D" onClick={discard} disabled={!picked} ariaLabel={picked ? `Discard ${cardLabel(picked)}` : "Discard"} className="t-discard__go" />
+    <ActionButton tone="strong" phone={phone} label={<span className="t-discard__label">{label}</span>} hint="D" onClick={discard} disabled={!picked} ariaLabel={picked ? `Discard ${picked[0]}, ${cardLabel(picked).toLowerCase()}` : "Discard"} className="t-discard__go" />
   ) : null;
   const title = pending ? "Discard one card" : "Waiting for the others to discard";
   if (phone) {
