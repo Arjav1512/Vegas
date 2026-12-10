@@ -108,8 +108,8 @@ The owner's working agreement (2026-12-08):
   - **QA-12, touch targets (owner, 2026-12-10: fix before the pilot):** every console target stays at least 44 pt
     on short and narrow phones. Round 1 frames 1, 2, 4, 5, 6 approved; frame 3 (375×600) redone under the owner's
     rule (the console compresses its spacing and hero cards before the table shrinks; narrow phones reflow), plus
-    the 360 px case and flights to your cards on short screens. Branch `fix/touch-targets`; **round 2 frames sent
-    to the owner**; merged after approval.
+    the 360 px case and flights to your cards on short screens. **PR #28**, CI green; **round 2 frames sent to
+    the owner**; merged after approval.
   - **SEC-13:** an owner dashboard step (`docs/accounts.md` §3 step 2).
 
 ## Blocked
