@@ -71,6 +71,9 @@
 
 ### 3.3 Spectators
 Not in v1 `[C]` RQ-14. A connected user without a seat receives `viewFor(state, NONE)`: public information only.
+Spectators (a waiting seat request included) can't chat unless the host chooses "Who can chat: Everyone" (owner,
+2026-12-09; SEC-06). What a spectator sends never reaches the append-only log: a seat request is logged only when the
+host answers it (SEC-02).
 
 ### 3.4 WebSocket compression `[C]` (owner, 2026-12-09)
 - The game server compresses WebSocket messages with permessage-deflate (RFC 7692), **without context takeover in
@@ -232,11 +235,14 @@ The seedable test RNG MUST NOT be reachable in a production build or configurati
 
 - ≥ 128 bits from the CSPRNG, URL-safe encoding.
 - Store `tokenHash` only; never plaintext in the database, logs or traces.
-- Default TTL 24 h; the host can revoke any time.
+- Default TTL 24 h. The host or a co-host can replace the link at any time ("New invite link"): every older link of
+  the table stops working at once (SEC-05).
 - Acceptance rate-limited (10/min/IP; table creation 20/min/IP). Only the end-to-end test server raises these, through the explicit `VEGAS_E2E_RATE_LIMIT` environment variable that Playwright sets (many browser contexts share one address); production never sets it.
 - The preview endpoint reveals only the table name, host display name, variant, stakes, free seats and whether guests are allowed.
 - Responses: invalid `404 INVITE_INVALID`, expired `410 INVITE_EXPIRED`, revoked `410 INVITE_REVOKED`, ended `409 SESSION_ENDED`, guests not allowed `403 GUESTS_NOT_ALLOWED`.
-- Removing a player revokes any invite they created (co-hosts) and their seat; existing tokens they hold stop working for them. `[A]`
+- Removing a player bans them from the table (owner, 2026-12-09; SEC-05): their seat token stops working, and their
+  account, if any, is refused at the invite. A guest could still come back from another browser through the same
+  link, so the remove dialog also replaces the invite link (on by default).
 
 ---
 
@@ -268,11 +274,20 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
 ### 8.1 Validation and limits
 - Validate every REST body and WebSocket frame against a schema; reject unknown fields. `[C]`
 - Maximum frame size and message rate per connection; exceeding them → `RATE_LIMITED`, then disconnect.
+- Abuse limits (SEC-02, SEC-09; security audit 2026-12-09): 20 messages a second per participant across all their
+  connections; at most 3 connections per participant, 20 open WebSockets per client address and 40 participants per
+  table; 10 seconds between seat requests after a cancel or a refusal (this also limits how fast a nickname next to
+  the host's cards can change, SEC-08); health checks 120 a minute per address; a connection with more than 1 MiB
+  unsent is dropped.
+- Names (SEC-06): NFKC, invisible and bidirectional characters removed, no mixing of Latin with Cyrillic or Greek, and
+  a name that looks like one already at the table (case, accents, look-alike letters folded) is refused.
 - Every mutating client message carries an `intentId`; the server de-duplicates it (same `intentId` → same `ACK`).
 - Every state-bearing server frame carries `seq`; a gap makes the client send `RESUME`.
 - All amounts are integers; reject negatives, non-integers and overflow.
-- Rate limits per user, per guest token and per IP on every entry point. `[C]` Behind Render's proxy the IP is the
-  rightmost `X-Forwarded-For` entry (`TRUST_PROXY=1`): what the client wrote further left is ignored.
+- Rate limits per user, per guest token and per IP on every entry point. `[C]` Behind Render's edge (Cloudflare) the
+  client's address comes from `CF-Connecting-IP` (`CLIENT_IP_HEADER`), which Cloudflare sets and overwrites; without
+  it, the rightmost `X-Forwarded-For` entry (`TRUST_PROXY=1`). The server logs once which address headers arrive
+  (names only).
 
 ### 8.2 Data protection
 

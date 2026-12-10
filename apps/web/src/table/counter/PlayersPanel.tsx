@@ -5,7 +5,7 @@ import type { ParticipantView, TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState } from "react";
 import type { Frame } from "../../game/seating";
 import { actionsFor, displayName, rosterOrder } from "../../game/players";
-import { Button, IconButton, SectionHeader, Tag } from "../../ui/controls";
+import { Button, IconButton, Row, SectionHeader, Switch, Tag } from "../../ui/controls";
 import { Dialog, Drawer, Menu, Sheet, type MenuItem } from "../../ui/panels";
 import { Avatar } from "../../ui/table";
 import type { useTableSocket } from "../useTableSocket";
@@ -17,6 +17,8 @@ export function PlayersPanel({ view, send, frame, onClose, initialMenu }: { view
   const [menu, setMenu] = useState<string | null>(initialMenu ?? null);
   const [editing, setEditing] = useState<ParticipantView | null>(null);
   const [removing, setRemoving] = useState<ParticipantView | null>(null);
+  // SEC-05 (owner, 2026-12-09): removing also replaces the invite link by default, so a guest can't walk back in.
+  const [newLink, setNewLink] = useState(true);
   const seated = rosterOrder(view);
   const unseated = view.players.filter((p) => p.seat === null && p.alias !== view.you.alias && p.nickname);
   const waiting = view.requests.length + view.chipRequests.length;
@@ -141,8 +143,11 @@ export function PlayersPanel({ view, send, frame, onClose, initialMenu }: { view
               <Button
                 variant="danger"
                 onClick={() => {
-                  void send({ type: "REMOVE_PLAYER", alias: removing.alias });
+                  void send({ type: "REMOVE_PLAYER", alias: removing.alias }).then((r) => {
+                    if (r.type === "ACK" && newLink) void send({ type: "NEW_INVITE" });
+                  });
                   setRemoving(null);
+                  setNewLink(true);
                 }}
               >
                 Remove
@@ -150,7 +155,9 @@ export function PlayersPanel({ view, send, frame, onClose, initialMenu }: { view
             </>
           }
         >
-          <p className="t-dialog__text">{removing.seat !== null ? "They are cashed out when the current hand ends and" : "They"} can't come back from this list. They could use the invite link again.</p>
+          <p className="t-dialog__text">{removing.seat !== null ? "They are cashed out when the current hand ends and" : "They"} can't come back to this table.</p>
+          {/* SPEC-GAP: the alert dialog has no option row; the settings Row with a Switch, unchanged (SEC-05). */}
+          <Row label="Also replace the invite link" sub="The old link stops working. Share the new one from the menu." control={<Switch label="Also replace the invite link" checked={newLink} onChange={setNewLink} />} />
         </Dialog>
       )}
     </>

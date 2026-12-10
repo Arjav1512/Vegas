@@ -85,6 +85,11 @@ The owner's working agreement (2026-12-08):
   negotiate WebSocket compression, so the budget is about 750 player-hours a month (`docs/deploy-checklist.md` §3).
   The server logs once per start whether the offer reached it. A workaround needs the owner's decision.
 
+- **Audit fixes, group 2 (PR #24, waiting for the owner's approval of its frames):** SEC-02, SEC-05, SEC-06, SEC-08,
+  SEC-09 and SEC-11: abuse limits, names, spectator chat (seated only unless the host allows it), "New invite link",
+  removal as a ban that also replaces the link. Production must get `CLIENT_IP_HEADER=cf-connecting-ip` (in
+  `render.yaml`); check the log line `[vegas] client address headers: …` after the deploy.
+
 ## In progress
 - **Fixing both audits (2026-12-09 brief), six groups, one PR each:**
   1. card secrecy and payouts (PR #20);
