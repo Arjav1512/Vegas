@@ -50,6 +50,15 @@ export async function waitFor(cond: () => boolean, label: string, timeoutMs = 30
   }
 }
 
+/**
+ * Waits until the server has handled a client's close: that participant has no connection left. Waiting for "any new
+ * snapshot" instead can be satisfied by one still in flight, and a clock advanced before the close is handled leaves
+ * the timers the close arms (the "disconnected" grace, the host hand-over) in the future.
+ */
+export async function closeHandled(srv: TestServer, tableId: string, alias: string): Promise<void> {
+  await waitFor(() => srv.app.registry.table(tableId)?.participants.get(alias)?.sockets.size === 0, `${alias}'s close handled`);
+}
+
 export interface TestServer {
   app: App;
   time: ManualTime;

@@ -17,13 +17,15 @@ if (!loaded.ok) {
 }
 const config = loaded.config;
 
-const limits = config.e2eRateLimit ? { createPerMinute: config.e2eRateLimit, joinPerMinute: config.e2eRateLimit } : {};
+// End-to-end runs: many browsers on one address, so the per-address limits are lifted with the rest.
+const limits = config.e2eRateLimit ? { createPerMinute: config.e2eRateLimit, joinPerMinute: config.e2eRateLimit, socketsPerIp: config.e2eRateLimit } : {};
 const common = {
   rng: cryptoRng(),
   logger: (line: string) => console.log(line),
   limits,
   allowedOrigins: config.allowedOrigins,
   trustProxy: config.trustProxy,
+  clientIpHeader: config.clientIpHeader,
   // Accounts (RQ-82, RQ-83): tokens are checked against the Supabase project's public signing keys.
   verifier: config.supabaseUrl ? supabaseVerifier(config.supabaseUrl) : null,
   ...(config.e2eBetweenHandsSec ? { betweenHandsSec: config.e2eBetweenHandsSec } : {}),

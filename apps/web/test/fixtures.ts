@@ -15,6 +15,7 @@ export const CONFIG: TableView["config"] = {
   showHandStrength: true,
   chatEnabled: true,
   guestChat: true,
+  spectatorChat: false,
   liveLog: false,
   allowRebuys: true,
   approveAddedChips: false,

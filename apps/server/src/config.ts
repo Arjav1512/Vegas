@@ -19,6 +19,8 @@ export interface Config {
   readonly allowedOrigins: readonly string[] | null;
   /** Proxies in front of the server whose X-Forwarded-For entries are trusted (Render: 1). 0 = use the socket. */
   readonly trustProxy: number;
+  /** A header the proxy in front sets to the client's address (Render's Cloudflare edge: cf-connecting-ip). */
+  readonly clientIpHeader: string | null;
   /**
    * The Supabase project URL (public). When set, accounts are on: access tokens are verified against the project's
    * signing keys, and only signed-in accounts can create tables (RQ-83). Unset (local development): guests host.
@@ -55,6 +57,8 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
   const webPort = int("WEB_PORT", 5173, 1, 65535);
   const host = value("HOST") ?? "0.0.0.0";
   const trustProxy = int("TRUST_PROXY", 0, 0, 5);
+  const clientIpHeader = value("CLIENT_IP_HEADER")?.toLowerCase() ?? null;
+  if (clientIpHeader !== null && !/^[a-z0-9-]{1,40}$/.test(clientIpHeader)) errors.push("CLIENT_IP_HEADER must be a header name, for example cf-connecting-ip");
 
   let databaseUrl: string | null = null;
   let eventKey: Buffer | null = null;
@@ -129,5 +133,5 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
   const e2eBetweenHandsSec = e2e("VEGAS_E2E_BETWEEN_HANDS_SEC", 60);
 
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, config: { production, port, host, webPort, databaseUrl, eventKey, allowedOrigins, trustProxy, supabaseUrl, e2eRateLimit, e2eBetweenHandsSec } };
+  return { ok: true, config: { production, port, host, webPort, databaseUrl, eventKey, allowedOrigins, trustProxy, clientIpHeader, supabaseUrl, e2eRateLimit, e2eBetweenHandsSec } };
 }

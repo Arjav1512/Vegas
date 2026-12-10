@@ -37,6 +37,10 @@ services:
       # Render's proxy appends the client's address to X-Forwarded-For (per-IP limits use it).
       - key: TRUST_PROXY
         value: "1"
+      # Render's edge is Cloudflare, which sets the client's address here and overwrites any value a client sends.
+      # The server logs once which headers arrive (names only), to confirm it (SEC-02).
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
       # Secrets and per-deployment values, entered in the Render dashboard (docs/deployment.md):
       - key: DATABASE_URL # Supabase session pooler, as vegas_server
         sync: false

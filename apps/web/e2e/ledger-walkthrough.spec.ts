@@ -58,7 +58,7 @@ test("ledger walkthrough: two accounts and a guest, desktop and phone (P4)", asy
   await expect(maya.page).toHaveURL(/\/t\/tbl_/);
   await requestSeat(maya, 1);
   await expect(maya.page.getByTestId("hero")).toBeVisible();
-  const invite = await maya.page.evaluate(() => sessionStorage.getItem(Object.keys(sessionStorage).find((k) => k.startsWith("vegas.invite."))!));
+  const invite = await maya.page.evaluate(() => localStorage.getItem(Object.keys(localStorage).find((k) => k.startsWith("vegas.invite."))!));
 
   const ben = await newPlayer(browser, "Ben", PHONE, { baseURL: BASE });
   await ben.page.goto("/");
