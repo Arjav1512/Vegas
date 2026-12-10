@@ -87,7 +87,7 @@ or "Open" with the group of the fix plan it belongs to (groups 1 to 6, owner's b
 | SEC-06 | Medium | Fixed in PR #24: names normalized, look-alikes refused; spectators can't chat unless the host allows it |
 | SEC-07 | Medium | Fixed in PR #22: `vegas.hosts` allowlist (migration), checked when a table is created |
 | SEC-08 | Low | Fixed in PR #24: the 10 s seat-request cooldown limits how fast that nickname can change |
-| SEC-09 | Low | Fixed in PR #24: 20 sockets per address (from Cloudflare's client-address header), health checks limited |
+| SEC-09 | Low | Fixed in PR #24: a cap on sockets per address (from Cloudflare's client-address header), health checks limited; the cap is 40 since 2026-12-10 (owner: a home game on one Wi-Fi shares an address) |
 | SEC-10 | Low | Deleted users handled in PR #22; docs corrected in PR #26 |
 | SEC-11 | Low | Fixed in PR #24: an error in one message closes that connection, logged by code |
 | SEC-12 | Low | Fixed in PR #26: a session nobody is connected to for 2 hours ends, results saved |

@@ -41,7 +41,12 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
   const [panel, setPanel] = useState<Panel | null>(null);
   const fit = useStage((panel === "chat" || panel === "log") && window.innerWidth >= 1656);
   const anchor = view ? anchorSeat(view) : 1;
-  const positions = useMemo(() => (view ? stagePercentPositions(fit.frame, view.config.maxSeats, anchor) : new Map<number, Point>()), [view?.config.maxSeats, anchor, fit.frame]);
+  // QA-12: on a short phone your cards are in the console layer, apart from the table; flights to you go there.
+  const hero = fit.split?.hero;
+  const positions = useMemo(
+    () => (view ? stagePercentPositions(fit.frame, view.config.maxSeats, anchor, hero) : new Map<number, Point>()),
+    [view?.config.maxSeats, anchor, fit.frame, hero?.x, hero?.y],
+  );
   const { plan, planKey } = usePlan(view, positions, prefs.animation === "off" ? 0 : motionSpeed(), fit.frame === "phone" ? "portrait" : "landscape");
   const motionPlan = useMemo(() => (plan ? { plan, key: planKey } : null), [plan, planKey]);
   const [sitSeat, setSitSeat] = useState<number | null>(null);

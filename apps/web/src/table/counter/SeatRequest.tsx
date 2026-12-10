@@ -63,7 +63,7 @@ export function SeatRequest({ view, seat, frame, onClose, send }: { view: TableV
     return (
       <div className="t-sheet-layer">
         <div className="c-scrim c-scrim--medium" onClick={onClose} aria-hidden="true" />
-        <div className="t-sheet-at" style={{ top: 396 }}>
+        <div className="t-sheet-at" style={{ height: 448 /* 396 to the bottom at full size */ }}>
           <SeatRequestFrame phone seat={seat} note={note} onClose={onClose} onRequest={() => void submit()} busy={busy} canRequest={valid}>
             {fields}
           </SeatRequestFrame>

@@ -21,6 +21,7 @@ import { REACTION_CHARS, ReactionTray } from "../ui/content";
 import { PlayersPanel } from "../table/counter/PlayersPanel";
 import { StackEditor } from "../table/counter/EditStack";
 import { frameSize, type Frame } from "../game/seating";
+import { fitStage } from "../table/counter/useStage";
 import { LEDGER_NOW, NOW, SCREENS, lifetimeFixture, sessionEndedFixture, sessionEndedGuestFixture } from "./fixtures";
 import { LifetimeLedger } from "../ledger/LifetimeLedger";
 import { ChangePasswordDialog } from "../account/ChangePasswordDialog";
@@ -38,7 +39,10 @@ const keyboard = Number(new URLSearchParams(location.search).get("keyboard")) ||
 /** E7 fixtures: 23 minutes after the session ended, inside the 30-day results window. */
 const ENDED_NOW = Date.parse("2026-12-04T23:10:00.000Z");
 const NO_ACTIONS: SettleActions = { record: () => Promise.resolve(null), reverse: () => Promise.resolve(null) };
-const frame: Frame = new URLSearchParams(location.search).get("frame") === "phone" ? "phone" : "desktop";
+// ?fit: fit the stage to the real window as the table does (touch-target checks on short phones, QA-12); otherwise
+// the reference frame at scale 1.
+const realFit = new URLSearchParams(location.search).has("fit") ? fitStage(innerWidth, innerHeight, false) : null;
+const frame: Frame = realFit ? realFit.frame : new URLSearchParams(location.search).get("frame") === "phone" ? "phone" : "desktop";
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
 const fx = SCREENS[name];
@@ -112,7 +116,7 @@ createRoot(root).render(
       <CounterTable
         view={fx.view}
         now={NOW}
-        fit={{ frame, scale: 1, left: 0, top: 0, width: w, height: h, wide: false }}
+        fit={realFit ?? { frame, scale: 1, left: 0, top: 0, width: w, height: h, wide: false }}
         onPickSeat={noop}
         selectedSeat={fx.seatRequest ?? null}
         reconnecting={fx.reconnecting ?? false}

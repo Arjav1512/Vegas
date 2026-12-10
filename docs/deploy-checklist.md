@@ -11,8 +11,15 @@ plan, and the owner's routine after launch. How it is set up: `docs/deployment.m
 | Game server | https://vegas-server-taaa.onrender.com (health: `/api/health`) | Render free web service, Singapore |
 | Database and sign-in | The Supabase project (Singapore) | Supabase free |
 
-- All six migrations are applied (`docs/ledger.md` §4); accounts are on (`/api/health` says `"accounts":true`).
+- Eight migrations, the last two from PR #22 (`20261211120000_vegas_bigint_chips`, `20261211130000_vegas_hosts`);
+  check them with §2.1 after they apply. Accounts are on (`/api/health` says `"accounts":true`).
 - Render deploys only after CI passes on `main`, and only when server files change (`render.yaml`).
+- **Blueprint Auto Sync is off (the owner's choice, 2026-12-10):** a change to `render.yaml` does not reach Render on
+  its own. Any new or changed setting there (an environment variable, the health check path, the plan) needs either a
+  manual Blueprint sync in the Render dashboard, after checking the diff Render shows, or the same change made by hand
+  in the service's settings. Say which in the PR that changes `render.yaml`.
+  - `CLIENT_IP_HEADER=cf-connecting-ip` (PR #24): the owner adds it in the dashboard (2026-12-10). Check afterwards
+    that the log line `[vegas] client address headers: …` names `cf-connecting-ip`.
 - The Blueprint can only declare the free web service: `tests/render-billing.test.ts` fails CI on any other plan,
   on a service without a plan (Render's default is paid), and on databases, disks, workers, private services, cron
   jobs, key-value stores, scaling or preview environments.
@@ -34,6 +41,53 @@ checks only read. Last run 2026-12-09: **all pass**.
 
 Note on check 6: a socket with no `Origin` header is accepted. Browsers always send one, so cross-site hijacking
 is still refused; a non-browser client can set any header it likes anyway.
+
+### 2.1 Database check after a migration (read-only)
+
+Run in the Supabase SQL editor after migrations apply (they apply on push to `main`). Only `select`s. Expected with
+all eight migrations (verified on Supabase's Postgres 17.6.1.134 image, 2026-12-10):
+
+- **Counts:** 11 tables, 11 with RLS, 27 policies, 9 triggers, 3 functions.
+- **Tables:** accounts, events, hosts, invites, participants, server_lease, session_results, settlement_payments,
+  settlements, table_snapshots, tables; none marked `(NO RLS)`.
+- **Policies:** per table, `backup_read` for vegas_backup, plus `server_rw` (ALL) on invites, participants,
+  server_lease, table_snapshots and tables; `server_in` (INSERT) and `server_ro` (SELECT) on accounts, events,
+  session_results, settlements and settlement_payments; `server_ro` only on hosts.
+- **Triggers:** the append-only and no-truncate pair on events, session_results, settlements and
+  settlement_payments, plus `settlement_payments_check`; all enabled (`O`).
+- **Chip columns:** all seven `bigint`.
+- **Payment check:** owner postgres, invoker, volatile (`v`), `search_path=""`, `bigint_sums` true.
+- **Hosts:** `hosts` = `accounts`, `accounts_not_hosts` 0, `auth_fk` 1, the server can read but not insert.
+
+```sql
+-- 1. Counts
+select
+  (select count(*) from pg_tables where schemaname = 'vegas')                                   as tables,
+  (select count(*) from pg_tables where schemaname = 'vegas' and rowsecurity)                   as rls_tables,
+  (select count(*) from pg_policies where schemaname = 'vegas')                                 as policies,
+  (select count(*) from pg_trigger t join pg_class c on c.oid = t.tgrelid
+     where c.relnamespace = 'vegas'::regnamespace and not t.tgisinternal)                       as triggers,
+  (select count(*) from pg_proc where pronamespace = 'vegas'::regnamespace)                     as functions;
+-- 2. Names
+select string_agg(tablename || case when rowsecurity then '' else ' (NO RLS)' end, ', ' order by tablename) as tables from pg_tables where schemaname = 'vegas';
+select string_agg(tablename || '.' || policyname || ' [' || array_to_string(roles, ',') || ' ' || cmd || ']', E'\n' order by tablename, policyname) as policies from pg_policies where schemaname = 'vegas';
+select string_agg(c.relname || '.' || t.tgname || ' -> ' || t.tgfoid::regproc || ' (' || t.tgenabled::text || ')', E'\n' order by c.relname, t.tgname) as triggers
+  from pg_trigger t join pg_class c on c.oid = t.tgrelid where c.relnamespace = 'vegas'::regnamespace and not t.tgisinternal;
+-- 3. Chip columns are bigint
+select table_name || '.' || column_name || ' ' || data_type as chip_columns from information_schema.columns
+ where table_schema = 'vegas' and ((table_name = 'session_results' and column_name in ('buy_in','rebuys','adjustments','cash_out','net'))
+    or (table_name in ('settlements','settlement_payments') and column_name = 'amount')) order by 1;
+-- 4. The payment check
+select pg_get_userbyid(proowner) as owner, case when prosecdef then 'definer' else 'invoker' end as security, provolatile, proconfig,
+       prosrc like '%owed      bigint;%' and prosrc like '%paid      bigint;%' as bigint_sums
+  from pg_proc where oid = 'vegas.settlement_payment_check()'::regprocedure;
+-- 5. Hosts
+select (select count(*) from vegas.hosts) as hosts, (select count(*) from vegas.accounts) as accounts,
+       (select count(*) from vegas.accounts a where not exists (select from vegas.hosts h where h.account_id = a.id)) as accounts_not_hosts,
+       (select count(*) from pg_constraint where conname = 'hosts_auth_user_fk') as auth_fk,
+       has_table_privilege('vegas_server', 'vegas.hosts', 'select') as server_can_read,
+       has_table_privilege('vegas_server', 'vegas.hosts', 'insert') as server_can_insert;
+```
 
 ## 3. Bandwidth (measured 2026-12-09)
 

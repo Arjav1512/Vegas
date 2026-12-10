@@ -1,7 +1,7 @@
 // Counter console: the shell, your hand panel, the action panel with the curved raise slider, pre-action toggles and
 // the time bank. Specs: docs/design-system/components/{console,hand-panel,action-panel,pre-action-toggle,timer}.md.
 // Presentation only: amounts, legality and timing come in as props; choices go out as callbacks.
-import type { CSSProperties, ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AmountPill, Button, Kbd, Segmented, cx, type ForcedState, type PillVariant } from "./controls";
 import { PlayingCard, type CardState } from "./cards";
 import { Icon } from "./Icon";
@@ -224,8 +224,31 @@ export interface CurvedSliderProps {
   readonly valueText?: string | undefined;
 }
 
+/**
+ * The phone slider fills its box: on a narrow phone (QA-12) the console reflows, so the curve is redrawn for the width
+ * the box really has (350 at full size), with its ends the same distance from the edges.
+ */
+function usePhoneWidth(phone: boolean | undefined, design: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(design);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!phone || !el) return;
+    const read = () => setWidth(el.parentElement?.clientWidth || design);
+    read();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(read);
+    if (el.parentElement) ro.observe(el.parentElement);
+    return () => ro.disconnect();
+  }, [phone, design]);
+  return { ref, width: phone ? width : design };
+}
+
 export function CurvedSlider({ min, max, value, step = 1, onChange, phone, valueText }: CurvedSliderProps) {
-  const g = CURVES[phone ? "phone" : "desktop"];
+  const base = CURVES[phone ? "phone" : "desktop"];
+  const { ref, width } = usePhoneWidth(phone, base.w);
+  const dx = width - base.w;
+  const g = { w: width, h: base.h, p0: base.p0, p1: [base.p1[0] + dx / 2, base.p1[1]], p2: [base.p2[0] + dx, base.p2[1]] } as const;
   const t = max > min ? (value - min) / (max - min) : 1;
   const path = `M${g.p0[0]} ${g.p0[1]} Q${g.p1[0]} ${g.p1[1]} ${g.p2[0]} ${g.p2[1]}`;
   // The fill is the same curve split at t (de Casteljau), drawn from the start to the thumb.
@@ -235,7 +258,7 @@ export function CurvedSlider({ min, max, value, step = 1, onChange, phone, value
   const ty = quad(t, g.p0[1], g.p1[1], g.p2[1]);
   const fill = `M${g.p0[0]} ${g.p0[1]} Q${q0x} ${q0y} ${tx} ${ty}`;
   return (
-    <div className={cx("c-slider", phone && "c-slider--phone")} style={{ width: g.w, height: g.h }}>
+    <div ref={ref} className={cx("c-slider", phone && "c-slider--phone")} style={{ width: g.w, height: g.h }}>
       <svg width={g.w} height={g.h} viewBox={`0 0 ${g.w} ${g.h}`} aria-hidden="true">
         <path d={path} className="c-slider__under" />
         <path d={path} className="c-slider__track" />
