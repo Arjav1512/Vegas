@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-10: PRs #24, #25 and #26 merged; per-address socket cap 40; touch targets in review.
+**Last updated:** 2026-12-10: PRs #24–#28 merged (audit fixes, per-address socket cap 40, touch targets); PR #22 in review.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -98,6 +98,12 @@ The owner's working agreement (2026-12-08):
   2026-12-10), rebuy count (QA-10), docs (QA-11, SEC-10), the WebKit cause and a WebKit smoke job on PRs (QA-14), no
   fixed sleeps (QA-15), sign-out of other devices tested (QA-16), idle sessions end after 2 hours (SEC-12), an axe-core
   scan (TD-028).
+- **QA-12, touch targets (PR #28, merged 2026-12-10; frames approved by the owner):** every console target stays at
+  least 44 pt on short and narrow phones (WebKit test at 390×664, 375×600, 360×640). On a short screen the gap under
+  the console shrinks first, then the console compresses (smaller hero cards; no target shrinks), then the table;
+  narrow phones reflow the console to the width. Flights to and from you land on your cards. Bet-size presets are
+  44 pt tall at full size. Table at 375×600: 0.57 (seat names about 7.4 pt). The owner keeps the targets at 44 pt
+  for now; bigger targets (letting the console shrink on small phones) only if pilot players find names too small.
 
 ## In progress
 - **Fixing both audits (2026-12-09 brief):** groups 1, 2, 4, 5 and 6 are merged (PRs #20, #24, #25, #21, #26).
@@ -105,11 +111,6 @@ The owner's working agreement (2026-12-08):
   - **Group 3, PR #22 (SEC-04, SEC-07):** chip maximums, bigint ledger columns, the `vegas.hosts` hosting allowlist
     (seeded with every existing account), recoverable saves. Two migrations; CI green; **waiting for the owner's
     migration review** (never merged without it).
-  - **QA-12, touch targets (owner, 2026-12-10: fix before the pilot):** every console target stays at least 44 pt
-    on short and narrow phones. Round 1 frames 1, 2, 4, 5, 6 approved; frame 3 (375×600) redone under the owner's
-    rule (the console compresses its spacing and hero cards before the table shrinks; narrow phones reflow), plus
-    the 360 px case and flights to your cards on short screens. **PR #28**, CI green; **round 2 frames sent to
-    the owner**; merged after approval.
   - **SEC-13:** an owner dashboard step (`docs/accounts.md` §3 step 2).
 
 ## Blocked
@@ -120,8 +121,7 @@ The owner's working agreement (2026-12-08):
   - the monthly Render billing check.
 
 ## Next step
-0. The owner reviews PR #22's migrations and the touch-target frames (see In progress); then merge #22 and open the
-   touch-target PR. After the deploy: check the log lines `[vegas] client address headers:` (once the owner has
+0. The owner reviews PR #22's migrations (see In progress); then merge #22. After the deploy: check the log lines `[vegas] client address headers:` (once the owner has
    set `CLIENT_IP_HEADER` in the dashboard) and `[vegas] WebSocket compression:`. Any new `render.yaml` setting
    needs a manual Blueprint sync or a dashboard change (`docs/deploy-checklist.md` §1).
 1. The owner's dashboard steps, in `docs/deploy-checklist.md` §4:
