@@ -216,6 +216,22 @@ describe("tokens never reach the logs", () => {
   });
 });
 
+describe("hosting allowlist (SEC-07): only accounts in vegas.hosts host, whatever Supabase's sign-up switch says", () => {
+  it("an account not on the list can't create a table but can still join one", async () => {
+    const store = new MemoryStore();
+    const owner = randomUUID();
+    store.hosts = new Set([owner]);
+    const srv = await boot({ store });
+    const stranger = await supa.token(randomUUID());
+    const refused = await create(srv.base, await stranger);
+    expect(refused.status).toBe(403);
+    expect(refused.body.error?.code).toBe("HOST_NOT_ALLOWED");
+    const ok = await create(srv.base, await supa.token(owner));
+    expect(ok.status).toBe(201);
+    expect((await join(srv.base, ok.inviteToken, await stranger)).status).toBe(200);
+  });
+});
+
 describe("transfer host (HOST-008, QA-06)", () => {
   /** A host (account), Ben (account) and Gus (guest), all seated. */
   async function table() {

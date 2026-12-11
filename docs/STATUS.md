@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-10: PRs #24–#28 merged (audit fixes, per-address socket cap 40, touch targets); PR #22 in review.
+**Last updated:** 2026-12-10: PRs #22 and #24–#28 merged: both audits fixed (SEC-13 is the owner's dashboard step).
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -98,6 +98,13 @@ The owner's working agreement (2026-12-08):
   2026-12-10), rebuy count (QA-10), docs (QA-11, SEC-10), the WebKit cause and a WebKit smoke job on PRs (QA-14), no
   fixed sleeps (QA-15), sign-out of other devices tested (QA-16), idle sessions end after 2 hours (SEC-12), an axe-core
   scan (TD-028).
+- **Audit fixes, group 3 (PR #22, merged 2026-12-10 after the owner's migration review):** SEC-04 and SEC-07.
+  - `20261211120000_vegas_bigint_chips.sql`: chip columns to `bigint`.
+  - `20261211130000_vegas_hosts.sql`: the hosting allowlist; the owner adds hosts with SQL (`docs/accounts.md` §3).
+  - Chip maximums (owner, 2026-12-09): blinds 100,000; a buy-in or rebuy 10,000,000; a stack 100,000,000; one
+    player's buy-ins in a session 1,000,000,000.
+  - A write the database refuses for good is stored row by row, skipping only the bad row, with a log line; a deleted
+    user's seat is stored as a guest's.
 - **QA-12, touch targets (PR #28, merged 2026-12-10; frames approved by the owner):** every console target stays at
   least 44 pt on short and narrow phones (WebKit test at 390×664, 375×600, 360×640). On a short screen the gap under
   the console shrinks first, then the console compresses (smaller hero cards; no target shrinks), then the table;
@@ -106,12 +113,9 @@ The owner's working agreement (2026-12-08):
   for now; bigger targets (letting the console shrink on small phones) only if pilot players find names too small.
 
 ## In progress
-- **Fixing both audits (2026-12-09 brief):** groups 1, 2, 4, 5 and 6 are merged (PRs #20, #24, #25, #21, #26).
-  The status of each finding is in the audit reports (`docs/audits/`). Left:
-  - **Group 3, PR #22 (SEC-04, SEC-07):** chip maximums, bigint ledger columns, the `vegas.hosts` hosting allowlist
-    (seeded with every existing account), recoverable saves. Two migrations; CI green; **waiting for the owner's
-    migration review** (never merged without it).
-  - **SEC-13:** an owner dashboard step (`docs/accounts.md` §3 step 2).
+- **Fixing both audits (2026-12-09 brief):** all six groups are merged (PRs #20–#22, #24–#26; QA-12 in #28). The
+  status of each finding is in the audit reports (`docs/audits/`). Left: **SEC-13**, an owner dashboard step
+  (`docs/accounts.md` §3 step 2).
 
 ## Blocked
 - Nothing is blocked on code. The owner's dashboard steps (not blocking), in `docs/deploy-checklist.md` §4:
@@ -121,10 +125,11 @@ The owner's working agreement (2026-12-08):
   - the monthly Render billing check.
 
 ## Next step
-0. The owner reviews PR #22's migrations (see In progress); then merge #22. After the deploy: check the log lines
-   `[vegas] client address headers:` (once the owner has set `CLIENT_IP_HEADER` in the dashboard) and
-   `[vegas] WebSocket compression:`. Any new `render.yaml` setting
-   needs a manual Blueprint sync or a dashboard change (`docs/deploy-checklist.md` §1).
+0. The owner runs the read-only database check after PR #22's migrations apply (`docs/deploy-checklist.md` §2.1:
+   11 tables, 11 with RLS, 27 policies, 9 triggers, chip columns bigint, every account a host). Then check the log
+   lines `[vegas] client address headers:` (once `CLIENT_IP_HEADER` is set in the dashboard) and
+   `[vegas] WebSocket compression:`. Any new `render.yaml` setting needs a manual Blueprint sync or a dashboard
+   change (`docs/deploy-checklist.md` §1).
 1. The owner's dashboard steps, in `docs/deploy-checklist.md` §4:
    - UptimeRobot HTTP(s) monitors (they check with HEAD);
    - Supabase minimum password length 10;

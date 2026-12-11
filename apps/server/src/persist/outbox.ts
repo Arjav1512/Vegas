@@ -1,7 +1,9 @@
 /**
  * Ordered, retrying write queue in front of the Store (ADR 0005, decision D2). Each table has its own chain, so one
  * table's writes land in the order they were queued and a slow table never holds up another. A failed write is
- * retried with backoff until it succeeds; nothing behind it is written first. Live play never waits for the queue
+ * retried with backoff until it succeeds; nothing behind it is written first. A batch the database refuses for good
+ * (a data or constraint error, SQLSTATE class 22 or 23) is written part by part instead, skipping only the refused
+ * rows, each with a log line (SEC-04): one bad row must not stop a table's storage for good. Live play never waits for the queue
  * (INV-13) except where the Table chooses to: chip-moving events, with a bounded wait.
  */
 import type { Batch, Store } from "./store";
@@ -66,7 +68,7 @@ export class Outbox implements Durable {
     this.stopped = true;
   }
 
-  private async attempt(tableId: string, batch: Batch): Promise<void> {
+  private async attempt(tableId: string, batch: Batch, part: string | null = null): Promise<void> {
     for (let attempt = 1; ; attempt++) {
       try {
         await this.store.write(tableId, batch);
@@ -74,8 +76,19 @@ export class Outbox implements Durable {
         this.ok = true;
         return;
       } catch (err) {
+        const code = errorCode(err);
+        if (isPermanent(code)) {
+          if (part !== null) {
+            // Only the code and the kind of row: database messages can echo row contents (security.md §8.2).
+            this.opts.logger?.(`[vegas] database refused one ${part} row for ${tableId} (${code}); it was skipped and is not stored`);
+            return;
+          }
+          this.opts.logger?.(`[vegas] database refused a write for ${tableId} (${code}); storing it row by row, skipping refused rows`);
+          for (const [kind, piece] of splitBatch(batch)) await this.attempt(tableId, piece, kind);
+          return;
+        }
         // Only the error code is logged: database messages can echo row contents (security.md §8.2).
-        if (this.ok) this.opts.logger?.(`[vegas] database write failed for ${tableId}; retrying (${errorCode(err)})`);
+        if (this.ok) this.opts.logger?.(`[vegas] database write failed for ${tableId}; retrying (${code})`);
         this.ok = false;
         if (this.stopped) return;
         const ms = this.opts.retryDelayMs?.(attempt) ?? Math.min(30_000, 500 * 2 ** (attempt - 1));
@@ -83,6 +96,27 @@ export class Outbox implements Durable {
       }
     }
   }
+}
+
+/** SQLSTATE classes the same write will always fail with: data exceptions (22) and constraint violations (23). */
+function isPermanent(code: string): boolean {
+  return /^(22|23)[0-9A-Z]{3}$/.test(code);
+}
+
+/** A batch as single-row batches, in the order the store writes them (references first). */
+export function splitBatch(b: Batch): [string, Batch][] {
+  const out: [string, Batch][] = [];
+  for (const a of b.accounts ?? []) out.push(["account", { accounts: [a] }]);
+  if (b.table) out.push(["table", { table: b.table }]);
+  for (const i of b.invites ?? []) out.push(["invite", { invites: [i] }]);
+  for (const p of b.participants ?? []) out.push(["participant", { participants: [p] }]);
+  for (const e of b.events ?? []) out.push(["event", { events: [e] }]);
+  if (b.snapshot) out.push(["snapshot", { snapshot: b.snapshot }]);
+  if (b.endedAt) out.push(["session end", { endedAt: b.endedAt }]);
+  for (const r of b.results ?? []) out.push(["session result", { results: [r] }]);
+  for (const r of b.settlements ?? []) out.push(["settlement", { settlements: [r] }]);
+  for (const r of b.payments ?? []) out.push(["payment", { payments: [r] }]);
+  return out;
 }
 
 function errorCode(err: unknown): string {

@@ -154,6 +154,93 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     expect(row!.account_id).toBeNull();
   });
 
+  it("a deleted Supabase user with a still-valid token: their seat is stored as a guest's, the batch isn't stuck (SEC-04)", async () => {
+    // Supabase ties vegas.accounts to auth.users; the plain test Postgres has no auth schema, so emulate it here.
+    await admin.unsafe("create schema auth; create table auth.users (id uuid primary key)");
+    await admin.unsafe("alter table vegas.accounts add constraint zz_test_auth_fk foreign key (id) references auth.users (id) on delete cascade not valid");
+    try {
+      const id = `tbl_${randomUUID().slice(0, 8)}`;
+      const host = randomUUID();
+      const deleted = randomUUID(); // never in auth.users: deleted in Supabase
+      await admin`insert into auth.users (id) values (${host})`;
+      const lines: string[] = [];
+      const s = new PostgresStore(server, key, undefined, (l) => lines.push(l));
+      await s.write(id, {
+        accounts: [{ id: host }],
+        table: { id, name: "Deleted", config: {}, settings: {}, createdAt: "2026-12-06T12:00:00.000Z", hostAccountId: host },
+        participants: [{ tableId: id, alias: "sp_host", guestTokenHash: randomBytes(32).toString("hex"), isHost: true, accountId: host }],
+      });
+      await s.write(id, { accounts: [{ id: deleted }], participants: [{ tableId: id, alias: "sp_gone", guestTokenHash: randomBytes(32).toString("hex"), isHost: false, accountId: deleted }] });
+      const rows = await admin<{ alias: string; account_id: string | null }[]>`select alias, account_id from vegas.participants where table_id = ${id} order by alias`;
+      expect(rows).toEqual([
+        { alias: "sp_gone", account_id: null },
+        { alias: "sp_host", account_id: host },
+      ]);
+      expect(lines).toEqual([`[vegas] an account no longer exists; its seat at ${id} is stored as a guest's`]);
+    } finally {
+      await admin.unsafe("alter table vegas.accounts drop constraint zz_test_auth_fk; drop schema auth cascade");
+    }
+  });
+
+  it("hosting allowlist (SEC-07): the server reads vegas.hosts and can't change it; existing accounts were added", async () => {
+    const owner = randomUUID();
+    const stranger = randomUUID();
+    await admin`insert into vegas.hosts (account_id, note) values (${owner}, 'Owner')`;
+    expect(await store.canHost(owner)).toBe(true);
+    expect(await store.canHost(stranger)).toBe(false);
+    await expect(server`insert into vegas.hosts (account_id) values (${stranger})`).rejects.toMatchObject({ code: "42501" });
+    await expect(server`delete from vegas.hosts where account_id = ${owner}`).rejects.toMatchObject({ code: "42501" });
+    // The migration added every account that existed when it ran (here: one created before it, by replaying it).
+    const early = randomUUID();
+    await admin`insert into vegas.accounts (id) values (${early})`;
+    const seed = /insert into vegas\.hosts \(account_id, note\)\s+select[\s\S]*?;/.exec(readFileSync(join(MIGRATIONS, "20261211130000_vegas_hosts.sql"), "utf8"))![0];
+    await admin.unsafe(seed);
+    expect(await store.canHost(early)).toBe(true);
+  });
+
+  // The postgres client returns int8 as a string; every read converts it (postgres.ts: accountLedger, settlements).
+  // Each assertion below would fail with strings: buyIn is buy-in + rebuys + adjustments, totals.net and paid start
+  // from 0 + …, so strings would concatenate ("0-3000000100"), not add. The payments also run the trigger's sum()
+  // past 2^31 (owed and paid are bigint in settlement_payment_check).
+  it("chip totals past 2^31 are stored and read back as numbers (bigint columns, SEC-04)", async () => {
+    const id = `tbl_${randomUUID().slice(0, 8)}`;
+    const settlementId = `stl_${randomUUID().slice(0, 8)}`;
+    const maya = randomUUID();
+    const end = "2026-12-06T22:00:00.000Z";
+    const big = 3_000_000_100;
+    await store.write(id, {
+      accounts: [{ id: maya }],
+      table: { id, name: "Big", config: {}, settings: {}, createdAt: "2026-12-06T20:00:00.000Z", hostAccountId: maya },
+      participants: [
+        { tableId: id, alias: "sp_maya", guestTokenHash: randomBytes(32).toString("hex"), isHost: true, accountId: maya },
+        { tableId: id, alias: "sp_raj", guestTokenHash: randomBytes(32).toString("hex"), isHost: false, accountId: null },
+      ],
+      endedAt: end,
+      results: [
+        { alias: "sp_maya", nickname: "Maya", buyIn: big, rebuys: big, adjustments: -big, cashOut: 0, net: -big, endedAt: end },
+        { alias: "sp_raj", nickname: "Raj", buyIn: 100, rebuys: 0, adjustments: 0, cashOut: big + 100, net: big, endedAt: end },
+      ],
+      settlements: [{ id: settlementId, fromAlias: "sp_maya", toAlias: "sp_raj", amount: big, createdAt: end }],
+    });
+    const now = Date.parse("2026-12-07T12:00:00.000Z");
+    const before = await store.accountLedger(maya, now);
+    expect(before.sessions[0]).toMatchObject({ buyIn: big, net: -big });
+    expect(typeof before.sessions[0]!.buyIn).toBe("number");
+    expect(before.totals).toMatchObject({ net: -big, youOwe: big });
+    // Two payments that together pass 2^31, then one that would overpay by a chip.
+    const pay = (pid: string, amount: number) =>
+      store.appendPayment(id, { event: { type: "SETTLEMENT_PAYMENT_RECORDED", payload: { paymentId: pid, settlementId, amount, by: "sp_maya", byNickname: "Maya" } }, row: { id: pid, settlementId, amount, reverses: null, recordedBy: "sp_maya", recordedAt: "2026-12-07T10:00:00.000Z" } }, "2026-12-07T10:00:00.000Z");
+    await pay("pay_big00001", 2_000_000_000);
+    await pay("pay_big00002", 1_000_000_000);
+    await expect(pay("pay_big00003", 101)).rejects.toThrow();
+    const after = await store.accountLedger(maya, now);
+    const s = after.settlements[0]!;
+    expect(typeof s.amount).toBe("number");
+    expect(s.payments.map((p) => typeof p.amount)).toEqual(["number", "number"]);
+    expect(s.paid).toBe(3_000_000_000);
+    expect(after.totals).toMatchObject({ net: -big, youOwe: 100 });
+  });
+
   it("lifetime ledger (P4): results, settlements and payments are append-only, add up, and anonymize with the account", async () => {
     const id = "tbl_pgledger1";
     const maya = randomUUID();
@@ -261,7 +348,7 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
       const [one, two] = await Promise.allSettled([first, second]);
       expect(one.status).toBe("fulfilled");
       expect(two).toMatchObject({ status: "rejected", reason: { code: "P0001" } });
-      const rows = await admin<{ id: string; amount: number }[]>`select id, amount from vegas.settlement_payments where settlement_id = 'stl_pgrace001'`;
+      const rows = await admin<{ id: string; amount: number }[]>`select id, amount::int as amount from vegas.settlement_payments where settlement_id = 'stl_pgrace001'`;
       expect(rows).toEqual([{ id: "pay_pgrace0001", amount: 30 }]);
 
       // The same through the store's append for sessions no longer loaded (the lifetime ledger): one of two lands.

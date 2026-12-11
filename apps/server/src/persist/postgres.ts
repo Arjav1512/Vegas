@@ -45,6 +45,7 @@ export class PostgresStore implements Store {
     private readonly sql: Sql,
     private readonly key: Buffer,
     private readonly fence?: string,
+    private readonly logger: (line: string) => void = () => {},
   ) {}
 
   async write(tableId: string, b: Batch): Promise<void> {
@@ -53,10 +54,23 @@ export class PostgresStore implements Store {
         const [lease] = await tx<{ holder: string }[]>`select holder from vegas.server_lease where id = 1 for share`;
         if (lease?.holder !== this.fence) throw new LeaseLostError();
       }
-      for (const a of b.accounts ?? []) await tx`insert into vegas.accounts (id) values (${a.id}) on conflict (id) do nothing`;
+      // A user deleted in Supabase can still hold a valid access token for up to an hour (SEC-04, SEC-10): their
+      // account row is refused (23503, no such auth user). Their seat is then stored as a guest's instead of the whole
+      // batch failing; the savepoint keeps the rest of the transaction usable.
+      const gone = new Set<string>();
+      for (const a of b.accounts ?? []) {
+        try {
+          await tx.savepoint((sp) => sp`insert into vegas.accounts (id) values (${a.id}) on conflict (id) do nothing`);
+        } catch (err) {
+          if ((err as { code?: unknown }).code !== "23503") throw err;
+          gone.add(a.id);
+          this.logger(`[vegas] an account no longer exists; its seat at ${tableId} is stored as a guest's`);
+        }
+      }
+      const account = (id: string | null | undefined) => (id && !gone.has(id) ? id : null);
       if (b.table) {
         await tx`insert into vegas.tables (id, name, config, settings, created_at, host_account_id)
-                 values (${b.table.id}, ${b.table.name}, ${tx.json(b.table.config as Json)}, ${tx.json(b.table.settings as Json)}, ${b.table.createdAt}, ${b.table.hostAccountId ?? null})
+                 values (${b.table.id}, ${b.table.name}, ${tx.json(b.table.config as Json)}, ${tx.json(b.table.settings as Json)}, ${b.table.createdAt}, ${account(b.table.hostAccountId)})
                  on conflict (id) do nothing`;
       }
       for (const i of b.invites ?? []) {
@@ -68,7 +82,7 @@ export class PostgresStore implements Store {
       // committed batch writes the same values.
       for (const p of b.participants ?? []) {
         await tx`insert into vegas.participants (table_id, alias, guest_token_hash, is_host, account_id)
-                 values (${tableId}, ${p.alias}, ${p.guestTokenHash}, ${p.isHost}, ${p.accountId ?? null})
+                 values (${tableId}, ${p.alias}, ${p.guestTokenHash}, ${p.isHost}, ${account(p.accountId)})
                  on conflict (table_id, alias) do update set guest_token_hash = excluded.guest_token_hash, account_id = excluded.account_id`;
       }
       if (b.events && b.events.length > 0) {
@@ -115,8 +129,13 @@ export class PostgresStore implements Store {
              on conflict (id) do nothing`;
   }
 
+  async canHost(accountId: string): Promise<boolean> {
+    const [row] = await this.sql<{ ok: number }[]>`select 1 as ok from vegas.hosts where account_id = ${accountId}`;
+    return row !== undefined;
+  }
+
   async accountLedger(accountId: string, now: number): Promise<AccountLedger> {
-    const sessions = await this.sql<{ table_id: string; alias: string; nickname: string; buy_in: number; rebuys: number; adjustments: number; cash_out: number; net: number; ended_at: Date; name: string; settings: Record<string, unknown> }[]>`
+    const sessions = await this.sql<{ table_id: string; alias: string; nickname: string; buy_in: number | string; rebuys: number | string; adjustments: number | string; cash_out: number | string; net: number | string; ended_at: Date; name: string; settings: Record<string, unknown> }[]>`
       select r.table_id, r.alias, r.nickname, r.buy_in, r.rebuys, r.adjustments, r.cash_out, r.net, r.ended_at, t.name, t.settings
       from vegas.participants p
       join vegas.session_results r on r.table_id = p.table_id and r.alias = p.alias
@@ -128,7 +147,7 @@ export class PostgresStore implements Store {
       where p.account_id = ${accountId}`;
     const settlements = await this.settlements(ids.map((r) => r.id));
     return buildAccountLedger(accountId, now, {
-      sessions: sessions.map((r) => ({ tableId: r.table_id, alias: r.alias, nickname: r.nickname, buyIn: r.buy_in, rebuys: r.rebuys, adjustments: r.adjustments, cashOut: r.cash_out, net: r.net, endedAt: r.ended_at.toISOString(), name: r.name, settings: r.settings })),
+      sessions: sessions.map((r) => ({ tableId: r.table_id, alias: r.alias, nickname: r.nickname, buyIn: Number(r.buy_in), rebuys: Number(r.rebuys), adjustments: Number(r.adjustments), cashOut: Number(r.cash_out), net: Number(r.net), endedAt: r.ended_at.toISOString(), name: r.name, settings: r.settings })),
       settlements,
     });
   }
@@ -136,7 +155,7 @@ export class PostgresStore implements Store {
   /** Settlements with their accounts, payments, nicknames and table names. */
   private async settlements(ids: readonly string[]): Promise<(StoredSettlement & { tableName: string })[]> {
     if (ids.length === 0) return [];
-    const rows = await this.sql<{ id: string; table_id: string; from_alias: string; to_alias: string; amount: number; created_at: Date; ended_at: Date | null; name: string; from_account: string | null; to_account: string | null }[]>`
+    const rows = await this.sql<{ id: string; table_id: string; from_alias: string; to_alias: string; amount: number | string; created_at: Date; ended_at: Date | null; name: string; from_account: string | null; to_account: string | null }[]>`
       select s.id, s.table_id, s.from_alias, s.to_alias, s.amount, s.created_at, t.ended_at, t.name,
              pf.account_id as from_account, pt.account_id as to_account
       from vegas.settlements s
@@ -144,7 +163,7 @@ export class PostgresStore implements Store {
       join vegas.participants pf on pf.table_id = s.table_id and pf.alias = s.from_alias
       join vegas.participants pt on pt.table_id = s.table_id and pt.alias = s.to_alias
       where s.id in ${this.sql(ids)}`;
-    const payments = await this.sql<{ id: string; settlement_id: string; amount: number; reverses: string | null; recorded_by: string; recorded_at: Date }[]>`
+    const payments = await this.sql<{ id: string; settlement_id: string; amount: number | string; reverses: string | null; recorded_by: string; recorded_at: Date }[]>`
       select id, settlement_id, amount, reverses, recorded_by, recorded_at from vegas.settlement_payments where settlement_id in ${this.sql(ids)} order by recorded_at`;
     const tables = [...new Set(rows.map((r) => r.table_id))];
     const names = tables.length === 0 ? [] : await this.sql<{ table_id: string; alias: string; nickname: string }[]>`
@@ -155,12 +174,12 @@ export class PostgresStore implements Store {
       tableName: r.name,
       fromAlias: r.from_alias,
       toAlias: r.to_alias,
-      amount: r.amount,
+      amount: Number(r.amount),
       createdAt: r.created_at.toISOString(),
       endedAt: (r.ended_at ?? r.created_at).toISOString(),
       fromAccount: r.from_account,
       toAccount: r.to_account,
-      payments: payments.filter((p) => p.settlement_id === r.id).map((p) => ({ id: p.id, settlementId: p.settlement_id, amount: p.amount, reverses: p.reverses, recordedBy: p.recorded_by, recordedAt: p.recorded_at.toISOString() })),
+      payments: payments.filter((p) => p.settlement_id === r.id).map((p) => ({ id: p.id, settlementId: p.settlement_id, amount: Number(p.amount), reverses: p.reverses, recordedBy: p.recorded_by, recordedAt: p.recorded_at.toISOString() })),
       nicknames: Object.fromEntries(names.filter((n) => n.table_id === r.table_id).map((n) => [n.alias, n.nickname])),
     }));
   }

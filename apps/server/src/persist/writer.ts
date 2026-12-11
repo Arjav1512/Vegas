@@ -36,7 +36,7 @@ export interface DurableServer {
 
 export function startDurable(sql: postgres.Sql, key: Buffer, opts: DurableOptions): DurableServer {
   const lease = new PgLease(sql, { logger: opts.logger, ...(opts.timings ? { timings: opts.timings } : {}) });
-  const store = new PostgresStore(sql, key, lease.holder);
+  const store = new PostgresStore(sql, key, lease.holder, opts.logger);
   let onDemand!: () => void;
   const demand = new Promise<void>((resolve) => (onDemand = resolve));
   let app: App | null = null;

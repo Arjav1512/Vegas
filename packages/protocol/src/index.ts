@@ -42,6 +42,8 @@ export type ErrorCode =
   | "REBUYS_OFF"
   | "FORBIDDEN_ORIGIN"
   | "ACCOUNT_REQUIRED"
+  | "HOST_NOT_ALLOWED"
+  | "CHIP_LIMIT"
   | "ALREADY_LINKED"
   | "UNAVAILABLE"
   | "TOO_MANY_CONNECTIONS"
@@ -58,10 +60,15 @@ export interface ErrorBody {
 export const LIMITS = {
   nickname: { min: 2, max: 20 },
   tableName: { min: 1, max: 40 },
-  blind: { min: 1, max: 1_000_000 },
+  /** Chip maximums (owner, 2026-12-09; SEC-04): every total stays well inside the database's columns. */
+  blind: { min: 1, max: 100_000 },
   seats: { min: 2, max: 9 },
-  /** No product maximum (RQ-44); this is only an integer-overflow guard. */
-  buyIn: { max: 1_000_000_000 },
+  /** One buy-in, rebuy or chips added. */
+  buyIn: { max: 10_000_000 },
+  /** One player's stack (also caps a bet and a host's stack edit). */
+  stack: { max: 100_000_000 },
+  /** One player's buy-ins and rebuys in a session, and so any settlement or payment. */
+  sessionChips: { max: 1_000_000_000 },
   actionTimeoutSec: { min: 10, max: 120 },
   intentId: { min: 1, max: 64 },
   token: { min: 16, max: 128 },
@@ -365,10 +372,10 @@ export const SETTING_RULES: Readonly<Record<keyof TableSettings, Rule>> = {
   allowRebuys: bool,
   approveAddedChips: bool,
   variant: { kind: "enum", values: VARIANT_KINDS },
-  smallBlind: int(1, 1_000_000),
-  bigBlind: int(1, 1_000_000),
-  ante: int(0, 1_000_000),
-  minBuyIn: int(1, 1_000_000_000),
+  smallBlind: int(1, 100_000),
+  bigBlind: int(1, 100_000),
+  ante: int(0, 100_000),
+  minBuyIn: int(1, 10_000_000),
   actionTimeoutSec: int(10, 120),
   timeBankSec: int(0, 300),
   timeBankRefillHands: int(1, 100),
@@ -377,7 +384,7 @@ export const SETTING_RULES: Readonly<Record<keyof TableSettings, Rule>> = {
   rabbitHunt: bool,
   showCards: bool,
   revealAllIn: bool,
-  bounty72: int(0, 1_000_000),
+  bounty72: int(0, 100_000),
   bombPotEvery: int(0, 100),
   bombPotBB: int(1, 100),
   bombPotDoubleBoard: bool,
@@ -837,7 +844,7 @@ export function parseRecordPayment(body: unknown): Parsed<RecordPaymentRequest> 
   if (!isObj(body)) return fail("Body must be an object");
   const extra = onlyKeys(body, ["amount"]);
   if (extra) return fail(extra);
-  if (!isInt(body.amount, 1, LIMITS.buyIn.max)) return fail("Enter a whole number of chips, at least 1.");
+  if (!isInt(body.amount, 1, LIMITS.sessionChips.max)) return fail("Enter a whole number of chips, at least 1.");
   return { ok: true, value: { amount: body.amount } };
 }
 
@@ -946,7 +953,7 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
     case "ADJUST_STACK": {
       const e = check(["intentId", "alias", "stack", "reason"]);
       if (e) return fail(e);
-      if (!intentOk || !str(data.alias, 1, 64) || !isInt(data.stack, 0, LIMITS.buyIn.max)) return fail("ADJUST_STACK needs intentId, alias and a whole-number stack");
+      if (!intentOk || !str(data.alias, 1, 64) || !isInt(data.stack, 0, LIMITS.stack.max)) return fail("ADJUST_STACK needs intentId, alias and a whole-number stack");
       const reason = cleanName(data.reason, LIMITS.reason, "Reason");
       if (!reason.ok) return reason;
       return { ok: true, value: { type: "ADJUST_STACK", intentId: data.intentId as string, alias: data.alias, stack: data.stack, reason: reason.value } };
@@ -986,7 +993,7 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
     case "RECORD_PAYMENT": {
       const e = check(["intentId", "settlementId", "amount"]);
       if (e) return fail(e);
-      if (!intentOk || !isId(data.settlementId, "stl") || !isInt(data.amount, 1, LIMITS.buyIn.max)) return fail("RECORD_PAYMENT needs intentId, settlementId and a whole number of chips");
+      if (!intentOk || !isId(data.settlementId, "stl") || !isInt(data.amount, 1, LIMITS.sessionChips.max)) return fail("RECORD_PAYMENT needs intentId, settlementId and a whole number of chips");
       return { ok: true, value: { type: "RECORD_PAYMENT", intentId: data.intentId as string, settlementId: data.settlementId, amount: data.amount } };
     }
     case "REVERSE_PAYMENT": {
@@ -1035,7 +1042,7 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       const e = check(["intentId", "handNumber", "action", "amount"]);
       if (e) return fail(e);
       if (!intentOk || !isInt(data.handNumber, 1, Number.MAX_SAFE_INTEGER) || !ACTIONS.includes(data.action as ActionKind)) return fail("ACTION needs intentId, handNumber and action");
-      if (data.amount !== undefined && !isInt(data.amount, 1, LIMITS.buyIn.max)) return fail("amount must be a positive whole number");
+      if (data.amount !== undefined && !isInt(data.amount, 1, LIMITS.stack.max)) return fail("amount must be a positive whole number");
       const base = { type: "ACTION" as const, intentId: data.intentId as string, handNumber: data.handNumber, action: data.action as ActionKind };
       return { ok: true, value: data.amount === undefined ? base : { ...base, amount: data.amount as number } };
     }

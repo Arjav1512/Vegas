@@ -82,13 +82,13 @@ or "Open" with the group of the fix plan it belongs to (groups 1 to 6, owner's b
 | SEC-01 | Critical | Fixed in PR #20 (`apps/server/test/secrecy.test.ts` is the proof of concept, kept as a test) |
 | SEC-02 | High | Fixed in PR #24: per-participant message limit, connection caps (participant, address, table), seat requests out of the log until answered, a 10 s request cooldown, slow connections dropped |
 | SEC-03 | Medium | Fixed in PR #21 as far as Vegas can: the budget now says 750 player-hours; Render's edge doesn't negotiate compression (disabled since 2023); a log line shows where it is dropped. A workaround needs the owner's decision |
-| SEC-04 | Medium | Open: PR #22 (migration, waiting for the owner's review) |
+| SEC-04 | Medium | Fixed in PR #22: chip maximums, bigint columns (migration), refused writes stored row by row with a log line, a deleted user's seat stored as a guest's |
 | SEC-05 | Medium | Fixed in PR #24: "New invite link" revokes older links; removing bans the account and replaces the link by default |
 | SEC-06 | Medium | Fixed in PR #24: names normalized, look-alikes refused; spectators can't chat unless the host allows it |
-| SEC-07 | Medium | Open: PR #22 (`vegas.hosts` allowlist migration, waiting for the owner's review) |
+| SEC-07 | Medium | Fixed in PR #22: `vegas.hosts` allowlist (migration), checked when a table is created |
 | SEC-08 | Low | Fixed in PR #24: the 10 s seat-request cooldown limits how fast that nickname can change |
 | SEC-09 | Low | Fixed in PR #24: a cap on sockets per address (from Cloudflare's client-address header), health checks limited; the cap is 40 since 2026-12-10 (owner: a home game on one Wi-Fi shares an address) |
-| SEC-10 | Low | Deleted users handled in PR #22 (waiting for review); docs corrected in PR #26 |
+| SEC-10 | Low | Deleted users handled in PR #22; docs corrected in PR #26 |
 | SEC-11 | Low | Fixed in PR #24: an error in one message closes that connection, logged by code |
 | SEC-12 | Low | Fixed in PR #26: a session nobody is connected to for 2 hours ends, results saved |
 | SEC-13 | Low | Open: owner's dashboard step (`docs/accounts.md` §3 step 2) |

@@ -339,6 +339,11 @@ export function createApp(deps: AppDeps): App {
         const who = await account(req);
         if (!who.ok) return sendError(res, 401, "UNAUTHENTICATED", "Your sign-in has expired. Sign in again.");
         if (verifier && !who.accountId) return sendError(res, 401, "ACCOUNT_REQUIRED", "Sign in to host a table.");
+        // Only accounts on the owner's allowlist host, whatever the Supabase sign-up switch says (SEC-07). Without a
+        // database (local development, the end-to-end tests) every account hosts.
+        if (who.accountId && deps.store && !(await deps.store.canHost(who.accountId))) {
+          return sendError(res, 403, "HOST_NOT_ALLOWED", "This account can't host tables yet. Ask the owner to add it.");
+        }
         const { table, guestToken, inviteToken } = registry.createTable(parsed.value, who.accountId);
         await registry.settled(table.id);
         const out: CreateTableResponse = { tableId: table.id, guestToken, invitePath: `/join/${inviteToken}` };

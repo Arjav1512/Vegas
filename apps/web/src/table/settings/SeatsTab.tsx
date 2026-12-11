@@ -1,6 +1,7 @@
 // Game settings · Players tab (docs/design-system/screens/P3SettingsPlayers.md): seats, timeouts, co-hosts, chat and
 // log. Table settings (auto-approve, add chips, approvals, chat, live log) apply at once; the minimum buy-in is part of
 // the game draft and saves with "Update on next hand".
+import { LIMITS } from "@vegas/protocol";
 import type { SettingsPatch, TableView } from "@vegas/protocol";
 import { useState } from "react";
 import { Button, Row, SectionHeader, Segmented, Switch } from "../../ui/controls";
@@ -32,7 +33,7 @@ export function SeatsTab({ view, send, game }: { view: TableView; send: Send; ga
         label="Minimum buy-in"
         sub="No maximum"
         changed={game.changed.has("minBuyIn")}
-        control={<NumberField label="Minimum buy-in" value={game.draft.minBuyIn} min={1} max={1_000_000_000} width={88} disabled={ro} onChange={(v) => game.edit({ minBuyIn: v })} />}
+        control={<NumberField label="Minimum buy-in" value={game.draft.minBuyIn} min={1} max={LIMITS.buyIn.max} width={88} disabled={ro} onChange={(v) => game.edit({ minBuyIn: v })} />}
       />
       {/* SPEC-GAP: the design edits the table size; it is fixed when the table is created, so it is shown read-only. */}
       <Row label="Table size" sub="Set when the table was created" control={<NumberField label="Table size" value={c.maxSeats} min={2} max={9} suffix="seats" width={96} disabled onChange={() => undefined} />} />

@@ -46,4 +46,36 @@ describe("outbox", () => {
     expect(store.tables.size).toBe(2);
     expect(store.tables.get("tbl_a")!.events.size).toBe(1);
   });
+
+  it("a batch the database refuses for good is stored row by row, skipping only the refused row (SEC-04)", async () => {
+    const store = new MemoryStore();
+    const logs: string[] = [];
+    const box = new Outbox(store, { retryDelayMs: () => 1, logger: (l) => logs.push(l) });
+    await box.write("tbl_a", table("tbl_a"));
+    // Like an integer column overflowing (22003): any batch holding the session result over 2^31 - 1.
+    const big = { alias: "sp_m", nickname: "M", buyIn: 3_000_000_100, rebuys: 0, adjustments: 0, cashOut: 0, net: -3_000_000_100, endedAt: "2026-12-06T01:00:00.000Z" };
+    const fine = { ...big, alias: "sp_h", buyIn: 100, net: 100 };
+    store.refuse = (b) => ((b.results ?? []).some((r) => r.buyIn > 2 ** 31 - 1) ? "22003" : null);
+    await box.write("tbl_a", { events: [ev("tbl_a:session", 1)], endedAt: "2026-12-06T01:00:00.000Z", results: [fine, big] });
+    await box.write("tbl_a", { events: [ev("tbl_a:session", 2)] });
+    const t = store.tables.get("tbl_a")!;
+    expect([...t.events.keys()]).toEqual(["tbl_a:session#1", "tbl_a:session#2"]);
+    expect(t.endedAt).toBe("2026-12-06T01:00:00.000Z");
+    expect([...t.results.keys()]).toEqual(["sp_h"]);
+    expect(box.healthy()).toBe(true);
+    expect(logs).toEqual([
+      "[vegas] database refused a write for tbl_a (22003); storing it row by row, skipping refused rows",
+      "[vegas] database refused one session result row for tbl_a (22003); it was skipped and is not stored",
+    ]);
+  });
+
+  it("a passing outage is still retried in full, not split", async () => {
+    const store = new MemoryStore();
+    const box = new Outbox(store, { retryDelayMs: () => 1 });
+    await box.write("tbl_a", table("tbl_a"));
+    store.failNext = 3;
+    const before = store.writes;
+    await box.write("tbl_a", { events: [ev("tbl_a:session", 1), ev("tbl_a:session", 2)] });
+    expect(store.writes - before).toBe(1);
+  });
 });

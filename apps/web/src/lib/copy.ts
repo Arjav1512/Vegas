@@ -21,6 +21,8 @@ const MESSAGES: Record<string, string> = {
   VALIDATION: "Please check the details and try again.",
   FORBIDDEN_ORIGIN: "This site isn't allowed to use the table server.",
   ACCOUNT_REQUIRED: "Sign in to host a table.",
+  CHIP_LIMIT: "That's over the chip limit for a stack or a session.",
+  HOST_NOT_ALLOWED: "This account can't host tables yet. Ask the owner to add it.",
   ALREADY_LINKED: "That account already has a seat at this table.",
   UNAVAILABLE: "The table server is restarting. Try again in a moment.",
   TOO_MANY_CONNECTIONS: "This table is open in too many tabs. Close one, then reload this page.",
