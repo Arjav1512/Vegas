@@ -1,0 +1,124 @@
+// P5 · Privacy notice and Terms (owner, 2026-12-12: both ship with open sign-up). /privacy and /terms.
+// SPEC-GAP: the design system has no text page. This uses the entry header, the page title and body type tokens, and a
+// single reading column; review pack decision.
+// The contact address is the Vegas Gmail account, public, from VITE_CONTACT_EMAIL.
+import type { ReactNode } from "react";
+import { EntryHeader } from "./EntryHeader";
+import "./entry.css";
+
+const CONTACT = (import.meta.env.VITE_CONTACT_EMAIL as string | undefined)?.trim() ?? "";
+/** The date both pages were last changed. */
+export const LEGAL_UPDATED = "12 December 2026";
+
+function Page({ title, children, contact }: { title: string; children: ReactNode; contact: string }) {
+  return (
+    <div className="t-entry">
+      <EntryHeader create />
+      <main className="t-legal">
+        <h1 className="t-legal__title">{title}</h1>
+        <p className="t-legal__meta">Last updated {LEGAL_UPDATED}. Questions: {contact ? <span className="t-legal__mail">{contact}</span> : "the Vegas email address"}.</p>
+        {children}
+      </main>
+    </div>
+  );
+}
+
+export function Privacy({ contact = CONTACT }: { contact?: string }) {
+  return (
+    <Page title="Privacy notice" contact={contact}>
+      <p>
+        Vegas is a free, play-money poker site for private home games, run by one person. This page says what Vegas keeps
+        about you, who handles it, and how to have it deleted.
+      </p>
+      <h2>What Vegas keeps</h2>
+      <ul>
+        <li>
+          <b>If you play as a guest:</b> the nickname you choose at each table. Nothing else identifies you.
+        </li>
+        <li>
+          <b>If you create an account:</b> your email address and a password. The password is stored by Supabase in a form
+          nobody can read back, Vegas included. Accounts have no name or photo.
+        </li>
+        <li>
+          <b>At every table:</b> nicknames, seats, chips, actions, chat messages and the hands played. Your own cards are
+          stored encrypted and shown only to you during the hand. The table's history can't be edited afterwards, so
+          nicknames stay in session results and hand history.
+        </li>
+        <li>
+          <b>In your browser:</b> your sign-in session and, as a guest, the token that keeps your seat. No advertising, no
+          analytics and no tracking cookies.
+        </li>
+        <li>
+          <b>For abuse limits:</b> your IP address, used while you're connected. It isn't stored in the database; the
+          hosting providers' own logs may keep it for a short time.
+        </li>
+      </ul>
+      <h2>Who handles it</h2>
+      <ul>
+        <li>
+          <b>Supabase</b> (Singapore): the database and sign-in.
+        </li>
+        <li>
+          <b>Render</b> (Singapore): the game server.
+        </li>
+        <li>
+          <b>Vercel</b>: the website.
+        </li>
+        <li>
+          <b>Google (Gmail)</b>: sends the sign-up and password-reset codes to your email address.
+        </li>
+        <li>
+          <b>Cloudflare Turnstile</b>: checks that a person, not a script, is signing up, signing in or resetting a password.
+        </li>
+      </ul>
+      <p>Vegas sells nothing and shares nothing with anyone else.</p>
+      <h2>How long</h2>
+      <ul>
+        <li>Your account stays until you ask for it to be deleted.</li>
+        <li>A sign-up that never entered its code is deleted within about a month.</li>
+        <li>Session results and hand history stay, because the other players' records depend on them.</li>
+      </ul>
+      <h2>Deleting your account</h2>
+      <p>
+        Email {contact ? <span className="t-legal__mail">{contact}</span> : "the Vegas email address"} from the address you
+        signed up with. Your email address, password and the link between your account and your seats are deleted. The
+        nicknames you used stay in past session results, no longer tied to you.
+      </p>
+      <h2>Age</h2>
+      <p>Vegas is for people aged 18 or over.</p>
+      <h2>Changes</h2>
+      <p>If this notice changes, the date at the top changes with it.</p>
+    </Page>
+  );
+}
+
+export function Terms({ contact = CONTACT }: { contact?: string }) {
+  return (
+    <Page title="Terms" contact={contact}>
+      <p>By using Vegas you accept these terms. They're short on purpose.</p>
+      <h2>Play money only</h2>
+      <ul>
+        <li>Chips in Vegas are play money. They have no value.</li>
+        <li>Chips can't be bought, sold or exchanged for money, goods, services, cryptocurrency or anything else of value.</li>
+        <li>There are no prizes. Leaderboards, jackpots and bounties are only for fun.</li>
+        <li>Don't use Vegas to run or settle real-money games.</li>
+      </ul>
+      <h2>Who can play</h2>
+      <p>You must be 18 or over.</p>
+      <h2>Playing fair</h2>
+      <ul>
+        <li>No cheating, sharing cards, colluding, bots or software that helps you play.</li>
+        <li>One account per person.</li>
+        <li>Be decent in chat.</li>
+      </ul>
+      <p>The host runs their table and can remove players. The person who runs Vegas can stop an account hosting, or close it.</p>
+      <h2>No guarantees</h2>
+      <p>
+        Vegas is free and provided as it is. It may change, pause or stop, and a table or its history may be lost. Vegas
+        isn't liable for any loss from using it.
+      </p>
+      <h2>Contact</h2>
+      <p>{contact ? <span className="t-legal__mail">{contact}</span> : "The Vegas email address"}.</p>
+    </Page>
+  );
+}

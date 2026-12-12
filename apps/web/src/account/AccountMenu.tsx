@@ -10,7 +10,9 @@ import { avatarName, signOut } from "./auth";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import "./account.css";
 
-export function AccountMenu({ email, initialOpen = false }: { email: string; initialOpen?: boolean }) {
+/** `needsPassword` (P5, review pack): a verified account that never set a password sees "Set a password" instead of
+ * "Change password" (A11, finishing sign-up later). */
+export function AccountMenu({ email, initialOpen = false, needsPassword = false }: { email: string; initialOpen?: boolean; needsPassword?: boolean }) {
   const [open, setOpen] = useState(initialOpen);
   const [changing, setChanging] = useState(false);
   const phone = useNarrow();
@@ -54,7 +56,7 @@ export function AccountMenu({ email, initialOpen = false }: { email: string; ini
               },
               {
                 id: "password",
-                label: "Change password",
+                label: needsPassword ? "Set a password" : "Change password",
                 icon: "lock",
                 onSelect: () => {
                   setOpen(false);

@@ -7,7 +7,7 @@ import { navigate } from "../lib/router";
 import { Button } from "../ui/controls";
 
 /** `email`, `menuOpen`: the dev fixtures draw the signed-in header (and its menu) without a session. */
-export function EntryHeader({ create, email, menuOpen }: { create?: boolean; email?: string; menuOpen?: boolean }) {
+export function EntryHeader({ create, email, menuOpen, needsPassword }: { create?: boolean; email?: string; menuOpen?: boolean; needsPassword?: boolean }) {
   const account = useAccount();
   const signedIn = email ?? account.email;
   return (
@@ -25,7 +25,7 @@ export function EntryHeader({ create, email, menuOpen }: { create?: boolean; ema
       </a>
       <span className="t-entry-head__tools">
         {signedIn ? (
-          <AccountMenu email={signedIn} {...(menuOpen ? { initialOpen: true } : {})} />
+          <AccountMenu email={signedIn} {...(menuOpen ? { initialOpen: true } : {})} {...(needsPassword ? { needsPassword } : {})} />
         ) : account.available ? (
           <Button variant="ghost" onClick={() => requestSignIn()}>
             Sign in

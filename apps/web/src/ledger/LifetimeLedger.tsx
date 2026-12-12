@@ -71,7 +71,7 @@ export function LifetimeLedgerPage() {
 }
 
 /** The page itself, from a loaded ledger (the dev fixtures render it directly). */
-export function LifetimeLedger({ ledger, error, onRetry, actions, initialTab, email, fixture, menuOpen }: { ledger: AccountLedger | null; error?: string | null; onRetry?: () => void; actions: SettleActions; initialTab?: Tab; email?: string; fixture?: SettleFixture; menuOpen?: boolean }) {
+export function LifetimeLedger({ ledger, error, onRetry, actions, initialTab, email, fixture, menuOpen, needsPassword }: { ledger: AccountLedger | null; error?: string | null; onRetry?: () => void; actions: SettleActions; initialTab?: Tab; email?: string; fixture?: SettleFixture; menuOpen?: boolean; needsPassword?: boolean }) {
   const phone = useNarrow();
   const [tab, setTab] = useState<Tab>(initialTab ?? "sessions");
   const [status, setStatus] = useState<{ text: string } | null>(null);
@@ -118,7 +118,7 @@ export function LifetimeLedger({ ledger, error, onRetry, actions, initialTab, em
   const settleLead = `Payments from your sessions. ${PLAY_MONEY}`;
   return (
     <div className="t-entry">
-      <EntryHeader {...(email ? { email } : {})} {...(menuOpen ? { menuOpen } : {})} />
+      <EntryHeader {...(email ? { email } : {})} {...(menuOpen ? { menuOpen } : {})} {...(needsPassword ? { needsPassword } : {})} />
       <main className="t-ended">
         <div className="t-ended__head">
           <div>

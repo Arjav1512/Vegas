@@ -26,6 +26,9 @@ import { LEDGER_NOW, NOW, SCREENS, lifetimeFixture, sessionEndedFixture, session
 import { LifetimeLedger } from "../ledger/LifetimeLedger";
 import { ChangePasswordDialog } from "../account/ChangePasswordDialog";
 import { SignInDialog } from "../account/SignInDialog";
+import { CodeStep, EmailStep, PasswordStep } from "../account/AuthSteps";
+import { TurnstileTest } from "./turnstile-test";
+import { Privacy, Terms } from "../pages/Legal";
 import { KeepSessionDialog } from "../account/KeepSession";
 import type { SettleActions } from "../ledger/PaymentDialogs";
 import { Landing } from "../pages/Landing";
@@ -43,6 +46,7 @@ const NO_ACTIONS: SettleActions = { record: () => Promise.resolve(null), reverse
 // the reference frame at scale 1.
 const realFit = new URLSearchParams(location.search).has("fit") ? fitStage(innerWidth, innerHeight, false) : null;
 const frame: Frame = realFit ? realFit.frame : new URLSearchParams(location.search).get("frame") === "phone" ? "phone" : "desktop";
+const phone = frame === "phone";
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
 const fx = SCREENS[name];
@@ -89,7 +93,37 @@ const PAGES: Record<string, () => React.ReactElement> = {
   A6ChangePasswordMismatch: () => changePassword({ current: "old-password", next: "new-password-2026", confirm: "new-password-2025" }),
   A6ChangePasswordError: () => changePassword({ current: "wrong-password", next: "new-password-2026", confirm: "new-password-2026", error: "current" }),
   A6PasswordChanged: () => changePassword({ done: true }),
+  // P5 · open sign-up (review pack, 2026-12-12). Over the landing page, where most sign-ups start.
+  P5A1SignIn: () => over(<SignInDialog phone={frame === "phone"} onClose={noop} onSignedIn={noop} onForgot={noop} onCreate={noop} />),
+  P5A7CreateAccount: () => over(<EmailStep purpose="signup" phone={phone} email="maya@example.com" onClose={noop} />),
+  P5A7Challenge: () => over(<EmailStep purpose="signup" phone={phone} email="maya@example.com" onClose={noop} captcha={<TurnstileTest />} />),
+  P5A7Error: () => over(<EmailStep purpose="signup" phone={phone} email="maya@example" error="invalid" onClose={noop} />),
+  P5A8Code: () => over(<CodeStep purpose="signup" phone={phone} email="maya@example.com" code="" resendIn={42} onClose={noop} />),
+  P5A8Wrong: () => over(<CodeStep purpose="signup" phone={phone} email="maya@example.com" code="482193" error="wrong" resendIn={18} onClose={noop} />),
+  P5A8Expired: () => over(<CodeStep purpose="signup" phone={phone} email="maya@example.com" code="482193" error="expired" onClose={noop} />),
+  P5A8Resent: () => over(<CodeStep purpose="signup" phone={phone} email="maya@example.com" code="" resent resendIn={60} onClose={noop} />),
+  P5A8TooMany: () => over(<CodeStep purpose="signup" phone={phone} email="maya@example.com" code="113355" error="rate" resendIn={0} onClose={noop} />),
+  P5A9CreatePassword: () => over(<PasswordStep purpose="signup" phone={phone} email="maya@example.com" next="new-password-2026" confirm="new-password-2026" onClose={noop} />),
+  P5A9Mismatch: () => over(<PasswordStep purpose="signup" phone={phone} email="maya@example.com" next="new-password-2026" confirm="new-password-2025" onClose={noop} />),
+  P5A9SetNew: () => over(<PasswordStep purpose="reset" phone={phone} email="maya@example.com" next="new-password-2026" confirm="new-password-2026" onClose={noop} />),
+  P5A9Changed: () => over(<PasswordStep purpose="reset" phone={phone} email="maya@example.com" next="" confirm="" done onClose={noop} />),
+  P5A10Reset: () => over(<EmailStep purpose="reset" phone={phone} email="maya@example.com" onClose={noop} />),
+  P5A10Code: () => over(<CodeStep purpose="reset" phone={phone} email="maya@example.com" code="" resendIn={51} onClose={noop} />),
+  P5A11FinishSetup: () => <LifetimeLedger ledger={lifetimeFixture()} actions={NO_ACTIONS} email="maya@example.com" menuOpen needsPassword />,
+  P5E2HostLimit: () => <CreateTable initialName="Maya" fixture={{ needsAccount: true, email: "maya@example.com", error: "You have 2 open tables. End one to create another." }} />,
+  P5E2DailyLimit: () => <CreateTable initialName="Maya" fixture={{ needsAccount: true, email: "maya@example.com", error: "You've created 10 tables in the last 24 hours. Try again later." }} />,
+  P5E2Full: () => <CreateTable initialName="Maya" fixture={{ needsAccount: true, email: "maya@example.com", error: "Vegas is full right now. Try again later." }} />,
+  P5Privacy: () => <Privacy contact="vegas.contact@example.com" />,
+  P5Terms: () => <Terms contact="vegas.contact@example.com" />,
 };
+function over(dialog: React.ReactElement) {
+  return (
+    <>
+      <Landing />
+      {dialog}
+    </>
+  );
+}
 function changePassword(initial: NonNullable<Parameters<typeof ChangePasswordDialog>[0]["initial"]>) {
   return (
     <>

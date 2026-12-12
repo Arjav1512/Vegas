@@ -630,3 +630,56 @@
   }
 
 }
+
+/* P5 · Privacy and Terms (/privacy, /terms). SPEC-GAP: no text page in the design system; one reading column with the
+   page title and body type tokens (review pack decision). */
+.t-legal {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: var(--space-32) var(--space-20) var(--space-32);
+  color: var(--color-text2);
+  font: var(--type-body);
+}
+.t-legal__title {
+  margin: 0;
+  font: var(--type-title-l);
+  letter-spacing: var(--type-title-l-tracking);
+  color: var(--color-text1);
+}
+.t-legal__meta {
+  margin: var(--space-4) 0 var(--space-16);
+  font: var(--type-caption);
+  color: var(--color-text3);
+}
+.t-legal__mail {
+  font-family: var(--font-mono);
+  color: var(--color-text1);
+}
+.t-legal h2 {
+  margin: var(--space-20) 0 var(--space-4);
+  font: var(--type-title-xs);
+  color: var(--color-text1);
+}
+.t-legal p,
+.t-legal ul {
+  margin: 0 0 var(--space-6);
+}
+.t-legal ul {
+  padding-left: var(--space-12);
+}
+.t-legal li + li {
+  margin-top: var(--space-3);
+}
+.t-legal b {
+  font-weight: 600;
+  color: var(--color-text1);
+}
+@media (max-width: 999px) {
+  .t-legal {
+    padding: var(--space-20) var(--space-10) var(--space-24);
+  }
+  .t-legal__title {
+    font: var(--type-title-l-phone);
+    letter-spacing: var(--type-title-l-phone-tracking);
+  }
+}
