@@ -182,20 +182,59 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     }
   });
 
-  it("hosting allowlist (SEC-07): the server reads vegas.hosts and can't change it; existing accounts were added", async () => {
-    const owner = randomUUID();
-    const stranger = randomUUID();
-    await admin`insert into vegas.hosts (account_id, note) values (${owner}, 'Owner')`;
-    expect(await store.canHost(owner)).toBe(true);
-    expect(await store.canHost(stranger)).toBe(false);
-    await expect(server`insert into vegas.hosts (account_id) values (${stranger})`).rejects.toMatchObject({ code: "42501" });
-    await expect(server`delete from vegas.hosts where account_id = ${owner}`).rejects.toMatchObject({ code: "42501" });
-    // The migration added every account that existed when it ran (here: one created before it, by replaying it).
+  it("host status (P5, SEC-07): verified accounts host, vegas.hosts revokes and overrides, the server can't change it", async () => {
+    // Supabase's auth.users, emulated: the plain test Postgres has no auth schema (vegas.host_status reads it at run time).
+    await admin.unsafe("create schema auth; create table auth.users (id uuid primary key, email_confirmed_at timestamptz, banned_until timestamptz, is_anonymous boolean, deleted_at timestamptz)");
+    try {
+      const [verified, unverified, banned, revoked, listed, deleted, anonymous] = Array.from({ length: 7 }, () => randomUUID());
+      await admin`insert into auth.users (id, email_confirmed_at) values (${verified!}, now()), (${revoked!}, now()), (${deleted!}, now())`;
+      await admin`insert into auth.users (id) values (${unverified!}), (${listed!})`;
+      await admin`insert into auth.users (id, email_confirmed_at, banned_until) values (${banned!}, now(), now() + interval '1 day')`;
+      await admin`insert into auth.users (id, email_confirmed_at, is_anonymous) values (${anonymous!}, now(), true)`;
+      await admin`update auth.users set deleted_at = now() where id = ${deleted!}`;
+      // The owner's SQL from docs/accounts.md: revoke one, list one with a higher limit.
+      await admin`insert into vegas.hosts (account_id, note, revoked_at) values (${revoked!}, 'test', now()) on conflict (account_id) do update set revoked_at = now()`;
+      await admin`insert into vegas.hosts (account_id, note, max_open_tables) values (${listed!}, 'test', 4)`;
+      expect(await store.hostStatus(verified!)).toEqual({ allowed: true, reason: "verified", maxOpenTables: null });
+      expect(await store.hostStatus(unverified!)).toEqual({ allowed: false, reason: "unverified", maxOpenTables: null });
+      expect(await store.hostStatus(banned!)).toEqual({ allowed: false, reason: "blocked", maxOpenTables: null });
+      expect(await store.hostStatus(anonymous!)).toEqual({ allowed: false, reason: "blocked", maxOpenTables: null });
+      expect(await store.hostStatus(revoked!)).toEqual({ allowed: false, reason: "revoked", maxOpenTables: null });
+      expect(await store.hostStatus(listed!)).toEqual({ allowed: true, reason: "listed", maxOpenTables: 4 });
+      expect(await store.hostStatus(deleted!)).toEqual({ allowed: false, reason: "unknown", maxOpenTables: null });
+      expect(await store.hostStatus(randomUUID())).toEqual({ allowed: false, reason: "unknown", maxOpenTables: null });
+      // The server only reads: it can't add, lift a revocation or remove anyone.
+      await expect(server`insert into vegas.hosts (account_id) values (${unverified!})`).rejects.toMatchObject({ code: "42501" });
+      await expect(server`update vegas.hosts set revoked_at = null`).rejects.toMatchObject({ code: "42501" });
+      await expect(server`delete from vegas.hosts where account_id = ${revoked!}`).rejects.toMatchObject({ code: "42501" });
+      await expect(server`select * from auth.users`).rejects.toMatchObject({ code: "42501" });
+      // Nobody but the server may call it.
+      const [grants] = await admin<{ server: boolean; public_: boolean }[]>`
+        select has_function_privilege('vegas_server', 'vegas.host_status(uuid)', 'execute') as server,
+               has_function_privilege('vegas_backup', 'vegas.host_status(uuid)', 'execute') as public_`;
+      expect(grants).toEqual({ server: true, public_: false });
+    } finally {
+      await admin.unsafe("delete from vegas.hosts where note = 'test'; drop schema auth cascade");
+    }
+  });
+
+  it("hosting allowlist (20261211130000): every account that existed when it ran was added", async () => {
     const early = randomUUID();
     await admin`insert into vegas.accounts (id) values (${early})`;
     const seed = /insert into vegas\.hosts \(account_id, note\)\s+select[\s\S]*?;/.exec(readFileSync(join(MIGRATIONS, "20261211130000_vegas_hosts.sql"), "utf8"))![0];
     await admin.unsafe(seed);
-    expect(await store.canHost(early)).toBe(true);
+    const [row] = await admin<{ revoked_at: Date | null }[]>`select revoked_at from vegas.hosts where account_id = ${early}`;
+    expect(row).toEqual({ revoked_at: null });
+  });
+
+  it("bandwidth (P5): the server adds per period and reads the total back as a number; the count never goes down", async () => {
+    const period = "2031-01-01"; // a period no other test uses
+    expect(await store.addBandwidth(period, 0)).toBe(0);
+    expect(await store.addBandwidth(period, 2_500_000_000)).toBe(2_500_000_000);
+    expect(await store.addBandwidth(period, 2_000_000_000)).toBe(4_500_000_000); // past 2^31 and 2^32: bigint, as a number
+    await expect(server`update vegas.bandwidth_usage set bytes = 0 where period_start = ${period}`).rejects.toMatchObject({ code: "23514" });
+    await expect(server`delete from vegas.bandwidth_usage where period_start = ${period}`).rejects.toMatchObject({ code: "42501" });
+    expect(await store.addBandwidth("2031-02-01", 7)).toBe(7);
   });
 
   // The postgres client returns int8 as a string; every read converts it (postgres.ts: accountLedger, settlements).

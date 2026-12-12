@@ -28,6 +28,8 @@ const common = {
   clientIpHeader: config.clientIpHeader,
   // Accounts (RQ-82, RQ-83): tokens are checked against the Supabase project's public signing keys.
   verifier: config.supabaseUrl ? supabaseVerifier(config.supabaseUrl) : null,
+  maxOpenTables: config.maxOpenTables,
+  bandwidthPeriodStartDay: config.bandwidthPeriodStartDay ?? 1,
   ...(config.e2eBetweenHandsSec ? { betweenHandsSec: config.e2eBetweenHandsSec } : {}),
 };
 
@@ -39,6 +41,9 @@ function fatal(err: unknown): never {
   process.exit(1);
 }
 
+if (config.production && config.bandwidthPeriodStartDay === null) {
+  console.log("[vegas] bandwidth: BANDWIDTH_PERIOD_START_DAY is not set; counting from the 1st of each month (set it to Render's billing day)");
+}
 console.log(config.supabaseUrl ? "[vegas] accounts: on (Supabase Auth); only signed-in accounts can create tables" : "[vegas] accounts: off (set SUPABASE_URL to turn them on); guests can create tables");
 
 let shutdown: () => Promise<void>;
