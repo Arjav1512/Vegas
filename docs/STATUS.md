@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-10: PRs #22 and #24–#28 merged: both audits fixed (SEC-13 is the owner's dashboard step).
+**Last updated:** 2026-12-12: the ₹0 cost rule and free-tier limits (deploy checklist §5); P5 planning, Supabase Auth checks done.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -20,6 +20,8 @@ The owner's working agreement (2026-12-08):
 - **Branch protection:** a ruleset on `main` requires "lint · typecheck · test" and "end-to-end (Playwright,
   Chrome)" to pass. GitHub enforces it once GitHub Pro is active (Student Developer Pack); until then, Claude still
   merges only when both are green.
+- **Cost: ₹0 (owner, 2026-12-12).** No domain purchase and no paid services or dependencies; a new service needs a
+  free tier without a payment card (`CLAUDE.md`; limits in `docs/deploy-checklist.md` §5).
 - **Commands:** `pnpm check` (lint, typecheck, tests) and `pnpm e2e`.
 - **Visual snapshot baselines are generated only on Linux CI:**
   1. run the workflow by hand on the branch: `gh workflow run CI --ref <branch>` (or Actions → CI → Run workflow);
@@ -139,6 +141,10 @@ The owner's working agreement (2026-12-08):
 
 ## Later (planned, not started)
 - **Shuffle verification** (Phase 2 tasks 2.6 and 3.5): seed commits and reveals, and the verify page (E8).
-- **Phase P5, open sign-up (after the pilot):** Resend email verification on a custom domain, a sign-up screen with a
-  CAPTCHA, per-account limits, and a privacy policy. The policy must say that nicknames stay in session results and
-  the event log. See `docs/persistence-audit.md` §3.
+- **Phase P5, open sign-up (planning, 2026-12-12):** email sign-up with a 6-digit code (Supabase Auth OTP), then a
+  password; Forgot password with the same code flow; Turnstile on sign-up, reset and sign-in; hosting for verified
+  accounts with limits, revocable through `vegas.hosts`; a privacy page. Emails go through a dedicated Gmail account
+  (Supabase custom SMTP, App Password, 20 an hour), no domain (₹0 rule). The four Supabase Auth checks are done on
+  the local stack (GoTrue v2.199.0, the production version). Next: the migration for the owner's review, then the
+  frame pack. The privacy policy must say that nicknames stay in session results and the event log
+  (`docs/persistence-audit.md` §3).

@@ -1,5 +1,13 @@
 @AGENT.md
 
+## Cost rule: ₹0 (owner, 2026-12-12)
+
+The whole project must cost ₹0.
+- No domain purchase, no paid plan, service, add-on or dependency.
+- A new service is allowed only if its free tier needs no payment card. Never add a card to any account.
+- When a free limit gets close, say so and propose options; an upgrade is the owner's decision.
+- The free limits, how to notice we are close, and the upgrade paths for later: `docs/deploy-checklist.md` §5.
+
 ## Read on demand
 
 Load these when the task needs them (they are not imported, to keep context small):
