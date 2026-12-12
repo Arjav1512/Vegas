@@ -52,6 +52,20 @@ Option 1 (owner's decision, 2026-12-06; details in `docs/persistence-audit.md` Â
 - Web previews: Vercel preview deployments never reach the production server (its allowed origins list only the
   production origin).
 
+## Amendment 2026-12-12: open sign-up (P5)
+
+Accepted by the owner, 2026-12-12, under the â‚¹0 rule (`CLAUDE.md`):
+- **Sign-up:** anyone can create an account with an email address. Supabase sends a 6-digit code (OTP, valid 10
+  minutes, resend after 60 s); after the code, the person sets a password of at least 10 characters. Forgot password
+  uses the same code flow. Codes, not links, so the flow stays in the same tab on iPhones.
+- **Email:** Supabase Auth's custom SMTP with a dedicated Gmail account and a Google App Password (`smtp.gmail.com`,
+  465), sender name "Vegas", at most 20 emails an hour. No domain, so no Resend.
+- **CAPTCHA:** Cloudflare Turnstile through Supabase Auth's built-in support (TD-029).
+- **Hosting:** verified accounts host automatically, within per-account limits and a global cap on open tables; the
+  owner revokes through `vegas.hosts`. The server checks verification in the database, so nothing depends only on
+  dashboard switches (SEC-07).
+- **Pages:** a privacy page and a short terms page ship with P5.
+
 ## Consequences
 - Cold starts: a "waking up the server" screen; a client heartbeat keeps the server awake during a session.
 - Restarts: tables survive between hands; a hand in progress at a restart is voided and stacks restored, recorded

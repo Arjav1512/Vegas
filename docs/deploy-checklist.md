@@ -149,7 +149,8 @@ sees it, about 5 KiB for 9 players before compression (the largest 15 KiB), sent
 
 ### Once
 
-1. **UptimeRobot** (free account at uptimerobot.com) → **Add New Monitor**, twice:
+1. **UptimeRobot** (done, 2026-12-12: both monitors run; the server monitor was resumed after the HEAD fix). How it
+   was set up, for reference: free account at uptimerobot.com → **Add New Monitor**, twice:
    - **Game server:** type **HTTP(s)**, URL `https://vegas-server-taaa.onrender.com/api/health`, interval 5 minutes.
    - **Web app:** type **HTTP(s)**, URL `https://vegas-web-pi.vercel.app/`, interval 5 minutes.
    - Alert contact: your email.
@@ -183,14 +184,17 @@ EOF
 ## 5. Free-tier limits (₹0 rule, owner 2026-12-12)
 
 Vegas must cost ₹0 (`CLAUDE.md`): every service runs on a free tier that needs no payment card, and no card is added
-to any account. Without a card, going over a limit pauses or suspends the service instead of billing. The figures
+to any other account. Without a card, going over a limit pauses or suspends the service instead of billing.
+**Render is the exception:** the owner's card is on file there (added for Blueprint verification), so Render bills
+bandwidth overage instead of stopping; only build minutes have a $0 limit. Render's 5 GB is guarded only by the
+monthly check (§4), not by a hard stop. The figures
 were read from each provider's own page on 2026-12-12; providers change them, so recheck before relying on one.
 
 | Service | What we use | Free limit | How you'd notice we're close | Cheapest upgrade (later, the owner's decision) |
 |---|---|---|---|---|
 | **Supabase** (Postgres and Auth) | One project, Singapore | 50,000 monthly active users; 500 MB database; 5 GB egress a month (database and Auth together); 2 active free projects. Over the quota after a warning: restrictions such as read-only database or `402` on API requests, until the next billing cycle | Project → **Usage** (monthly routine, §4); Supabase emails when the Free quota is exceeded | Pro, about $25 a month: no pausing, 8 GB database, 250 GB egress, 100,000 users |
 | **Gmail** (sign-up and reset emails, P5) | A dedicated Gmail account, App Password, Supabase custom SMTP (`smtp.gmail.com`, 465) | About 500 emails a day, rolling 24 hours ("more than 500 emails sent in a day" locks sending for 1–24 hours). Supabase's email rate limit is set to **20 an hour**, so at most 480 a day | Supabase → Auth → **Rate Limits** hits (users see "Too many tries"); bounce or "limit reached" messages in that Gmail inbox | A domain (a yearly fee) and a transactional sender with a free tier, such as Resend. Breaks the ₹0 rule, so only if the owner changes it |
-| **Render** (game server) | One free web service, Singapore | 750 instance hours a month per workspace; sleeps after 15 minutes without inbound traffic; outbound bandwidth 5 GB a month (shown on the Billing page). Without a card, over the bandwidth or hours, all free services are suspended for the rest of the month | Render → **Billing** (monthly routine, §4); §3 budgets about 750 player-hours a month uncompressed | Starter instance, about $7 a month (no sleeping); extra bandwidth is billed per GB once a card is on file |
+| **Render** (game server) | One free web service, Singapore | 750 instance hours a month per workspace; sleeps after 15 minutes without inbound traffic; outbound bandwidth 5 GB a month (shown on the Billing page). **A card is on file, so bandwidth over 5 GB is billed, not stopped**; build minutes have a $0 limit. Over the instance hours, free services are suspended for the rest of the month | Render → **Billing** (monthly routine, §4): this check is the only guard on bandwidth. §3 budgets about 750 player-hours a month uncompressed; if a month is on course to pass 5 GB, pause hosting new tables before it does | Starter instance, about $7 a month (no sleeping); extra bandwidth billed per GB |
 | **Vercel** (web app) | Hobby project | 100 GB Fast Data Transfer, 10 GB Fast Origin Transfer, 1,000,000 CDN requests, 1,000,000 function invocations, 100 deployments a day. Over a limit: that feature stops until 30 days have passed. Hobby is for non-commercial use | Vercel → project → **Usage**. A first visit is about 345 KiB, so 100 GB is roughly 300,000 first visits a month | Pro, about $20 a month per member |
 | **GitHub Actions** (CI, backups) | CI in Vegas; backups (to move to a private `vegas-backup` repository) | Public repositories: standard runners are free. Private repositories: $12 of compute a month on GitHub Free (about 2,000 Linux minutes); 500 MB artifact storage. Without a card, usage is blocked once the allowance is used (as happened on 2026-12-10) | Settings → **Billing and plans** → Usage; jobs fail with "recent account payments have failed or your spending limit needs to be increased" | Keep Vegas public (free CI). The backup job uses about 20 minutes a month, far inside the allowance |
 | **Cloudflare Turnstile** (CAPTCHA, P5) | One widget for `vegas-web-pi.vercel.app`, Managed mode | Free: unlimited challenges, 20 widgets, 10 hostnames per widget | Nothing to watch in practice; the Turnstile dashboard shows solve rates if sign-ups look odd | Enterprise only; not needed |
@@ -207,7 +211,8 @@ and doesn't publish what counts as activity. With today's traffic it can happen:
 
 How we avoid it, at ₹0:
 1. **UptimeRobot's game-server monitor (§4, "Once", step 1)** checks `/api/health` every 5 minutes, which keeps the
-   Render server awake, and the awake server keeps the database busy. This is the main guard; set it up.
+   Render server awake, and the awake server keeps the database busy. This is the main guard, and it has run since
+   2026-12-12.
    It uses about 744 of Render's 750 hours, so keep the game server the only free Render service.
 2. **The backup workflow,** once it runs again (in `vegas-backup`, about 20 minutes a month), connects twice a week.
 3. **The monthly routine (§4):** if Supabase ever shows the project paused, press **Restore**. A paused project keeps
@@ -215,3 +220,21 @@ How we avoid it, at ₹0:
 
 The lease renewals cost egress: 1.3 million small queries a month, roughly 0.3 GB of Supabase's 5 GB (an estimate;
 check **Usage** after the first full month).
+
+### If Gmail's daily limit is reached
+
+Gmail allows about 500 emails a day over a rolling 24 hours. Supabase sends at most 20 an hour (480 a day), so this
+should only happen if the account also sends other mail, or Google lowers the limit for a new account.
+
+**What happens:** Google stops the account sending for about a day (1–24 hours). Meanwhile Supabase can't deliver
+sign-up or reset codes: people who ask for a code see "We sent a code" but nothing arrives. Signing in with a password,
+the tables and guests are unaffected.
+
+**What to do:**
+1. Sign in to the Vegas Gmail account. Google usually explains the block in a message or a banner; there is
+   nothing to fix except waiting.
+2. Check its **Sent** folder for mail Vegas didn't send. If there is any, change the account's password, which also
+   revokes its App Passwords. Then create a new App Password and enter it in Supabase → Auth → **SMTP Settings**.
+3. Leave Supabase's email rate limit at 20 an hour; don't raise it to catch up.
+4. If someone is waiting for a code, they can try again the next day. Existing accounts can still sign in with
+   their password.
