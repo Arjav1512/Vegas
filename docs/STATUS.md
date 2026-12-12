@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-12: the ₹0 cost rule and free-tier limits (deploy checklist §5); P5 planning, Supabase Auth checks done.
+**Last updated:** 2026-12-12: P5 decisions accepted (ADR 0005 amendment, TD-029); UptimeRobot done; Render's card noted (deploy checklist §5).
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -21,7 +21,8 @@ The owner's working agreement (2026-12-08):
   Chrome)" to pass. GitHub enforces it once GitHub Pro is active (Student Developer Pack); until then, Claude still
   merges only when both are green.
 - **Cost: ₹0 (owner, 2026-12-12).** No domain purchase and no paid services or dependencies; a new service needs a
-  free tier without a payment card (`CLAUDE.md`; limits in `docs/deploy-checklist.md` §5).
+  free tier without a payment card; no card on any other account (Render already has one, so its bandwidth is
+  guarded by the monthly check). `CLAUDE.md`; limits in `docs/deploy-checklist.md` §5.
 - **Commands:** `pnpm check` (lint, typecheck, tests) and `pnpm e2e`.
 - **Visual snapshot baselines are generated only on Linux CI:**
   1. run the workflow by hand on the branch: `gh workflow run CI --ref <branch>` (or Actions → CI → Run workflow);
@@ -118,11 +119,20 @@ The owner's working agreement (2026-12-08):
 - **Fixing both audits (2026-12-09 brief):** all six groups are merged (PRs #20–#22, #24–#26; QA-12 in #28). The
   status of each finding is in the audit reports (`docs/audits/`). Left: **SEC-13**, an owner dashboard step
   (`docs/accounts.md` §3 step 2).
+- **Phase P5, open sign-up (started 2026-12-12; decisions accepted by the owner, ADR 0005 amendment):**
+  - Sign up with an email and a 6-digit code (10 minutes, resend after 60 s), then a password (at least 10). Forgot
+    password uses the same code; an existing account going through "Create an account" gets reset wording and its
+    other devices signed out. A verified account that never set a password finishes later through either path.
+  - Turnstile on sign-up, reset and sign-in (TD-029); emails through a dedicated Gmail account (20 an hour, ₹0 rule).
+  - Hosting automatic for verified accounts: 2 open tables, 10 new a day, an override per account, a global cap on
+    open tables, and revocation through `vegas.hosts`. Checked in the database (SEC-07 stays true).
+  - A privacy page and a terms page (play money only; chips can't be bought, sold or exchanged; no prizes; 18+).
+  - Done: the four Supabase Auth checks on the local stack (GoTrue v2.199.0, production's version).
+  - Next: the owner reviews the migration, then the frame pack.
 
 ## Blocked
 - Nothing is blocked on code. The owner's dashboard steps (not blocking), in `docs/deploy-checklist.md` §4:
-  - UptimeRobot monitors for `/api/health` and the site;
-  - Supabase minimum password length 10;
+  - Supabase minimum password length 10 (also part of the P5 dashboard steps);
   - the two-device smoke test, if not done yet;
   - the monthly Render billing check.
 
@@ -132,8 +142,8 @@ The owner's working agreement (2026-12-08):
    lines `[vegas] client address headers:` (once `CLIENT_IP_HEADER` is set in the dashboard) and
    `[vegas] WebSocket compression:`. Any new `render.yaml` setting needs a manual Blueprint sync or a dashboard
    change (`docs/deploy-checklist.md` §1).
-1. The owner's dashboard steps, in `docs/deploy-checklist.md` §4:
-   - UptimeRobot HTTP(s) monitors (they check with HEAD);
+1. The owner's dashboard steps, in `docs/deploy-checklist.md` §4 (UptimeRobot is done, 2026-12-12: both monitors
+   run, the server monitor resumed after the HEAD fix):
    - Supabase minimum password length 10;
    - the two-device smoke test, if not done yet;
    - the monthly Render check.
@@ -141,10 +151,3 @@ The owner's working agreement (2026-12-08):
 
 ## Later (planned, not started)
 - **Shuffle verification** (Phase 2 tasks 2.6 and 3.5): seed commits and reveals, and the verify page (E8).
-- **Phase P5, open sign-up (planning, 2026-12-12):** email sign-up with a 6-digit code (Supabase Auth OTP), then a
-  password; Forgot password with the same code flow; Turnstile on sign-up, reset and sign-in; hosting for verified
-  accounts with limits, revocable through `vegas.hosts`; a privacy page. Emails go through a dedicated Gmail account
-  (Supabase custom SMTP, App Password, 20 an hour), no domain (₹0 rule). The four Supabase Auth checks are done on
-  the local stack (GoTrue v2.199.0, the production version). Next: the migration for the owner's review, then the
-  frame pack. The privacy policy must say that nicknames stay in session results and the event log
-  (`docs/persistence-audit.md` §3).
