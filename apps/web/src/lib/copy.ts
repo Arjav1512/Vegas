@@ -23,8 +23,8 @@ const MESSAGES: Record<string, string> = {
   ACCOUNT_REQUIRED: "Sign in to host a table.",
   CHIP_LIMIT: "That's over the chip limit for a stack or a session.",
   HOST_NOT_ALLOWED: "This account can't host tables right now.",
-  // P5 (review pack): the hosting limits for verified accounts and the global cap on open tables.
-  HOST_LIMIT: "You have 2 open tables. End one to create another.",
+  // P5: the hosting limits and the global cap. HOST_LIMIT is the server's own message, which names the account's
+  // real limit (the owner's override).
   HOST_DAILY_LIMIT: "You've created 10 tables in the last 24 hours. Try again later.",
   SERVER_FULL: "Vegas is full right now. Try again later.",
   ALREADY_LINKED: "That account already has a seat at this table.",

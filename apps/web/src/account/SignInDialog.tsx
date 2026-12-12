@@ -15,7 +15,8 @@ const MESSAGES: Record<SignInError, string> = {
 };
 
 /** `initial`: the dev screens draw A1 after a failed attempt (email, password and the error). */
-export function SignInDialog({ phone, onClose, onSignedIn, onForgot, onCreate, captcha, keyboardInset, initial }: { phone: boolean; onClose: () => void; onSignedIn: () => void; onForgot?: () => void; onCreate?: () => void; captcha?: ReactNode; keyboardInset?: number; initial?: { email: string; password: string; error: SignInError } }) {
+/** `captchaToken`: Turnstile's next token (P5), drawn in `captcha`. */
+export function SignInDialog({ phone, onClose, onSignedIn, onForgot, onCreate, captcha, captchaToken, keyboardInset, initial }: { phone: boolean; onClose: () => void; onSignedIn: () => void; onForgot?: () => void; onCreate?: () => void; captcha?: ReactNode; captchaToken?: () => Promise<string | undefined>; keyboardInset?: number; initial?: { email: string; password: string; error: SignInError } }) {
   const id = useId();
   const emailId = `${id}-email`;
   const passwordId = `${id}-password`;
@@ -38,7 +39,7 @@ export function SignInDialog({ phone, onClose, onSignedIn, onForgot, onCreate, c
     if (busy || !email.trim() || !password) return;
     setBusy(true);
     setError(null);
-    const r = await signIn(email, password);
+    const r = await signIn(email, password, await captchaToken?.());
     setBusy(false);
     if (r.ok) onSignedIn();
     else setError(r.error);

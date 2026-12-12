@@ -7,6 +7,9 @@ import { navigate } from "../lib/router";
 import { Button } from "../ui/controls";
 import { Toast } from "../ui/panels";
 import { useNarrow } from "../lib/useNarrow";
+import { useEffect } from "react";
+import { clearAnnouncement, useAnnouncement } from "../account/welcome";
+import { MOTION } from "../styles/tokens";
 
 /** `email`, `menuOpen`: the dev fixtures draw the signed-in header (and its menu) without a session. */
 /** `toast` (P5, owner 2026-12-12): an E3 success toast on entry pages, as at a table: desktop at the top left under the
@@ -15,6 +18,14 @@ export function EntryHeader({ create, email, menuOpen, needsPassword, toast }: {
   const account = useAccount();
   const signedIn = email ?? account.email;
   const phone = useNarrow();
+  // "Account created. Welcome to Vegas." (P5): shown for the toast hold, then cleared.
+  const announced = useAnnouncement();
+  useEffect(() => {
+    if (!announced) return;
+    const t = setTimeout(() => clearAnnouncement(announced.id), MOTION.duration.toastHold);
+    return () => clearTimeout(t);
+  }, [announced]);
+  toast ??= announced?.text;
   if (toast && phone)
     return (
       <header className="t-entry-head t-entry-head--toast">

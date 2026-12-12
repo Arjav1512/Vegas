@@ -2,11 +2,7 @@
 // the frame shows the check as a person would see it. Never bundled by `vite build`.
 import { useEffect, useRef } from "react";
 
-declare global {
-  interface Window {
-    turnstile?: { render: (el: HTMLElement, opts: Record<string, unknown>) => string };
-  }
-}
+import "../account/turnstile"; // the window.turnstile type
 const FORCE_INTERACTIVE = "3x00000000000000000000FF";
 
 export function TurnstileTest() {

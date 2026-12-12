@@ -29,6 +29,7 @@ import { lastAction } from "../game/handlog";
 import { sessionStart } from "../game/ledger";
 import { EntryLoading, EntryNotice, LinkInvalid } from "../pages/LinkInvalid";
 import { SessionEnded } from "../pages/SessionEnded";
+import { clearAnnouncement, useAnnouncement } from "../account/welcome";
 import { PhoneToast, ToastProvider, ToastStack, useToastStack } from "./toasts";
 import { useKeepSession } from "../account/KeepSession";
 import { unreadCount } from "../game/feed";
@@ -93,6 +94,13 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
     pushToast(notice);
     clearNotice();
   }, [notice, clearNotice, pushToast]);
+  // P5: "Account created. Welcome to Vegas." after signing up from the table.
+  const announced = useAnnouncement();
+  useEffect(() => {
+    if (!announced) return;
+    pushToast({ kind: "success", text: announced.text });
+    clearAnnouncement(announced.id);
+  }, [announced, pushToast]);
   // A4 then A5: a guest moves this session to their account; the result is a toast in the toast slot (desktop: the
   // table's top left; phone: the header), never over the action buttons.
   const keepSession = useKeepSession({

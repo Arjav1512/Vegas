@@ -8,7 +8,7 @@ import "./entry.css";
 
 const CONTACT = (import.meta.env.VITE_CONTACT_EMAIL as string | undefined)?.trim() ?? "";
 /** The date both pages were last changed. */
-export const LEGAL_UPDATED = "12 December 2026";
+export const LEGAL_UPDATED = "13 December 2026";
 
 function Page({ title, children, contact }: { title: string; children: ReactNode; contact: string }) {
   return (
@@ -27,7 +27,7 @@ export function Privacy({ contact = CONTACT }: { contact?: string }) {
   return (
     <Page title="Privacy notice" contact={contact}>
       <p>
-        Vegas is a free, play-money poker site for private home games, run by one person. This page says what Vegas keeps
+        Vegas is a free, play-money poker site for private home games, run by Arjav Jain. This page says what Vegas keeps
         about you, who handles it, and how to have it deleted.
       </p>
       <h2>What Vegas keeps</h2>
@@ -53,8 +53,9 @@ export function Privacy({ contact = CONTACT }: { contact?: string }) {
           analytics and no tracking cookies.
         </li>
         <li>
-          <b>For abuse limits:</b> your IP address, while you're connected. It isn't stored in the database; the hosting
-          providers' own logs may keep it for a short time.
+          <b>Your IP address and browser details:</b> Supabase keeps them with your sign-in sessions and in its security
+          log; the game server uses your IP address for abuse limits while you're connected; Cloudflare sees them during
+          the bot check; the hosting providers' logs may keep them for a short time.
         </li>
       </ul>
       <h2>Where it's stored</h2>
@@ -66,6 +67,10 @@ export function Privacy({ contact = CONTACT }: { contact?: string }) {
           <b>Render, in Singapore:</b> the game server, which holds open tables in memory while they're played.
         </li>
       </ul>
+      <p>
+        Encrypted backups of the database are kept for up to 90 days (on GitHub). After you ask for deletion, your data
+        leaves the backups as they expire, within 90 days.
+      </p>
       <h2>Who handles it</h2>
       <ul>
         <li>
@@ -84,6 +89,9 @@ export function Privacy({ contact = CONTACT }: { contact?: string }) {
           <b>Cloudflare Turnstile:</b> checks that a person, not a script, is signing up, signing in or resetting a
           password.
         </li>
+        <li>
+          <b>GitHub:</b> stores encrypted backups.
+        </li>
       </ul>
       <p>Vegas sells nothing and shares nothing with anyone else.</p>
       <h2>How long</h2>
@@ -98,6 +106,7 @@ export function Privacy({ contact = CONTACT }: { contact?: string }) {
         signed up with. Your email address, password and the link between your account and your seats are deleted. The
         nicknames you used stay in past session results, no longer tied to you.
       </p>
+      <p>You can also ask for a copy of what Vegas keeps about you, or for a correction, at the same address.</p>
       <h2>Age</h2>
       <p>Vegas is for people aged 18 or over.</p>
       <h2>Changes</h2>
@@ -115,6 +124,10 @@ export function Terms({ contact = CONTACT }: { contact?: string }) {
         <li>Chips in Vegas are play money. They have no value.</li>
         <li>Chips can't be bought, sold or exchanged for money, goods, services, cryptocurrency or anything else of value.</li>
         <li>There are no prizes. Leaderboards, jackpots and bounties are only for fun.</li>
+        <li>
+          Vegas isn't for real-money games: don't use it to run, record or settle bets or debts in real money. Settle-up
+          records play-money chips only.
+        </li>
       </ul>
       <h2>Who can play</h2>
       <p>You must be 18 or over.</p>
@@ -128,8 +141,10 @@ export function Terms({ contact = CONTACT }: { contact?: string }) {
       <h2>No guarantees</h2>
       <p>
         Vegas is free and provided as it is. It may change, pause or stop, and a table or its history may be lost. Vegas
-        isn't liable for any loss from using it.
+        isn't liable for any loss from using it, to the extent the law allows.
       </p>
+      <h2>Law and changes</h2>
+      <p>These terms are governed by the laws of India. If they change, the date at the top changes with them.</p>
       <h2>Contact</h2>
       <p>{contact ? <span className="t-legal__mail">{contact}</span> : "The Vegas email address"}.</p>
     </Page>

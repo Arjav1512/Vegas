@@ -167,6 +167,7 @@ export function CodeStep({
   resendIn = 0,
   resent = false,
   resending = false,
+  captcha,
   keyboardInset,
   onCode,
   onSubmit,
@@ -185,6 +186,7 @@ export function CodeStep({
   /** A new code was just sent: only the newest works. */
   resent?: boolean;
   resending?: boolean;
+  captcha?: ReactNode;
   keyboardInset?: number | undefined;
   onCode?: (v: string) => void;
   onSubmit?: () => void;
@@ -239,6 +241,7 @@ export function CodeStep({
           hint={resent ? "New code sent. Only the newest code works." : "No email? Check your spam folder."}
           error={error ? CODE_MESSAGES[error] : null}
         />
+        <CaptchaSlot>{captcha}</CaptchaSlot>
         <div className="t-auth__links">
           <Button variant="ghost" size="s" onClick={onResend} disabled={resendIn > 0 || busy} loading={resending}>
             {resendIn > 0 ? `Send a new code in ${wait}` : "Send a new code"}
@@ -256,6 +259,7 @@ export function CodeStep({
 
 export function PasswordStep({
   purpose,
+  finishing = false,
   phone,
   email,
   next,
@@ -272,6 +276,8 @@ export function PasswordStep({
   /** "signup": a new account's first password. "reset": Forgot password, or an existing account that went through
    * Create an account (owner, 2026-12-12): reset wording, and its other devices are signed out. */
   purpose: EmailPurpose;
+  /** A11: a signed-in account without a password sets one from the account menu. */
+  finishing?: boolean;
   phone: boolean;
   email: string;
   next: string;
@@ -312,7 +318,7 @@ export function PasswordStep({
   const signup = purpose === "signup";
   return (
     <Shell
-      title={signup ? "Create a password" : "Set a new password"}
+      title={finishing ? "Set a password" : signup ? "Create a password" : "Set a new password"}
       phone={phone}
       onClose={onClose}
       keyboardInset={keyboardInset}
@@ -322,14 +328,14 @@ export function PasswordStep({
             Cancel
           </Button>
           <Button variant="primary" type="submit" form={formId} loading={busy} disabled={!valid}>
-            {signup ? "Create account" : "Save password"}
+            {signup && !finishing ? "Create account" : "Save password"}
           </Button>
         </>
       }
     >
       <form id={formId} className="t-signin" onSubmit={submit} noValidate>
         <p className="t-keep__text">
-          {signup ? "Your email is confirmed. Choose a password for " : "Your email is confirmed. Choose a new password for "}
+          {finishing ? "Choose a password for " : signup ? "Your email is confirmed. Choose a password for " : "Your email is confirmed. Choose a new password for "}
           <b>{email}</b>.
         </p>
         {/* For password managers: which account this password belongs to. */}
