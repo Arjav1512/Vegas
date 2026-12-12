@@ -1,7 +1,7 @@
 # Deploy checklist: what's live, how it's checked, and what to watch
 
 The running production stack, the read-only checks that verify it, how much traffic it can carry on Render's free
-plan, and the owner's routine after launch. How it is set up: `docs/deployment.md`.
+plan, the owner's routine after launch, and every free-tier limit (§5). How it is set up: `docs/deployment.md`.
 
 ## 1. What's live (2026-12-09)
 
@@ -175,8 +175,43 @@ sees it, about 5 KiB for 9 players before compression (the largest 15 KiB), sent
    - **Free instance hours** are under 750.
 2. **Render** → `vegas-server`: the plan still shows **Free**, and the last deploys succeeded.
 3. **Supabase** → Project → **Usage**: database size under 500 MB and egress under 5 GB. Free projects are paused
-   after a week of inactivity. Games and the twice-weekly backup connect to it; if the dashboard ever shows it
-   paused, press **Restore**.
+   after a week of inactivity (how we avoid it: §5); if the dashboard ever shows it paused, press **Restore**.
 4. **UptimeRobot:** no unexplained downtime. Each deploy restarts the server and can show a short blip.
 5. **GitHub** → Actions: the twice-weekly backups ran (`docs/persistence-audit.md`).
 EOF
+
+## 5. Free-tier limits (₹0 rule, owner 2026-12-12)
+
+Vegas must cost ₹0 (`CLAUDE.md`): every service runs on a free tier that needs no payment card, and no card is added
+to any account. Without a card, going over a limit pauses or suspends the service instead of billing. The figures
+were read from each provider's own page on 2026-12-12; providers change them, so recheck before relying on one.
+
+| Service | What we use | Free limit | How you'd notice we're close | Cheapest upgrade (later, the owner's decision) |
+|---|---|---|---|---|
+| **Supabase** (Postgres and Auth) | One project, Singapore | 50,000 monthly active users; 500 MB database; 5 GB egress a month (database and Auth together); 2 active free projects. Over the quota after a warning: restrictions such as read-only database or `402` on API requests, until the next billing cycle | Project → **Usage** (monthly routine, §4); Supabase emails when the Free quota is exceeded | Pro, about $25 a month: no pausing, 8 GB database, 250 GB egress, 100,000 users |
+| **Gmail** (sign-up and reset emails, P5) | A dedicated Gmail account, App Password, Supabase custom SMTP (`smtp.gmail.com`, 465) | About 500 emails a day, rolling 24 hours ("more than 500 emails sent in a day" locks sending for 1–24 hours). Supabase's email rate limit is set to **20 an hour**, so at most 480 a day | Supabase → Auth → **Rate Limits** hits (users see "Too many tries"); bounce or "limit reached" messages in that Gmail inbox | A domain (a yearly fee) and a transactional sender with a free tier, such as Resend. Breaks the ₹0 rule, so only if the owner changes it |
+| **Render** (game server) | One free web service, Singapore | 750 instance hours a month per workspace; sleeps after 15 minutes without inbound traffic; outbound bandwidth 5 GB a month (shown on the Billing page). Without a card, over the bandwidth or hours, all free services are suspended for the rest of the month | Render → **Billing** (monthly routine, §4); §3 budgets about 750 player-hours a month uncompressed | Starter instance, about $7 a month (no sleeping); extra bandwidth is billed per GB once a card is on file |
+| **Vercel** (web app) | Hobby project | 100 GB Fast Data Transfer, 10 GB Fast Origin Transfer, 1,000,000 CDN requests, 1,000,000 function invocations, 100 deployments a day. Over a limit: that feature stops until 30 days have passed. Hobby is for non-commercial use | Vercel → project → **Usage**. A first visit is about 345 KiB, so 100 GB is roughly 300,000 first visits a month | Pro, about $20 a month per member |
+| **GitHub Actions** (CI, backups) | CI in Vegas; backups (to move to a private `vegas-backup` repository) | Public repositories: standard runners are free. Private repositories: $12 of compute a month on GitHub Free (about 2,000 Linux minutes); 500 MB artifact storage. Without a card, usage is blocked once the allowance is used (as happened on 2026-12-10) | Settings → **Billing and plans** → Usage; jobs fail with "recent account payments have failed or your spending limit needs to be increased" | Keep Vegas public (free CI). The backup job uses about 20 minutes a month, far inside the allowance |
+| **Cloudflare Turnstile** (CAPTCHA, P5) | One widget for `vegas-web-pi.vercel.app`, Managed mode | Free: unlimited challenges, 20 widgets, 10 hostnames per widget | Nothing to watch in practice; the Turnstile dashboard shows solve rates if sign-ups look odd | Enterprise only; not needed |
+| **UptimeRobot** (monitors, §4) | Two HTTP(s) monitors, every 5 minutes | Free plan: check its current terms at uptimerobot.com before relying on it | Monitors stop or alerts stop arriving | Not needed; alternatives exist |
+
+**Could the Supabase project pause for inactivity?** Supabase pauses a free project "after 1 week of inactivity"
+and doesn't publish what counts as activity. With today's traffic it can happen:
+- While the game server is awake it renews its lease in the database every 2 seconds (`apps/server/src/persist/lease.ts`),
+  so the database is busy all the time.
+- But Render puts the server to sleep after 15 minutes without visitors. After a week with no games and no visits,
+  nothing touches the database.
+- The twice-weekly backup used to connect too, but it hasn't run since 2026-12-10 (the Actions allowance), and it is
+  moving to a private repository.
+
+How we avoid it, at ₹0:
+1. **UptimeRobot's game-server monitor (§4, "Once", step 1)** checks `/api/health` every 5 minutes, which keeps the
+   Render server awake, and the awake server keeps the database busy. This is the main guard; set it up.
+   It uses about 744 of Render's 750 hours, so keep the game server the only free Render service.
+2. **The backup workflow,** once it runs again (in `vegas-backup`, about 20 minutes a month), connects twice a week.
+3. **The monthly routine (§4):** if Supabase ever shows the project paused, press **Restore**. A paused project keeps
+   its data.
+
+The lease renewals cost egress: 1.3 million small queries a month, roughly 0.3 GB of Supabase's 5 GB (an estimate;
+check **Usage** after the first full month).
