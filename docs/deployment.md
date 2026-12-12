@@ -30,8 +30,12 @@ if one is missing or wrong. The log names the variable, never its value.
 | Render | `ALLOWED_ORIGINS` | No | The Vercel production URL, `https://vegas-web-pi.vercel.app`: scheme and host only, no trailing slash. Several: comma-separated |
 | Render | `SUPABASE_URL` | No | `https://<project-ref>.supabase.co`: sign-in tokens are checked against this project's published keys; only signed-in accounts create tables (`docs/accounts.md`) |
 | Render | `PORT` | No | Set by Render (10000) |
+| Render | `BANDWIDTH_PERIOD_START_DAY` | No | P5: `1` (Render's billing period starts on the 1st; in `render.yaml`, and in the dashboard since Auto Sync is off). The bandwidth guard counts per period |
+| Render | `MAX_OPEN_TABLES` | No | P5, optional: the most tables open at once (default 25) |
 | Vercel (Production only) | `VITE_SERVER_URL` | No (public) | The Render URL, `https://vegas-server-taaa.onrender.com`. The production build fails without it |
 | Vercel (all environments) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | No (public) | Sign-in (P3): the project URL and its publishable key, never the secret key. The CSP allows `*.supabase.co`; each build's meta policy names the exact project |
+| Vercel (Production) | `VITE_TURNSTILE_SITE_KEY` | No (public) | P5: Cloudflare Turnstile's site key. The secret key goes only into Supabase (Attack Protection) |
+| Vercel (Production) | `VITE_CONTACT_EMAIL` | No (public) | P5: the Vegas Gmail address, shown on the Privacy notice and Terms |
 | Vercel (all environments) | `ENABLE_EXPERIMENTAL_COREPACK` | No | `1`: Vercel then uses the exact pnpm version from `package.json` |
 
 Never give a secret a `VITE_` name: Vite builds every `VITE_` value into the public web bundle. The Vercel build

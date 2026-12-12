@@ -71,3 +71,7 @@ _Toast in the header slot · phone_
 | toggle:on | Check/Fold | 21 | 755 | 111 | 56 |
 | toggle:off | Check | 140 | 755 | 111 | 56 |
 | toggle:off | Call any | 260 | 755 | 111 | 56 |
+
+## Entry pages (P5, approved 2026-12-13)
+
+Entry pages show a toast too ("Account created. Welcome to Vegas."): desktop at the table's stack position, 12 px under the 72 px entry header, left 28; phone in the header slot, as at a table. References `../proposals/P5-signup/P5E1AccountCreated-*`, `P5TableAccountCreated-*`.
