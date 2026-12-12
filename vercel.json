@@ -6,6 +6,7 @@
   "outputDirectory": "apps/web/dist",
   "rewrites": [
     { "source": "/new", "destination": "/index.html" },
+    { "source": "/ledger", "destination": "/index.html" },
     { "source": "/join/:token", "destination": "/index.html" },
     { "source": "/t/:tableId", "destination": "/index.html" }
   ],
