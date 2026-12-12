@@ -113,6 +113,9 @@ const PAGES: Record<string, () => React.ReactElement> = {
   P5E2HostLimit: () => <CreateTable initialName="Maya" fixture={{ needsAccount: true, email: "maya@example.com", error: "You have 2 open tables. End one to create another." }} />,
   P5E2DailyLimit: () => <CreateTable initialName="Maya" fixture={{ needsAccount: true, email: "maya@example.com", error: "You've created 10 tables in the last 24 hours. Try again later." }} />,
   P5E2Full: () => <CreateTable initialName="Maya" fixture={{ needsAccount: true, email: "maya@example.com", error: "Vegas is full right now. Try again later." }} />,
+  // Second pack: the landing footer's links, and the toast after a new account (decisions 4 and 9).
+  P5E1Footer: () => <Landing />,
+  P5E1AccountCreated: () => <Landing toast="Account created. Welcome to Vegas." />,
   P5Privacy: () => <Privacy contact="vegas.contact@example.com" />,
   P5Terms: () => <Terms contact="vegas.contact@example.com" />,
 };

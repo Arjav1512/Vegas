@@ -1,6 +1,7 @@
 import { useAccount } from "./account/auth";
 import { SignInHost } from "./account/SignInHost";
 import { CreateTable } from "./pages/CreateTable";
+import { Privacy, Terms } from "./pages/Legal";
 import { Landing } from "./pages/Landing";
 import { Join } from "./pages/Join";
 import { matchRoute, usePath } from "./lib/router";
@@ -37,6 +38,10 @@ function Routes() {
           <LifetimeLedgerPage />
         </ServerGate>
       );
+    case "privacy":
+      return <Privacy />;
+    case "terms":
+      return <Terms />;
     case "join":
       return (
         <ServerGate loading={<EntryLoading text="Opening the table…" />}>

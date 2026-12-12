@@ -970,6 +970,8 @@ export const SCREENS: Record<string, ScreenFixture> = {
     ],
   },
   // A5 (P3): the toast after a guest keeps the session on their account.
+  // P5 (review pack): the toast after creating an account at a table (owner's decision 4).
+  P5TableAccountCreated: { view: s6(false), preAction: "checkFold", toasts: [{ id: 1, kind: "success", text: "Account created. Welcome to Vegas." }] },
   A5Saved: { view: s6(false), preAction: "checkFold", toasts: [{ id: 1, kind: "success", text: "Saved to your account" }] },
   P1Menu: { view: { ...s6(false), requests: [{ alias: "sp_k", nickname: "Kabir", seat: 4, stack: 200, away: false }] }, preAction: "checkFold", menu: true },
   H10HighHand: { view: highHand() },

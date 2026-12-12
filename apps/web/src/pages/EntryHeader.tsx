@@ -5,12 +5,31 @@ import { AccountMenu } from "../account/AccountMenu";
 import { requestSignIn } from "../account/SignInHost";
 import { navigate } from "../lib/router";
 import { Button } from "../ui/controls";
+import { Toast } from "../ui/panels";
+import { useNarrow } from "../lib/useNarrow";
 
 /** `email`, `menuOpen`: the dev fixtures draw the signed-in header (and its menu) without a session. */
-export function EntryHeader({ create, email, menuOpen, needsPassword }: { create?: boolean; email?: string; menuOpen?: boolean; needsPassword?: boolean }) {
+/** `toast` (P5, owner 2026-12-12): an E3 success toast on entry pages, as at a table: desktop at the top left under the
+ * header (the table's stack position), phone in the header slot. Used for "Account created. Welcome to Vegas." */
+export function EntryHeader({ create, email, menuOpen, needsPassword, toast }: { create?: boolean; email?: string; menuOpen?: boolean; needsPassword?: boolean; toast?: string | undefined }) {
   const account = useAccount();
   const signedIn = email ?? account.email;
+  const phone = useNarrow();
+  if (toast && phone)
+    return (
+      <header className="t-entry-head t-entry-head--toast">
+        <Toast kind="success" phone>
+          {toast}
+        </Toast>
+      </header>
+    );
   return (
+    <>
+      {toast && (
+        <div className="t-toasts t-entry-toasts">
+          <Toast kind="success">{toast}</Toast>
+        </div>
+      )}
     <header className="t-entry-head">
       <a
         className="t-entry-head__brand"
@@ -42,5 +61,6 @@ export function EntryHeader({ create, email, menuOpen, needsPassword }: { create
         )}
       </span>
     </header>
+    </>
   );
 }

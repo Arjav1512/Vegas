@@ -1,5 +1,6 @@
 /* Entry pages (docs/design-system/screens/E1Landing.md, E2CreateTable.md). Tokens only. */
 .t-entry {
+  position: relative;
   min-height: 100vh;
   background: var(--color-bg);
   color: var(--color-text1);
@@ -146,6 +147,13 @@
   margin-right: var(--space-5);
   font-weight: var(--font-weight-semibold);
   color: var(--color-text1);
+}
+.t-landing__legal {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-4);
+  margin: var(--space-16) 0 0;
 }
 .t-landing__sep {
   display: inline-block;
@@ -682,4 +690,18 @@
     font: var(--type-title-l-phone);
     letter-spacing: var(--type-title-l-phone-tracking);
   }
+}
+
+/* P5: the E3 toast on entry pages. Desktop: the table's stack position (.t-toasts, counter.css), fixed so it stays put
+   while the page scrolls. Phone: the toast takes the header slot, as at a table. */
+.t-entry-toasts {
+  position: fixed;
+  left: 28px;
+  top: 84px; /* 12 below the 72 px entry header, as the table's stack sits 12 below its 60 px header */
+  z-index: var(--z-toast);
+  display: flex;
+  flex-direction: column;
+}
+.t-entry-head--toast {
+  justify-content: center;
 }

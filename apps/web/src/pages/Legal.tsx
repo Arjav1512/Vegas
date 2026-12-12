@@ -33,42 +33,56 @@ export function Privacy({ contact = CONTACT }: { contact?: string }) {
       <h2>What Vegas keeps</h2>
       <ul>
         <li>
-          <b>If you play as a guest:</b> the nickname you choose at each table. Nothing else identifies you.
+          <b>Your account:</b> your email address and your password. Supabase stores the password in a form nobody can
+          read back, Vegas included. Accounts have no name or photo.
         </li>
         <li>
-          <b>If you create an account:</b> your email address and a password. The password is stored by Supabase in a form
-          nobody can read back, Vegas included. Accounts have no name or photo.
+          <b>Nicknames:</b> the nickname you choose at each table, as a guest or with an account.
         </li>
         <li>
-          <b>At every table:</b> nicknames, seats, chips, actions, chat messages and the hands played. Your own cards are
-          stored encrypted and shown only to you during the hand. The table's history can't be edited afterwards, so
+          <b>Game history:</b> seats, chips, actions, chat messages and the hands played at each table. Your own cards are
+          stored encrypted and shown only to you during the hand. A table's history can't be edited afterwards, so
           nicknames stay in session results and hand history.
+        </li>
+        <li>
+          <b>Ledger:</b> with an account, your results from each session, who owes whom chips, and the payments recorded
+          against them.
         </li>
         <li>
           <b>In your browser:</b> your sign-in session and, as a guest, the token that keeps your seat. No advertising, no
           analytics and no tracking cookies.
         </li>
         <li>
-          <b>For abuse limits:</b> your IP address, used while you're connected. It isn't stored in the database; the
-          hosting providers' own logs may keep it for a short time.
+          <b>For abuse limits:</b> your IP address, while you're connected. It isn't stored in the database; the hosting
+          providers' own logs may keep it for a short time.
+        </li>
+      </ul>
+      <h2>Where it's stored</h2>
+      <ul>
+        <li>
+          <b>Supabase, in Singapore:</b> the database (accounts, game history and the ledger) and sign-in.
+        </li>
+        <li>
+          <b>Render, in Singapore:</b> the game server, which holds open tables in memory while they're played.
         </li>
       </ul>
       <h2>Who handles it</h2>
       <ul>
         <li>
-          <b>Supabase</b> (Singapore): the database and sign-in.
+          <b>Supabase:</b> the database and sign-in.
         </li>
         <li>
-          <b>Render</b> (Singapore): the game server.
+          <b>Render:</b> the game server.
         </li>
         <li>
-          <b>Vercel</b>: the website.
+          <b>Vercel:</b> serves the website. It keeps no account or game data.
         </li>
         <li>
-          <b>Google (Gmail)</b>: sends the sign-up and password-reset codes to your email address.
+          <b>Google (Gmail):</b> sends the sign-up and password-reset codes to your email address.
         </li>
         <li>
-          <b>Cloudflare Turnstile</b>: checks that a person, not a script, is signing up, signing in or resetting a password.
+          <b>Cloudflare Turnstile:</b> checks that a person, not a script, is signing up, signing in or resetting a
+          password.
         </li>
       </ul>
       <p>Vegas sells nothing and shares nothing with anyone else.</p>
@@ -101,7 +115,6 @@ export function Terms({ contact = CONTACT }: { contact?: string }) {
         <li>Chips in Vegas are play money. They have no value.</li>
         <li>Chips can't be bought, sold or exchanged for money, goods, services, cryptocurrency or anything else of value.</li>
         <li>There are no prizes. Leaderboards, jackpots and bounties are only for fun.</li>
-        <li>Don't use Vegas to run or settle real-money games.</li>
       </ul>
       <h2>Who can play</h2>
       <p>You must be 18 or over.</p>
