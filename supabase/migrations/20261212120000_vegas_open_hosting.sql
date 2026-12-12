@@ -1,5 +1,5 @@
 -- Vegas P5, open sign-up (owner's decisions, 2026-12-12; ADR 0005 amendment): verified accounts host automatically,
--- and the owner can still stop anyone hosting through vegas.hosts.
+-- and the owner can still stop anyone hosting through vegas.hosts. Second part: the bandwidth guard (the end of this file).
 --
 -- Until now only accounts listed in vegas.hosts could create tables (SEC-07). With open sign-up, an account whose
 -- email address is verified hosts without being listed. vegas.hosts becomes the owner's override:
@@ -93,3 +93,43 @@ begin
 end
 $$;
 grant execute on function vegas.host_status(uuid) to vegas_server;
+
+-- ---------------------------------------------------------------- Bandwidth guard (owner, 2026-12-12)
+-- Render bills outbound bandwidth past 5 GB a month (the owner's card is on file there), and open sign-up means
+-- strangers' tables. The game server counts the bytes it sends and adds them here, per Render billing period, so the
+-- count survives restarts and the overlap of two servers during a deploy (each adds its own bytes). At 3 GB the
+-- server logs a warning; at 4 GB it refuses new tables ("Vegas is full right now"), while open tables keep playing.
+-- The server can't see TLS and connection overhead, which Render also counts, hence the margin below 5 GB.
+-- period_start is the first day of the Render billing period, from the server's configuration (UTC).
+create table vegas.bandwidth_usage (
+  period_start  date primary key,
+  bytes         bigint not null default 0 check (bytes >= 0),
+  updated_at    timestamptz not null default now()
+);
+
+-- The count only grows: a bug in the server can't lower it and reopen hosting. (The owner can still delete a row.)
+create function vegas.bandwidth_only_grows()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if new.bytes < old.bytes or new.period_start <> old.period_start then
+    raise exception 'vegas.bandwidth_usage only grows' using errcode = 'check_violation';
+  end if;
+  new.updated_at := now();
+  return new;
+end
+$$;
+revoke execute on function vegas.bandwidth_only_grows() from public;
+create trigger bandwidth_usage_only_grows before update on vegas.bandwidth_usage
+  for each row execute function vegas.bandwidth_only_grows();
+
+alter table vegas.bandwidth_usage enable row level security;
+
+-- The game server reads and adds (insert ... on conflict do update set bytes = bytes + excluded.bytes); it can't
+-- delete. The backup role reads it like every other table.
+grant select, insert, update on vegas.bandwidth_usage to vegas_server;
+create policy server_rw on vegas.bandwidth_usage for all to vegas_server using (true) with check (true);
+grant select on vegas.bandwidth_usage to vegas_backup;
+create policy backup_read on vegas.bandwidth_usage for select to vegas_backup using (true);
