@@ -27,6 +27,8 @@ export interface Config {
    */
   readonly supabaseUrl: string | null;
   /** End-to-end test server only: per-IP limit per minute for creating tables and following invites. */
+  /** Verifiable shuffle (docs/verifiable-shuffle.md): FAIRNESS=on. Off by default until its screens are approved. */
+  readonly fairness: boolean;
   readonly e2eRateLimit: number | null;
   /** End-to-end test server only: seconds between hands. */
   readonly e2eBetweenHandsSec: number | null;
@@ -120,6 +122,10 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
     errors.push("SUPABASE_URL is required in production: accounts sign in with Supabase Auth, and only accounts can create tables.");
   }
 
+  const fairnessValue = value("FAIRNESS")?.toLowerCase();
+  if (fairnessValue !== undefined && fairnessValue !== "on" && fairnessValue !== "off") errors.push("FAIRNESS must be on or off.");
+  const fairness = fairnessValue === "on";
+
   const e2e = (name: string, max: number): number | null => {
     if (value(name) === undefined) return null;
     if (production) {
@@ -133,5 +139,5 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
   const e2eBetweenHandsSec = e2e("VEGAS_E2E_BETWEEN_HANDS_SEC", 60);
 
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, config: { production, port, host, webPort, databaseUrl, eventKey, allowedOrigins, trustProxy, clientIpHeader, supabaseUrl, e2eRateLimit, e2eBetweenHandsSec } };
+  return { ok: true, config: { production, port, host, webPort, databaseUrl, eventKey, allowedOrigins, trustProxy, clientIpHeader, supabaseUrl, fairness, e2eRateLimit, e2eBetweenHandsSec } };
 }
