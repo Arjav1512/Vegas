@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-12: P5 decisions accepted (ADR 0005 amendment, TD-029); UptimeRobot done; Render's card noted (deploy checklist §5).
+**Last updated:** 2026-12-14: owner-away session: README/SECURITY/LICENSE (#33), backup-repo files (#34), minimatch override (#36), bundle budget (#37), verifiable shuffle server behind FAIRNESS (#38), tests (#39), capacity report; review pack sent.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -131,6 +131,19 @@ The owner's working agreement (2026-12-08):
   - A privacy page and a terms page (play money only; chips can't be bought, sold or exchanged; no prizes; 18+).
   - Done: the four Supabase Auth checks on the local stack (GoTrue v2.199.0, production's version).
   - Next: the owner reviews the migration, then the frame pack.
+
+- **Owner-away session (2026-12-14; brief: tasks 1–6):**
+  - Merged: #33 README for visitors, SECURITY for the live pilot, LICENSE holder Arjav Jain; #34 `ops/vegas-backup/`
+    (files and `SETUP.md` for a private backup repository); #36 minimatch 11.0.10 (Dependabot alert 1; CodeQL alert
+    1 dismissed as a false positive); #37 CI bundle budget (initial JS 200 KiB gzip); #38 verifiable shuffle, server
+    and verifiers, behind `FAIRNESS=on` (off); #39 contrast in four themes and engine robustness tests.
+  - Open, not to merge yet: #32 (P5; kept up to date with main), #35 draft (removes `backup.yml` after the owner's
+    first run in `vegas-backup`).
+  - Capacity: `docs/capacity-render-free.md` (25 full tables fit 0.1 CPU; p99 about 1 s; bandwidth is the limit).
+  - Waiting for the owner: the review pack (README screenshots, social preview, verifiable-shuffle frames, TD-013,
+    the open-table cap); the P5 dashboard steps; `vegas-backup` setup; the Gmail address.
+- **Merged branches deleted (2026-12-14):** only `main` and open PR branches remain; the tag `archive/old-plan-v0.1`
+  stays.
 
 ## Blocked
 - Nothing is blocked on code. The owner's dashboard steps (not blocking), in `docs/deploy-checklist.md` §4:
