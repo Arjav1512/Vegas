@@ -1,131 +1,94 @@
 # Vegas
 
-**Private online poker for your home game.**
+**Private online poker for your home game.** Create a table, send the link, deal. Friends join from any phone or
+laptop, no download.
 
-A host creates a table and shares a link. Friends join from their phones, tablets or laptops, with or without an account, and play on a warm, realistic casino table. Vegas keeps the ledger, works out who pays whom, and proves the deck was fair.
+**Live pilot:** https://vegas-web-pi.vercel.app · **Play money only:** chips can't be bought, sold or exchanged for
+anything, and there are no prizes.
 
-Play money only. Real money is permanently out of scope.
+## What it does
 
-## Features (v1 plan)
+- **Four games:** No-Limit Hold'em, Pot-Limit Omaha (4 card), Pineapple Hold'em, Double Board Omaha; 2–9 seats.
+- **House rules:** run it twice, bomb pots (double board too), 7-2 bounty, rabbit hunting, show your cards, bad beat
+  jackpot, high hand.
+- **Host controls:** approve seats and rebuys, pause, change blinds, adjust stacks, co-hosts, hand the table over.
+- **Ledger and settle-up:** every session's results, who pays whom (in chips), payments and reversals, and each
+  account's lifetime ledger.
+- **Guests and accounts:** friends join with just a nickname; accounts keep their ledger across sessions. Only
+  signed-in players host. Sign-up is **coming soon**; during the pilot, accounts are created by the owner.
+- **A fair table:** no HUDs, odds or opponent stats during a hand.
 
-- **Games:** No-Limit Hold'em, Pot-Limit Omaha (4 card), Pineapple Hold'em, Double Board Omaha, on 2–9 seat tables. The engine is variant-pluggable, so more games can be added without a rewrite.
-- **Home-game rules:** run it twice, bomb pots (including double board), 7-2 bounty, rabbit hunting, show one or more cards after a hand.
-- **Fair shuffle:** every deck is shuffled on the server with a cryptographically secure random generator. Provable fairness (seeds committed in advance, every hand checkable after the session) is planned for Phase 2.
-- **Guests or accounts:** join with just a nickname, or sign in to keep your ledger, hands, stats and clubs across sessions. Both can sit at the same table.
-- **Host controls:** approve buy-ins and rebuys, rebuy limits, pause, change blinds for the next hand, audited stack adjustments, remove players, co-hosts, presets.
-- **Ledger:** buy-ins, rebuys, cash-outs and a settlement view with the fewest transfers to square up (settled outside the app).
-- **Clubs:** session history, season leaderboards, a bad beat jackpot and high hand of the night.
-- **History:** visual replayer, shareable hand links, export in PokerStars text format.
-- **Private stats:** VPIP, PFR, 3-bet %, BB/100, session graph and all-in EV, visible only to you, after the session.
-- **Fair table:** no HUDs, equity, odds, hand-strength labels or opponent stats during a hand.
-- **Themes and accessibility:** per-player themes, four-colour deck, screen-reader support, reduced motion. Installable as a PWA.
+**About fairness:** every deck is shuffled on the server with a cryptographically secure random generator. Shuffle
+verification (seeds committed before the deal, every hand checkable afterwards) is designed and coming; until then,
+nothing in the app claims it.
 
-Not planned: real money, public lobbies, bots, native apps, AI coaching or analysis.
+## Tech stack
 
-## Status
+TypeScript end to end in a pnpm monorepo: a pure rules engine (`packages/engine`), a shared protocol
+(`packages/protocol`), a Node.js game server on plain `node:http` and `ws` (`apps/server`), and a React + Vite web
+app (`apps/web`). Supabase Postgres and Auth, Render for the server, Vercel for the web app, all on free tiers.
+Tests: Vitest with fast-check property tests, Playwright in Chrome and WebKit.
 
-🚧 **Phase 0 — Decisions, plus a walking skeleton.** You can play No-Limit Hold'em with friends on your local network today (see below). Everything else in the feature list is still planned. The repository is private.
+```mermaid
+flowchart LR
+  Browser["Web app<br/>(React, Vercel)"] -- "WebSocket: intents" --> Server["Game server<br/>(Node.js, Render)"]
+  Server -- "views (your cards only)" --> Browser
+  Server --> Engine["Rules engine<br/>(pure, deterministic)"]
+  Server -- "append-only events, ledger" --> DB[("Postgres<br/>(Supabase)")]
+  Browser -- "sign-in" --> Auth["Supabase Auth"]
+  Server -- "checks tokens (JWKS)" --> Auth
+```
 
-Stack (accepted 2026-12-02): TypeScript end-to-end in a pnpm monorepo, Node.js with a plain WebSocket server, React + Vite, Vitest + fast-check, in-memory storage for now ([ADR 0001](docs/adr/0001-language-for-engine-and-backend.md), [0002](docs/adr/0002-monorepo-runtimes-and-interim-storage.md), [0003](docs/adr/0003-test-tooling-and-purity-guards.md)).
+The server is authoritative: clients send intents and render only what the server sends them. Hidden cards never
+leave the server except to their owner (`docs/security.md`).
 
-## Run Locally
+## Quick start
 
-### 1. Install the tools (once)
-
-- **Node.js 22.12 or newer.** With nvm: `nvm install` (reads `.nvmrc`). Check with `node --version`.
-- **pnpm 11.** `corepack enable && corepack prepare pnpm@11.18.0 --activate`, or `npm install -g pnpm@11.18.0`. Check with `pnpm --version`.
-
-### 2. Install and start
+Node.js 22.12+ and pnpm 11 (`corepack enable`):
 
 ```bash
-git clone https://github.com/Arjav1512/Vegas.git
-cd Vegas
-pnpm install        # exact versions from pnpm-lock.yaml
-pnpm dev            # starts the game server (:8787) and the web app (:5173)
+git clone https://github.com/Arjav1512/Vegas.git && cd Vegas
+pnpm install
+pnpm dev            # game server on :8787, web app on http://localhost:5173
 ```
 
-Open **http://localhost:5173**.
-
-### 3. Play
-
-1. Enter a table name and your nickname, and press **Create table**.
-2. Copy the invite link shown under the table (or **Menu → Copy invite link**).
-3. Open the link in another browser tab, window or private window for each extra player. **Each tab is a separate player**: the seat is remembered per tab, and refreshing a tab keeps your seat.
-4. Everyone clicks **Sit here** on an empty seat and chooses a buy-in.
-5. The host presses **Start game**. Hands then deal automatically 5 seconds after each other.
-
-### 4. Play from phones on the same Wi-Fi
-
-`pnpm dev` listens on your local network as well as `localhost`. The terminal prints the address to use, for example:
-
-```text
-[vegas] from a phone on your Wi-Fi: http://192.168.1.23:5173
-```
-
-Vite also lists the same address as `Network:`. Then:
-
-1. Create the table from that LAN address, not from `localhost`, so the invite link points at an address phones can reach.
-2. Send the invite link to the phones (any messaging app).
-3. On macOS, allow incoming connections for `node` if the firewall asks.
-
-Anyone on the same network can open the app; access to a table still needs its invite link. Use this on a home or trusted network only.
-
-### Useful commands
+Create a table, open the invite link in another tab or private window for each player (each tab is a player), sit,
+and press **Start game**. Phones on the same Wi-Fi can join: the terminal prints the LAN address to use.
 
 | Command | What it does |
 |---|---|
-| `pnpm dev` | Server + web app with reload on save |
-| `pnpm check` | Lint, typecheck and all tests (what CI runs) |
-| `pnpm test` | All tests (engine property tests take about a minute) |
-| `pnpm test:coverage` | Engine coverage report (≥ 95% branches enforced) |
+| `pnpm dev` | Server and web app, reloading on save |
+| `pnpm check` | Lint, typecheck and every test (what CI runs) |
+| `pnpm e2e` | Browser tests (Playwright, with the installed Chrome) |
 
-Ports: the server uses `PORT` (default 8787); the web app uses 5173. If you change the server port, start the web app with `VEGAS_SERVER=http://127.0.0.1:<port>`.
-
-### Current limits
-
-- **Storage:** with `DATABASE_URL` set, tables, events and ledgers are kept in Postgres and survive a restart (`docs/persistence-audit.md`). Without it, as in a plain `pnpm dev`, everything is in memory and a restart ends every table.
-- **Games:** No-Limit Hold'em, Pot-Limit Omaha (4 card), Pineapple Hold'em and Double Board Omaha, with the home-game rules above.
-- **Accounts:** email and password through Supabase Auth, by invitation (sign-up is closed); only signed-in players host. Guests join from a link. Locally, without `SUPABASE_URL`, accounts are off and anyone hosts.
-- **Ledger:** the session ledger and settle-up, payments and reversals after the session, and each account's lifetime ledger.
-- **Not built yet:** shuffle verification (the deck comes from the server's CSPRNG today), hand history and replayer, private stats, clubs and leaderboards.
-
-An earlier plan for an AI-coach product is archived at git tag `archive/old-plan-v0.1`.
-
-## Roadmap
-
-| Phase | Outcome |
-|---|---|
-| 0 | Decisions: language, repo, test tooling |
-| 1 | Rules engine core with the variant framework + No-Limit Hold'em |
-| 2 | Event log, replay, provably fair shuffle and verifier |
-| 3 | Live NLHE: tables, invites, guests, WebSocket, timers, reconnect, host controls, ledger, chat, minimal UI — **internal alpha** |
-| 4 | Full table UI, classic red theme, PWA, accessibility, verify page — **friends beta** |
-| 5 | Pot-Limit Omaha, Pineapple, Double Board Omaha |
-| 6 | Home-game rules — **MVP** |
-| 7 | Accounts, lifetime ledger, guest → account |
-| 8 | History, replayer, share links, export, personal stats |
-| 9 | Clubs, leaderboards, jackpot, high hand, presets, more themes |
-
-Details and exit criteria: [`docs/mvp-plan.md`](docs/mvp-plan.md).
+Locally, storage is in memory and accounts are off unless you set `DATABASE_URL` and `SUPABASE_URL`
+(`.env.example`, `docs/deployment.md`).
 
 ## Documentation
 
-| Document | What it covers |
+| | |
 |---|---|
-| [`AGENT.md`](AGENT.md) | Principles, invariants and working rules for people and AI agents |
-| [`docs/PRD.md`](docs/PRD.md) | Requirements, flows, data model, API, edge cases, open questions |
-| [`docs/game-rules.md`](docs/game-rules.md) | Engine rules for all variants and home-game rules, with test matrix |
-| [`docs/security.md`](docs/security.md) | Invariants, threat model, identity, provably fair protocol, anti-HUD |
-| [`docs/design.md`](docs/design.md) | Table design, layouts, states, themes and tokens, accessibility |
-| [`docs/architecture.md`](docs/architecture.md) | Components and data flow (Mermaid diagrams) |
-| [`docs/technical-decisions.md`](docs/technical-decisions.md) | Decision register and candidate options |
-| [`docs/mvp-plan.md`](docs/mvp-plan.md) | Phases, tasks, acceptance and exit criteria |
-| [`docs/adr/`](docs/adr/) | Architecture decision records |
+| [`docs/STATUS.md`](docs/STATUS.md) | What's done, in progress and next |
+| [`docs/PRD.md`](docs/PRD.md) | Requirements, flows, data model, API |
+| [`docs/game-rules.md`](docs/game-rules.md) | Every variant and house rule, with the test matrix |
+| [`docs/design-system/`](docs/design-system/) | The Counter design system: tokens, components, screens |
+| [`docs/security.md`](docs/security.md) | Invariants, threat model, identity, hidden information |
+| [`docs/audits/`](docs/audits/) | The security and QA audits, with the status of every finding |
+| [`docs/architecture.md`](docs/architecture.md), [`docs/adr/`](docs/adr/) | Components, data flow and decisions |
 
-## Contributing
+[`AGENT.md`](AGENT.md) and [`CLAUDE.md`](CLAUDE.md) are instructions for AI coding agents working in this repository
+(principles, invariants, working rules); people may find them useful too.
 
-Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before opening an issue or pull request. To report a security or fairness problem, follow [`SECURITY.md`](SECURITY.md) and do not open a public issue.
+## Status
 
-## License
+A live pilot for one friend group since December 2026: all four games, house rules, persistence, accounts and the
+lifetime ledger. Next: open sign-up and shuffle verification. Details in [`docs/STATUS.md`](docs/STATUS.md).
 
-[MIT](LICENSE)
+## Contributing and security
+
+Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first. Report security or fairness problems privately, as
+[`SECURITY.md`](SECURITY.md) explains; never in a public issue.
+
+## Licence
+
+[MIT](LICENSE) © Arjav Jain

@@ -15,14 +15,16 @@ The owner's working agreement (2026-12-08):
   unapproved visual change.
 - **Flaky tests** are fixed at the cause, never with retries.
 - **PRs:** few, with short descriptions.
-- **CI runs** on pull requests and on pushes to `main` only (owner, 2026-12-09), to save Actions minutes on the
-  private repository.
+- **CI runs** on pull requests and on pushes to `main` only (owner, 2026-12-09).
 - **Branch protection:** a ruleset on `main` requires "lint · typecheck · test" and "end-to-end (Playwright,
   Chrome)" to pass. GitHub enforces it once GitHub Pro is active (Student Developer Pack); until then, Claude still
   merges only when both are green.
 - **Cost: ₹0 (owner, 2026-12-12).** No domain purchase and no paid services or dependencies; a new service needs a
   free tier without a payment card; no card on any other account (Render already has one, so its bandwidth is
   guarded by the monthly check). `CLAUDE.md`; limits in `docs/deploy-checklist.md` §5.
+- **The repository is public (2026-12-13), so GitHub Actions is free** for it. Before that the private repository ran
+  out of Actions minutes: PR #22 (2026-12-11) was verified on a locally run CI instead (every CI job in a Linux
+  container, at commit `360bade`), and the owner merged it with a temporary ruleset bypass.
 - **Commands:** `pnpm check` (lint, typecheck, tests) and `pnpm e2e`.
 - **Visual snapshot baselines are generated only on Linux CI:**
   1. run the workflow by hand on the branch: `gh workflow run CI --ref <branch>` (or Actions → CI → Run workflow);
