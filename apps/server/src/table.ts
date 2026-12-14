@@ -4,6 +4,7 @@
  * Server authoritative (INV-1): every hand transition goes through the engine; every client-bound hand state
  * comes from viewFor (INV-3). Frames carry per-session aliases only (security.md §7).
  */
+import { deckCommit, deckFor, deckKey, FAIRNESS_VERSION, keyedRng, serverCommit } from "./fairness";
 import {
   apply,
   type ActionType,
@@ -33,7 +34,7 @@ import {
   type Rng,
   type RuleErrorCode,
 } from "@vegas/engine";
-import type { ChatMessage, Cue, ErrorCode, IntentMessage, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, SitOutReason, TableView, TableSettings } from "@vegas/protocol";
+import type { ChatMessage, Cue, ErrorCode, FairnessCommitView, FairnessReveal, IntentMessage, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, SitOutReason, TableView, TableSettings } from "@vegas/protocol";
 import { IMMEDIATE_SETTINGS, LIMITS, PROTOCOL_VERSION, nameSkeleton, REACTION_COOLDOWN_MS, RUNOUT_PAUSE_MS } from "@vegas/protocol";
 import { blindsAtLevel, levelAt, type Blinds } from "./blinds";
 import { cuesFrom, postHandExtraMs } from "./cues";
@@ -111,6 +112,11 @@ export interface TableDeps {
   readonly logger: (line: string) => void;
   /** Durable storage (ADR 0005). Without it the table lives in memory only (local development, most tests). */
   readonly durable?: Durable;
+  /**
+   * Verifiable shuffle (docs/verifiable-shuffle.md), off unless FAIRNESS=on: each hand's deck comes from a server
+   * seed committed to before the deal. `seed`: 32 bytes from the platform CSPRNG (a fixed source in tests).
+   */
+  readonly fairness?: { readonly seed: () => Buffer } | undefined;
 }
 
 /**
@@ -267,6 +273,8 @@ export class Table {
    */
   private dealt = new Map<string, number>();
   private handNumber = 0;
+  /** The hand in play's commitments (verifiable shuffle on). */
+  private fairness: FairnessCommitView | null = null;
   private button: number | null = null;
   private started = false;
   private paused = false;
@@ -1385,12 +1393,14 @@ export class Table {
       mods.badBeat = { minValue: BAD_BEAT_QUALIFIERS[st.badBeatQualifier], minDealtIn: st.jackpotMinDealtIn };
     }
     const before = { button: this.button, bombPotNext: this.bombPotNext, jackpotBalance: this.jackpotBalance, jackpotFrom: [...this.jackpotFrom.entries()], highHand: this.highHand, needsBigBlind: players.filter((p) => p.needsBigBlind).map((p) => p.alias) };
+    // Verifiable shuffle: the deck comes from a fresh server seed, committed to before anything is dealt.
+    const fair = this.deps.fairness ? this.fairDeck(this.handNumber + 1) : null;
     const r = newHand(
       { variant: st.variant, smallBlind: blindsNow.smallBlind, bigBlind: blindsNow.bigBlind, ante: blindsNow.ante },
       mods,
       players.map((p) => ({ seat: p.seat!, stack: p.stack })),
       button,
-      this.deps.rng,
+      fair ? keyedRng(fair.key) : this.deps.rng,
     );
     if (r.ok && bomb) this.bombPotNext = false;
     if (!r.ok) {
@@ -1405,7 +1415,45 @@ export class Table {
     for (const p of players) p.needsBigBlind = false;
     this.hand = null;
     this.dealt = new Map(players.map((p) => [p.alias, p.seat!]));
+    if (fair) {
+      if (r.state.deck.join("") !== fair.deck.join("")) this.deps.logger(`[vegas] table ${this.id}: fairness deck mismatch on hand ${this.handNumber}`);
+      this.fairness = { fairnessVersion: FAIRNESS_VERSION, hand: this.handNumber, serverCommit: fair.serverCommit, deckCommit: fair.deckCommit };
+      // Before the engine's events: the commitments come first in the hand's history. The seed is restricted (stored
+      // encrypted, never sent) until the session's reveal.
+      this.record(this.handStream(), [
+        { type: "FAIRNESS_COMMITTED", visibility: "PUBLIC", payload: { ...this.fairness, dealt: players.map((p) => ({ seat: p.seat!, alias: p.alias })) } },
+        { type: "FAIRNESS_SEED", visibility: "SYSTEM_RESTRICTED", payload: { hand: this.handNumber, serverSeed: fair.seed } },
+      ]);
+    } else this.fairness = null;
     this.commit(r.state, r.events);
+  }
+
+  /** A hand's key and commitments (verifiable shuffle). */
+  private fairDeck(hand: number): { key: Buffer; seed: string; deck: string[]; serverCommit: string; deckCommit: string } {
+    const seed = this.deps.fairness!.seed();
+    const key = deckKey(this.id, hand, seed);
+    const deck = deckFor(key);
+    return { key, seed: seed.toString("hex"), deck, serverCommit: serverCommit(this.id, hand, seed).toString("hex"), deckCommit: deckCommit(this.id, hand, deck).toString("hex") };
+  }
+
+  /**
+   * The session's reveal (security.md §5.7): after the session ends, to a participant dealt into at least one hand.
+   * null when the session is still on, the viewer was never dealt in, or the table never used the verifiable shuffle.
+   */
+  fairnessReveal(alias: string): FairnessReveal | null {
+    if (!this.ended) return null;
+    const hands: FairnessReveal["hands"][number][] = [];
+    let dealtIn = false;
+    for (let n = 1; n <= this.handNumber; n++) {
+      const events = this.deps.log.read(`${this.id}:hand:${n}`);
+      const committed = events.find((e) => e.type === "FAIRNESS_COMMITTED");
+      const seed = events.find((e) => e.type === "FAIRNESS_SEED");
+      if (!committed || !seed) continue;
+      const c = committed.payload as { serverCommit: string; deckCommit: string; dealt: { alias: string }[] };
+      if (c.dealt.some((d) => d.alias === alias)) dealtIn = true;
+      hands.push({ hand: n, serverSeed: String(seed.payload.serverSeed), serverCommit: c.serverCommit, deckCommit: c.deckCommit, clientSeeds: [] });
+    }
+    return dealtIn && hands.length > 0 ? { fairnessVersion: FAIRNESS_VERSION, tableId: this.id, hands } : null;
   }
 
   private handStream(): string {
@@ -1951,6 +1999,7 @@ export class Table {
       : [];
     const idle = !this.handRunning();
     return {
+      ...(this.fairness && hand ? { fairness: this.fairness } : {}),
       protocolVersion: PROTOCOL_VERSION,
       tableId: this.id,
       name: this.name,

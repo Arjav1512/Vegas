@@ -1,4 +1,5 @@
 /** Production entry point. Always uses the platform CSPRNG; there is no way to inject a test RNG here (security.md §5.9). */
+import { randomBytes } from "node:crypto";
 import { createApp } from "./app";
 import { supabaseVerifier } from "./auth";
 import { loadConfig } from "./config";
@@ -30,6 +31,8 @@ const common = {
   verifier: config.supabaseUrl ? supabaseVerifier(config.supabaseUrl) : null,
   maxOpenTables: config.maxOpenTables,
   bandwidthPeriodStartDay: config.bandwidthPeriodStartDay ?? 1,
+  // Verifiable shuffle (docs/verifiable-shuffle.md): off unless FAIRNESS=on.
+  ...(config.fairness ? { fairness: { seed: () => randomBytes(32) } } : {}),
   ...(config.e2eBetweenHandsSec ? { betweenHandsSec: config.e2eBetweenHandsSec } : {}),
 };
 

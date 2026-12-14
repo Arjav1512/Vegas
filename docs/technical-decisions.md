@@ -66,7 +66,7 @@
 | TD-010 | Realtime: **`ws` with our own protocol** | Accepted | Phase 3 | [0002](adr/0002-monorepo-runtimes-and-interim-storage.md) |
 | TD-011 | Hosting: **Vercel** (web) + **Render** free web service, Singapore (game server) | Accepted | — | [0005](adr/0005-hosting-database-auth-email.md) |
 | TD-012 | Sign-in: **Supabase Auth**, email + password. Pilot: confirmation off, sign-up closed, owner-created accounts. Amended 2026-12-12 (P5): open sign-up with a 6-digit email code (OTP, 10 minutes), then a password; Forgot password by the same code; email through Supabase custom SMTP with a dedicated Gmail account and an App Password (no domain, ₹0 rule; replaces Resend) | Accepted | — | [0005](adr/0005-hosting-database-auth-email.md) |
-| TD-013 | Crypto primitives for the fairness protocol (hash, KDF, keyed generator) | Open | Phase 2 | — |
+| TD-013 | Crypto primitives for the fairness protocol: **SHA-256 commitments, HMAC-SHA-256 deck key, HMAC-SHA-256 counter-mode generator, length-prefixed domain-separated inputs** (node:crypto in the server, Web Crypto in the browser; no package). Specified in `docs/verifiable-shuffle.md` §2 | Proposed (2026-12-14, owner to accept) | Phase 2 | — |
 | TD-014 | Encryption of restricted event fields: **AES-256-GCM in the game server**, key in Render's environment and backed up by the owner outside the repo | Accepted | — | [0005](adr/0005-hosting-database-auth-email.md) |
 | TD-015 | Observability (traces, metrics, logs) | Open | Phase 3 | — |
 | TD-016 | Equity calculation for the all-in EV stat | Open | Phase 8 | — |

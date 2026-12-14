@@ -31,6 +31,8 @@ export interface Config {
   readonly bandwidthPeriodStartDay: number | null;
   /** The most tables open at once on this server (P5, owner 2026-12-12: about 25). */
   readonly maxOpenTables: number;
+  /** Verifiable shuffle (docs/verifiable-shuffle.md): FAIRNESS=on. Off by default until its screens are approved. */
+  readonly fairness: boolean;
   readonly e2eRateLimit: number | null;
   /** End-to-end test server only: seconds between hands. */
   readonly e2eBetweenHandsSec: number | null;
@@ -128,6 +130,9 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
   // the 28th would skip February, so they're refused.
   const bandwidthPeriodStartDay = value("BANDWIDTH_PERIOD_START_DAY") === undefined ? null : int("BANDWIDTH_PERIOD_START_DAY", 1, 1, 28);
   const maxOpenTables = int("MAX_OPEN_TABLES", 25, 1, 500);
+  const fairnessValue = value("FAIRNESS")?.toLowerCase();
+  if (fairnessValue !== undefined && fairnessValue !== "on" && fairnessValue !== "off") errors.push("FAIRNESS must be on or off.");
+  const fairness = fairnessValue === "on";
 
   const e2e = (name: string, max: number): number | null => {
     if (value(name) === undefined) return null;
@@ -142,5 +147,5 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
   const e2eBetweenHandsSec = e2e("VEGAS_E2E_BETWEEN_HANDS_SEC", 60);
 
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, config: { production, port, host, webPort, databaseUrl, eventKey, allowedOrigins, trustProxy, clientIpHeader, supabaseUrl, bandwidthPeriodStartDay, maxOpenTables, e2eRateLimit, e2eBetweenHandsSec } };
+  return { ok: true, config: { production, port, host, webPort, databaseUrl, eventKey, allowedOrigins, trustProxy, clientIpHeader, supabaseUrl, bandwidthPeriodStartDay, maxOpenTables, fairness, e2eRateLimit, e2eBetweenHandsSec } };
 }
