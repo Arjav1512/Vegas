@@ -31,7 +31,8 @@ function download(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function SessionEnded({ view, ledger, send, initialTab, now }: { view: TableView; ledger: LedgerView | null; send: Send; initialTab?: Tab | undefined; now?: number | undefined }) {
+/** `verifiable` (review frames, verifiable shuffle): the design's bar, with Verify a hand enabled. */
+export function SessionEnded({ view, ledger, send, initialTab, now, verifiable }: { view: TableView; ledger: LedgerView | null; send: Send; initialTab?: Tab | undefined; now?: number | undefined; verifiable?: boolean | undefined }) {
   const narrow = useNarrow();
   const [tab, setTab] = useState<Tab>(initialTab ?? "standings");
   const [copied, setCopied] = useState(false);
@@ -78,10 +79,16 @@ export function SessionEnded({ view, ledger, send, initialTab, now }: { view: Ta
   const verify = (
     <div className="t-ended__verify">
       <Icon name="shield" size={18} />
-      <p>
-        <strong>Shuffle verification comes later.</strong> These {ledger?.hands ?? 0} hands were shuffled by the server&apos;s secure random generator.
-      </p>
-      <Button size="m" disabled title="Coming later">
+      {verifiable ? (
+        <p>
+          <strong>Shuffles are verifiable.</strong> Each of these {ledger?.hands ?? 0} decks was locked before the deal; the seeds are revealed now, to this session&apos;s players.
+        </p>
+      ) : (
+        <p>
+          <strong>Shuffle verification comes later.</strong> These {ledger?.hands ?? 0} hands were shuffled by the server&apos;s secure random generator.
+        </p>
+      )}
+      <Button size="m" disabled={!verifiable} title={verifiable ? undefined : "Coming later"}>
         Verify a hand
       </Button>
     </div>
