@@ -6,20 +6,20 @@ This file explains how to report a problem. The security design itself (invarian
 
 ## Supported Versions
 
-Vegas is in Phase 0 and has no released or deployed versions. Reports about the design documents are welcome now: a flaw caught in the specs is cheaper to fix than one caught in code.
+Vegas runs as a live pilot (since December 2026) at https://vegas-web-pi.vercel.app, deployed from `main`. Only the
+current `main` and the live site are supported.
 
 | Version | Supported |
 |---|---|
-| `main` (pre-release) | ✅ |
-
-This table will be updated when the first version is deployed.
+| `main` and the live pilot | ✅ |
+| Anything older | ❌ |
 
 ## Reporting a Vulnerability
 
 **Do not open a public issue, pull request or discussion for a security or fairness problem.**
 
-- **While the repository is private:** contact the repository owner directly through a private channel.
-- **Once the repository is public:** use GitHub's **Report a vulnerability** button on the Security tab.
+Use GitHub's private vulnerability reporting: the **Report a vulnerability** button on this repository's
+[Security tab](https://github.com/Arjav1512/Vegas/security/advisories/new). Only the owner sees the report.
 
 Please include:
 - What the problem is and which component or document it affects
@@ -38,7 +38,7 @@ Report anything that could:
 - Let a client submit forged game state, cards or illegal actions that the server accepts (`INV-1`)
 - Give a player in-hand information beyond a real table (HUD data, odds, strength, opponent stats) or a machine-readable hand log during play (`INV-8`, `INV-9`)
 - Let someone join a table without a valid invite, seat or membership, hijack a guest seat, or reuse, guess or forge tokens (`INV-7`)
-- Create an account while bypassing the sign-up allowlist
+- Host tables without a verified account, or past the hosting limits, or after the owner revoked hosting
 - Modify or delete entries in the event log, or make the ledger disagree with it (`INV-4`, `INV-11`)
 - Leak secrets, tokens or personal data through logs, errors, traces or APIs
 - Bypass authentication, authorization or rate limits
@@ -54,7 +54,8 @@ General bugs that don't affect fairness, privacy or access belong in a normal is
 
 ## Testing Guidelines
 
-- Test only against your own local or test environments.
+- Test only against your own local or test environments (`pnpm dev` runs everything locally). The live pilot is a
+  real group's game: don't create tables, accounts or data there to test.
 - Never test against other people's accounts, tables or games.
 - No denial-of-service or load tests against shared environments without the owner's approval.
 
