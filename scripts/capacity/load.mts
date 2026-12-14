@@ -16,7 +16,7 @@ const SPECTATORS = 2;
 interface Bot { c: TestClient; seat: number; busy: boolean }
 const rtts: number[] = [];
 let errors = 0;
-let disconnects = 0;
+let disconnects: number;
 let actions = 0;
 const allClients: TestClient[] = [];
 const rand = (a: number, b: number) => a + Math.random() * (b - a);
