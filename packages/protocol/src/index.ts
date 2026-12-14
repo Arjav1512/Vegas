@@ -541,9 +541,31 @@ export const RUNOUT_PAUSE_MS = 1000;
 
 export type SitOutReason = "self" | "host" | "timeouts";
 
+/**
+ * Verifiable shuffle (docs/verifiable-shuffle.md), when the server has it on: the commitments for the hand in play,
+ * made before the deal. A player's device keeps them to check the hand after the session.
+ */
+export interface FairnessCommitView {
+  readonly fairnessVersion: number;
+  readonly hand: number;
+  /** SHA-256 commitment to the server seed (hex). */
+  readonly serverCommit: string;
+  /** SHA-256 commitment to the deck order (hex). */
+  readonly deckCommit: string;
+}
+
+/** The session's reveal (after it ends, to the players dealt into it): everything needed to recompute every deck. */
+export interface FairnessReveal {
+  readonly fairnessVersion: number;
+  readonly tableId: string;
+  readonly hands: readonly { readonly hand: number; readonly serverSeed: string; readonly serverCommit: string; readonly deckCommit: string; readonly clientSeeds: readonly { readonly seat: number; readonly alias: string; readonly seed: string }[] }[];
+}
+
 export interface TableView {
   readonly protocolVersion: number;
   readonly tableId: string;
+  /** Verifiable shuffle on: this hand's commitments. Absent when it's off. */
+  readonly fairness?: FairnessCommitView;
   readonly name: string;
   /** The table's settings as they apply now. */
   readonly config: { readonly maxSeats: number; readonly betweenHandsSec: number } & TableSettings;

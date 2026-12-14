@@ -42,6 +42,8 @@ export interface AppDeps {
   readonly betweenHandsSec?: number;
   /** Durable storage (ADR 0005); without it everything lives in memory. */
   readonly store?: Store;
+  /** Verifiable shuffle (docs/verifiable-shuffle.md), off unless FAIRNESS=on. */
+  readonly fairness?: { readonly seed: () => Buffer };
   /**
    * Tables loaded from the store at startup. A promise while this server waits for the write lease (deploys,
    * docs/deployment.md): health checks are answered meanwhile, and player requests wait until the tables are back.
@@ -187,7 +189,7 @@ export function createApp(deps: AppDeps): App {
   const timers = deps.timers ?? realTimers;
   const logger = deps.logger ?? (() => {});
   const outbox = deps.store ? new Outbox(deps.store, { logger, ...(deps.retryDelayMs ? { retryDelayMs: deps.retryDelayMs } : {}) }) : null;
-  const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger, ...(outbox ? { durable: outbox } : {}) }, deps.betweenHandsSec);
+  const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger, ...(outbox ? { durable: outbox } : {}), ...(deps.fairness ? { fairness: deps.fairness } : {}) }, deps.betweenHandsSec);
   const putBack = (tables: readonly LoadedTable[]) => {
     if (tables.length > 0) logger(`[vegas] restored ${registry.restore(tables)} table(s) from the database`);
   };
@@ -348,6 +350,23 @@ export function createApp(deps: AppDeps): App {
         await registry.settled(table.id);
         const out: CreateTableResponse = { tableId: table.id, guestToken, invitePath: `/join/${inviteToken}` };
         return sendJson(res, 201, out);
+      }
+      // Verifiable shuffle: the session's reveal, after it ends, to a player dealt into it (security.md §5.7). The
+      // viewer proves their seat with its guest token (body) or their account (Authorization).
+      const reveal = /^\/api\/tables\/(tbl_[A-Za-z0-9_-]{4,64})\/fairness$/.exec(path);
+      if (reveal && req.method === "POST") {
+        if (!previewLimiter.take(ipOf(req))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
+        const body = await readJson(req);
+        if (!body.ok) return sendError(res, body.status, body.code, body.message);
+        const tableId = reveal[1]!;
+        const token = typeof (body.body as { guestToken?: unknown }).guestToken === "string" ? String((body.body as { guestToken: string }).guestToken) : null;
+        const who = await account(req);
+        if (!who.ok) return sendError(res, 401, "UNAUTHENTICATED", "Your sign-in has expired. Sign in again.");
+        const seat = (token ? registry.resolveGuest(tableId, token) : null) ?? (who.accountId ? registry.resolveAccount(tableId, who.accountId) : null);
+        if (!seat) return sendError(res, 401, "UNAUTHENTICATED", "This tab isn't seated at this table. Open the invite link to join.");
+        const out = seat.table.fairnessReveal(seat.alias);
+        if (!out) return sendError(res, 404, "NOT_FOUND", "There's nothing to verify here yet: it opens when the session ends, for players dealt into it.");
+        return sendJson(res, 200, out);
       }
       const invite = /^\/api\/invites\/([A-Za-z0-9_-]{16,128})(\/join)?$/.exec(path);
       if (invite) {
