@@ -573,6 +573,10 @@ export function createApp(deps: AppDeps): App {
         send({ type: "ACK", intentId: msg.intentId });
         return;
       }
+      if (msg.type === "RESYNC") {
+        session.table.resync(session.alias, conn);
+        return;
+      }
       if (msg.type === "LINK_ACCOUNT") {
         const { table, alias } = session;
         const reject = (code: ErrorCode, message: string) => send({ type: "REJECT", intentId: msg.intentId, code, message });

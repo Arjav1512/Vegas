@@ -245,6 +245,9 @@ export type Cue =
   | { readonly kind: "MUCK"; readonly seat: number }
   | { readonly kind: "AWARD"; readonly pot: number; readonly run: number; readonly board: number; readonly shares: readonly { readonly seat: number; readonly amount: number }[] };
 
+export { applyDiff, diffJson, type DiffOp, type DiffPath } from "./diff";
+import type { DiffOp } from "./diff";
+
 export type ClientMessage =
   /**
    * Opens the table for this tab: with its seat token, or with an account's access token (an account reconnects to
@@ -256,6 +259,8 @@ export type ClientMessage =
   /** Host or co-host: revoke every invite link of this table and get a new one (SEC-05, INV-002). */
   | { readonly type: "NEW_INVITE"; readonly intentId: string }
   | { readonly type: "PING"; readonly t: number }
+  /** The client's view is out of step with a SNAPSHOT_DIFF: send the whole table again. */
+  | { readonly type: "RESYNC" }
   | { readonly type: "REACT"; readonly emoji: Reaction }
   | { readonly type: "REACT"; readonly phrase: QuickPhrase }
   | { readonly type: "REQUEST_SEAT"; readonly intentId: string; readonly seat: number; readonly nickname: string; readonly stack: number; readonly away: boolean }
@@ -676,6 +681,11 @@ export interface TableView {
 export type ServerMessage =
   | { readonly type: "WELCOME"; readonly you: { readonly alias: string; readonly nickname: string; readonly isHost: boolean } }
   | { readonly type: "SNAPSHOT"; readonly seq: number; readonly serverNow: number; readonly table: TableView }
+  /**
+   * What changed in this connection's table since the snapshot it got last (seq `base`): apply `ops` to it (D6). If the
+   * client doesn't hold `base`, it sends RESYNC and gets a whole SNAPSHOT.
+   */
+  | { readonly type: "SNAPSHOT_DIFF"; readonly seq: number; readonly base: number; readonly serverNow: number; readonly ops: readonly DiffOp[] }
   | { readonly type: "ACK"; readonly intentId: string }
   /** A new seat token for this tab (sent after LINK_ACCOUNT, which revokes the guest token; RQ-7). */
   | { readonly type: "SEAT_TOKEN"; readonly tableId: string; readonly guestToken: string }
@@ -915,6 +925,11 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       if (e) return fail(e);
       if (!intentOk || !str(data.accessToken, LIMITS.accessToken.min, LIMITS.accessToken.max)) return fail("LINK_ACCOUNT needs intentId and accessToken");
       return { ok: true, value: { type: "LINK_ACCOUNT", intentId: data.intentId as string, accessToken: data.accessToken } };
+    }
+    case "RESYNC": {
+      const e = check([]);
+      if (e) return fail(e);
+      return { ok: true, value: { type: "RESYNC" } };
     }
     case "PING": {
       const e = check(["t"]);

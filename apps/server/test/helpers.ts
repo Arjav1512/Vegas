@@ -1,6 +1,6 @@
 import type { AddressInfo } from "node:net";
 import type { Rng } from "@vegas/engine";
-import type { ClientMessage, CreateTableRequest, LedgerView, ServerMessage, TableView } from "@vegas/protocol";
+import { applyDiff, type ClientMessage, type CreateTableRequest, type LedgerView, type ServerMessage, type TableView } from "@vegas/protocol";
 import WebSocket from "ws";
 import { createApp, type App, type AppDeps } from "../src/app";
 import type { Clock, Timers } from "../src/clock";
@@ -153,6 +153,8 @@ export class TestClient {
   readonly frames: ServerMessage[] = [];
   latest: TableView | null = null;
   latestSeq = 0;
+  /** Every table view this client held, in order (whole snapshots and deltas applied). */
+  readonly views: { seq: number; table: TableView }[] = [];
   private listeners: (() => void)[] = [];
   closed = false;
 
@@ -165,6 +167,13 @@ export class TestClient {
       if (msg.type === "SNAPSHOT") {
         this.latest = msg.table;
         this.latestSeq = msg.seq;
+        this.views.push({ seq: msg.seq, table: msg.table });
+      } else if (msg.type === "SNAPSHOT_DIFF") {
+        // A delta (D6) applies only to the view it was made from; anything else is a server bug the tests must see.
+        if (msg.base !== this.latestSeq || !this.latest) throw new Error(`SNAPSHOT_DIFF base ${msg.base}, client holds ${this.latestSeq}`);
+        this.latest = applyDiff(this.latest, msg.ops);
+        this.latestSeq = msg.seq;
+        this.views.push({ seq: msg.seq, table: this.latest });
       }
       for (const l of [...this.listeners]) l();
     });
