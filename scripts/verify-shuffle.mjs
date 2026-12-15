@@ -2,6 +2,7 @@
 // Vegas shuffle verifier (fairness version 1; docs/verifiable-shuffle.md). Standalone: plain Node.js 18+, no
 // dependencies, no code from the Vegas app, so you can read every line and check the server's work yourself.
 //
+//   node verify-shuffle.mjs proof.json                      (the app's "Proof file": the reveal and what you saw)
 //   node verify-shuffle.mjs reveal.json [my-hands.json]
 //
 // reveal.json: the session's reveal bundle (from the results page after the session ends):
@@ -94,12 +95,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.error("usage: node verify-shuffle.mjs reveal.json [my-hands.json]");
     process.exit(2);
   }
-  const bundle = JSON.parse(readFileSync(revealPath, "utf8"));
+  const first = JSON.parse(readFileSync(revealPath, "utf8"));
+  // A proof file from the app carries both parts: { reveal, mine }.
+  const bundle = first.reveal ?? first;
+  const minePart = first.mine ?? (minePath ? JSON.parse(readFileSync(minePath, "utf8")) : []);
   if (bundle.fairnessVersion !== 1) {
     console.error(`this script checks fairness version 1; the bundle says ${bundle.fairnessVersion}`);
     process.exit(2);
   }
-  const mine = new Map(minePath ? JSON.parse(readFileSync(minePath, "utf8")).map((m) => [m.hand, m]) : []);
+  const mine = new Map(minePart.map((m) => [m.hand, m]));
   let bad = 0;
   for (const h of bundle.hands) {
     const r = checkHand(bundle.tableId, h, mine.get(h.hand));

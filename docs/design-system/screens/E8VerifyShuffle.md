@@ -64,3 +64,14 @@ _Verify shuffle, hand #47, after the session · phone_
 | button:primary | New table | 152 | 768 | 222 | 52 |
 | button:secondary | Proof | 16 | 771 | 128 | 52 |
 | button:primary | Done | 152 | 771 | 222 | 52 |
+
+## Built (2026-12-15; owner's approvals V4–V9, D4)
+
+- Each hash row's label sits above its value (`HexLine` `stacked`), as the reference draws it.
+- The folded-cards note reads: "After the session, players who were dealt into a hand can check its shuffle. That
+  shows every card dealt in the hand, including folded ones."
+- Outcomes: "Shuffle verified" (player seeds mixed in), "Shuffle verified · server seed only" (phase 1), "This hand
+  didn't verify" (red). Player seeds row: "None this hand: dealt from the server seed alone" until phase 2.
+- How it works opens `docs/verifiable-shuffle.md`; Proof file downloads the reveal and what this device saw.
+- Opened from E7's Verify a hand, enabled when the table used the verifiable shuffle; the menu's "Verify shuffle"
+  reads "When the session ends" during play; the live hand log shows "Deck locked before the deal · <commitment>".
