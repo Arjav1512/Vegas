@@ -28,6 +28,7 @@ import { ActionBanner } from "../ui/panels";
 import { lastAction } from "../game/handlog";
 import { sessionStart } from "../game/ledger";
 import { EntryLoading, EntryNotice, LinkInvalid } from "../pages/LinkInvalid";
+import { recordFromView } from "../lib/fairnessRecords";
 import { SessionEnded } from "../pages/SessionEnded";
 import { PhoneToast, ToastProvider, ToastStack, useToastStack } from "./toasts";
 import { useKeepSession } from "../account/KeepSession";
@@ -35,7 +36,11 @@ import { unreadCount } from "../game/feed";
 import { useTableSocket } from "./useTableSocket";
 
 export function TableScreen({ tableId, guestToken }: { tableId: string; guestToken: string | null }) {
-  const { view, status, notice, clearNotice, send, pending, serverNow, reactions, react, ledger, chat, log, retry } = useTableSocket(tableId, guestToken);
+  const { view, status, notice, clearNotice, send, pending, serverNow, reactions, react, ledger, reveal, chat, log, retry } = useTableSocket(tableId, guestToken);
+  // Verifiable shuffle: this device keeps each hand's commitments and what it saw, to check after the session.
+  useEffect(() => {
+    if (view?.fairness) recordFromView(tableId, view, view.fairness);
+  }, [tableId, view]);
   const [seenChat, setSeenChat] = useState<string | null>(null);
   const prefs = usePrefs();
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -122,7 +127,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
   }
   if (!view) return <EntryLoading text="Connecting to the table…" />;
   // E7: once the session has ended the table gives way to the results.
-  if (view.ended) return <SessionEnded view={view} ledger={ledger} send={send} />;
+  if (view.ended) return <SessionEnded view={view} ledger={ledger} send={send} reveal={reveal} />;
 
   const act = (action: "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN", amount?: number) =>
     void send(amount === undefined ? { type: "ACTION", handNumber: view.handNumber, action } : { type: "ACTION", handNumber: view.handNumber, action, amount });

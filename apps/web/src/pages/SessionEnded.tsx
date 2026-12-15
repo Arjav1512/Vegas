@@ -1,9 +1,12 @@
 // Session ended (docs/design-system/screens/E7SessionEnded.md): final standings with nets; settle-up with payments,
 // whole or partial (P4: Record payment, the payments behind each row, reversals), Copy summary (NEW) and CSV; shuffle verification (not built yet, so it
-// is shown disabled); and "New table, same settings" (NEW). Desktop: two cards side by side; phone: tabs
+// works where the table used the verifiable shuffle); and "New table, same settings" (NEW). Desktop: two cards side by side; phone: tabs
 // (Standings / Settle up / Verify) with a two-row bar at the bottom: Copy summary | Download CSV, then New table, same settings.
-import type { LedgerView, TableView } from "@vegas/protocol";
-import { useState } from "react";
+import type { FairnessReveal, LedgerView, TableView } from "@vegas/protocol";
+import { useEffect, useState } from "react";
+import type { HandResult } from "../lib/fairness";
+import { loadRecords } from "../lib/fairnessRecords";
+import { VerifyShuffleDialog } from "../table/VerifyShuffle";
 import { useKeepSession, type LinkSend } from "../account/KeepSession";
 import { biggestPot, csvFileName, formatDuration, ledgerCsv, sessionEnd, sessionStart, settleSummary } from "../game/ledger";
 import { copyText } from "../lib/clipboard";
@@ -17,7 +20,9 @@ import { saveNewTableSeed } from "./CreateTable";
 import { EntryHeader } from "./EntryHeader";
 import "./entry.css";
 
-type Send = PaymentSend & LinkSend;
+/** Verifiable shuffle: ask for the session's reveal (it arrives as the socket's `reveal`). */
+type RevealSend = (msg: { type: "FAIRNESS_REVEAL" }, opts?: { quiet?: boolean }) => Promise<unknown>;
+type Send = PaymentSend & LinkSend & RevealSend;
 type Tab = "standings" | "settle" | "verify";
 
 const hhmm = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
@@ -31,8 +36,44 @@ function download(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function SessionEnded({ view, ledger, send, initialTab, now }: { view: TableView; ledger: LedgerView | null; send: Send; initialTab?: Tab | undefined; now?: number | undefined }) {
+/** `verifiable` (review frames, verifiable shuffle): the design's bar, with Verify a hand enabled. */
+/** `verifiable`: the dev screens draw the verifiable bar without a server. `reveal`: the socket's shuffle reveal. */
+export function SessionEnded({ view, ledger, send, initialTab, now, verifiable, reveal }: { view: TableView; ledger: LedgerView | null; send: Send; initialTab?: Tab | undefined; now?: number | undefined; verifiable?: boolean | undefined; reveal?: FairnessReveal | null }) {
   const narrow = useNarrow();
+  // Verifiable shuffle (V6–V9, approved 2026-12-15): Verify a hand asks for the reveal, checks every hand this browser
+  // recorded, and opens E8 on the hand that didn't verify, or else the last one it was dealt into.
+  const canVerify = verifiable === true || view.shuffleVerifiable === true;
+  const [checking, setChecking] = useState<"idle" | "busy" | "none">("idle");
+  const [shown, setShown] = useState<{ result: HandResult; of: number } | null>(null);
+  const startVerify = () => {
+    setChecking("busy");
+    if (!reveal) void send({ type: "FAIRNESS_REVEAL" }, { quiet: true }).then((r) => (r as { type?: string } | undefined)?.type === "REJECT" && setChecking("none"));
+  };
+  useEffect(() => {
+    if (checking !== "busy" || !reveal) return;
+    let gone = false;
+    void import("../lib/fairness").then(async ({ verifyReveal }) => {
+      const results = await verifyReveal(reveal, loadRecords(view.tableId));
+      if (gone) return;
+      const pick = results.find((r) => r.outcome === "mismatch") ?? results[results.length - 1];
+      if (!pick) return setChecking("none");
+      setShown({ result: pick, of: reveal.hands.length });
+      setChecking("idle");
+    });
+    return () => {
+      gone = true;
+    };
+  }, [checking, reveal, view.tableId]);
+  const proof = async () => {
+    if (!reveal) return;
+    const { proofOf } = await import("../lib/fairness");
+    const file = new Blob([JSON.stringify(await proofOf(reveal, loadRecords(view.tableId)), null, 1)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(file);
+    a.download = `vegas-shuffle-proof-${view.tableId}.json`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
   const [tab, setTab] = useState<Tab>(initialTab ?? "standings");
   const [copied, setCopied] = useState(false);
   const [kept, setKept] = useState<{ ok: boolean; message: string } | null>(null);
@@ -71,19 +112,44 @@ export function SessionEnded({ view, ledger, send, initialTab, now }: { view: Ta
       Download CSV
     </Button>
   );
-  // Shuffle verification isn't built (NEW-FUNCTIONALITY.md): Verify a hand is shown disabled, and the bar says how
-  // these hands were shuffled (owner, 2026-12-09).
-  // SPEC-GAP: the design's line ("Shuffles are now verifiable. Seeds … are revealed") is not true yet, so the bar says
-  // that verification comes later.
+  // Where the table didn't use the verifiable shuffle (FAIRNESS off), Verify a hand stays disabled and the bar says how
+  // these hands were shuffled (owner, 2026-12-09). With it on, the design's bar and Verify a hand (V6, 2026-12-15).
   const verify = (
     <div className="t-ended__verify">
       <Icon name="shield" size={18} />
-      <p>
-        <strong>Shuffle verification comes later.</strong> These {ledger?.hands ?? 0} hands were shuffled by the server&apos;s secure random generator.
-      </p>
-      <Button size="m" disabled title="Coming later">
+      {canVerify && checking === "none" ? (
+        <p>
+          <strong>Nothing to verify in this browser.</strong> It keeps the hands it was dealt into; this one wasn&apos;t dealt in here, or its storage was cleared.
+        </p>
+      ) : canVerify ? (
+        <p>
+          <strong>Shuffles are verifiable.</strong> Each of these {ledger?.hands ?? 0} decks was locked before the deal; the seeds are revealed now, to this session&apos;s players.
+        </p>
+      ) : (
+        <p>
+          <strong>Shuffle verification comes later.</strong> These {ledger?.hands ?? 0} hands were shuffled by the server&apos;s secure random generator.
+        </p>
+      )}
+      <Button size="m" disabled={!canVerify || checking === "none"} loading={checking === "busy"} title={canVerify ? undefined : "Coming later"} onClick={startVerify}>
         Verify a hand
       </Button>
+      {shown && (
+        <VerifyShuffleDialog
+          phone={narrow}
+          hand={shown.result.hand}
+          of={shown.of}
+          outcome={shown.result.outcome}
+          detail={shown.result.detail}
+          serverCommit={shown.result.serverCommit}
+          serverSeed={shown.result.serverSeed}
+          playerSeeds={shown.result.playerSeeds > 0 ? `${shown.result.playerSeeds} player seed${shown.result.playerSeeds === 1 ? "" : "s"}` : null}
+          deck={shown.result.deck}
+          dealt={shown.result.dealt}
+          burns={shown.result.burns}
+          onProof={() => void proof()}
+          onClose={() => setShown(null)}
+        />
+      )}
     </div>
   );
   // E7's guest line: where sign-in is set up, "Sign in to keep this session in your history" (A1, then A4). The result

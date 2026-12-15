@@ -1,0 +1,10 @@
+/* E8 · Verify shuffle (review frames): the steps stacked with the design's 8 px rhythm. Tokens only. */
+.t-verify {
+  display: grid;
+  gap: var(--space-6);
+}
+.t-verify__step {
+  margin: var(--space-4) 0 0;
+  font: var(--type-caption);
+  color: var(--color-text2);
+}

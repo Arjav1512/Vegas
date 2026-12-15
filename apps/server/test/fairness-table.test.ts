@@ -70,6 +70,13 @@ describe("verifiable shuffle at the table", () => {
     const seen = layout.holes[0]!.map((position, k) => ({ position, card: mine[k]! }));
     const res = checkHand(bundle.tableId, bundle.hands[0]!, { hand: 1, serverCommit: commit.serverCommit, seen });
     expect(res.result).toBe("verified (server seed only)");
+
+    // The same reveal over the table's connection (the results page: a guest's seat token is forgotten by then).
+    expect(await ben.intent({ type: "FAIRNESS_REVEAL" })).toMatchObject({ type: "ACK" });
+    const msg = ben.frames.find((f) => f.type === "FAIRNESS_REVEAL") as { reveal: typeof bundle } | undefined;
+    expect(msg?.reveal).toEqual(bundle);
+    expect(await watcher.intent({ type: "FAIRNESS_REVEAL" })).toMatchObject({ type: "REJECT", code: "NOT_FOUND" });
+    expect(ben.latest!.shuffleVerifiable).toBe(true);
   });
 
   it("off by default: no commitments, no fairness events, no reveal", async () => {

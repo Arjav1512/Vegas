@@ -65,6 +65,12 @@ export function HandLog({ view, lines, ledger, frame, docked, onClose, onSetting
             <span className="t-log__title">Hand #{current.handNumber}</span>
             <span className="t-log__meta">{current.header.replace(/^[^·]*·/, `${gameLabel(view)} ·`)}</span>
           </header>
+          {/* Verifiable shuffle (review frames): the deck commitment, made before the deal, for the hand in play. */}
+          {view.fairness && view.fairness.hand === current.handNumber && (
+            <span className="t-log__meta">
+              Deck locked before the deal · <span className="num">{view.fairness.deckCommit.slice(0, 8)}…{view.fairness.deckCommit.slice(-4)}</span>
+            </span>
+          )}
           {current.streets.map((s, i) => (
             <div key={i} className="t-log__street">
               <span className="t-log__street-name">
