@@ -577,6 +577,13 @@ export function createApp(deps: AppDeps): App {
         session.table.resync(session.alias, conn);
         return;
       }
+      if (msg.type === "FAIRNESS_REVEAL") {
+        const reveal = session.table.fairnessReveal(session.alias);
+        if (!reveal) return send({ type: "REJECT", intentId: msg.intentId, code: "NOT_FOUND", message: "There's nothing to verify here yet: it opens when the session ends, for players dealt into it." });
+        send({ type: "FAIRNESS_REVEAL", reveal });
+        send({ type: "ACK", intentId: msg.intentId });
+        return;
+      }
       if (msg.type === "LINK_ACCOUNT") {
         const { table, alias } = session;
         const reject = (code: ErrorCode, message: string) => send({ type: "REJECT", intentId: msg.intentId, code, message });

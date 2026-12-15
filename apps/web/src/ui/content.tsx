@@ -444,9 +444,10 @@ export function VerifyStatus({ ok, title, body }: { readonly ok: boolean; readon
   );
 }
 
-export function HexLine({ label, value, onCopy }: { readonly label: string; readonly value: string; readonly onCopy?: (() => void) | undefined }) {
+/** `stacked`: the label above the value, as E8's reference draws it (owner, 2026-12-15, D4). */
+export function HexLine({ label, value, onCopy, stacked }: { readonly label: string; readonly value: string; readonly onCopy?: (() => void) | undefined; readonly stacked?: boolean | undefined }) {
   return (
-    <div className="c-hex">
+    <div className={cx("c-hex", stacked && "c-hex--stacked")}>
       <span className="c-hex__label">{label}</span>
       <span className="c-hex__value num">{value}</span>
       <IconButton icon="copy" label={`Copy ${label.toLowerCase()}`} compact onClick={onCopy} />

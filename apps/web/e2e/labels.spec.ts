@@ -52,6 +52,12 @@ export const CHECKS: readonly Check[] = [
   { screen: "A6ChangePasswordMismatch", labels: ["The new passwords don't match."] },
   { screen: "A6ChangePasswordError", labels: ["That's not your current password. Try again."] },
   { screen: "A6PasswordChanged", labels: ["Password changed", "Use your new password the next time you sign in. Your other devices are signed out.", "Done"] },
+  // Verifiable shuffle (V4–V9 approved 2026-12-15; D4 labels above values).
+  { screen: "VSMenu", labels: ["Verify shuffle", "When the session ends"], absent: ["Coming later"] },
+  { screen: "VSResults", frames: ["desktop"], labels: ["Verify a hand"], absent: ["Shuffle verification comes later."] }, // phones: on the Verify tab
+  { screen: "VSVerified", labels: ["Shuffle verified", "This deck order was locked before the first card was dealt.", "1 · Commitment, published before the deal (SHA-256)", "2 · Server seed, revealed when the session ended", "3 · Player seeds", "4 · Deck order, recomputed", "After the session, players who were dealt into a hand can check its shuffle. That shows every card dealt in the hand, including folded ones.", "How it works", "Proof file", "Done"] },
+  { screen: "VSServerOnly", labels: ["Shuffle verified · server seed only", "None this hand: dealt from the server seed alone"] },
+  { screen: "VSMismatch", labels: ["This hand didn't verify"] },
   // ---------------------------------------------------------------- seats, waiting and pre-actions
   { screen: "S2SeatRequest", labels: ["Sit in seat 4", "Request seat"], desktop: ["Cancel"] },
   // The same words on both layouts (owner, 2026-12-08): each full label fits at 390 px.
