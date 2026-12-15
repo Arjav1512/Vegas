@@ -50,9 +50,10 @@ tables would use Render's 5 GB month in about 3 hours; the bandwidth guard (P5, 
   worst moment of a hand is noticeable but playable.
 - **Memory:** 200 MB of 512 at 25 tables, growing about 4 MB per table. Not a constraint.
 - **Persistence:** the outbox keeps up at every step (lag under a second at 25 tables).
-- **Bandwidth (the real limit):** production sends about 6.8 MiB per player-hour (`deploy-checklist.md` §3). 25 full
-  tables = 225 players ≈ 1.5 GB an hour, so Render's 5 GB month would be gone in about 3 hours; the bandwidth guard
-  stops new tables at 4 GB. A typical night (2–3 tables) uses about 0.2 GB an hour.
+- **Bandwidth (the real limit):** before snapshot deltas production sent about 6.95 MiB per player-hour; 25 full
+  tables (225 players) ≈ 1.5 GB an hour, the month's 5 GB in about 3 hours. **With deltas (D6, 2026-12-15): 1.18 MiB
+  per player-hour**, so 25 full tables ≈ 0.27 GB an hour, about 18 hours of a full house per month; a typical night
+  (2–3 tables) about 0.03 GB an hour. The bandwidth guard still stops new tables at 4 GB.
 
 ## Recommendation
 
@@ -72,3 +73,17 @@ tables would use Render's 5 GB month in about 3 hours; the bandwidth guard (P5, 
 
 See the header of `scripts/capacity/run.sh` for the one-time container setup; then `scripts/capacity/run.sh`.
 Results go to `apps/server/capacity-results.json` (git-ignored).
+
+## After snapshot deltas (2026-12-15)
+
+The 25-table step again, on the deltas branch, same setup (all 25 tables started together, so the warm-up is busier
+than the ladder's):
+
+| | CPU avg / max (limit 0.10) | RSS | Action round trip p50 / p99 | Loop delay p99 | Bytes per player-hour (uncompressed) |
+|---|---|---|---|---|---|
+| Before deltas (ladder, 2026-12-14) | 0.066 / 0.078 | 200 MB | 7 / 979 ms | 198 ms | 7,117 KiB |
+| **With deltas** | 0.072 / 0.084 | 198 MB | 17 / 1,066 ms | 306 ms | **1,213 KiB (−83%)** |
+
+Deltas cost a little CPU (about 9% more: each send compares the new view with a copy of the last one; the copy has
+to stay, since parts of the view are shared with the server's live state) and save five sixths of the bandwidth,
+which is the limit that matters. The cap of 20 open tables (D5) keeps CPU at about 60–70% of the quota.
