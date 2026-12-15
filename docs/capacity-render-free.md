@@ -83,7 +83,13 @@ than the ladder's):
 |---|---|---|---|---|---|
 | Before deltas (ladder, 2026-12-14) | 0.066 / 0.078 | 200 MB | 7 / 979 ms | 198 ms | 7,117 KiB |
 | **With deltas** | 0.072 / 0.084 | 198 MB | 17 / 1,066 ms | 306 ms | **1,213 KiB (−83%)** |
+| **Deltas + D7, as behind Render's edge** (`EDGE=1`) | 0.062 / 0.074 | 134 MB | 6 / 514 ms | 195 ms | **522 KiB (−93%)** |
 
 Deltas cost a little CPU (about 9% more: each send compares the new view with a copy of the last one; the copy has
 to stay, since parts of the view are shared with the server's live state) and save five sixths of the bandwidth,
 which is the limit that matters. The cap of 20 open tables (D5) keeps CPU at about 60–70% of the quota.
+
+With D7 (`EDGE=1 STEPS=25 bash scripts/capacity/run.sh`: the server without WebSocket compression, as Render's edge
+leaves it, and clients asking for D7's), CPU went down, not up: the earlier rows had WebSocket compression negotiated
+for every message over 1 KiB, while D7 deflates only messages without cards. Bandwidth with deltas and D7: 0.51 MiB per
+player-hour, so 25 full tables (225 players) ≈ 0.11 GB an hour, about 43 hours of a full house in the free 5 GB.

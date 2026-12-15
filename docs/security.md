@@ -90,6 +90,22 @@ host answers it (SEC-02).
   free-text that a player can change quickly into a message that also carries hidden cards.
 - Clients that don't offer compression get plain messages. A change to these settings (context takeover, a lower
   threshold, chat in snapshots) needs the owner's review.
+- **Snapshot deltas (owner's D6, 2026-12-15):** after the first snapshot, a connection gets only what changed
+  (`SNAPSHOT_DIFF`). The rules above apply to deltas as to snapshots.
+- **Compression inside our own messages (owner's D7, 2026-12-15),** because Render's edge doesn't negotiate
+  permessage-deflate: the server deflates a message on its own (raw DEFLATE, a fresh compressor per message, no shared
+  dictionary or context in either direction) and sends it as a binary frame; the browser inflates it
+  (`DecompressionStream`), keeping messages in order. Only where WebSocket compression wasn't negotiated, and only for
+  a client that asks in HELLO (`compress: true`). Rules, enforced in `apps/server/src/wire.ts` and tested:
+  - **Never compress a message that mentions a card**: any card token (`Ah`, `Td`, …) anywhere in it, as a value or
+    inside other text, hole card or board card. Those go as plain text frames. This is stricter than "not with
+    player-controlled text": nicknames are in almost every table message, so any message with a card is treated as if
+    it also had text a player chose. A false match ("As you like") only costs that message its compression.
+  - Only messages over 256 bytes, and only when the compressed form is smaller.
+  - Chat stays in its own messages (`CHAT`), never with cards.
+  - Tests: `apps/server/test/wire.test.ts`; every server test client that asks for compression counts compressed
+    frames with a card and must see none; the browser test (`e2e/accounts.spec.ts`) runs against a server without
+    WebSocket compression and checks that it receives and renders compressed frames.
 
 ---
 

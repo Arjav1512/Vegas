@@ -253,7 +253,7 @@ export type ClientMessage =
    * Opens the table for this tab: with its seat token, or with an account's access token (an account reconnects to
    * its seat from any device). Both may be sent; at least one is required.
    */
-  | { readonly type: "HELLO"; readonly tableId: string; readonly guestToken?: string; readonly accessToken?: string }
+  | { readonly type: "HELLO"; readonly tableId: string; readonly guestToken?: string; readonly accessToken?: string; readonly compress?: boolean }
   /** A guest who signed in moves this session's seat and records to the account (RQ-7), after confirming. */
   | { readonly type: "LINK_ACCOUNT"; readonly intentId: string; readonly accessToken: string }
   /** Host or co-host: revoke every invite link of this table and get a new one (SEC-05, INV-002). */
@@ -916,14 +916,15 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
   const check = (keys: readonly string[]): string | null => onlyKeys(data as Obj, ["type", ...keys]);
   switch (data.type) {
     case "HELLO": {
-      const e = check(["tableId", "guestToken", "accessToken"]);
+      const e = check(["tableId", "guestToken", "accessToken", "compress"]);
+      if (data.compress !== undefined && typeof data.compress !== "boolean") return fail("HELLO compress must be true or false");
       if (e) return fail(e);
       const guest = data.guestToken === undefined || str(data.guestToken, LIMITS.token.min, LIMITS.token.max);
       const account = data.accessToken === undefined || str(data.accessToken, LIMITS.accessToken.min, LIMITS.accessToken.max);
       if (!str(data.tableId, 1, 64) || !guest || !account || (data.guestToken === undefined && data.accessToken === undefined)) return fail("HELLO needs tableId and a guestToken or accessToken");
       return {
         ok: true,
-        value: { type: "HELLO", tableId: data.tableId, ...(data.guestToken !== undefined ? { guestToken: data.guestToken as string } : {}), ...(data.accessToken !== undefined ? { accessToken: data.accessToken as string } : {}) },
+        value: { type: "HELLO", tableId: data.tableId, ...(data.guestToken !== undefined ? { guestToken: data.guestToken as string } : {}), ...(data.accessToken !== undefined ? { accessToken: data.accessToken as string } : {}), ...(data.compress === true ? { compress: true } : {}) },
       };
     }
     case "LINK_ACCOUNT": {

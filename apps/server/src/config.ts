@@ -32,6 +32,7 @@ export interface Config {
   readonly e2eRateLimit: number | null;
   /** End-to-end test server only: seconds between hands. */
   readonly e2eBetweenHandsSec: number | null;
+  readonly e2eNoWsDeflate: boolean;
 }
 
 export type ConfigResult = { readonly ok: true; readonly config: Config } | { readonly ok: false; readonly errors: readonly string[] };
@@ -137,7 +138,9 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
   };
   const e2eRateLimit = e2e("VEGAS_E2E_RATE_LIMIT", 10_000);
   const e2eBetweenHandsSec = e2e("VEGAS_E2E_BETWEEN_HANDS_SEC", 60);
+  // Test-only: no WebSocket compression, as behind Render's edge, so the browser tests exercise D7's own compression.
+  const e2eNoWsDeflate = e2e("VEGAS_E2E_NO_WS_DEFLATE", 1) === 1;
 
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, config: { production, port, host, webPort, databaseUrl, eventKey, allowedOrigins, trustProxy, clientIpHeader, supabaseUrl, fairness, e2eRateLimit, e2eBetweenHandsSec } };
+  return { ok: true, config: { production, port, host, webPort, databaseUrl, eventKey, allowedOrigins, trustProxy, clientIpHeader, supabaseUrl, fairness, e2eRateLimit, e2eBetweenHandsSec, e2eNoWsDeflate } };
 }
