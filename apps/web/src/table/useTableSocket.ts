@@ -1,4 +1,11 @@
 import { applyDiff } from "@vegas/protocol";
+
+/** D7: raw-DEFLATE frames from the server, unpacked in the browser (Safari 16.4+, Chrome 80+, Firefox 113+). */
+const canInflate = typeof DecompressionStream !== "undefined";
+async function inflate(buf: ArrayBuffer): Promise<string> {
+  const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Response(stream).text();
+}
 import type { ChatMessage, ClientMessage, LedgerView, LogLine, QuickPhrase, Reaction, ServerMessage, TableView } from "@vegas/protocol";
 import { CHAT_KEEP, LOG_KEEP, mergeFeed } from "../game/feed";
 import { play } from "../lib/sound";
@@ -65,6 +72,8 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
     };
     const connect = () => {
       const ws = new WebSocket(wsUrl());
+      // D7: the server may deflate messages itself (behind Render's edge) and send them as binary frames.
+      ws.binaryType = "arraybuffer";
       wsRef.current = ws;
       ws.onopen = () => {
         attempt = 0;
@@ -73,13 +82,21 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
         void accessToken().then((token) => {
           if (ws.readyState !== WebSocket.OPEN) return;
           const seat = seatRef.current;
-          ws.send(JSON.stringify({ type: "HELLO", tableId, ...(seat ? { guestToken: seat } : {}), ...(token ? { accessToken: token } : {}) } satisfies ClientMessage));
+          ws.send(JSON.stringify({ type: "HELLO", tableId, ...(seat ? { guestToken: seat } : {}), ...(token ? { accessToken: token } : {}), ...(canInflate ? { compress: true } : {}) } satisfies ClientMessage));
           sendRaw({ type: "PING", t: Date.now() });
         });
       };
-      ws.onmessage = (e: MessageEvent<string>) => {
+      // Messages are handled strictly in arrival order, though a compressed one is unpacked asynchronously.
+      let inbox: Promise<void> = Promise.resolve();
+      ws.onmessage = (e: MessageEvent<string | ArrayBuffer>) => {
         lastHeardAt = Date.now();
-        const msg = JSON.parse(e.data) as ServerMessage;
+        const data = e.data;
+        inbox = inbox.then(async () => {
+          const text = typeof data === "string" ? data : await inflate(data);
+          if (wsRef.current === ws) handle(JSON.parse(text) as ServerMessage);
+        }).catch(() => undefined);
+      };
+      const handle = (msg: ServerMessage) => {
         switch (msg.type) {
           case "WELCOME":
             setStatus("open");
