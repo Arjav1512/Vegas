@@ -24,7 +24,7 @@ describe("diffJson / applyDiff", () => {
   it("equal values give no operations; the base isn't changed", () => {
     fc.assert(
       fc.property(json, json, (a, b) => {
-        expect(diffJson(a, structuredClone(a))).toEqual([]);
+        expect(diffJson(a, JSON.parse(JSON.stringify(a)) as unknown)).toEqual([]);
         const before = JSON.stringify(a);
         applyDiff(a, diffJson(a, b));
         expect(JSON.stringify(a)).toBe(before);
