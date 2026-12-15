@@ -4,6 +4,7 @@
  * Server authoritative (INV-1): every hand transition goes through the engine; every client-bound hand state
  * comes from viewFor (INV-3). Frames carry per-session aliases only (security.md §7).
  */
+import { diffJson } from "@vegas/protocol";
 import { deckCommit, deckFor, deckKey, FAIRNESS_VERSION, keyedRng, serverCommit } from "./fairness";
 import {
   apply,
@@ -97,6 +98,9 @@ export const DEFAULT_SETTINGS: TableSettings = {
 
 /** Run-it-twice votes are asked for this long; no answer counts as no (RQ-18, RQ-45). */
 export const RIT_VOTE_SEC = 10;
+
+/** Above this many changes a whole snapshot is about as small as the delta (a new hand, the session ending). */
+const MAX_DIFF_OPS = 300;
 
 export interface Connection {
   send(msg: ServerMessage): void;
@@ -273,6 +277,8 @@ export class Table {
    */
   private dealt = new Map<string, number>();
   private handNumber = 0;
+  /** Snapshot deltas (D6): per connection, the last table view sent and its seq. A copy, so later changes can't hide. */
+  private readonly sentViews = new WeakMap<Connection, { seq: number; view: TableView }>();
   /** The hand in play's commitments (verifiable shuffle on). */
   private fairness: FairnessCommitView | null = null;
   private button: number | null = null;
@@ -2115,9 +2121,28 @@ export class Table {
     for (const p of this.participants.values()) {
       if (p.sockets.size === 0) continue;
       const table = this.snapshotFor(p.alias)!;
-      for (const s of p.sockets) s.send({ type: "SNAPSHOT", seq: this.seq, serverNow, table });
+      for (const s of p.sockets) this.sendView(s, table, serverNow);
     }
     this.pendingCues = [];
+  }
+
+  /**
+   * Sends a connection the table: only what changed since its last snapshot (SNAPSHOT_DIFF), or the whole view the first
+   * time, after RESYNC, or when most of it changed (a delta that big saves nothing).
+   */
+  private sendView(s: Connection, table: TableView, serverNow: number): void {
+    const last = this.sentViews.get(s);
+    const ops = last ? diffJson(last.view, table) : null;
+    if (last && ops && ops.length <= MAX_DIFF_OPS) s.send({ type: "SNAPSHOT_DIFF", seq: this.seq, base: last.seq, serverNow, ops });
+    else s.send({ type: "SNAPSHOT", seq: this.seq, serverNow, table });
+    this.sentViews.set(s, { seq: this.seq, view: structuredClone(table) });
+  }
+
+  /** RESYNC: this connection's view is out of step; it gets the whole table now. */
+  resync(alias: string, s: Connection): void {
+    this.sentViews.delete(s);
+    const table = this.snapshotFor(alias);
+    if (table) this.sendView(s, table, this.deps.clock.now());
   }
 
   /**

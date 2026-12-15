@@ -1,3 +1,4 @@
+import { applyDiff } from "@vegas/protocol";
 import type { ChatMessage, ClientMessage, LedgerView, LogLine, QuickPhrase, Reaction, ServerMessage, TableView, FairnessReveal } from "@vegas/protocol";
 import { CHAT_KEEP, LOG_KEEP, mergeFeed } from "../game/feed";
 import { play } from "../lib/sound";
@@ -32,6 +33,8 @@ export interface Notice {
 /** `guestToken`: this tab's seat token, or null for a signed-in account opening its seat by its access token. */
 export function useTableSocket(tableId: string, guestToken: string | null) {
   const [view, setView] = useState<TableView | null>(null);
+  // Snapshot deltas (D6): the view and seq the next SNAPSHOT_DIFF applies to.
+  const held = useRef<{ seq: number; view: TableView } | null>(null);
   const [status, setStatus] = useState<SocketStatus>("connecting");
   // E3: errors (rejections, failures) become persistent error toasts; server notices hide after a few seconds.
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -94,7 +97,22 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
               saveSeatToken(tableId, msg.guestToken);
             }
             break;
+          case "SNAPSHOT_DIFF": {
+            const base = held.current;
+            // Out of step (a missed message, or a new connection): ask for the whole table.
+            if (!base || base.seq !== msg.base) {
+              held.current = null;
+              ws.send(JSON.stringify({ type: "RESYNC" } satisfies ClientMessage));
+              break;
+            }
+            const table = applyDiff(base.view, msg.ops);
+            held.current = { seq: msg.seq, view: table };
+            setView(table);
+            if (table.ended) clearSeat(tableId);
+            break;
+          }
           case "SNAPSHOT":
+            held.current = { seq: msg.seq, view: msg.table };
             setView(msg.table);
             // The session is over: this browser forgets its seat there (owner, 2026-12-09). This tab keeps showing
             // the results.

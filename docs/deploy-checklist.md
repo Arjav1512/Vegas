@@ -89,7 +89,7 @@ select (select count(*) from vegas.hosts) as hosts, (select count(*) from vegas.
        has_table_privilege('vegas_server', 'vegas.hosts', 'insert') as server_can_insert;
 ```
 
-## 3. Bandwidth (measured 2026-12-09)
+## 3. Bandwidth (measured 2026-12-09; snapshot deltas measured 2026-12-15)
 
 Render's free plan includes **5 GB of outbound bandwidth a month** for the workspace. Without a payment method on
 file, going over suspends free services until the next month.
@@ -99,6 +99,18 @@ table plays 60 hands (about an hour of play) over real HTTP and WebSocket agains
 players act at random, loose and passive: 1,118 actions, 31 showdowns. The script counts every byte the server
 writes to each socket, WebSocket framing included. TLS adds about 1% more (some 22 bytes on each of about 1,400
 messages).
+
+**Since snapshot deltas (owner's D6, 2026-12-15),** a connection gets the whole table once, then only what changed
+(`SNAPSHOT_DIFF`). Same script, same seed, same 60 hands:
+
+| What | Before deltas, uncompressed | **With deltas, uncompressed (production)** | With deltas, compressed |
+|---|---|---|---|
+| Per player, joining | about 27 KiB (compressed) / 98 KiB | about 10 KiB (compressed) | |
+| **Per player-hour** | 6.95 MiB (7,117 KiB) | **1.18 MiB (1,213 KiB), −83%** | 0.53 MiB |
+| A full 9-player table, per hour | about 63 MiB | about 11 MiB | about 5 MiB |
+| Player-hours in 5 GB | about 750 | **about 4,300** | about 9,600 |
+
+The figures below are from before deltas (2026-12-09), kept for the record.
 
 Since PR #18 the server offers to compress WebSocket messages over 1 KiB, each message on its own (permessage-deflate
 without context takeover; why: `docs/security.md` §3.4). **In production it is not used:** Render's edge doesn't
@@ -112,8 +124,8 @@ negotiate it (SEC-03, below), so production sends everything uncompressed. Budge
 | A full 9-player table, per hour | about 15 MiB | about 61 MiB |
 | Landing-page visit | 272 bytes (one `/api/health`, uncompressed); the page itself (about 345 KiB on a first visit, cached afterwards) comes from Vercel, not Render | |
 
-**What fits in 5 GB a month:** about **750 player-hours** uncompressed, as production runs today (about 3,000 if
-compression were negotiated). That's about 80 hours of a full 9-player table, or about 27 three-hour, 9-player
+**What fits in 5 GB a month (before deltas):** about **750 player-hours** uncompressed (about 3,000 if
+compression were negotiated). With deltas: about 4,300. That's about 80 hours of a full 9-player table, or about 27 three-hour, 9-player
 sessions a month. A weekly home game still fits: four 3-hour sessions of 9 players use about 110 player-hours.
 
 **Why production doesn't compress (SEC-03, security audit 2026-12-09):** production runs the build with compression
@@ -172,7 +184,8 @@ sees it, about 5 KiB for 9 players before compression (the largest 15 KiB), sent
 
 1. **Render** → **Billing**:
    - The current bill is **$0**, with no paid service, disk or database listed.
-   - **Outbound bandwidth** is under 5 GB, with room for the rest of the month (§3: about 6.8 MiB per player-hour).
+   - **Outbound bandwidth** is under 5 GB, with room for the rest of the month (§3: about 1.2 MiB per player-hour since
+     snapshot deltas).
    - **Free instance hours** are under 750.
 2. **Render** → `vegas-server`: the plan still shows **Free**, and the last deploys succeeded.
 3. **Supabase** → Project → **Usage**: database size under 500 MB and egress under 5 GB. Free projects are paused
@@ -194,7 +207,7 @@ were read from each provider's own page on 2026-12-12; providers change them, so
 |---|---|---|---|---|
 | **Supabase** (Postgres and Auth) | One project, Singapore | 50,000 monthly active users; 500 MB database; 5 GB egress a month (database and Auth together); 2 active free projects. Over the quota after a warning: restrictions such as read-only database or `402` on API requests, until the next billing cycle | Project → **Usage** (monthly routine, §4); Supabase emails when the Free quota is exceeded | Pro, about $25 a month: no pausing, 8 GB database, 250 GB egress, 100,000 users |
 | **Gmail** (sign-up and reset emails, P5) | A dedicated Gmail account, App Password, Supabase custom SMTP (`smtp.gmail.com`, 465) | About 500 emails a day, rolling 24 hours ("more than 500 emails sent in a day" locks sending for 1–24 hours). Supabase's email rate limit is set to **20 an hour**, so at most 480 a day | Supabase → Auth → **Rate Limits** hits (users see "Too many tries"); bounce or "limit reached" messages in that Gmail inbox | A domain (a yearly fee) and a transactional sender with a free tier, such as Resend. Breaks the ₹0 rule, so only if the owner changes it |
-| **Render** (game server) | One free web service, Singapore | 750 instance hours a month per workspace; sleeps after 15 minutes without inbound traffic; outbound bandwidth 5 GB a month (shown on the Billing page). **A card is on file, so bandwidth over 5 GB is billed, not stopped**; build minutes have a $0 limit. Over the instance hours, free services are suspended for the rest of the month | Render → **Billing** (monthly routine, §4): this check is the only guard on bandwidth. §3 budgets about 750 player-hours a month uncompressed; if a month is on course to pass 5 GB, pause hosting new tables before it does | Starter instance, about $7 a month (no sleeping); extra bandwidth billed per GB |
+| **Render** (game server) | One free web service, Singapore | 750 instance hours a month per workspace; sleeps after 15 minutes without inbound traffic; outbound bandwidth 5 GB a month (shown on the Billing page). **A card is on file, so bandwidth over 5 GB is billed, not stopped**; build minutes have a $0 limit. Over the instance hours, free services are suspended for the rest of the month | Render → **Billing** (monthly routine, §4): this check is the only guard on bandwidth. §3 budgets about 4,300 player-hours a month since snapshot deltas (750 before); if a month is on course to pass 5 GB, pause hosting new tables before it does | Starter instance, about $7 a month (no sleeping); extra bandwidth billed per GB |
 | **Vercel** (web app) | Hobby project | 100 GB Fast Data Transfer, 10 GB Fast Origin Transfer, 1,000,000 CDN requests, 1,000,000 function invocations, 100 deployments a day. Over a limit: that feature stops until 30 days have passed. Hobby is for non-commercial use | Vercel → project → **Usage**. A first visit is about 345 KiB, so 100 GB is roughly 300,000 first visits a month | Pro, about $20 a month per member |
 | **GitHub Actions** (CI, backups) | CI in Vegas; backups (to move to a private `vegas-backup` repository) | Public repositories: standard runners are free. Private repositories: $12 of compute a month on GitHub Free (about 2,000 Linux minutes); 500 MB artifact storage. Without a card, usage is blocked once the allowance is used (as happened on 2026-12-10) | Settings → **Billing and plans** → Usage; jobs fail with "recent account payments have failed or your spending limit needs to be increased" | Keep Vegas public (free CI). The backup job uses about 20 minutes a month, far inside the allowance |
 | **Cloudflare Turnstile** (CAPTCHA, P5) | One widget for `vegas-web-pi.vercel.app`, Managed mode | Free: unlimited challenges, 20 widgets, 10 hostnames per widget | Nothing to watch in practice; the Turnstile dashboard shows solve rates if sign-ups look odd | Enterprise only; not needed |
