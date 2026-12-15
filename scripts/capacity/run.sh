@@ -17,7 +17,7 @@ for f in supabase/migrations/*.sql; do docker exec -i vegas-cap-pg psql -U postg
 docker exec vegas-cap-pg psql -U postgres -d vegas -qc "alter role vegas_server with login password 'cap-throwaway'"
 docker restart vegas-cap-srv >/dev/null
 KEY=$(openssl rand -base64 32)
-docker exec -d -e NODE_ENV=development -e PORT=8899 -e HOST=0.0.0.0 -e DATABASE_URL="postgres://vegas_server:cap-throwaway@vegas-cap-pg:5432/vegas?sslmode=disable" -e EVENT_KEY="$KEY" -e VEGAS_E2E_RATE_LIMIT=10000 vegas-cap-srv bash -c 'cd /app/apps/server && exec node --import tsx --import /app/metrics.mjs src/main.ts > /tmp/server.log 2>&1'
+docker exec -d -e NODE_ENV=development -e PORT=8899 -e HOST=0.0.0.0 -e DATABASE_URL="postgres://vegas_server:cap-throwaway@vegas-cap-pg:5432/vegas?sslmode=disable" -e EVENT_KEY="$KEY" -e VEGAS_E2E_RATE_LIMIT=10000 ${EDGE:+-e VEGAS_E2E_NO_WS_DEFLATE=1} vegas-cap-srv bash -c 'cd /app/apps/server && exec node --import tsx --import /app/metrics.mjs src/main.ts > /tmp/server.log 2>&1'
 for i in $(seq 1 60); do curl -s -m 5 http://127.0.0.1:8899/api/health >/dev/null && break; sleep 3; done
 docker inspect vegas-cap-srv -f 'limits: cpus={{.HostConfig.NanoCpus}} mem={{.HostConfig.Memory}}'
 cd apps/server && pnpm exec tsx ../../scripts/capacity/load.mts

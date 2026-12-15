@@ -59,12 +59,18 @@ test("signing in to host, a wrong password, the signed-in header, and signing ou
 
 test("a guest moves the session to an account, which then gets the seat back on another device", async ({ browser }) => {
   const maya = await newPlayer(browser, "Maya", undefined, { baseURL: BASE });
+  // This server has no WebSocket compression, as behind Render's edge: big card-free messages come compressed by the
+  // server itself (D7) as binary frames, which the browser unpacks.
+  let binaryFrames = 0;
+  maya.page.on("websocket", (ws) => ws.on("framereceived", (f) => (binaryFrames += typeof f.payload === "string" ? 0 : 1)));
   await maya.page.goto("/new");
   await maya.page.getByLabel("Your name").fill("Maya");
   await maya.page.getByRole("button", { name: "Sign in to host" }).click();
   await signIn(maya.page, "maya@example.com", "maya-test-password");
   await maya.page.getByRole("button", { name: "Create table", exact: true }).click();
   await expect(maya.page).toHaveURL(/\/t\/tbl_/);
+  await expect(maya.page.getByTestId("table")).toBeVisible();
+  await expect.poll(() => binaryFrames).toBeGreaterThan(0);
   const tableUrl = maya.page.url();
   const invite = await maya.page.evaluate(() => {
     const key = Object.keys(localStorage).find((k) => k.startsWith("vegas.invite."));
