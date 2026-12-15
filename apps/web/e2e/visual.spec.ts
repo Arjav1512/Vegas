@@ -177,6 +177,19 @@ export const MATCHED: ReadonlyArray<readonly [screen: string, frame: "desktop" |
   ["P5Privacy", "phone"],
   ["P5Terms", "desktop"],
   ["P5Terms", "phone"],
+  // Verifiable shuffle (V4–V9 approved 2026-12-15).
+  ["VSMenu", "desktop"],
+  ["VSMenu", "phone"],
+  ["VSHandLog", "desktop"],
+  ["VSHandLog", "phone"],
+  ["VSResults", "desktop"],
+  ["VSResults", "phone"],
+  ["VSVerified", "desktop"],
+  ["VSVerified", "phone"],
+  ["VSServerOnly", "desktop"],
+  ["VSServerOnly", "phone"],
+  ["VSMismatch", "desktop"],
+  ["VSMismatch", "phone"],
 ];
 
 const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } } as const;

@@ -868,6 +868,8 @@ function s3(requests: number): TableView {
   return { ...v, seats: v.seats.map((x) => (x.seat === 4 ? { ...x, player: null } : x)), requests: reqs };
 }
 
+const VS_FAIR = { fairnessVersion: 1, hand: 31, serverCommit: "d7bd2c437e3136b7d322b9626b0a3ed261332614191da37b394fa05903c5f04b", deckCommit: "422d696fa66424e9da9fc9fd8c7b0b941a8ca67131c46a8c95b457f464992472" };
+
 export const SCREENS: Record<string, ScreenFixture> = {
   S1Viewing: { view: s1() },
   S2SeatRequest: { view: { ...s1(), you: { ...s1().you, nickname: "Kabir" } }, seatRequest: 4 },
@@ -974,6 +976,9 @@ export const SCREENS: Record<string, ScreenFixture> = {
   P5TableAccountCreated: { view: s6(false), preAction: "checkFold", toasts: [{ id: 1, kind: "success", text: "Account created. Welcome to Vegas." }] },
   A5Saved: { view: s6(false), preAction: "checkFold", toasts: [{ id: 1, kind: "success", text: "Saved to your account" }] },
   P1Menu: { view: { ...s6(false), requests: [{ alias: "sp_k", nickname: "Kabir", seat: 4, stack: 200, away: false }] }, preAction: "checkFold", menu: true },
+  // Verifiable shuffle on (review frames): the menu says when verification opens; the live hand log shows the commitment.
+  VSMenu: { view: { ...s6(false), fairness: VS_FAIR }, preAction: "checkFold", menu: true },
+  VSHandLog: { view: { ...s6(false), handNumber: 48, fairness: { ...VS_FAIR, hand: 48 }, config: { ...s6(false).config, liveLog: true } }, preAction: "checkFold", handLog: { lines: logLines(), ledger: logLedger() } },
   H10HighHand: { view: highHand() },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },
   H6ShowCards: { view: uncontested({ board: ["Kh", "9s", "4d", "7c"], pot: 52, stack: 464, shownBy: { seat: 8, cards: ["Qc", "Qs"] } }) },

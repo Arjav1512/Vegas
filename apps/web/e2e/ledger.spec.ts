@@ -100,7 +100,7 @@ test("ledger: live rows and totals for everyone, timeline, CSV, final ledger and
   await expect(settle).toContainText("1 paid · 2 left");
   await expect(standingsRow(ana.page, "You").getByRole("cell").last()).toHaveText("−3");
   await expect(standingsRow(ana.page, "Ben").getByRole("cell").last()).toHaveText("+3");
-  // Shuffle verification isn't built: Verify a hand is disabled.
+  // This table didn't use the verifiable shuffle (FAIRNESS is off on this test server): Verify a hand is disabled.
   await expect(ana.page.getByRole("button", { name: "Verify a hand" })).toBeDisabled();
   await ana.page.screenshot({ path: test.info().outputPath("final-ledger.png") });
 
