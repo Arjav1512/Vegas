@@ -100,6 +100,75 @@ session has ended, only to a viewer whose seat (guest token or account) was deal
 | Primitives, keyed generator, shuffle, commitments, verify function, test vectors | Built: `apps/server/src/fairness.ts`, tests |
 | Standalone verifier | Built: `scripts/verify-shuffle.mjs` |
 | Commitments recorded per hand; reveal endpoint `POST /api/tables/:id/fairness` | Built behind `FAIRNESS=on`, off by default |
-| Client seeds (phase 2) | Designed (§2.3, `security.md` §5.3–5.5); needs protocol messages and a browser side |
+| Client seeds (phase 2) | Designed in §7; being built behind `FAIRNESS=on` |
 | Screens: hand log line, table menu item, results page entry, verify dialog | Built (approved 2026-12-15) |
 | Turning it on in production | `FAIRNESS=on` in Render's dashboard (owner's D3: after the screens are wired and tested) |
+
+## 7. Phase 2: players' browser seeds (design, 2026-12-15)
+
+Implements `security.md` §5.3–5.6 behind the same `FAIRNESS=on` flag. Fairness version stays 1: §2's formulas already
+take client seeds; phase 1's hands are the case with none.
+
+### 7.1 The exchange, per hand `h`
+
+| When | Who | What |
+|---|---|---|
+| As soon as hand `h−1` is dealt (for hand 1: when the table opens) | Server | Draws `serverSeed_h` and shows `serverCommit_h` in every snapshot as `fairnessNext: { hand: h, serverCommit, reveal: false }` |
+| On seeing it, if seated | Browser | Draws 32 bytes (`crypto.getRandomValues`), stores `{hand, serverCommit, seed}` in this browser (`vegas.fairseed.<tableId>`) **before** sending, then sends `SEED_COMMIT { hand, commit }` (§2.3's formula) |
+| 2 s before the deal (`nextHandAt − 2 s`); at the deal itself for hand 1 and after a pause | Server | Closes commits for `h`: no more accepted. `fairnessNext.reveal` becomes true and the snapshot lists the commits by seat (each device keeps them) |
+| On seeing `reveal: true` | Browser | Sends `SEED_REVEAL { hand, seed }` if it holds a seed for that hand and that `serverCommit` |
+| At the deal | Server | Keys the deck with the server seed plus every revealed seed of a seat dealt into `h`, sorted by seat. Records the commits, the revealed seeds (restricted) and the seats whose seed is missing |
+
+**No added wait in normal play:** commits happen during hand `h−1`, and the reveal round trip fits inside the last
+2 s of the between-hands countdown. Only the first hand, and the first after a pause, wait. That wait ends when every
+committed seat has revealed (about one round trip), or after 2 s at most.
+
+**Rules the server enforces:**
+- Only a seated player may commit, once per hand. The first commit stands; a different one later is refused
+  quietly.
+- A commit must be 64 hex characters. A reveal must be 64 hex characters and match its commit, or it is refused and
+  the seat counts as missing.
+- No reveal is accepted before the close.
+- Reveals are never sent to anyone before the session ends. They are restricted, like the server seed, and reach
+  only §5.7's reveal.
+- Commits are public once closed. They reveal nothing.
+
+### 7.2 Players who disconnect or never send a seed
+
+| Case | What happens | What the verify dialog shows for that hand |
+|---|---|---|
+| A browser without Web Crypto, an old tab, a spectator, or a player who sits down after the close | No commit: the seat is dealt in and adds nothing | Their seat isn't listed among the player seeds |
+| Committed, then disconnected before the close | The seed waits in that browser's storage. If it reconnects before the deal, it sees `reveal: true` and sends the seed | Verified with their seed, or "seed missing" |
+| Committed, disconnected and not back by the deal | Dealt without that seed. Nobody waits for it beyond the 2 s window | "Seed missing" for that seat |
+| A reveal that doesn't match its commit (a bug, or tampering) | Refused; counts as missing | "Seed missing" |
+| Nobody committed or revealed | Dealt from the server seed alone | "Shuffle verified · server seed only" (as today) |
+| The server restarts between commit and deal | The unrevealed round is lost; the server draws a new seed, so the browser sees a new `serverCommit` for the same hand and commits again | As usual |
+| A player withholds a seed on purpose | §5.5: with the operator's help, at most a choice between two decks; visible as "seed missing" | "Seed missing" |
+
+A disconnect never delays the table by more than the 2 s window, and never by anything at all between hands that
+are already counting down.
+
+### 7.3 What the device checks (adds to §5)
+
+During each hand, the browser keeps the hand's commit list and its own seed with the hand record. After the session it
+adds three checks:
+- every revealed seed matches the commit it saw during the hand;
+- its own seed is among those mixed in, if it revealed one;
+- the `serverCommit` it committed against is the hand's.
+
+A failed check is "This hand didn't verify". The standalone script checks seeds against commits as well.
+
+### 7.4 Stored (no migration)
+
+New optional fields, so an older hand reads as "no player seeds" (an upcaster fills empty lists):
+- `FAIRNESS_COMMITTED` gets `clientCommits: {seat, alias, commit}[]` and `missing: seat[]`.
+- `FAIRNESS_SEED` (restricted, encrypted) gets `clientSeeds: {seat, alias, seed}[]`.
+
+### 7.5 For the owner's review pack (not built until approved)
+
+- **Showing "seed missing":** E8's approved frames have the player-seeds row ("+ 5 more · yours ends …") and the
+  server-only state, but nothing for a seat whose seed is missing. Until a frame exists, the row stays as approved and
+  the count leaves missing seats out (`// SPEC-GAP`).
+- **The table notice after 3 hands in a row with a missing seed** (`security.md` §5.4 `[A]`): it needs a frame. It is
+  not built.
+- **The 2 s window** is `[A]`, a server setting (`FAIRNESS_REVEAL_MS`, default 2000).
