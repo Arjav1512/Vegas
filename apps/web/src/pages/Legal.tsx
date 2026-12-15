@@ -8,7 +8,7 @@ import "./entry.css";
 
 const CONTACT = (import.meta.env.VITE_CONTACT_EMAIL as string | undefined)?.trim() ?? "";
 /** The date both pages were last changed. */
-export const LEGAL_UPDATED = "13 December 2026";
+export const LEGAL_UPDATED = "15 December 2026";
 
 function Page({ title, children, contact }: { title: string; children: ReactNode; contact: string }) {
   return (
@@ -41,7 +41,8 @@ export function Privacy({ contact = CONTACT }: { contact?: string }) {
         </li>
         <li>
           <b>Game history:</b> seats, chips, actions, chat messages and the hands played at each table. Your own cards are
-          stored encrypted and shown only to you during the hand. A table's history can't be edited afterwards, so
+          stored encrypted and shown only to you during the hand. After the session, players dealt into the same hand can
+          verify its shuffle, which shows every card dealt in it, including yours. A table's history can't be edited afterwards, so
           nicknames stay in session results and hand history.
         </li>
         <li>
