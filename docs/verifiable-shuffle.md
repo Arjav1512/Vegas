@@ -1,8 +1,12 @@
 # Verifiable shuffle
 
 How a player can check, after a session, that every deck was fixed before the deal and dealt exactly as recorded.
-It builds on the confirmed protocol in `security.md` §5 and settles TD-013 (the primitives). Status (2026-12-14):
-**engine and server built behind `FAIRNESS=on` (off by default); screens drawn for review; not wired.**
+It builds on the confirmed protocol in `security.md` §5 and settles TD-013 (the primitives). Status (2026-12-15):
+**built behind `FAIRNESS=on` (off by default): engine, server and the screens (approved V4–V9, D4). Phase 2 (player
+seeds) next.**
+
+**What players are told** (owner, 2026-12-15; the verify dialog and `game-rules.md` §4.5): "After the session, players
+who were dealt into a hand can check its shuffle. That shows every card dealt in the hand, including folded ones."
 
 ## 1. What a player can check, and what they can't learn
 
@@ -79,10 +83,12 @@ session has ended, only to a viewer whose seat (guest token or account) was deal
 
 ## 5. How a player verifies
 
-- **In the app (to build after approval):** during each hand the device stores `serverCommit`, `deckCommit`, its own
-  cards and the board, with their deck positions. On the results page, "Verify shuffle" downloads the reveal and
-  checks every hand in the browser (Web Crypto), showing per hand: verified, verified (server seed only), or what
-  didn't match.
+- **In the app:** during each hand the device stores `serverCommit`, `deckCommit`, the deal order, its own cards and
+  the board (`apps/web/src/lib/fairnessRecords.ts`, this browser's storage). On the results page, **Verify a hand**
+  asks for the reveal over the table's connection (`FAIRNESS_REVEAL`; the guest's seat token is already forgotten by
+  then), checks every recorded hand in the browser with Web Crypto (`apps/web/src/lib/fairness.ts`, loaded only then),
+  and opens E8 on the hand that didn't verify, or else the last one. **Proof file** downloads the reveal and what the
+  device saw, for the standalone script.
 - **On their own computer:** `scripts/verify-shuffle.mjs` is ~120 lines of plain Node.js with no dependencies and no
   code from the app: `node verify-shuffle.mjs reveal.json [my-hands.json]`. It is a second, independent
   implementation; the tests run both on random inputs and require identical results.
@@ -95,5 +101,5 @@ session has ended, only to a viewer whose seat (guest token or account) was deal
 | Standalone verifier | Built: `scripts/verify-shuffle.mjs` |
 | Commitments recorded per hand; reveal endpoint `POST /api/tables/:id/fairness` | Built behind `FAIRNESS=on`, off by default |
 | Client seeds (phase 2) | Designed (§2.3, `security.md` §5.3–5.5); needs protocol messages and a browser side |
-| Screens: hand log line, table menu item, results page entry, verify dialog | Frames for the owner's review; not wired |
-| Turning it on in production | After the screens are approved and built: `FAIRNESS=on` in Render's dashboard |
+| Screens: hand log line, table menu item, results page entry, verify dialog | Built (approved 2026-12-15) |
+| Turning it on in production | `FAIRNESS=on` in Render's dashboard (owner's D3: after the screens are wired and tested) |

@@ -2006,6 +2006,7 @@ export class Table {
     const idle = !this.handRunning();
     return {
       ...(this.fairness && hand ? { fairness: this.fairness } : {}),
+      ...(this.deps.fairness ? { shuffleVerifiable: true as const } : {}),
       protocolVersion: PROTOCOL_VERSION,
       tableId: this.id,
       name: this.name,

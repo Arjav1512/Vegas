@@ -258,6 +258,8 @@ export type ClientMessage =
   | { readonly type: "LINK_ACCOUNT"; readonly intentId: string; readonly accessToken: string }
   /** Host or co-host: revoke every invite link of this table and get a new one (SEC-05, INV-002). */
   | { readonly type: "NEW_INVITE"; readonly intentId: string }
+  /** Verifiable shuffle: after the session, a player dealt in asks for the reveal (docs/verifiable-shuffle.md). */
+  | { readonly type: "FAIRNESS_REVEAL"; readonly intentId: string }
   | { readonly type: "PING"; readonly t: number }
   /** The client's view is out of step with a SNAPSHOT_DIFF: send the whole table again. */
   | { readonly type: "RESYNC" }
@@ -441,7 +443,7 @@ export interface ParticipantView {
 }
 
 /** Intents a table handles (LINK_ACCOUNT and NEW_INVITE are handled by the server's registry, not the table). */
-export type IntentMessage = Exclude<Extract<ClientMessage, { intentId: string }>, { type: "LINK_ACCOUNT" | "NEW_INVITE" }>;
+export type IntentMessage = Exclude<Extract<ClientMessage, { intentId: string }>, { type: "LINK_ACCOUNT" | "NEW_INVITE" | "FAIRNESS_REVEAL" }>;
 
 export interface HandSeatView {
   readonly seat: number;
@@ -571,6 +573,8 @@ export interface TableView {
   readonly tableId: string;
   /** Verifiable shuffle on: this hand's commitments. Absent when it's off. */
   readonly fairness?: FairnessCommitView;
+  /** Verifiable shuffle on at this table: after the session, its players can verify every hand they were dealt into. */
+  readonly shuffleVerifiable?: true;
   readonly name: string;
   /** The table's settings as they apply now. */
   readonly config: { readonly maxSeats: number; readonly betweenHandsSec: number } & TableSettings;
@@ -691,6 +695,8 @@ export type ServerMessage =
   | { readonly type: "SEAT_TOKEN"; readonly tableId: string; readonly guestToken: string }
   /** The new invite link's token, to the host or co-host who asked (NEW_INVITE); older links stop working. */
   | { readonly type: "INVITE"; readonly tableId: string; readonly inviteToken: string }
+  /** The session's shuffle reveal, to the player who asked (FAIRNESS_REVEAL). */
+  | { readonly type: "FAIRNESS_REVEAL"; readonly reveal: FairnessReveal }
   | { readonly type: "REJECT"; readonly intentId: string; readonly code: ErrorCode; readonly message: string }
   | { readonly type: "ERROR"; readonly code: ErrorCode; readonly message: string }
   | { readonly type: "PONG"; readonly t: number; readonly serverNow: number }
@@ -1090,6 +1096,7 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
     case "LEAVE_SEAT":
     case "CANCEL_SEAT_REQUEST":
     case "NEW_INVITE":
+    case "FAIRNESS_REVEAL":
     case "SHUFFLE_SEATS":
     case "PAUSE":
     case "RESUME":

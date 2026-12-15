@@ -155,6 +155,11 @@ The engine computes how many cards a hand needs before offering any option that 
 
 Hidden information: burn cards, discards and the undealt deck are never exposed during a session (`security.md` §3).
 
+### 4.5 Checking the shuffle afterwards `[C]` (owner, 2026-12-15)
+After the session, players who were dealt into a hand can check its shuffle. That shows every card dealt in the hand,
+including folded ones. Each deck comes from a seed committed to before the deal (`docs/verifiable-shuffle.md`); the
+reveal goes only to the session's players dealt into a hand, and only after the session ends (`security.md` §5.7).
+
 ---
 
 ## 5. Seats, Button, Positions

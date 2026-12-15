@@ -448,7 +448,8 @@ function TableMenu({
       id: "verify",
       label: "Verify shuffle",
       icon: "shield",
-      sub: "Coming later",
+      // Verifiable shuffle on (review frames): it opens on the results page when the session ends.
+      sub: view.fairness ? "When the session ends" : "Coming later",
       disabled: true,
     },
     ...(view.you.canManage && view.started && !view.ended

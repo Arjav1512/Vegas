@@ -7,9 +7,10 @@ const SERVER_PORT = 8797;
 const WEB_PORT = 5183;
 /** A production build (vite build + vite preview), for tests that must hold outside the development setup. */
 export const PROD_WEB_PORT = 5184;
-/** Accounts on (P3, e2e/accounts.spec.ts): a fake Supabase Auth, a game server checking its tokens (without WebSocket
- * compression, as behind Render's edge, so the browser unpacks D7's compressed frames), and a web app signing in
- * against it. The other servers keep accounts off, whatever the local .env says. */
+/** Accounts on (P3, e2e/accounts.spec.ts): a fake Supabase Auth, a game server checking its tokens (dealing with the
+ * verifiable shuffle on: e2e/verify-shuffle.spec.ts; and without WebSocket compression, as behind Render's edge, so the
+ * browser unpacks D7's compressed frames), and a web app signing in against it. The other servers keep accounts off,
+ * whatever the local .env says. */
 export const FAKE_SUPABASE_PORT = 54399;
 export const ACCOUNTS_SERVER_PORT = 8798;
 export const ACCOUNTS_WEB_PORT = 5185;
@@ -68,7 +69,7 @@ export default defineConfig({
     },
     {
       command: `pnpm --filter @vegas/server start`,
-      env: { PORT: String(ACCOUNTS_SERVER_PORT), VEGAS_E2E_RATE_LIMIT: "500", SUPABASE_URL: `http://127.0.0.1:${FAKE_SUPABASE_PORT}`, DATABASE_URL: "", VEGAS_E2E_NO_WS_DEFLATE: "1" },
+      env: { PORT: String(ACCOUNTS_SERVER_PORT), VEGAS_E2E_RATE_LIMIT: "500", SUPABASE_URL: `http://127.0.0.1:${FAKE_SUPABASE_PORT}`, DATABASE_URL: "", FAIRNESS: "on", VEGAS_E2E_NO_WS_DEFLATE: "1" },
       url: `http://127.0.0.1:${ACCOUNTS_SERVER_PORT}/api/health`,
       reuseExistingServer: false,
       cwd: "../..",

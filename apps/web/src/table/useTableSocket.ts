@@ -1,12 +1,5 @@
 import { applyDiff } from "@vegas/protocol";
-
-/** D7: raw-DEFLATE frames from the server, unpacked in the browser (Safari 16.4+, Chrome 80+, Firefox 113+). */
-const canInflate = typeof DecompressionStream !== "undefined";
-async function inflate(buf: ArrayBuffer): Promise<string> {
-  const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-  return new Response(stream).text();
-}
-import type { ChatMessage, ClientMessage, LedgerView, LogLine, QuickPhrase, Reaction, ServerMessage, TableView } from "@vegas/protocol";
+import type { ChatMessage, ClientMessage, LedgerView, LogLine, QuickPhrase, Reaction, ServerMessage, TableView, FairnessReveal } from "@vegas/protocol";
 import { CHAT_KEEP, LOG_KEEP, mergeFeed } from "../game/feed";
 import { play } from "../lib/sound";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -15,6 +8,13 @@ import { clearSeat, randomId, saveInvitePath, saveSeatToken } from "../lib/sessi
 import { accessToken } from "../account/auth";
 import { wsUrl } from "../lib/server";
 import { isSilent, PING_EVERY_MS, reconnectDelayMs, WATCHDOG_EVERY_MS } from "./reconnect";
+
+/** D7: raw-DEFLATE frames from the server, unpacked in the browser (Safari 16.4+, Chrome 80+, Firefox 113+). */
+const canInflate = typeof DecompressionStream !== "undefined";
+async function inflate(buf: ArrayBuffer): Promise<string> {
+  const stream = new Blob([buf]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Response(stream).text();
+}
 
 export type SocketStatus = "connecting" | "open" | "reconnecting" | "denied" | "removed" | "tooMany";
 type IntentInput = ClientMessage extends infer M ? (M extends { intentId: string } ? Omit<M, "intentId"> : never) : never;
@@ -50,6 +50,8 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
   const [pending, setPending] = useState(false);
   const [reactions, setReactions] = useState<LiveReaction[]>([]);
   const [ledger, setLedger] = useState<LedgerView | null>(null);
+  // Verifiable shuffle: the session's reveal, once this tab asked for it (FAIRNESS_REVEAL).
+  const [reveal, setReveal] = useState<FairnessReveal | null>(null);
   const [chat, setChat] = useState<ChatMessage[]>([]);
   const [log, setLog] = useState<LogLine[]>([]);
   const offsetRef = useRef(0);
@@ -156,6 +158,9 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
           case "NOTICE":
             setNotice({ kind: msg.tone === "warn" ? "warning" : "info", text: msg.text });
             break;
+          case "FAIRNESS_REVEAL":
+            setReveal(msg.reveal);
+            break;
           case "LEDGER":
             setLedger(msg.ledger);
             break;
@@ -245,5 +250,5 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
   /** Server time now, corrected by the measured clock offset (UI-003). */
   const serverNow = useCallback(() => Date.now() + offsetRef.current, []);
 
-  return { view, status, notice, clearNotice: () => setNotice(null), send, pending, serverNow, reactions, react, ledger, chat, log, retry: () => retryNow.current() };
+  return { view, status, notice, clearNotice: () => setNotice(null), send, pending, serverNow, reactions, react, ledger, reveal, chat, log, retry: () => retryNow.current() };
 }

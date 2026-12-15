@@ -802,6 +802,18 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.c-hex--stacked {
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "label label" "value copy";
+  row-gap: var(--space-2);
+  padding: var(--space-4) 0;
+}
+.c-hex--stacked .c-hex__label {
+  grid-area: label;
+}
+.c-hex--stacked .c-hex__value {
+  grid-area: value;
+}
 .c-folded-note {
   display: flex;
   gap: var(--space-3);
