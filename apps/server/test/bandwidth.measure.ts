@@ -56,8 +56,15 @@ class Deflate {
 }
 const frameHeader = (n: number) => (n < 126 ? 2 : n < 65_536 ? 4 : 10);
 
+// BW_MODE: "local" (default: WebSocket compression negotiated, as on a laptop), "edge" (none, as behind Render's edge:
+// production before D7), "edge-d7" (none, and the clients ask for the server's own compression: production with D7).
+const MODE = process.env.BW_MODE ?? "local";
+const EDGE = MODE === "edge" || MODE === "edge-d7";
+const APP_COMPRESS = MODE === "edge-d7";
+
 async function main() {
-  const srv = await startServer(seededRng(9));
+  console.log(`mode: ${MODE}`);
+  const srv = await startServer(seededRng(9), EDGE ? { deps: { wsDeflate: false } } : undefined);
   const t = await createTable(srv.base, { maxSeats: 9, minBuyIn: 40 });
   const tokens = [t.hostToken];
   for (let i = 1; i < PLAYERS; i++) tokens.push(await joinTable(srv.base, t.inviteToken, `P${i + 1}`));
@@ -66,7 +73,7 @@ async function main() {
   const payload: number[] = [];
   const deflate: Deflate[] = [];
   for (const [i, token] of tokens.entries()) {
-    const c = await TestClient.open(srv.port);
+    const c = await TestClient.open(srv.port, EDGE);
     const socket = (c.ws as unknown as { _socket: Socket })._socket;
     wire[i] = 0;
     payload[i] = 0;
@@ -76,7 +83,7 @@ async function main() {
       payload[i]! += d.length;
       void deflate[i]!.push(Buffer.from(d));
     });
-    c.sendRaw({ type: "HELLO", tableId: t.tableId, guestToken: token });
+    c.sendRaw({ type: "HELLO", tableId: t.tableId, guestToken: token, ...(APP_COMPRESS ? { compress: true } : {}) });
     await c.until(() => c.latest !== null, "first snapshot");
     c.name = i === 0 ? "Host" : `P${i + 1}`;
     clients.push(c);
@@ -146,6 +153,7 @@ async function main() {
     sock.on("data", (b: Buffer) => (n += b.length));
     sock.on("close", () => resolve(n));
   });
+  if (APP_COMPRESS) console.log(`D7: ${clients[0]!.binaryFrames} of ${clients[0]!.frames.length} messages to the host came compressed; with a card: ${clients.reduce((n, c) => n + c.binaryFramesWithCards, 0)}`);
   console.log(`landing-page visit: ${health} bytes from the game server (one /api/health)`);
   for (const c of clients) await c.close();
   await srv.close();

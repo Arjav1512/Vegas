@@ -286,8 +286,8 @@ describe("cues and reactions", () => {
     await host.intent({ type: "START" });
     const all = [host, b, c];
     await allUntil(all, (v) => v.handNumber === 1 && v.turn !== null, "hand 1");
-    const first = host.frames.find((f) => f.type === "SNAPSHOT" && f.table.handNumber === 1);
-    expect(first && first.type === "SNAPSHOT" && first.table.cues.map((x) => x.kind)).toEqual(["HAND_STARTED", "BLIND", "BLIND"]);
+    const first = host.views.find((v) => v.table.handNumber === 1);
+    expect(first?.table.cues.map((x) => x.kind)).toEqual(["HAND_STARTED", "BLIND", "BLIND"]);
     const a = await actorReady(all);
     await a.act("FOLD");
     await sync(all);
