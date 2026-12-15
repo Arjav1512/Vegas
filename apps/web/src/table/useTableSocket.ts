@@ -1,4 +1,5 @@
 import { applyDiff } from "@vegas/protocol";
+import { seedStep } from "../lib/fairnessSeeds";
 import type { ChatMessage, ClientMessage, LedgerView, LogLine, QuickPhrase, Reaction, ServerMessage, TableView, FairnessReveal } from "@vegas/protocol";
 import { CHAT_KEEP, LOG_KEEP, mergeFeed } from "../game/feed";
 import { play } from "../lib/sound";
@@ -67,6 +68,13 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
     };
     const connect = () => {
       const ws = new WebSocket(wsUrl());
+      // Shuffle phase 2: this browser's seed messages already sent on this connection (a reconnect sends again).
+      const seedsSent = new Set<string>();
+      const seedStepFor = (table: TableView) => {
+        void seedStep(tableId, table, seedsSent).then((m) => {
+          if (m && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
+        });
+      };
       wsRef.current = ws;
       ws.onopen = () => {
         attempt = 0;
@@ -108,12 +116,14 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
             const table = applyDiff(base.view, msg.ops);
             held.current = { seq: msg.seq, view: table };
             setView(table);
+            seedStepFor(table);
             if (table.ended) clearSeat(tableId);
             break;
           }
           case "SNAPSHOT":
             held.current = { seq: msg.seq, view: msg.table };
             setView(msg.table);
+            seedStepFor(msg.table);
             // The session is over: this browser forgets its seat there (owner, 2026-12-09). This tab keeps showing
             // the results.
             if (msg.table.ended) clearSeat(tableId);

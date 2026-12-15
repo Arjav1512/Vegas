@@ -9,27 +9,9 @@
 import { canonicalDeck, dealLayout, shuffle, VARIANTS, type VariantId } from "@vegas/engine";
 import type { FairnessReveal } from "@vegas/protocol";
 import type { HandRecord } from "./fairnessRecords";
+import { clientCommitOf, hex, lp, sha256, u32, unhex } from "./fairnessSeeds";
 
 const enc = new TextEncoder();
-const u32 = (n: number) => {
-  const b = new Uint8Array(4);
-  new DataView(b.buffer).setUint32(0, n >>> 0);
-  return b;
-};
-function lp(...parts: Uint8Array[]): Uint8Array {
-  const total = parts.reduce((a, p) => a + 4 + p.length, 0);
-  const out = new Uint8Array(total);
-  let o = 0;
-  for (const p of parts) {
-    out.set(u32(p.length), o);
-    out.set(p, o + 4);
-    o += 4 + p.length;
-  }
-  return out;
-}
-const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
-const unhex = (s: string) => new Uint8Array((s.match(/../g) ?? []).map((h) => parseInt(h, 16)));
-const sha256 = async (b: Uint8Array) => new Uint8Array(await crypto.subtle.digest("SHA-256", b as BufferSource));
 async function hmac(key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
   const k = await crypto.subtle.importKey("raw", key as BufferSource, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return new Uint8Array(await crypto.subtle.sign("HMAC", k, data as BufferSource));
@@ -92,6 +74,31 @@ export interface HandResult {
   readonly serverCommit: string;
   readonly serverSeed: string;
   readonly playerSeeds: number;
+  /** Phase 2: the commitments of the seeds mixed in (by seat), this device's own, and seats whose seed is missing. */
+  readonly commits: readonly string[];
+  readonly myCommit?: string;
+  readonly missing: number;
+}
+
+/**
+ * Phase 2 checks (verifiable-shuffle.md §7.3), or the reason they fail: every revealed seed matches the commitment
+ * this device saw during the hand; the commitments are the ones it saw; its own seed is the one mixed in (or its seat
+ * is listed as missing).
+ */
+async function seedProblem(tableId: string, h: FairnessReveal["hands"][number], rec: HandRecord, commits: string[]): Promise<string | null> {
+  const seen = new Map((rec.clientCommits ?? []).map((c) => [c.seat, c.commit]));
+  const listed = h.clientCommits ?? [];
+  if (rec.clientCommits && (listed.length !== seen.size || listed.some((c) => seen.get(c.seat) !== c.commit))) return "The player seed commitments aren't the ones shown during the hand.";
+  for (const c of [...h.clientSeeds].sort((a, b) => a.seat - b.seat)) {
+    const commit = await clientCommitOf(tableId, h.hand, c.alias, unhex(c.seed));
+    if ((rec.clientCommits ? seen.get(c.seat) : listed.find((l) => l.seat === c.seat)?.commit) !== commit) return "A player's seed doesn't match the commitment made before the deal.";
+    commits.push(commit);
+  }
+  if (rec.mine && seen.get(rec.seat) === rec.mine.commit) {
+    const mine = h.clientSeeds.find((c) => c.seat === rec.seat);
+    if (mine ? mine.seed !== rec.mine.seed : !(h.missing ?? []).includes(rec.seat)) return "Your seed wasn't mixed in as sent.";
+  }
+  return null;
 }
 
 /** Checks every hand of the reveal that this device recorded (security.md §5.6). */
@@ -101,10 +108,16 @@ export async function verifyReveal(reveal: FairnessReveal, records: Record<numbe
     const rec = records[h.hand];
     if (!rec) continue; // this device wasn't dealt in, or didn't see the hand
     const seed = unhex(h.serverSeed);
-    const base = { hand: h.hand, serverCommit: rec.serverCommit, serverSeed: h.serverSeed, playerSeeds: h.clientSeeds.length };
+    const commits: string[] = [];
+    const seedIssue = await seedProblem(reveal.tableId, h, rec, commits);
+    const base = { hand: h.hand, serverCommit: rec.serverCommit, serverSeed: h.serverSeed, playerSeeds: h.clientSeeds.length, commits, missing: (h.missing ?? []).length, ...(rec.mine ? { myCommit: rec.mine.commit } : {}) };
     const empty = { deck: [] as string[], dealt: new Set<number>(), burns: new Set<number>() };
     if ((await serverCommitOf(reveal.tableId, h.hand, seed)) !== rec.serverCommit) {
       out.push({ ...base, ...empty, outcome: "mismatch", detail: "The revealed seed isn't the one committed to before the deal." });
+      continue;
+    }
+    if (seedIssue) {
+      out.push({ ...base, ...empty, outcome: "mismatch", detail: seedIssue });
       continue;
     }
     const deck = await deckOf(reveal.tableId, h.hand, seed, h.clientSeeds);
@@ -140,7 +153,7 @@ export async function verifyReveal(reveal: FairnessReveal, records: Record<numbe
  * reads (`node verify-shuffle.mjs proof.json`). Board cards at their deal positions; hole cards at the position the
  * seat was dealt them (any order: a Pineapple discard reorders them), or flagged if they aren't in the seat's slots.
  */
-export async function proofOf(reveal: FairnessReveal, records: Record<number, HandRecord>): Promise<{ fairnessVersion: number; reveal: FairnessReveal; mine: { hand: number; serverCommit: string; seen: { position: number; card: string }[] }[] }> {
+export async function proofOf(reveal: FairnessReveal, records: Record<number, HandRecord>): Promise<{ fairnessVersion: number; reveal: FairnessReveal; mine: { hand: number; serverCommit: string; seen: { position: number; card: string }[]; seat: number; clientCommits?: readonly { seat: number; commit: string }[]; seed?: string }[] }> {
   const mine = [];
   for (const h of reveal.hands) {
     const rec = records[h.hand];
@@ -151,7 +164,7 @@ export async function proofOf(reveal: FairnessReveal, records: Record<number, Ha
     const deck = await deckOf(reveal.tableId, h.hand, unhex(h.serverSeed), h.clientSeeds);
     const seen = rec.cards.map((card) => ({ position: holes.find((i) => deck[i] === card) ?? holes[0] ?? 0, card }));
     rec.boards.forEach((cards, b) => cards.forEach((card, k) => layout.boards[b]?.[k] !== undefined && seen.push({ position: layout.boards[b]![k]!, card })));
-    mine.push({ hand: h.hand, serverCommit: rec.serverCommit, seen });
+    mine.push({ hand: h.hand, serverCommit: rec.serverCommit, seen, seat: rec.seat, ...(rec.clientCommits ? { clientCommits: rec.clientCommits } : {}), ...(rec.mine ? { seed: rec.mine.seed } : {}) });
   }
   return { fairnessVersion: reveal.fairnessVersion, reveal, mine };
 }

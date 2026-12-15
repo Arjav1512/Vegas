@@ -4,6 +4,7 @@
  * them (loaded only when the player verifies).
  */
 import type { FairnessCommitView, TableView } from "@vegas/protocol";
+import { seedFor } from "./fairnessSeeds";
 
 /** One hand as this device saw it, kept until the session's reveal. */
 export interface HandRecord {
@@ -18,6 +19,9 @@ export interface HandRecord {
   readonly cards: readonly string[];
   /** Run 1's board cards, per board, as far as they were dealt. */
   readonly boards: readonly (readonly string[])[];
+  /** Phase 2: the players' seed commitments shown during the hand, and this browser's own seed and commitment. */
+  readonly clientCommits?: readonly { readonly seat: number; readonly commit: string }[];
+  readonly mine?: { readonly seed: string; readonly commit: string };
 }
 
 const key = (tableId: string) => `vegas.fair.${tableId}`;
@@ -54,7 +58,11 @@ export function recordFromView(tableId: string, view: TableView, fair: FairnessC
     seat,
     cards: [...mine.cards.map(String), ...(mine.discarded ? [String(mine.discarded)] : [])],
     boards: hand.boards.map((b) => b.map(String)),
+    clientCommits: fair.clientCommits ?? [],
   };
+  // This browser's seed for the hand, if it committed against this hand's server commitment.
+  const kept = seedFor(tableId, fair.hand, fair.serverCommit);
+  if (kept) Object.assign(rec, { mine: { seed: kept.seed, commit: kept.commit } });
   const all = loadRecords(tableId);
   all[rec.hand] = rec;
   try {

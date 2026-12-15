@@ -5,6 +5,7 @@
 import type { FairnessReveal, LedgerView, TableView } from "@vegas/protocol";
 import { useEffect, useState } from "react";
 import type { HandResult } from "../lib/fairness";
+import { playerSeedsLine } from "../lib/fairnessSeeds";
 import { loadRecords } from "../lib/fairnessRecords";
 import { VerifyShuffleDialog } from "../table/VerifyShuffle";
 import { useKeepSession, type LinkSend } from "../account/KeepSession";
@@ -142,7 +143,8 @@ export function SessionEnded({ view, ledger, send, initialTab, now, verifiable, 
           detail={shown.result.detail}
           serverCommit={shown.result.serverCommit}
           serverSeed={shown.result.serverSeed}
-          playerSeeds={shown.result.playerSeeds > 0 ? `${shown.result.playerSeeds} player seed${shown.result.playerSeeds === 1 ? "" : "s"}` : null}
+          // SPEC-GAP: E8 has no state for a seat whose seed is missing; the row counts only the seeds mixed in.
+          playerSeeds={playerSeedsLine(shown.result)}
           deck={shown.result.deck}
           dealt={shown.result.dealt}
           burns={shown.result.burns}

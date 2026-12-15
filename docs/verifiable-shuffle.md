@@ -2,8 +2,8 @@
 
 How a player can check, after a session, that every deck was fixed before the deal and dealt exactly as recorded.
 It builds on the confirmed protocol in `security.md` §5 and settles TD-013 (the primitives). Status (2026-12-15):
-**built behind `FAIRNESS=on` (off by default): engine, server and the screens (approved V4–V9, D4). Phase 2 (player
-seeds) next.**
+**built behind `FAIRNESS=on` (off by default): engine, server, the screens (approved V4–V9, D4) and phase 2, the
+players' browser seeds (§7).**
 
 **What players are told** (owner, 2026-12-15; the verify dialog and `game-rules.md` §4.5): "After the session, players
 who were dealt into a hand can check its shuffle. That shows every card dealt in the hand, including folded ones."
@@ -89,7 +89,7 @@ session has ended, only to a viewer whose seat (guest token or account) was deal
   then), checks every recorded hand in the browser with Web Crypto (`apps/web/src/lib/fairness.ts`, loaded only then),
   and opens E8 on the hand that didn't verify, or else the last one. **Proof file** downloads the reveal and what the
   device saw, for the standalone script.
-- **On their own computer:** `scripts/verify-shuffle.mjs` is ~120 lines of plain Node.js with no dependencies and no
+- **On their own computer:** `scripts/verify-shuffle.mjs` is ~140 lines of plain Node.js with no dependencies and no
   code from the app: `node verify-shuffle.mjs reveal.json [my-hands.json]`. It is a second, independent
   implementation; the tests run both on random inputs and require identical results.
 
@@ -100,7 +100,7 @@ session has ended, only to a viewer whose seat (guest token or account) was deal
 | Primitives, keyed generator, shuffle, commitments, verify function, test vectors | Built: `apps/server/src/fairness.ts`, tests |
 | Standalone verifier | Built: `scripts/verify-shuffle.mjs` |
 | Commitments recorded per hand; reveal endpoint `POST /api/tables/:id/fairness` | Built behind `FAIRNESS=on`, off by default |
-| Client seeds (phase 2) | Designed in §7; being built behind `FAIRNESS=on` |
+| Client seeds (phase 2) | Built behind `FAIRNESS=on` (§7): `table.ts` (the round), `lib/fairnessSeeds.ts` (the browser), checks in all three verifiers |
 | Screens: hand log line, table menu item, results page entry, verify dialog | Built (approved 2026-12-15) |
 | Turning it on in production | `FAIRNESS=on` in Render's dashboard (owner's D3: after the screens are wired and tested) |
 
@@ -148,6 +148,12 @@ committed seat has revealed (about one round trip), or after 2 s at most.
 A disconnect never delays the table by more than the 2 s window, and never by anything at all between hands that
 are already counting down.
 
+**Tests:** `apps/server/test/fairness-seeds.test.ts` covers four cases. Both seeds mixed in and never relayed. A
+committed seed that never comes, where the deal waits exactly the window. Commits closing inside the countdown, so
+the deal is on time, with a reconnecting player still revealing. The refusals. `apps/web/test/fairness-seeds.test.ts`
+covers the browser's steps and the verifier's checks. `e2e/verify-shuffle.spec.ts` has two real browsers mix in
+their seeds; both verify, and the standalone script accepts each proof file.
+
 ### 7.3 What the device checks (adds to §5)
 
 During each hand, the browser keeps the hand's commit list and its own seed with the hand record. After the session it
@@ -160,7 +166,8 @@ A failed check is "This hand didn't verify". The standalone script checks seeds 
 
 ### 7.4 Stored (no migration)
 
-New optional fields, so an older hand reads as "no player seeds" (an upcaster fills empty lists):
+New optional fields. An older hand reads as "no player seeds": `revealedHand` in `fairness.ts` fills empty lists,
+and a phase-1 payload fixture is tested. `SCHEMA_VERSION` stays 1, as with earlier optional fields:
 - `FAIRNESS_COMMITTED` gets `clientCommits: {seat, alias, commit}[]` and `missing: seat[]`.
 - `FAIRNESS_SEED` (restricted, encrypted) gets `clientSeeds: {seat, alias, seed}[]`.
 
@@ -171,4 +178,4 @@ New optional fields, so an older hand reads as "no player seeds" (an upcaster fi
   the count leaves missing seats out (`// SPEC-GAP`).
 - **The table notice after 3 hands in a row with a missing seed** (`security.md` §5.4 `[A]`): it needs a frame. It is
   not built.
-- **The 2 s window** is `[A]`, a server setting (`FAIRNESS_REVEAL_MS`, default 2000).
+- **The 2 s window** is `[A]`: `FAIRNESS_REVEAL_MS` in `table.ts` (tests shorten it).
