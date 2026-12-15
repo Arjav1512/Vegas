@@ -32,6 +32,7 @@ import { Landing } from "../pages/Landing";
 import { CreateTable } from "../pages/CreateTable";
 import { EntryNotice, LinkInvalid } from "../pages/LinkInvalid";
 import { SessionEnded } from "../pages/SessionEnded";
+import { VerifyShuffleDialog, type VerifyOutcome } from "../table/VerifyShuffle";
 
 const name = decodeURIComponent(location.pathname.replace(/^\/dev\/screen\/?/, ""));
 /** ?keyboard=336: a dialog sheet drawn above an on-screen keyboard of that height (L3 on phones). */
@@ -57,6 +58,11 @@ const PAGES: Record<string, () => React.ReactElement> = {
       Close one of the other tabs, then reload this page.
     </EntryNotice>
   ),
+  // Verifiable shuffle (review frames, 2026-12-14): the results page with Verify a hand, and E8 in its three outcomes.
+  VSResults: () => <SessionEnded {...sessionEndedFixture()} send={() => Promise.resolve()} now={ENDED_NOW} verifiable />,
+  VSVerified: () => verify("verified"),
+  VSServerOnly: () => verify("server-only"),
+  VSMismatch: () => verify("mismatch"),
   E7SessionEnded: () => <SessionEnded {...sessionEndedFixture()} send={() => Promise.resolve()} now={ENDED_NOW} />,
   // P4: the results page as a guest sees it, and the lifetime ledger (L1-L5) with its dialogs open.
   E7SessionEndedGuest: () => <SessionEnded {...sessionEndedGuestFixture()} send={() => Promise.resolve()} now={ENDED_NOW} initialTab="settle" />,
@@ -105,6 +111,30 @@ if (fx) localStorage.setItem(`vegas.invite.${fx.view.tableId}`, "/t/friday-night
 // P2: the host's presets in this browser (the reference shows three).
 localStorage.setItem("vegas.presets.v1", JSON.stringify(fx?.presets ?? []));
 const noop = () => undefined;
+/** The deck from fairness version 1's test vector (apps/server/test/fairness.test.ts), six players, NLHE, to the river. */
+const VS_DECK = "Tc 7d 3c Jc 2h Ts 5c 3h 4c Qc 2s Jd 9c 8s 6h 9h 7s Qd Jh 3s 2d As Th 3d 7c Kh 4s 4d 8h 5d Td 9s 9d Qh Ad Ah 8c Ks 6c Js 2c Qs 6s Ac 4h Kc 7h 6d 8d Kd 5h 5s".split(" ");
+function verify(outcome: VerifyOutcome) {
+  const dealt = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 17, 19]);
+  const burns = new Set([12, 16, 18]);
+  return (
+    <>
+      <SessionEnded {...sessionEndedFixture()} send={() => Promise.resolve()} now={ENDED_NOW} verifiable />
+      <VerifyShuffleDialog
+        phone={frame === "phone"}
+        hand={7}
+        of={31}
+        outcome={outcome}
+        serverCommit="d7bd2c437e3136b7d322b9626b0a3ed261332614191da37b394fa05903c5f04b"
+        serverSeed="000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        playerSeeds={outcome === "verified" ? "4eeac0e7… + 5 more · yours ends …faf3" : null}
+        deck={VS_DECK}
+        dealt={dealt}
+        burns={burns}
+        onClose={noop}
+      />
+    </>
+  );
+}
 const send = (() => Promise.resolve({ type: "ACK" })) as never;
 
 createRoot(root).render(
