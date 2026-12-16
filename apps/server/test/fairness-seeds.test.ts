@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error: a plain .mjs script without types (deliberately independent of the app's code)
 import { checkHand } from "../../../scripts/verify-shuffle.mjs";
 import { clientCommit, deckFor, deckKey, revealedHand } from "../src/fairness";
+import { MemoryStore } from "../src/persist/store";
 import { allUntil, createTable, joinTable, passive, sit, startServer, sync, TestClient, type TestServer } from "./helpers";
 
 const open: TestClient[] = [];
@@ -169,6 +170,34 @@ describe("players' seeds (shuffle phase 2)", () => {
     expect(r.hands[0]!.clientCommits!.map((c) => c.seat)).toEqual([1]);
     expect(r.hands[0]!.clientSeeds).toEqual([]);
     expect(r.hands[0]!.missing).toEqual([1]);
+  });
+
+  it("a server restart opens the next hand's round again with a new commitment, which every browser sees (A7)", async () => {
+    const store = new MemoryStore();
+    srv = await startServer(undefined, { store, deps: { fairness: seeds() } });
+    const t = await createTable(srv.base);
+    const host = await TestClient.connect(srv.port, t.tableId, t.hostToken);
+    const benToken = await joinTable(srv.base, t.inviteToken, "Ben");
+    const ben = await TestClient.connect(srv.port, t.tableId, benToken);
+    await sit(host, 1, 100, host);
+    await sit(ben, 2, 100, host);
+    await host.intent({ type: "START" });
+    await allUntil([host, ben], (v) => v.handNumber === 1 && v.hand !== null, "hand 1");
+    commit(ben, t.tableId, 2);
+    await sync([host, ben]);
+    const before = ben.latest!.fairnessNext!;
+    expect(before.hand).toBe(2);
+    host.close();
+    ben.close();
+    await srv.close();
+
+    let n = 100;
+    srv = await startServer(undefined, { store, restore: await store.loadOpen(Date.UTC(2026, 11, 2, 20, 0, 0)), deps: { fairness: { seed: () => createHash("sha256").update(`seed ${++n}`).digest() } } });
+    const back = await TestClient.connect(srv.port, t.tableId, benToken);
+    open.push(back);
+    // The same hand, another commitment, and no commits: the browser keeps both openings and says "restarted".
+    expect(back.latest!.fairnessNext).toMatchObject({ hand: 2, reveal: false, commits: [] });
+    expect(back.latest!.fairnessNext!.serverCommit).not.toBe(before.serverCommit);
   });
 
   it("a hand recorded before phase 2 (no player fields) reads as server seed only", () => {

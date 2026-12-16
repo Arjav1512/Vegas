@@ -1,5 +1,5 @@
 import { applyDiff } from "@vegas/protocol";
-import { seedStep } from "../lib/fairnessSeeds";
+import { seedSent, seedStep } from "../lib/fairnessSeeds";
 import type { ChatMessage, ClientMessage, LedgerView, LogLine, QuickPhrase, Reaction, ServerMessage, TableView, FairnessReveal } from "@vegas/protocol";
 import { CHAT_KEEP, LOG_KEEP, mergeFeed } from "../game/feed";
 import { play } from "../lib/sound";
@@ -81,7 +81,9 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
       const seedsSent = new Set<string>();
       const seedStepFor = (table: TableView) => {
         void seedStep(tableId, table, seedsSent).then((m) => {
-          if (m && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m));
+          if (!m || ws.readyState !== WebSocket.OPEN) return;
+          ws.send(JSON.stringify(m));
+          if (m.type === "SEED_REVEAL") seedSent(tableId, m.hand, m.seed);
         });
       };
       wsRef.current = ws;

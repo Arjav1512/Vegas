@@ -32,26 +32,42 @@ export async function clientCommitOf(tableId: string, hand: number, alias: strin
   return hex(await sha256(lp(enc.encode("vegas/client/v1"), enc.encode(tableId), u32(hand), enc.encode(alias), seed)));
 }
 
-/** A kept seed: for which hand and which server commitment (a server restart opens the round again with a new one). */
-export interface KeptSeed {
+/**
+ * One opening of a hand's round, as this browser saw it. A hand normally has one. A second means the server started the
+ * shuffle again with a new commitment: a restart does that, and so would a server that had seen the seeds and wanted
+ * another deck (verifiable-shuffle.md §7.3), so every opening is kept.
+ */
+export interface SeedRound {
   readonly serverCommit: string;
-  readonly seed: string;
-  readonly commit: string;
+  /** This browser's seed for it, and the commitment it sent. */
+  readonly seed?: string;
+  readonly commit?: string;
+  /** The seed left this browser (SEED_REVEAL was sent). */
+  readonly sent?: true;
+  /** Every commitment shown once commits closed. */
+  readonly commits?: readonly { readonly seat: number; readonly commit: string }[];
 }
 
 const key = (tableId: string) => `vegas.fairseed.${tableId}`;
 
-export function loadSeeds(tableId: string): Record<number, KeptSeed> {
+export function loadRounds(tableId: string): Record<number, SeedRound[]> {
   try {
-    return JSON.parse(localStorage.getItem(key(tableId)) ?? "{}") as Record<number, KeptSeed>;
+    return JSON.parse(localStorage.getItem(key(tableId)) ?? "{}") as Record<number, SeedRound[]>;
   } catch {
     return {};
   }
 }
 
-function keep(tableId: string, hand: number, s: KeptSeed): boolean {
-  const all = loadSeeds(tableId);
-  all[hand] = s;
+const roundOf = (tableId: string, hand: number, serverCommit: string) => loadRounds(tableId)[hand]?.find((r) => r.serverCommit === serverCommit);
+
+/** Adds to what is kept about one opening. Reads and writes in one go, so tabs sharing the storage don't interleave. */
+function keep(tableId: string, hand: number, serverCommit: string, patch: Partial<SeedRound>): boolean {
+  const all = loadRounds(tableId);
+  const rounds = all[hand] ?? [];
+  const i = rounds.findIndex((r) => r.serverCommit === serverCommit);
+  if (i < 0) rounds.push({ serverCommit, ...patch });
+  else rounds[i] = { ...rounds[i]!, ...patch };
+  all[hand] = rounds;
   try {
     localStorage.setItem(key(tableId), JSON.stringify(all));
     return true;
@@ -60,13 +76,10 @@ function keep(tableId: string, hand: number, s: KeptSeed): boolean {
   }
 }
 
-/** This browser's seed for a hand, if it committed to one against that server commitment. */
-export function seedFor(tableId: string, hand: number, serverCommit: string): KeptSeed | null {
-  const s = loadSeeds(tableId)[hand];
-  return s && s.serverCommit === serverCommit ? s : null;
-}
-
 export const canSeed = typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function" && typeof crypto.subtle !== "undefined";
+
+/** The seeds this tab committed to: another tab of the same seat may overwrite the stored one. */
+const made = new Map<string, { readonly seed: string; readonly commit: string }>();
 
 /**
  * What this browser sends for the open round, at most once per connection and step (`sent` is per connection): the
@@ -75,29 +88,51 @@ export const canSeed = typeof crypto !== "undefined" && typeof crypto.getRandomV
  */
 export async function seedStep(tableId: string, view: TableView, sent: Set<string>): Promise<ClientMessage | null> {
   const next = view.fairnessNext;
-  if (!next || !canSeed || view.you.seat === null) return null;
+  if (!next) return null;
   const tag = `${next.hand}:${next.serverCommit}`;
+  // Every opening is kept, seated or not, with every commitment ever shown for it (a list that shrinks stays whole).
+  const shown = `n:${tag}:${next.commits.map((c) => c.commit).join()}`;
+  if (!sent.has(shown)) {
+    sent.add(shown);
+    const before = (roundOf(tableId, next.hand, next.serverCommit)?.commits ?? []).filter((c) => !next.commits.some((n) => n.commit === c.commit));
+    keep(tableId, next.hand, next.serverCommit, next.reveal ? { commits: [...before, ...next.commits] } : {});
+  }
+  if (!canSeed || view.you.seat === null) return null;
+  const mine = `${tableId}:${tag}`;
   if (!next.reveal) {
     if (sent.has(`c:${tag}`)) return null;
     sent.add(`c:${tag}`);
-    let kept = seedFor(tableId, next.hand, next.serverCommit);
-    if (!kept) {
-      const seed = crypto.getRandomValues(new Uint8Array(32));
-      kept = { serverCommit: next.serverCommit, seed: hex(seed), commit: await clientCommitOf(tableId, next.hand, view.you.alias, seed) };
-      if (!keep(tableId, next.hand, kept)) return null;
+    // Find or make the seed and store it without a pause in between: the same seat's other tab then finds it (A4).
+    let seed = roundOf(tableId, next.hand, next.serverCommit)?.seed;
+    if (!seed) {
+      seed = hex(crypto.getRandomValues(new Uint8Array(32)));
+      if (!keep(tableId, next.hand, next.serverCommit, { seed })) return null;
     }
-    return { type: "SEED_COMMIT", hand: next.hand, commit: kept.commit };
+    const commit = await clientCommitOf(tableId, next.hand, view.you.alias, unhex(seed));
+    made.set(mine, { seed, commit });
+    keep(tableId, next.hand, next.serverCommit, { seed, commit });
+    return { type: "SEED_COMMIT", hand: next.hand, commit };
   }
-  const kept = seedFor(tableId, next.hand, next.serverCommit);
-  if (!kept || sent.has(`r:${tag}`) || !next.commits.some((c) => c.seat === view.you.seat && c.commit === kept.commit)) return null;
+  if (sent.has(`r:${tag}`)) return null;
+  // The seed whose commitment the server took: the stored one, or this tab's own if another tab overwrote it.
+  const taken = next.commits.find((c) => c.seat === view.you.seat)?.commit;
+  const own = [roundOf(tableId, next.hand, next.serverCommit), made.get(mine)].find((r) => r?.seed && r.commit === taken);
+  if (!own?.seed || !own.commit) return null;
   sent.add(`r:${tag}`);
-  return { type: "SEED_REVEAL", hand: next.hand, seed: kept.seed };
+  keep(tableId, next.hand, next.serverCommit, { seed: own.seed, commit: own.commit });
+  return { type: "SEED_REVEAL", hand: next.hand, seed: own.seed };
+}
+
+/** Call once a SEED_REVEAL has gone out: from here on, a deck without this seed is worth a warning (A6). */
+export function seedSent(tableId: string, hand: number, seed: string): void {
+  const round = loadRounds(tableId)[hand]?.find((r) => r.seed === seed);
+  if (round) keep(tableId, hand, round.serverCommit, { sent: true });
 }
 
 /** E8's player-seeds row: "4eeac0e7… + 5 more · yours ends …faf3" (approved frame), or null for server seed only. */
-export function playerSeedsLine(r: { readonly commits: readonly string[]; readonly myCommit?: string }): string | null {
+export function playerSeedsLine(r: { readonly commits: readonly string[]; readonly myCommit?: string | undefined; readonly mineUnused?: string | null | undefined }): string | null {
   if (r.commits.length === 0) return null;
   const more = r.commits.length > 1 ? ` + ${r.commits.length - 1} more` : "";
-  const mine = r.myCommit && r.commits.includes(r.myCommit) ? ` · yours ends …${r.myCommit.slice(-4)}` : "";
+  const mine = r.myCommit && r.commits.includes(r.myCommit) ? ` · yours ends …${r.myCommit.slice(-4)}` : r.mineUnused ? " · yours not used" : "";
   return `${r.commits[0]!.slice(0, 8)}…${more}${mine}`;
 }

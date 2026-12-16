@@ -430,11 +430,12 @@ export function BountyPill({ payers, each, total, phone }: { readonly payers: nu
 
 // ---------------------------------------------------------------- Verify shuffle (ships later: shown only after the session)
 
-export function VerifyStatus({ ok, title, body }: { readonly ok: boolean; readonly title: string; readonly body: string }) {
+/** `warn` and the icons `minus` (a seed is missing) and `shuffle` (restarted): review pack B1, 2026-12-16. */
+export function VerifyStatus({ tone, icon, title, body }: { readonly tone: "ok" | "warn" | "alert" | "bad"; readonly icon: IconName; readonly title: string; readonly body: string }) {
   return (
-    <div className={cx("c-verify-status", !ok && "is-bad")} role="status">
+    <div className={cx("c-verify-status", (tone === "bad" || tone === "alert") && "is-bad", tone === "warn" && "is-warn", tone === "alert" && "is-alert")} role="status">
       <span className="c-verify-status__disc">
-        <Icon name={ok ? "shield" : "x"} size={20} />
+        <Icon name={icon} size={20} />
       </span>
       <span className="c-verify-status__text">
         <span className="c-verify-status__title">{title}</span>

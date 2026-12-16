@@ -11,9 +11,12 @@
 //     "clientCommits": [ { "seat": 3, "alias": "sp_…", "commit": "<hex>" } ], "missing": [ 5 ] }, … ] }
 // my-hands.json (optional): what YOUR device recorded during each hand, before any seed was revealed:
 //   [ { "hand": 1, "serverCommit": "<hex>", "seen": [ { "position": 4, "card": "Ah" }, … ],
-//       "seat": 2, "clientCommits": [ { "seat": 2, "commit": "<hex>" } ], "seed": "<hex, your own>" }, … ]
+//       "seat": 2, "dealtIn": [ 1, 2 ], "clientCommits": [ { "seat": 2, "commit": "<hex>" } ],
+//       "rounds": [ { "serverCommit": "<hex>", "commits": [ … ], "seed": "<hex, your own>", "commit": "<hex>",
+//                     "sent": true } ] }, … ]
 //   With it, each hand is checked against the commitments you saw, not the server's copy, every card you saw must
-//   sit where the deck puts it, and your own seed must be the one mixed in (or your seat listed as missing).
+//   sit where the deck puts it. "rounds" is every time the server opened the hand's shuffle: with it you are warned
+//   about seeds that were committed but not mixed in, a shuffle that was started again, and your own seed not used.
 //
 // The algorithm, step by step (every hash input length-prefixed: a big-endian u32 length, then the bytes):
 //   serverCommit = SHA-256("vegas/server/v1", tableId, u32 hand, serverSeed)
@@ -48,7 +51,7 @@ export function clientCommitOf(tableId, hand, alias, seed) {
   return createHash("sha256").update(lp([text("vegas/client/v1"), text(tableId), u32(hand), text(alias), seed])).digest("hex");
 }
 
-/** Players' seeds: each matches its commitment (the ones you saw, if given), and yours is in (or you're "missing"). */
+/** Players' seeds: each matches its commitment, and the commitments are the ones you saw (if given). */
 function seedProblem(tableId, h, mine) {
   const listed = new Map((h.clientCommits ?? []).map((c) => [c.seat, c.commit]));
   if (mine?.clientCommits) {
@@ -58,11 +61,23 @@ function seedProblem(tableId, h, mine) {
   for (const c of h.clientSeeds ?? []) {
     if (listed.get(c.seat) !== clientCommitOf(tableId, h.hand, c.alias, Buffer.from(c.seed, "hex"))) return `seat ${c.seat}'s seed doesn't match its commitment`;
   }
-  if (mine?.seed && mine.seat !== undefined) {
-    const yours = (h.clientSeeds ?? []).find((c) => c.seat === mine.seat);
-    if (yours ? yours.seed !== mine.seed : !(h.missing ?? []).includes(mine.seat)) return "your seed wasn't mixed in as you sent it";
-  }
   return null;
+}
+
+/** The deck is the locked one, but: committed seeds not mixed in, a shuffle started again, your own seed not used. */
+function seedWarnings(h, mine) {
+  const used = new Set((h.clientSeeds ?? []).map((c) => c.seat));
+  const missing = new Set([...(h.missing ?? []), ...(h.clientCommits ?? []).map((c) => c.seat).filter((seat) => !used.has(seat))]);
+  const rounds = mine?.rounds ?? [];
+  const here = rounds.find((r) => r.serverCommit === h.serverCommit);
+  const listed = new Set((h.clientCommits ?? []).map((c) => c.commit));
+  for (const c of here?.commits ?? []) if (mine.dealtIn?.includes(c.seat) && !listed.has(c.commit)) missing.add(c.seat);
+  const mixed = new Set((h.clientCommits ?? []).filter((c) => used.has(c.seat)).map((c) => c.commit));
+  const out = [];
+  if (missing.size > 0) out.push(`seed missing: seat ${[...missing].sort((a, b) => a - b).join(", ")}`);
+  if (new Set([...rounds.map((r) => r.serverCommit), h.serverCommit]).size > 1) out.push("shuffle restarted");
+  if (rounds.some((r) => r.sent && !(r === here && mixed.has(r.commit)))) out.push("YOUR SEED WAS SENT BUT NOT USED");
+  return out;
 }
 
 export function deckOf(tableId, hand, seed, clientSeeds = []) {
@@ -112,8 +127,9 @@ export function checkHand(tableId, h, mine) {
   for (const s of mine?.seen ?? []) {
     if (deck[s.position] !== s.card) return { hand: h.hand, result: "MISMATCH", detail: `position ${s.position}: you saw ${s.card}, the deck has ${deck[s.position]}` };
   }
-  const missing = (h.missing ?? []).length;
-  return { hand: h.hand, result: (h.clientSeeds ?? []).length === 0 ? "verified (server seed only)" : missing ? `verified (seed missing: seat ${h.missing.join(", ")})` : "verified", deck };
+  const warnings = seedWarnings(h, mine);
+  const note = warnings.length > 0 ? ` (${warnings.join("; ")})` : (h.clientSeeds ?? []).length === 0 ? " (server seed only)" : "";
+  return { hand: h.hand, result: `verified${note}`, warnings, deck };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -132,11 +148,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   }
   const mine = new Map(minePart.map((m) => [m.hand, m]));
   let bad = 0;
+  let warned = 0;
   for (const h of bundle.hands) {
     const r = checkHand(bundle.tableId, h, mine.get(h.hand));
     if (r.result === "MISMATCH") bad += 1;
+    else if (r.warnings.length > 0) warned += 1;
     console.log(`hand ${r.hand}: ${r.result}${r.detail ? ` (${r.detail})` : ""}`);
   }
-  console.log(bad === 0 ? `all ${bundle.hands.length} hands verified` : `${bad} hand(s) did not verify`);
+  console.log(bad === 0 ? `all ${bundle.hands.length} hands verified${warned ? `, ${warned} with warnings` : ""}` : `${bad} hand(s) did not verify`);
   process.exit(bad === 0 ? 0 : 1);
 }

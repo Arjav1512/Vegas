@@ -773,6 +773,20 @@
   background: var(--color-danger);
   color: var(--color-bg);
 }
+.c-verify-status.is-warn {
+  background: var(--color-warning-surface);
+  border-color: var(--color-warning-border);
+}
+.c-verify-status.is-warn .c-verify-status__disc {
+  background: var(--color-warning);
+  color: var(--color-warning-ink);
+}
+/* The disc is 36 px round (verify.md); without this a long text squashes it on phones. The approved states still have
+   that bug: fixing them changes their snapshots, so it waits for review pack B1. */
+.c-verify-status.is-warn .c-verify-status__disc,
+.c-verify-status.is-alert .c-verify-status__disc {
+  flex: none;
+}
 .c-verify-status__text {
   display: flex;
   flex-direction: column;

@@ -138,12 +138,13 @@ committed seat has revealed (about one round trip), or after 2 s at most.
 | Case | What happens | What the verify dialog shows for that hand |
 |---|---|---|
 | A browser without Web Crypto, an old tab, a spectator, or a player who sits down after the close | No commit: the seat is dealt in and adds nothing | Their seat isn't listed among the player seeds |
-| Committed, then disconnected before the close | The seed waits in that browser's storage. If it reconnects before the deal, it sees `reveal: true` and sends the seed | Verified with their seed, or "seed missing" |
-| Committed, disconnected and not back by the deal | Dealt without that seed. Nobody waits for it beyond the 2 s window | "Seed missing" for that seat |
-| A reveal that doesn't match its commit (a bug, or tampering) | Refused; counts as missing | "Seed missing" |
+| Committed, then disconnected before the close | The seed waits in that browser's storage. If it reconnects before the deal, it sees `reveal: true` and sends the seed | "Shuffle verified", or a seed missing |
+| Committed, disconnected and not back by the deal | Dealt without that seed. Nobody waits for it beyond the 2 s window | "Verified · 1 of 9 player seeds missing" |
+| A reveal that doesn't match its commit (a bug, or tampering), or that is lost or late | Refused or never seen; counts as missing | The same; on the browser that sent it, "Your seed was sent but not used" |
+| One seat open in two tabs | Both tabs use one stored seed. If one overwrites the other's, the tab whose commitment the server took still sends its own | "Shuffle verified" |
 | Nobody committed or revealed | Dealt from the server seed alone | "Shuffle verified · server seed only" (as today) |
-| The server restarts between commit and deal | The unrevealed round is lost; the server draws a new seed, so the browser sees a new `serverCommit` for the same hand and commits again | As usual |
-| A player withholds a seed on purpose | §5.5: with the operator's help, at most a choice between two decks; visible as "seed missing" | "Seed missing" |
+| The server restarts between commit and deal | The unrevealed round is lost; the server draws a new seed, so the browser sees a new `serverCommit` for the same hand and commits again | "Verified · this hand's shuffle was restarted"; if this browser's seed had been sent, "Shuffle restarted after your seed was sent" |
+| A player withholds a seed on purpose | `security.md` §5.5: they can't predict either deck | "Verified · 1 of 9 player seeds missing" |
 
 A disconnect never delays the table by more than the 2 s window, and never by anything at all between hands that
 are already counting down.
@@ -156,13 +157,23 @@ their seeds; both verify, and the standalone script accepts each proof file.
 
 ### 7.3 What the device checks (adds to §5)
 
-During each hand, the browser keeps the hand's commit list and its own seed with the hand record. After the session it
-adds three checks:
-- every revealed seed matches the commit it saw during the hand;
-- its own seed is among those mixed in, if it revealed one;
-- the `serverCommit` it committed against is the hand's.
+For each hand the browser keeps its record (commitments, cards) and **every opening of the hand's round**
+(`vegas.fairseed.<tableId>`): the server commitment, the commitments shown when commits closed (a list that gets
+shorter stays whole), its own seed, and whether that seed was sent.
 
-A failed check is "This hand didn't verify". The standalone script checks seeds against commits as well.
+**"This hand didn't verify"** if a revealed seed doesn't match the commitment it saw during the hand, or the hand's
+commitments aren't the ones it saw, on top of §5's checks.
+
+**A warning, never the plain "Shuffle verified"** (owner, 2026-12-16), strongest first:
+
+| Verdict | When |
+|---|---|
+| "Your seed was sent but not used" / "Shuffle restarted after your seed was sent" (strong) | This browser's seed left it and isn't in the deck |
+| "Verified · this hand's shuffle was restarted" | The hand had more than one server commitment, the dealt one included |
+| "Verified · 2 of 9 player seeds missing" | A commitment of a player dealt in wasn't mixed in. Counted from the list at the close, so a commitment the server leaves out of the hand altogether counts too. A player who committed and wasn't dealt in doesn't |
+
+Verify a hand opens the gravest hand of the session; the text says in how many hands it happened, since one lost
+connection is normal and a pattern isn't. The standalone script prints the same warnings from the proof file.
 
 ### 7.4 Stored (no migration)
 
@@ -171,11 +182,8 @@ and a phase-1 payload fixture is tested. `SCHEMA_VERSION` stays 1, as with earli
 - `FAIRNESS_COMMITTED` gets `clientCommits: {seat, alias, commit}[]` and `missing: seat[]`.
 - `FAIRNESS_SEED` (restricted, encrypted) gets `clientSeeds: {seat, alias, seed}[]`.
 
-### 7.5 For the owner's review pack (not built until approved)
+### 7.5 Open
 
-- **Showing "seed missing":** E8's approved frames have the player-seeds row ("+ 5 more · yours ends …") and the
-  server-only state, but nothing for a seat whose seed is missing. Until a frame exists, the row stays as approved and
-  the count leaves missing seats out (`// SPEC-GAP`).
-- **The table notice after 3 hands in a row with a missing seed** (`security.md` §5.4 `[A]`): it needs a frame. It is
-  not built.
-- **The 2 s window** is `[A]`: `FAIRNESS_REVEAL_MS` in `table.ts` (tests shorten it).
+- **The frames for §7.3's warnings** are in review pack B1 (2026-12-16). Their words are tested (`labels.spec.ts`);
+  their snapshots and the design-system spec follow the owner's approval.
+- **The 2 s window** is `[A]`, accepted by the owner (2026-12-16): `FAIRNESS_REVEAL_MS` in `table.ts`.

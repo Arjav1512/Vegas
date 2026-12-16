@@ -5,15 +5,63 @@
 import { Button } from "../ui/controls";
 import { DeckGrid, FoldedNote, HexLine, VerifyStatus } from "../ui/content";
 import { Dialog, Sheet } from "../ui/panels";
+import type { IconName } from "../ui/Icon";
 import "./verify.css";
 
 export type VerifyOutcome = "verified" | "server-only" | "mismatch";
 
-const STATUS: Record<VerifyOutcome, { ok: boolean; title: string; body: string }> = {
-  verified: { ok: true, title: "Shuffle verified", body: "This deck order was locked before the first card was dealt." },
-  "server-only": { ok: true, title: "Shuffle verified · server seed only", body: "The deck was locked before the deal. No player seeds were mixed in for this hand." },
-  mismatch: { ok: false, title: "This hand didn't verify", body: "The revealed seed doesn't give the deck that was dealt. Download the proof file and tell the host." },
-};
+/** What the dialog's verdict depends on: one hand's checks (lib/fairness HandResult), and the session around it. */
+export interface VerdictInput {
+  readonly outcome: VerifyOutcome;
+  readonly detail?: string | undefined;
+  /** Player seeds mixed in, and committed ones that weren't. */
+  readonly playerSeeds?: number;
+  readonly missing?: number;
+  /** Times the server opened this hand's shuffle (more than 1: restarted). */
+  readonly openings?: number;
+  /** This browser's seed was sent and isn't in the deck. */
+  readonly mineUnused?: "left-out" | "restarted" | null;
+  /** This session, for this device: hands checked, hands with a missing seed or a restart, and with its seed unused. */
+  readonly session?: { readonly hands: number; readonly warned: number; readonly mineUnused: number } | undefined;
+}
+export interface Verdict {
+  /** `alert`: verified, but a strong warning. `bad`: it didn't verify. */
+  readonly tone: "ok" | "warn" | "alert" | "bad";
+  readonly icon: IconName;
+  readonly title: string;
+  readonly body: string;
+}
+
+/**
+ * The hand's verdict. A hand with a missing seed or a restarted shuffle never reads "Shuffle verified", and this
+ * browser's own seed sent but not used is the stronger warning (owner, 2026-12-16; frames in review pack B1).
+ */
+export function verdictOf({ outcome, detail, playerSeeds = 0, missing = 0, openings = 1, mineUnused = null, session }: VerdictInput): Verdict {
+  if (outcome === "mismatch") {
+    const body = "The revealed seed doesn't give the deck that was dealt. Download the proof file and tell the host.";
+    return { tone: "bad", icon: "x", title: "This hand didn't verify", body: detail ? `${body} ${detail}` : body };
+  }
+  const ofAll = `${missing} of ${playerSeeds + missing} player seeds`;
+  const times = (n: number, what: string) => (session && n > 1 ? ` ${what} in ${n} of your ${session.hands} hands.` : "");
+  if (mineUnused) {
+    const again = `${times(session?.mineUnused ?? 0, "It happened")} If it keeps happening, don't rely on this table's shuffle.`;
+    return mineUnused === "restarted"
+      ? { tone: "alert", icon: "shuffle", title: "Shuffle restarted after your seed was sent", body: `The server had your seed, then started this hand's shuffle again. That should be very rare.${again}` }
+      : { tone: "alert", icon: "minus", title: "Your seed was sent but not used", body: `The deck was locked before the deal, but your seed isn't in it${missing > 1 ? `: ${ofAll} are missing` : ""}. A slow connection can do this once.${again}` };
+  }
+  const often = times(session?.warned ?? 0, "A seed was missing or the shuffle restarted");
+  if (openings > 1) {
+    return {
+      tone: "warn",
+      icon: "shuffle",
+      title: missing > 0 ? `Verified · shuffle restarted, ${ofAll} missing` : "Verified · this hand's shuffle was restarted",
+      body: `The deck was locked before the deal, but the server started this hand's shuffle ${openings === 2 ? "twice" : `${openings} times`}. A server restart does this.${often}`,
+    };
+  }
+  if (missing > 0) return { tone: "warn", icon: "minus", title: `Verified · ${ofAll} missing`, body: `The deck was locked before the deal, but not every player's seed was mixed in. A lost connection does this.${often}` };
+  if (outcome === "server-only") return { tone: "ok", icon: "shield", title: "Shuffle verified · server seed only", body: "The deck was locked before the deal. No player seeds were mixed in for this hand." };
+  return { tone: "ok", icon: "shield", title: "Shuffle verified", body: "This deck order was locked before the first card was dealt." };
+}
 
 /** The owner's wording (2026-12-15), also in game-rules.md §4.5. */
 export const REVEAL_NOTE = "After the session, players who were dealt into a hand can check its shuffle. That shows every card dealt in the hand, including folded ones.";
@@ -23,8 +71,7 @@ export function VerifyShuffleDialog({
   phone,
   hand,
   of,
-  outcome,
-  detail,
+  verdict,
   serverCommit,
   serverSeed,
   playerSeeds,
@@ -37,8 +84,7 @@ export function VerifyShuffleDialog({
   phone: boolean;
   hand: number;
   of: number;
-  outcome: VerifyOutcome;
-  detail?: string | undefined;
+  verdict: Verdict;
   serverCommit: string;
   serverSeed: string;
   playerSeeds: string | null;
@@ -48,11 +94,10 @@ export function VerifyShuffleDialog({
   onProof?: (() => void) | undefined;
   onClose: () => void;
 }) {
-  const st = STATUS[outcome];
   const copy = (v: string) => () => void navigator.clipboard?.writeText(v).catch(() => undefined);
   const body = (
     <div className="t-verify">
-      <VerifyStatus ok={st.ok} title={st.title} body={detail ? `${st.body} ${detail}` : st.body} />
+      <VerifyStatus {...verdict} />
       <HexLine stacked label="1 · Commitment, published before the deal (SHA-256)" value={serverCommit} onCopy={copy(serverCommit)} />
       <HexLine stacked label="2 · Server seed, revealed when the session ended" value={serverSeed} onCopy={copy(serverSeed)} />
       <HexLine stacked label="3 · Player seeds" value={playerSeeds ?? "None this hand: dealt from the server seed alone"} onCopy={playerSeeds ? copy(playerSeeds) : undefined} />

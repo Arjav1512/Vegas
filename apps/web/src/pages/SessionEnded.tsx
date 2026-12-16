@@ -5,9 +5,9 @@
 import type { FairnessReveal, LedgerView, TableView } from "@vegas/protocol";
 import { useEffect, useState } from "react";
 import type { HandResult } from "../lib/fairness";
-import { playerSeedsLine } from "../lib/fairnessSeeds";
+import { loadRounds, playerSeedsLine } from "../lib/fairnessSeeds";
 import { loadRecords } from "../lib/fairnessRecords";
-import { VerifyShuffleDialog } from "../table/VerifyShuffle";
+import { type VerdictInput, VerifyShuffleDialog, verdictOf } from "../table/VerifyShuffle";
 import { useKeepSession, type LinkSend } from "../account/KeepSession";
 import { biggestPot, csvFileName, formatDuration, ledgerCsv, sessionEnd, sessionStart, settleSummary } from "../game/ledger";
 import { copyText } from "../lib/clipboard";
@@ -42,10 +42,10 @@ function download(name: string, text: string): void {
 export function SessionEnded({ view, ledger, send, initialTab, now, verifiable, reveal }: { view: TableView; ledger: LedgerView | null; send: Send; initialTab?: Tab | undefined; now?: number | undefined; verifiable?: boolean | undefined; reveal?: FairnessReveal | null }) {
   const narrow = useNarrow();
   // Verifiable shuffle (V6–V9, approved 2026-12-15): Verify a hand asks for the reveal, checks every hand this browser
-  // recorded, and opens E8 on the hand that didn't verify, or else the last one it was dealt into.
+  // recorded, and opens E8 on the hand with the gravest verdict, or else the last one it was dealt into.
   const canVerify = verifiable === true || view.shuffleVerifiable === true;
   const [checking, setChecking] = useState<"idle" | "busy" | "none">("idle");
-  const [shown, setShown] = useState<{ result: HandResult; of: number } | null>(null);
+  const [shown, setShown] = useState<{ result: HandResult; of: number; session: VerdictInput["session"] } | null>(null);
   const startVerify = () => {
     setChecking("busy");
     if (!reveal) void send({ type: "FAIRNESS_REVEAL" }, { quiet: true }).then((r) => (r as { type?: string } | undefined)?.type === "REJECT" && setChecking("none"));
@@ -53,12 +53,13 @@ export function SessionEnded({ view, ledger, send, initialTab, now, verifiable, 
   useEffect(() => {
     if (checking !== "busy" || !reveal) return;
     let gone = false;
-    void import("../lib/fairness").then(async ({ verifyReveal }) => {
-      const results = await verifyReveal(reveal, loadRecords(view.tableId));
+    void import("../lib/fairness").then(async ({ hasWarning, verifyReveal }) => {
+      const results = await verifyReveal(reveal, loadRecords(view.tableId), loadRounds(view.tableId));
       if (gone) return;
-      const pick = results.find((r) => r.outcome === "mismatch") ?? results[results.length - 1];
+      const last = [...results].reverse();
+      const pick = last.find((r) => r.outcome === "mismatch") ?? last.find((r) => r.mineUnused) ?? last.find(hasWarning) ?? last[0];
       if (!pick) return setChecking("none");
-      setShown({ result: pick, of: reveal.hands.length });
+      setShown({ result: pick, of: reveal.hands.length, session: { hands: results.length, warned: results.filter(hasWarning).length, mineUnused: results.filter((r) => r.mineUnused).length } });
       setChecking("idle");
     });
     return () => {
@@ -68,7 +69,7 @@ export function SessionEnded({ view, ledger, send, initialTab, now, verifiable, 
   const proof = async () => {
     if (!reveal) return;
     const { proofOf } = await import("../lib/fairness");
-    const file = new Blob([JSON.stringify(await proofOf(reveal, loadRecords(view.tableId)), null, 1)], { type: "application/json" });
+    const file = new Blob([JSON.stringify(await proofOf(reveal, loadRecords(view.tableId), loadRounds(view.tableId)), null, 1)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(file);
     a.download = `vegas-shuffle-proof-${view.tableId}.json`;
@@ -139,11 +140,9 @@ export function SessionEnded({ view, ledger, send, initialTab, now, verifiable, 
           phone={narrow}
           hand={shown.result.hand}
           of={shown.of}
-          outcome={shown.result.outcome}
-          detail={shown.result.detail}
+          verdict={verdictOf({ ...shown.result, session: shown.session })}
           serverCommit={shown.result.serverCommit}
           serverSeed={shown.result.serverSeed}
-          // SPEC-GAP: E8 has no state for a seat whose seed is missing; the row counts only the seeds mixed in.
           playerSeeds={playerSeedsLine(shown.result)}
           deck={shown.result.deck}
           dealt={shown.result.dealt}

@@ -32,7 +32,7 @@ import { Landing } from "../pages/Landing";
 import { CreateTable } from "../pages/CreateTable";
 import { EntryNotice, LinkInvalid } from "../pages/LinkInvalid";
 import { SessionEnded } from "../pages/SessionEnded";
-import { VerifyShuffleDialog, type VerifyOutcome } from "../table/VerifyShuffle";
+import { type VerdictInput, type VerifyOutcome, VerifyShuffleDialog, verdictOf } from "../table/VerifyShuffle";
 
 const name = decodeURIComponent(location.pathname.replace(/^\/dev\/screen\/?/, ""));
 /** ?keyboard=336: a dialog sheet drawn above an on-screen keyboard of that height (L3 on phones). */
@@ -63,6 +63,14 @@ const PAGES: Record<string, () => React.ReactElement> = {
   VSVerified: () => verify("verified"),
   VSServerOnly: () => verify("server-only"),
   VSMismatch: () => verify("mismatch"),
+  // Review pack B1 (2026-12-16): missing seeds, a restarted shuffle, and this browser's own seed not used.
+  VSMissing: () => verify("verified", { playerSeeds: 7, missing: 2 }),
+  VSMissingOften: () => verify("verified", { playerSeeds: 8, missing: 1, session: { hands: 31, warned: 6, mineUnused: 0 } }),
+  VSRestarted: () => verify("verified", { playerSeeds: 9, openings: 2 }),
+  VSRestartedMissing: () => verify("verified", { playerSeeds: 7, missing: 2, openings: 2 }),
+  VSMineUnused: () => verify("verified", { playerSeeds: 8, missing: 1, mineUnused: "left-out", session: { hands: 31, warned: 1, mineUnused: 1 } }),
+  VSMineUnusedOften: () => verify("verified", { playerSeeds: 7, missing: 2, mineUnused: "left-out", session: { hands: 31, warned: 6, mineUnused: 4 } }),
+  VSMineRestarted: () => verify("verified", { playerSeeds: 9, openings: 2, mineUnused: "restarted" }),
   E7SessionEnded: () => <SessionEnded {...sessionEndedFixture()} send={() => Promise.resolve()} now={ENDED_NOW} />,
   // P4: the results page as a guest sees it, and the lifetime ledger (L1-L5) with its dialogs open.
   E7SessionEndedGuest: () => <SessionEnded {...sessionEndedGuestFixture()} send={() => Promise.resolve()} now={ENDED_NOW} initialTab="settle" />,
@@ -113,7 +121,8 @@ localStorage.setItem("vegas.presets.v1", JSON.stringify(fx?.presets ?? []));
 const noop = () => undefined;
 /** The deck from fairness version 1's test vector (apps/server/test/fairness.test.ts), six players, NLHE, to the river. */
 const VS_DECK = "Tc 7d 3c Jc 2h Ts 5c 3h 4c Qc 2s Jd 9c 8s 6h 9h 7s Qd Jh 3s 2d As Th 3d 7c Kh 4s 4d 8h 5d Td 9s 9d Qh Ad Ah 8c Ks 6c Js 2c Qs 6s Ac 4h Kc 7h 6d 8d Kd 5h 5s".split(" ");
-function verify(outcome: VerifyOutcome) {
+function verify(outcome: VerifyOutcome, extra: Omit<VerdictInput, "outcome"> = {}) {
+  const seeds = extra.playerSeeds ?? 6;
   const dealt = new Set([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15, 17, 19]);
   const burns = new Set([12, 16, 18]);
   return (
@@ -123,10 +132,10 @@ function verify(outcome: VerifyOutcome) {
         phone={frame === "phone"}
         hand={7}
         of={31}
-        outcome={outcome}
+        verdict={verdictOf({ outcome, ...extra })}
         serverCommit="d7bd2c437e3136b7d322b9626b0a3ed261332614191da37b394fa05903c5f04b"
         serverSeed="000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
-        playerSeeds={outcome === "verified" ? "4eeac0e7… + 5 more · yours ends …faf3" : null}
+        playerSeeds={outcome === "verified" ? `4eeac0e7… + ${seeds - 1} more · ${extra.mineUnused === "left-out" ? "yours not used" : "yours ends …faf3"}` : null}
         deck={VS_DECK}
         dealt={dealt}
         burns={burns}

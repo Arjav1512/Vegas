@@ -55,9 +55,54 @@ test("a hand dealt from committed seeds (the server's and both players') verifie
     // The standalone script accepts the proof: seeds against the commitments this device saw, its own seed included.
     const proof = JSON.parse(readFileSync((await file.path())!, "utf8")) as { reveal: { tableId: string; hands: { hand: number }[] }; mine: { hand: number }[] };
     const mine = proof.mine.find((m) => m.hand === 1);
-    expect(mine).toMatchObject({ seed: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    expect(mine).toMatchObject({ rounds: [{ seed: expect.stringMatching(/^[0-9a-f]{64}$/), sent: true }] });
     expect(checkHand(proof.reveal.tableId, proof.reveal.hands[0], mine).result).toBe("verified");
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).toBeHidden();
+  }
+});
+
+test("a seed lost on the way (A6): its player gets the strong warning, the other one sees a seed missing", async ({ browser }) => {
+  // An account of this run's own (the fake accepts any address at walk.example.com).
+  const email = `lost-${Date.now().toString(36)}${test.info().workerIndex}${test.info().repeatEachIndex}@walk.example.com`;
+  const maya = await newPlayer(browser, "Maya", undefined, { baseURL: BASE });
+  await maya.page.goto("/new");
+  await maya.page.getByRole("button", { name: "Sign in to host" }).click();
+  const signin = maya.page.getByRole("dialog", { name: "Sign in" });
+  await signin.getByLabel("Email").fill(email);
+  await signin.getByLabel("Password").fill("walk-test-password");
+  await signin.getByRole("button", { name: "Sign in" }).click();
+  await expect(signin).toBeHidden();
+  const invite = await createTable(maya);
+  const ben = await newPlayer(browser, "Ben", undefined, { baseURL: BASE });
+  // Ben's browser sends its seed, but it never reaches the server.
+  let lost = 0;
+  await ben.page.routeWebSocket(/\/ws$/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((m) => {
+      if (typeof m === "string" && m.includes('"SEED_REVEAL"')) lost += 1;
+      else server.send(m);
+    });
+  });
+  await joinAndSit(ben, maya, invite, 2);
+  await startGame(maya);
+  await actionPanel(await actor([maya, ben])).getByRole("button", { name: /^Fold/ }).click();
+  expect(lost).toBe(1);
+  await maya.page.getByRole("button", { name: "Menu" }).click();
+  await maya.page.getByRole("menuitem", { name: "End session" }).click();
+  await maya.page.getByRole("alertdialog").getByRole("button", { name: "End session" }).click();
+  for (const [p, title, result] of [
+    [ben, "Your seed was sent but not used", "verified (seed missing: seat 2; YOUR SEED WAS SENT BUT NOT USED)"],
+    [maya, "Verified · 1 of 2 player seeds missing", "verified (seed missing: seat 2)"],
+  ] as const) {
+    await expect(p.page.getByText("Shuffles are verifiable.")).toBeVisible({ timeout: 30_000 });
+    await p.page.getByRole("button", { name: "Verify a hand" }).click();
+    const dialog = p.page.getByRole("dialog", { name: /^Verify shuffle · Hand #1 of / });
+    await expect(dialog.getByRole("status")).toContainText(title);
+    await expect(dialog).not.toContainText("Shuffle verified");
+    const download = p.page.waitForEvent("download");
+    await dialog.getByRole("button", { name: "Proof file" }).click();
+    const proof = JSON.parse(readFileSync((await (await download).path())!, "utf8")) as { reveal: { tableId: string; hands: unknown[] }; mine: unknown[] };
+    expect(checkHand(proof.reveal.tableId, proof.reveal.hands[0], proof.mine[0]).result).toBe(result);
   }
 });
