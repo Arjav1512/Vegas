@@ -1,7 +1,7 @@
 // Capacity load generator (task 2): N tables × 9 scripted players at a human pace, plus spectators, against the
 // server in the CPU- and memory-limited container. Steps add tables; each step warms up, then measures.
 // Run by scripts/capacity/run.sh (from apps/server: pnpm exec tsx ../../scripts/capacity/load.mts). Results go to
-// ./capacity-results.json. STEPS, WARM_MS and MEASURE_MS override the ladder.
+// ./capacity-results.json. STEPS, WARM_MS and MEASURE_MS override the ladder; EDGE=1 runs as behind Render's edge.
 import { createTable, joinTable, sit, TestClient } from "../../apps/server/test/helpers";
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -12,6 +12,9 @@ const STEPS = (process.env.STEPS ?? "1,5,10,15,20,25").split(",").map(Number);
 const WARM_MS = Number(process.env.WARM_MS ?? 30_000);
 const MEASURE_MS = Number(process.env.MEASURE_MS ?? 60_000);
 const SPECTATORS = 2;
+// EDGE=1: as behind Render's edge: no WebSocket compression (run.sh starts the server so), clients ask for D7's.
+const EDGE = process.env.EDGE === "1";
+const OPTS = { compress: EDGE };
 
 interface Bot { c: TestClient; seat: number; busy: boolean }
 const rtts: number[] = [];
@@ -57,10 +60,10 @@ function drive(bot: Bot) {
 
 async function addTable(n: number) {
   const t = await createTable(BASE, { tableName: `Load ${n}`, hostNickname: "Host", minBuyIn: 100, maxSeats: 9 } as never);
-  const host = await TestClient.connect(PORT, t.tableId, t.hostToken);
+  const host = await TestClient.connect(PORT, t.tableId, t.hostToken, OPTS);
   const players: TestClient[] = [host];
-  for (let i = 1; i < 9; i++) players.push(await TestClient.connect(PORT, t.tableId, await joinTable(BASE, t.inviteToken, `P${n}x${i}`)));
-  for (let i = 0; i < SPECTATORS; i++) allClients.push(await TestClient.connect(PORT, t.tableId, await joinTable(BASE, t.inviteToken, `S${n}x${i}`)));
+  for (let i = 1; i < 9; i++) players.push(await TestClient.connect(PORT, t.tableId, await joinTable(BASE, t.inviteToken, `P${n}x${i}`), OPTS));
+  for (let i = 0; i < SPECTATORS; i++) allClients.push(await TestClient.connect(PORT, t.tableId, await joinTable(BASE, t.inviteToken, `S${n}x${i}`), OPTS));
   const bots: Bot[] = [];
   for (let i = 0; i < 9; i++) {
     await sit(players[i]!, i + 1, 1000, host);

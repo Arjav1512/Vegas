@@ -1,7 +1,9 @@
 import type { AddressInfo } from "node:net";
 import type { Rng } from "@vegas/engine";
-import type { ClientMessage, CreateTableRequest, LedgerView, ServerMessage, TableView } from "@vegas/protocol";
+import { applyDiff, type ClientMessage, type CreateTableRequest, type LedgerView, type ServerMessage, type TableView } from "@vegas/protocol";
+import { inflateRawSync } from "node:zlib";
 import WebSocket from "ws";
+import { carriesCards } from "../src/wire";
 import { createApp, type App, type AppDeps } from "../src/app";
 import type { Clock, Timers } from "../src/clock";
 import { InMemoryEventLog } from "../src/eventlog";
@@ -153,18 +155,37 @@ export class TestClient {
   readonly frames: ServerMessage[] = [];
   latest: TableView | null = null;
   latestSeq = 0;
+  /** D7: how many messages came compressed as binary frames. */
+  binaryFrames = 0;
+  /** D7's rule: this must stay 0 (a compressed frame never carries a card). */
+  binaryFramesWithCards = 0;
+  /** Every table view this client held, in order (whole snapshots and deltas applied). */
+  readonly views: { seq: number; table: TableView }[] = [];
   private listeners: (() => void)[] = [];
   closed = false;
 
   name = "Player";
 
   private constructor(readonly ws: WebSocket) {
-    ws.on("message", (d) => {
-      const msg = JSON.parse(d.toString()) as ServerMessage;
+    ws.on("message", (d: Buffer, isBinary: boolean) => {
+      // D7: a binary frame is one message, raw-DEFLATE compressed on its own.
+      const text = isBinary ? inflateRawSync(d).toString() : d.toString();
+      if (isBinary) {
+        this.binaryFrames += 1;
+        if (carriesCards(text)) this.binaryFramesWithCards += 1;
+      }
+      const msg = JSON.parse(text) as ServerMessage;
       this.frames.push(msg);
       if (msg.type === "SNAPSHOT") {
         this.latest = msg.table;
         this.latestSeq = msg.seq;
+        this.views.push({ seq: msg.seq, table: msg.table });
+      } else if (msg.type === "SNAPSHOT_DIFF") {
+        // A delta (D6) applies only to the view it was made from; anything else is a server bug the tests must see.
+        if (msg.base !== this.latestSeq || !this.latest) throw new Error(`SNAPSHOT_DIFF base ${msg.base}, client holds ${this.latestSeq}`);
+        this.latest = applyDiff(this.latest, msg.ops);
+        this.latestSeq = msg.seq;
+        this.views.push({ seq: msg.seq, table: this.latest });
       }
       for (const l of [...this.listeners]) l();
     });
@@ -174,8 +195,9 @@ export class TestClient {
     });
   }
 
-  static async open(port: number): Promise<TestClient> {
-    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  /** `compress`: like the browser behind Render's edge: no permessage-deflate, and HELLO { compress: true } (D7). */
+  static async open(port: number, compress = false): Promise<TestClient> {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, compress ? { perMessageDeflate: false } : {});
     await new Promise<void>((resolve, reject) => {
       ws.once("open", () => resolve());
       ws.once("error", reject);
@@ -183,13 +205,14 @@ export class TestClient {
     return new TestClient(ws);
   }
 
-  static async connect(port: number, tableId: string, guestToken: string): Promise<TestClient> {
-    const c = await TestClient.open(port);
+  static async connect(port: number, tableId: string, guestToken: string, opts: { compress?: boolean } = {}): Promise<TestClient> {
+    const c = await TestClient.open(port, opts.compress === true);
     c.name = NAMES.get(guestToken) ?? "Player";
-    c.sendRaw({ type: "HELLO", tableId, guestToken });
+    c.sendRaw({ type: "HELLO", tableId, guestToken, ...(opts.compress ? { compress: true } : {}) });
     await c.until(() => c.latest !== null, "first snapshot");
     return c;
   }
+
 
   sendRaw(msg: unknown): void {
     this.ws.send(typeof msg === "string" ? msg : JSON.stringify(msg));

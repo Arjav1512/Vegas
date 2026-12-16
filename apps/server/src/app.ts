@@ -29,6 +29,7 @@ import { newId } from "./tokens";
 import { RateLimiter } from "./ratelimit";
 import { Registry } from "./registry";
 import { BandwidthMeter, type BandwidthStatus } from "./bandwidth";
+import { encodeForWire } from "./wire";
 import type { Connection, Table } from "./table";
 
 /** P5 hosting limits (owner, 2026-12-12): open tables per account (vegas.hosts.max_open_tables overrides it), new
@@ -53,6 +54,8 @@ export interface AppDeps {
   readonly maxOpenTables?: number;
   /** P5: the day Render's billing period starts, for the bandwidth guard (BANDWIDTH_PERIOD_START_DAY; default 1). */
   readonly bandwidthPeriodStartDay?: number;
+  /** WebSocket permessage-deflate (default on). Off only in tests that stand in for Render's edge, which drops it. */
+  readonly wsDeflate?: boolean;
   /** Verifiable shuffle (docs/verifiable-shuffle.md), off unless FAIRNESS=on. */
   readonly fairness?: { readonly seed: () => Buffer };
   /**
@@ -449,7 +452,7 @@ export function createApp(deps: AppDeps): App {
   });
 
   meter.attach(server);
-  const wss = new WebSocketServer({ noServer: true, maxPayload: LIMITS.frameBytes, perMessageDeflate: WS_COMPRESSION });
+  const wss = new WebSocketServer({ noServer: true, maxPayload: LIMITS.frameBytes, perMessageDeflate: deps.wsDeflate === false ? false : WS_COMPRESSION });
   server.on("upgrade", (req, socket, head) => {
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
     if (path !== "/ws") {
@@ -507,11 +510,14 @@ export function createApp(deps: AppDeps): App {
   function onSocket(ws: WebSocket): void {
     alive.set(ws, true);
     ws.on("pong", () => alive.set(ws, true));
+    // D7: our own compression, only where WebSocket compression wasn't negotiated (production, behind Render's edge)
+    // and the client said in HELLO that it unpacks binary frames.
+    let appCompress = false;
     const send = (msg: ServerMessage) => {
       if (ws.readyState !== ws.OPEN) return;
       // A client that stops reading would otherwise pile snapshots up in memory (SEC-02).
       if (ws.bufferedAmount > MAX_BUFFERED_BYTES) return ws.terminate();
-      ws.send(JSON.stringify(msg));
+      ws.send(encodeForWire(msg, appCompress));
     };
     const conn: Connection = { send, close: () => ws.close(4004, "removed") };
     let session: { table: Table; alias: string } | null = null;
@@ -553,6 +559,7 @@ export function createApp(deps: AppDeps): App {
       if (msg.type === "HELLO") {
         if (session || helloing) return;
         helloing = true;
+        appCompress = msg.compress === true && !ws.extensions.includes("permessage-deflate");
         // A starting server may still be loading its tables: the seat link is checked once they are back.
         void (async () => {
           const ok = await waitReady();
@@ -598,6 +605,10 @@ export function createApp(deps: AppDeps): App {
         if (!inviteToken) return send({ type: "REJECT", intentId: msg.intentId, code: "NOT_FOUND", message: "That table is gone." });
         send({ type: "INVITE", tableId: table.id, inviteToken });
         send({ type: "ACK", intentId: msg.intentId });
+        return;
+      }
+      if (msg.type === "RESYNC") {
+        session.table.resync(session.alias, conn);
         return;
       }
       if (msg.type === "FAIRNESS_REVEAL") {

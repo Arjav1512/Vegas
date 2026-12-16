@@ -248,12 +248,15 @@ export type Cue =
   | { readonly kind: "MUCK"; readonly seat: number }
   | { readonly kind: "AWARD"; readonly pot: number; readonly run: number; readonly board: number; readonly shares: readonly { readonly seat: number; readonly amount: number }[] };
 
+export { applyDiff, diffJson, type DiffOp, type DiffPath } from "./diff";
+import type { DiffOp } from "./diff";
+
 export type ClientMessage =
   /**
    * Opens the table for this tab: with its seat token, or with an account's access token (an account reconnects to
    * its seat from any device). Both may be sent; at least one is required.
    */
-  | { readonly type: "HELLO"; readonly tableId: string; readonly guestToken?: string; readonly accessToken?: string }
+  | { readonly type: "HELLO"; readonly tableId: string; readonly guestToken?: string; readonly accessToken?: string; readonly compress?: boolean }
   /** A guest who signed in moves this session's seat and records to the account (RQ-7), after confirming. */
   | { readonly type: "LINK_ACCOUNT"; readonly intentId: string; readonly accessToken: string }
   /** Host or co-host: revoke every invite link of this table and get a new one (SEC-05, INV-002). */
@@ -261,6 +264,8 @@ export type ClientMessage =
   /** Verifiable shuffle: after the session, a player dealt in asks for the reveal (docs/verifiable-shuffle.md). */
   | { readonly type: "FAIRNESS_REVEAL"; readonly intentId: string }
   | { readonly type: "PING"; readonly t: number }
+  /** The client's view is out of step with a SNAPSHOT_DIFF: send the whole table again. */
+  | { readonly type: "RESYNC" }
   | { readonly type: "REACT"; readonly emoji: Reaction }
   | { readonly type: "REACT"; readonly phrase: QuickPhrase }
   | { readonly type: "REQUEST_SEAT"; readonly intentId: string; readonly seat: number; readonly nickname: string; readonly stack: number; readonly away: boolean }
@@ -683,6 +688,11 @@ export interface TableView {
 export type ServerMessage =
   | { readonly type: "WELCOME"; readonly you: { readonly alias: string; readonly nickname: string; readonly isHost: boolean } }
   | { readonly type: "SNAPSHOT"; readonly seq: number; readonly serverNow: number; readonly table: TableView }
+  /**
+   * What changed in this connection's table since the snapshot it got last (seq `base`): apply `ops` to it (D6). If the
+   * client doesn't hold `base`, it sends RESYNC and gets a whole SNAPSHOT.
+   */
+  | { readonly type: "SNAPSHOT_DIFF"; readonly seq: number; readonly base: number; readonly serverNow: number; readonly ops: readonly DiffOp[] }
   | { readonly type: "ACK"; readonly intentId: string }
   /** A new seat token for this tab (sent after LINK_ACCOUNT, which revokes the guest token; RQ-7). */
   | { readonly type: "SEAT_TOKEN"; readonly tableId: string; readonly guestToken: string }
@@ -909,14 +919,15 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
   const check = (keys: readonly string[]): string | null => onlyKeys(data as Obj, ["type", ...keys]);
   switch (data.type) {
     case "HELLO": {
-      const e = check(["tableId", "guestToken", "accessToken"]);
+      const e = check(["tableId", "guestToken", "accessToken", "compress"]);
+      if (data.compress !== undefined && typeof data.compress !== "boolean") return fail("HELLO compress must be true or false");
       if (e) return fail(e);
       const guest = data.guestToken === undefined || str(data.guestToken, LIMITS.token.min, LIMITS.token.max);
       const account = data.accessToken === undefined || str(data.accessToken, LIMITS.accessToken.min, LIMITS.accessToken.max);
       if (!str(data.tableId, 1, 64) || !guest || !account || (data.guestToken === undefined && data.accessToken === undefined)) return fail("HELLO needs tableId and a guestToken or accessToken");
       return {
         ok: true,
-        value: { type: "HELLO", tableId: data.tableId, ...(data.guestToken !== undefined ? { guestToken: data.guestToken as string } : {}), ...(data.accessToken !== undefined ? { accessToken: data.accessToken as string } : {}) },
+        value: { type: "HELLO", tableId: data.tableId, ...(data.guestToken !== undefined ? { guestToken: data.guestToken as string } : {}), ...(data.accessToken !== undefined ? { accessToken: data.accessToken as string } : {}), ...(data.compress === true ? { compress: true } : {}) },
       };
     }
     case "LINK_ACCOUNT": {
@@ -924,6 +935,11 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       if (e) return fail(e);
       if (!intentOk || !str(data.accessToken, LIMITS.accessToken.min, LIMITS.accessToken.max)) return fail("LINK_ACCOUNT needs intentId and accessToken");
       return { ok: true, value: { type: "LINK_ACCOUNT", intentId: data.intentId as string, accessToken: data.accessToken } };
+    }
+    case "RESYNC": {
+      const e = check([]);
+      if (e) return fail(e);
+      return { ok: true, value: { type: "RESYNC" } };
     }
     case "PING": {
       const e = check(["t"]);

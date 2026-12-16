@@ -34,6 +34,7 @@ const common = {
   // Verifiable shuffle (docs/verifiable-shuffle.md): off unless FAIRNESS=on.
   ...(config.fairness ? { fairness: { seed: () => randomBytes(32) } } : {}),
   ...(config.e2eBetweenHandsSec ? { betweenHandsSec: config.e2eBetweenHandsSec } : {}),
+  ...(config.e2eNoWsDeflate ? { wsDeflate: false } : {}),
 };
 
 /** Stops the process when the stored tables cannot be loaded: never run without them. */

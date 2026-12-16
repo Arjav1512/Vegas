@@ -6,6 +6,11 @@ laptop, no download.
 **Live pilot:** https://vegas-web-pi.vercel.app · **Play money only:** chips can't be bought, sold or exchanged for
 anything, and there are no prizes.
 
+<p>
+  <img src="docs/images/table-desktop.png" alt="A showdown at a nine-seat table on a laptop" width="68%">
+  <img src="docs/images/table-phone.png" alt="The same game on a phone, with the pre-action buttons" width="24%">
+</p>
+
 ## What it does
 
 - **Four games:** No-Limit Hold'em, Pot-Limit Omaha (4 card), Pineapple Hold'em, Double Board Omaha; 2–9 seats.
