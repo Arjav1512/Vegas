@@ -29,7 +29,7 @@ export interface Config {
   /** End-to-end test server only: per-IP limit per minute for creating tables and following invites. */
   /** The day of the month Render's billing period starts (UTC), for the bandwidth guard; null = unset (the 1st). */
   readonly bandwidthPeriodStartDay: number | null;
-  /** The most tables open at once on this server (P5, owner 2026-12-12: about 25). */
+  /** The most tables open at once on this server (P5; 20 since the owner's D5, 2026-12-15). */
   readonly maxOpenTables: number;
   /** Verifiable shuffle (docs/verifiable-shuffle.md): FAIRNESS=on. Off by default until its screens are approved. */
   readonly fairness: boolean;
@@ -130,7 +130,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
   // P5: the bandwidth guard counts per Render billing period (owner, 2026-12-13: it starts on the 1st). Days past
   // the 28th would skip February, so they're refused.
   const bandwidthPeriodStartDay = value("BANDWIDTH_PERIOD_START_DAY") === undefined ? null : int("BANDWIDTH_PERIOD_START_DAY", 1, 1, 28);
-  const maxOpenTables = int("MAX_OPEN_TABLES", 25, 1, 500);
+  const maxOpenTables = int("MAX_OPEN_TABLES", 20, 1, 500);
   const fairnessValue = value("FAIRNESS")?.toLowerCase();
   if (fairnessValue !== undefined && fairnessValue !== "on" && fairnessValue !== "off") errors.push("FAIRNESS must be on or off.");
   const fairness = fairnessValue === "on";

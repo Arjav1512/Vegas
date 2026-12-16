@@ -57,7 +57,7 @@ tables would use Render's 5 GB month in about 3 hours; the bandwidth guard (P5, 
 
 ## Recommendation
 
-1. **Cap open tables at 20** (`MAX_OPEN_TABLES=20`, an environment setting in PR #32), not 25: about 60% of the
+1. **Cap open tables at 20** (`MAX_OPEN_TABLES`, default 20 in PR #32 since the owner's D5), not 25: about 60% of the
    0.1 CPU on average, keeping room for bursts, at no cost to a home-game group. Revisit if real traffic ever gets
    near it.
 2. **Rely on the bandwidth guard** for the month: it is what stops a burst of strangers' tables from billing.

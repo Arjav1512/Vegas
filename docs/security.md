@@ -127,7 +127,7 @@ Both can sit at the same table. The host decides whether a table allows guests. 
 
 ### 4.2 Sign-up policy `[C]`
 - **Open sign-up since P5** (owner, 2026-12-12; ADR 0005 amendment; `docs/accounts.md` §5): an email address, a 6-digit email code, then a password. Supabase Auth enforces the rate limits (per IP) and Cloudflare Turnstile (TD-029) on sign-up, reset and sign-in; answers never reveal whether an address has an account.
-- **Hosting is decided in the database, not by a dashboard switch (SEC-07):** `vegas.host_status` reads Supabase Auth's own record (email confirmed, not banned or deleted) and the owner's `vegas.hosts` (revocations, per-account limits). The server adds limits: 2 open tables per account, 10 new tables per account in 24 hours, 25 open tables in all, and the bandwidth guard.
+- **Hosting is decided in the database, not by a dashboard switch (SEC-07):** `vegas.host_status` reads Supabase Auth's own record (email confirmed, not banned or deleted) and the owner's `vegas.hosts` (revocations, per-account limits). The server adds limits: 2 open tables per account, 10 new tables per account in 24 hours, 20 open tables in all, and the bandwidth guard.
 - Before P5 the pilot was invitation-only: the owner created every account (RQ-82).
 
 ### 4.3 Guest tokens `[C]` RQ-8

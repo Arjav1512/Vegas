@@ -126,7 +126,7 @@ The owner's working agreement (2026-12-08):
     sign-up that never finished (A11); Turnstile on sign-up, reset and every password sign-in, A6 included; the
     welcome toast; Privacy notice and Terms (`/privacy`, `/terms`, linked from A7 and the landing footer).
   - Server: `vegas.host_status` decides who hosts (verified email, not revoked; SEC-07 stays true); 2 open tables per
-    account (override in `vegas.hosts.max_open_tables`), 10 new a day, 25 open in all; the bandwidth guard (warning
+    account (override in `vegas.hosts.max_open_tables`), 10 new a day, 20 open in all (D5); the bandwidth guard (warning
     at 3 GB, new tables refused at 4 GB per Render billing period, `/api/health` shows it).
   - Migration `20261212120000_vegas_open_hosting.sql` (approved 2026-12-12 and 2026-12-13).
   - Tested: server and Postgres tests, `e2e/signup.spec.ts` against the fake Auth (CI), and the whole journey against

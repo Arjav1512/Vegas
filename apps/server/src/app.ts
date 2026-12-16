@@ -36,7 +36,7 @@ import type { Connection, Table } from "./table";
  * tables per account in 24 hours, and open tables on the server (MAX_OPEN_TABLES overrides it). */
 export const HOST_OPEN_TABLES = 2;
 export const HOST_TABLES_PER_DAY = 10;
-export const DEFAULT_MAX_OPEN_TABLES = 25;
+export const DEFAULT_MAX_OPEN_TABLES = 20;
 
 export interface AppDeps {
   readonly rng: Rng;
@@ -50,7 +50,7 @@ export interface AppDeps {
   readonly betweenHandsSec?: number;
   /** Durable storage (ADR 0005); without it everything lives in memory. */
   readonly store?: Store;
-  /** P5: the most tables open at once (MAX_OPEN_TABLES, default 25). */
+  /** P5: the most tables open at once (MAX_OPEN_TABLES, default 20: owner's D5, docs/capacity-render-free.md). */
   readonly maxOpenTables?: number;
   /** P5: the day Render's billing period starts, for the bandwidth guard (BANDWIDTH_PERIOD_START_DAY; default 1). */
   readonly bandwidthPeriodStartDay?: number;

@@ -187,7 +187,7 @@ Decisions: ADR 0005 amendment (2026-12-12), TD-012 (amended), TD-029 (Cloudflare
   server asks `vegas.host_status(account)`, which reads Supabase Auth's own record (email confirmed, not banned or
   deleted) and `vegas.hosts` (the owner's revocations and overrides), so no dashboard switch alone opens hosting
   (SEC-07). Limits: 2 open tables per account (override per account), 10 new tables per account in 24 hours, and at
-  most 25 open tables on the server (`MAX_OPEN_TABLES`).
+  most 20 open tables on the server (`MAX_OPEN_TABLES`).
 - **Bandwidth guard (same migration):** the server counts the bytes it sends per Render billing period
   (`vegas.bandwidth_usage`); a warning in the log at 3 GB; new tables refused at 4 GB ("Vegas is full right now");
   open tables keep playing. `/api/health` shows `bandwidth`.
@@ -214,7 +214,7 @@ every sign-in, and sign-up opens last.
    **Managed**. In Vercel → Settings → Environment Variables (Production): `VITE_TURNSTILE_SITE_KEY` = the site key
    (public) and `VITE_CONTACT_EMAIL` = the Vegas Gmail address. Keep the secret key for step 8.
 6. **Render** (Auto Sync is off, so in the dashboard): `BANDWIDTH_PERIOD_START_DAY=1`. Optional: `MAX_OPEN_TABLES`
-   (default 25).
+   (default 20).
 7. **Merge the P5 PR** (the migration applies) and let Vercel and Render deploy. Then, at once, enter this billing
    period's bandwidth so far (§7) and run the read-only check in `deploy-checklist.md` §2.1.
 8. **CAPTCHA:** Supabase → **Attack Protection** → Enable CAPTCHA protection → Turnstile → the secret key → Save.
