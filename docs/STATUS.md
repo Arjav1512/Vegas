@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-14: owner-away session: README/SECURITY/LICENSE (#33), backup-repo files (#34), minimatch override (#36), bundle budget (#37), verifiable shuffle server behind FAIRNESS (#38), tests (#39), capacity report; review pack sent.
+**Last updated:** 2026-12-15: the owner's order of work: shuffle screens (#41), snapshot deltas (#42), our own compression (#43), players' browser seeds (#45), README images (#44); review pack sent.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -142,6 +142,17 @@ The owner's working agreement (2026-12-08):
   - Capacity: `docs/capacity-render-free.md` (25 full tables fit 0.1 CPU; p99 about 1 s; bandwidth is the limit).
   - Waiting for the owner: the review pack (README screenshots, social preview, verifiable-shuffle frames, TD-013,
     the open-table cap); the P5 dashboard steps; `vegas-backup` setup; the Gmail address.
+- **Owner's order of work (2026-12-15; V1–V9 approved, D1–D9 answered):**
+  1. **Shuffle screens (#41, merged):** V4–V9 wired behind `FAIRNESS`, D4 labels above values, the owner's reveal
+     wording; baselines from CI.
+  2. **Snapshot deltas, D6 (#42, merged):** production bandwidth 6.95 → 1.16 MiB per player-hour.
+  3. **Our own compression, D7 (#43, merged):** big messages without cards are deflated one by one (`security.md` §3.4);
+     0.51 MiB per player-hour, about 10,000 player-hours in the free 5 GB; CPU at 25 tables 0.062 of 0.1.
+  4. **Players' browser seeds, shuffle phase 2 (#45):** design in `docs/verifiable-shuffle.md` §7 (disconnects and
+     missing seeds), built behind `FAIRNESS`. Waits for the owner on two frames (seed missing, the 3-hand notice).
+  - Still open: #32 (P5, not to merge; the D5 cap of 20 goes in its setup steps), #35 (draft). README screenshots
+    and social preview (V1–V3 approved) are in #44.
+  - D3: the owner turns `FAIRNESS=on` in Render after this work; D8 later; D9 the owner turns on push protection.
 - **Merged branches deleted (2026-12-14):** only `main` and open PR branches remain; the tag `archive/old-plan-v0.1`
   stays.
 
@@ -162,7 +173,9 @@ The owner's working agreement (2026-12-08):
    - Supabase minimum password length 10;
    - the two-device smoke test, if not done yet;
    - the monthly Render check.
-2. Then, by `docs/mvp-plan.md`: shuffle verification (Phase 2 tasks 2.6 and 3.5), or the next phase the owner picks.
+2. The owner's review pack (2026-12-15): check #45 (players' seeds), then `FAIRNESS=on` in Render (D3).
+3. Then, by `docs/mvp-plan.md`, the next phase the owner picks.
 
 ## Later (planned, not started)
-- **Shuffle verification** (Phase 2 tasks 2.6 and 3.5): seed commits and reveals, and the verify page (E8).
+- **Shuffle verification, leftovers:** the "seed missing" state in E8 and the 3-hand notice (`security.md` §5.4),
+  once their frames are approved.
