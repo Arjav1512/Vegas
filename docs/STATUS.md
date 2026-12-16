@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-16: README images merged (#44); #32's two end-to-end failures fixed and D5 in its own commit; the merge-commit rule; review pack for #45 sent.
+**Last updated:** 2026-12-16: #45 warns about missing seeds and restarted shuffles; its frames (review pack B1) wait for the owner; after a merge, CI is checked on every open PR.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -15,6 +15,8 @@ The owner's working agreement (2026-12-08):
   unapproved visual change.
 - **Merge commits hold conflict resolution only (owner, 2026-12-16).** When `main` is merged into a branch, never put
   another change inside the merge commit; any other change goes in its own, clearly named commit.
+- **After any merge to `main`, check CI on every open PR** and tell the owner about any red one in the next message
+  (owner, 2026-12-16).
 - **Flaky tests** are fixed at the cause, never with retries.
 - **PRs:** few, with short descriptions.
 - **CI runs** on pull requests and on pushes to `main` only (owner, 2026-12-09).
@@ -151,10 +153,12 @@ The owner's working agreement (2026-12-08):
   3. **Our own compression, D7 (#43, merged):** big messages without cards are deflated one by one (`security.md` §3.4);
      0.51 MiB per player-hour, about 10,000 player-hours in the free 5 GB; CPU at 25 tables 0.062 of 0.1.
   4. **Players' browser seeds, shuffle phase 2 (#45):** design in `docs/verifiable-shuffle.md` §7 (disconnects and
-     missing seeds), built behind `FAIRNESS`. Waits for the owner on two frames (seed missing, the 3-hand notice).
+     missing seeds), built behind `FAIRNESS`. The owner's answers (2026-12-16) are built: a hand with a missing seed
+     or a restarted shuffle gets its own verdict, stronger when the player's own seed wasn't used; two tabs share one
+     seed; no 3-hand notice. Waits for the owner on the frames (review pack B1).
   - README screenshots and the social preview image (#44, merged 2026-12-16; V1–V3). The owner uploads
     `docs/images/social-preview.png` in GitHub → Settings → General → Social preview.
-  - Still open: #32 (P5, not to merge), #35 (draft), #45 (waits for the owner's answers in the review pack).
+  - Still open: #32 (P5, not to merge), #35 (draft), #45 (waits for the B1 frames).
   - **D5 (20 open tables)** lives in #32, in its own commit "Cap open tables at 20 by default": the default of
     `MAX_OPEN_TABLES`. There is no cap in production until #32 is merged.
   - D3: the owner turns `FAIRNESS=on` in Render after this work; D8 later; D9 the owner turns on push protection.
@@ -178,10 +182,8 @@ The owner's working agreement (2026-12-08):
    - Supabase minimum password length 10;
    - the two-device smoke test, if not done yet;
    - the monthly Render check.
-2. The owner answers the review pack (2026-12-16) on #45 (players' seeds). `FAIRNESS=on` in Render (D3) comes after
-   that.
+2. The owner answers review pack B1 (the frames for #45). Then: apply the answers, generate the snapshots on Linux CI,
+   add the states to the design-system spec, merge #45, and the owner sets `FAIRNESS=on` in Render (D3).
 3. Then, by `docs/mvp-plan.md`, the next phase the owner picks.
 
 ## Later (planned, not started)
-- **Shuffle verification, leftovers:** the "seed missing" state in E8 and the 3-hand notice (`security.md` §5.4),
-  once their frames are approved.
