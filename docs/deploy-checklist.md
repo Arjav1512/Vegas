@@ -220,8 +220,8 @@ sees it, about 5 KiB for 9 players before compression (the largest 15 KiB), sent
       results and ledger would be lost.
    2. Render → `vegas-server` → **Environment** → add `FAIRNESS` = `on` → save. Wait until the deploy is **Live**.
    3. Open a table and the menu: "Verify shuffle · When the session ends" (off, it says "Coming later").
-   4. Merge the landing page's new words (they're fixed text and don't follow the setting).
-   - To turn it off: set `FAIRNESS` to `off`. Bandwidth: about 0.62 MiB per player-hour instead of 0.51 (seeds don't
+   4. The landing page and the README say the shuffle is verifiable. That is fixed text and doesn't follow the setting.
+   - To turn it off: set `FAIRNESS` to `off`, and change those words back. Bandwidth: about 0.62 MiB per player-hour instead of 0.51 (seeds don't
      compress), about 8,200 player-hours in 5 GB.
 
 ### Every month (about 5 minutes)
