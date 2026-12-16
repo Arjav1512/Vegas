@@ -307,9 +307,13 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
 - Every state-bearing server frame carries `seq`; a gap makes the client send `RESUME`.
 - All amounts are integers; reject negatives, non-integers and overflow.
 - Rate limits per user, per guest token and per IP on every entry point. `[C]` Behind Render's edge (Cloudflare) the
-  client's address comes from `CF-Connecting-IP` (`CLIENT_IP_HEADER`), which Cloudflare sets and overwrites; without
-  it, the rightmost `X-Forwarded-For` entry (`TRUST_PROXY=1`). The server logs once which address headers arrive
-  (names only).
+  client's address comes from `CF-Connecting-IP` (`CLIENT_IP_HEADER`), which Cloudflare sets (it refuses a request
+  that brings its own); without it, from `True-Client-IP`, where Cloudflare overwrites a client's value. Both carry
+  the real address on HTTP requests and WebSocket upgrades (checked 2026-12-16 on public header-echo services behind
+  the same edge). `X-Forwarded-For` is never used: its first entries
+  are whatever the client wrote, and its last is a machine inside Render that many players share. Without either
+  header the key is the connection's own address. The server logs which address headers arrive (names only), once for
+  HTTP and once for WebSocket, and only for requests that came through the public edge.
 
 ### 8.2 Data protection
 

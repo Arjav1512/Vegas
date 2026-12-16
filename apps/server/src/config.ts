@@ -17,9 +17,9 @@ export interface Config {
   readonly eventKey: Buffer | null;
   /** Web origins allowed to call the API and open the WebSocket. Null: not checked (development only). */
   readonly allowedOrigins: readonly string[] | null;
-  /** Proxies in front of the server whose X-Forwarded-For entries are trusted (Render: 1). 0 = use the socket. */
+  /** 1 or more: a public edge is in front, so its client-address headers are trusted (Render: 1). 0 = use the socket. */
   readonly trustProxy: number;
-  /** A header the proxy in front sets to the client's address (Render's Cloudflare edge: cf-connecting-ip). */
+  /** A header the proxy in front sets to the client's address (Render's Cloudflare edge: cf-connecting-ip). Missing: true-client-ip. */
   readonly clientIpHeader: string | null;
   /**
    * The Supabase project URL (public). When set, accounts are on: access tokens are verified against the project's
