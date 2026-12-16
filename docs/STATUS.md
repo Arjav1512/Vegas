@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-16: #45 warns about missing seeds and restarted shuffles; its frames (review pack B1) wait for the owner; after a merge, CI is checked on every open PR.
+**Last updated:** 2026-12-16: players' browser seeds and the shuffle warnings merged (#45, B1 approved); the owner can turn on `FAIRNESS`; the landing page's words for it wait for the owner.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -155,13 +155,13 @@ The owner's working agreement (2026-12-08):
   2. **Snapshot deltas, D6 (#42, merged):** production bandwidth 6.95 → 1.16 MiB per player-hour.
   3. **Our own compression, D7 (#43, merged):** big messages without cards are deflated one by one (`security.md` §3.4);
      0.51 MiB per player-hour, about 10,000 player-hours in the free 5 GB; CPU at 25 tables 0.062 of 0.1.
-  4. **Players' browser seeds, shuffle phase 2 (#45):** design in `docs/verifiable-shuffle.md` §7 (disconnects and
+  4. **Players' browser seeds, shuffle phase 2 (#45, merged 2026-12-16):** design in `docs/verifiable-shuffle.md` §7 (disconnects and
      missing seeds), built behind `FAIRNESS`. The owner's answers (2026-12-16) are built: a hand with a missing seed
      or a restarted shuffle gets its own verdict, stronger when the player's own seed wasn't used; two tabs share one
-     seed; no 3-hand notice. Waits for the owner on the frames (review pack B1).
+     seed; no 3-hand notice. Frames approved (B1.1–B1.6).
   - README screenshots and the social preview image (#44, merged 2026-12-16; V1–V3). The owner uploads
     `docs/images/social-preview.png` in GitHub → Settings → General → Social preview.
-  - Still open: #32 (P5, not to merge), #35 (draft), #45 (waits for the B1 frames).
+  - Still open: #32 (P5, not to merge), #35 (draft).
   - **D5 (20 open tables)** lives in #32, in its own commit "Cap open tables at 20 by default": the default of
     `MAX_OPEN_TABLES`. There is no cap in production until #32 is merged.
   - D3: the owner turns `FAIRNESS=on` in Render after this work; D8 later; D9 the owner turns on push protection.
@@ -185,8 +185,9 @@ The owner's working agreement (2026-12-08):
    - Supabase minimum password length 10;
    - the two-device smoke test, if not done yet;
    - the monthly Render check.
-2. The owner answers review pack B1 (the frames for #45). Then: apply the answers, generate the snapshots on Linux CI,
-   add the states to the design-system spec, merge #45, and the owner sets `FAIRNESS=on` in Render (D3).
+2. The owner turns on `FAIRNESS=on` in Render (D3) when no table is open: steps in `docs/deploy-checklist.md` §4. Then
+   the landing page ("Secure shuffle … Hand checks are coming.") and the README get their new words, once the owner
+   approves them.
 3. Then, by `docs/mvp-plan.md`, the next phase the owner picks.
 
 ## Later (planned, not started)
