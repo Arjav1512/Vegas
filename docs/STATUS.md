@@ -187,3 +187,4 @@ The owner's working agreement (2026-12-08):
 3. Then, by `docs/mvp-plan.md`, the next phase the owner picks.
 
 ## Later (planned, not started)
+- **Lazy-load GSAP** (owner's D8, 2026-12-15: later).
