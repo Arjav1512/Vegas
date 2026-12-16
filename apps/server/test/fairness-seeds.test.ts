@@ -46,6 +46,10 @@ async function table() {
   return { t, host, ben, benToken };
 }
 
+async function foldOut(host: TestClient, ben: TestClient) {
+  while (host.latest!.hand?.status === "BETTING") await passive([host, ben], "fold");
+}
+
 async function endSession(host: TestClient, ben: TestClient) {
   while (host.latest!.hand?.status === "BETTING") await passive([host, ben], "fold");
   await host.intent({ type: "END_SESSION" });
@@ -198,6 +202,52 @@ describe("players' seeds (shuffle phase 2)", () => {
     // The same hand, another commitment, and no commits: the browser keeps both openings and says "restarted".
     expect(back.latest!.fairnessNext).toMatchObject({ hand: 2, reveal: false, commits: [] });
     expect(back.latest!.fairnessNext!.serverCommit).not.toBe(before.serverCommit);
+  });
+
+  it("a session claims to be verifiable only if every one of its hands is (turning FAIRNESS on or off later)", async () => {
+    const at = Date.UTC(2026, 11, 2, 20, 0, 0);
+    /** A session played with FAIRNESS `first`, the server restarted with it `then`, and one more hand. */
+    const session = async (first: boolean, then: boolean) => {
+      const store = new MemoryStore();
+      const on = (yes: boolean) => (yes ? { deps: { fairness: seeds() } } : {});
+      srv = await startServer(undefined, { store, ...on(first) });
+      const t = await createTable(srv.base);
+      const benToken = await joinTable(srv.base, t.inviteToken, "Ben");
+      let host = await TestClient.connect(srv.port, t.tableId, t.hostToken);
+      let ben = await TestClient.connect(srv.port, t.tableId, benToken);
+      await sit(host, 1, 100, host);
+      await sit(ben, 2, 100, host);
+      const fresh = host.latest!.shuffleVerifiable;
+      await host.intent({ type: "START" });
+      await allUntil([host, ben], (v) => v.handNumber === 1 && v.hand !== null, "hand 1");
+      await foldOut(host, ben);
+      await srv.app.registry.settled(t.tableId);
+      host.close();
+      ben.close();
+      await srv.close();
+      srv = await startServer(undefined, { store, restore: await store.loadOpen(at), ...on(then) });
+      host = await TestClient.connect(srv.port, t.tableId, t.hostToken);
+      ben = await TestClient.connect(srv.port, t.tableId, benToken);
+      const restored = host.latest!.shuffleVerifiable;
+      await host.intent({ type: "RESUME" });
+      await srv.time.advance(10_000);
+      await allUntil([host, ben], (v) => v.handNumber === 2 && v.hand !== null, "hand 2");
+      await foldOut(host, ben);
+      await host.intent({ type: "END_SESSION" });
+      await srv.time.advance(10_000);
+      await allUntil([host, ben], (v) => v.ended, "ended");
+      const ended = host.latest!.shuffleVerifiable;
+      host.close();
+      ben.close();
+      await srv.close();
+      return { fresh, restored, ended };
+    };
+    // Turned on during the session: hand 1 can't be checked, so the results don't say every deck was locked.
+    expect(await session(false, true)).toEqual({ fresh: undefined, restored: undefined, ended: undefined });
+    // On throughout, also across a restart.
+    expect(await session(true, true)).toEqual({ fresh: true, restored: true, ended: true });
+    // Turned off during the session: the later hands can't be checked.
+    expect(await session(true, false)).toEqual({ fresh: true, restored: undefined, ended: undefined });
   });
 
   it("a hand recorded before phase 2 (no player fields) reads as server seed only", () => {
