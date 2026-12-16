@@ -17,6 +17,9 @@ The owner's working agreement (2026-12-08):
   another change inside the merge commit; any other change goes in its own, clearly named commit.
 - **After any merge to `main`, check CI on every open PR** and tell the owner about any red one in the next message
   (owner, 2026-12-16).
+- **Don't merge to `main` while a game is likely on, e.g. evenings (owner, 2026-12-16):** Render deploys server changes
+  on merge, which restarts the server, cancels the hand in play and, with `FAIRNESS=on`, marks the next hand's check
+  "restarted". Docs-only and web-only merges don't restart it. Details: `docs/deploy-checklist.md` §1.
 - **Flaky tests** are fixed at the cause, never with retries.
 - **PRs:** few, with short descriptions.
 - **CI runs** on pull requests and on pushes to `main` only (owner, 2026-12-09).
