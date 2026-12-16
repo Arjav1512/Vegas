@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-15: the owner's order of work: shuffle screens (#41), snapshot deltas (#42), our own compression (#43), players' browser seeds (#45), README images (#44); review pack sent.
+**Last updated:** 2026-12-16: README images merged (#44); #32's two end-to-end failures fixed and D5 in its own commit; the merge-commit rule; review pack for #45 sent.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -13,6 +13,8 @@ The owner's working agreement (2026-12-08):
 - **Visual approvals** come as one review pack: a contact sheet or HTML page with numbered decisions.
 - **Claude may merge its own PR** (merge commit, never squash) when CI is green, there's no migration, and there's no
   unapproved visual change.
+- **Merge commits hold conflict resolution only (owner, 2026-12-16).** When `main` is merged into a branch, never put
+  another change inside the merge commit; any other change goes in its own, clearly named commit.
 - **Flaky tests** are fixed at the cause, never with retries.
 - **PRs:** few, with short descriptions.
 - **CI runs** on pull requests and on pushes to `main` only (owner, 2026-12-09).
@@ -150,8 +152,11 @@ The owner's working agreement (2026-12-08):
      0.51 MiB per player-hour, about 10,000 player-hours in the free 5 GB; CPU at 25 tables 0.062 of 0.1.
   4. **Players' browser seeds, shuffle phase 2 (#45):** design in `docs/verifiable-shuffle.md` §7 (disconnects and
      missing seeds), built behind `FAIRNESS`. Waits for the owner on two frames (seed missing, the 3-hand notice).
-  - Still open: #32 (P5, not to merge; the D5 cap of 20 goes in its setup steps), #35 (draft). README screenshots
-    and social preview (V1–V3 approved) are in #44.
+  - README screenshots and the social preview image (#44, merged 2026-12-16; V1–V3). The owner uploads
+    `docs/images/social-preview.png` in GitHub → Settings → General → Social preview.
+  - Still open: #32 (P5, not to merge), #35 (draft), #45 (waits for the owner's answers in the review pack).
+  - **D5 (20 open tables)** lives in #32, in its own commit "Cap open tables at 20 by default": the default of
+    `MAX_OPEN_TABLES`. There is no cap in production until #32 is merged.
   - D3: the owner turns `FAIRNESS=on` in Render after this work; D8 later; D9 the owner turns on push protection.
 - **Merged branches deleted (2026-12-14):** only `main` and open PR branches remain; the tag `archive/old-plan-v0.1`
   stays.
@@ -173,7 +178,8 @@ The owner's working agreement (2026-12-08):
    - Supabase minimum password length 10;
    - the two-device smoke test, if not done yet;
    - the monthly Render check.
-2. The owner's review pack (2026-12-15): check #45 (players' seeds), then `FAIRNESS=on` in Render (D3).
+2. The owner answers the review pack (2026-12-16) on #45 (players' seeds). `FAIRNESS=on` in Render (D3) comes after
+   that.
 3. Then, by `docs/mvp-plan.md`, the next phase the owner picks.
 
 ## Later (planned, not started)
