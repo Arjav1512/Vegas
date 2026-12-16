@@ -58,10 +58,10 @@ export const CHECKS: readonly Check[] = [
   { screen: "VSVerified", labels: ["Shuffle verified", "This deck order was locked before the first card was dealt.", "1 · Commitment, published before the deal (SHA-256)", "2 · Server seed, revealed when the session ended", "3 · Player seeds", "4 · Deck order, recomputed", "After the session, players who were dealt into a hand can check its shuffle. That shows every card dealt in the hand, including folded ones.", "How it works", "Proof file", "Done"] },
   { screen: "VSServerOnly", labels: ["Shuffle verified · server seed only", "None this hand: dealt from the server seed alone"] },
   { screen: "VSMismatch", labels: ["This hand didn't verify"] },
-  // Review pack B1 (2026-12-16): never the plain "Shuffle verified". Snapshots follow once the frames are approved.
+  // Missing seeds and restarts (B1, 2026-12-16): never the plain "Shuffle verified".
   { screen: "VSMissing", labels: ["Verified · 2 of 9 player seeds missing"], absent: ["Shuffle verified"] },
   { screen: "VSMissingOften", labels: ["Verified · 1 of 9 player seeds missing"], absent: ["Shuffle verified"] },
-  { screen: "VSRestarted", labels: ["Verified · this hand's shuffle was restarted"], absent: ["Shuffle verified"] },
+  { screen: "VSRestarted", labels: ["Verified · this hand's shuffle was restarted", "The server restarted before this hand was dealt (for example, for an update), so its shuffle was started again. The deck was still locked before the deal."], absent: ["Shuffle verified"] },
   { screen: "VSRestartedMissing", labels: ["Verified · shuffle restarted, 2 of 9 player seeds missing"], absent: ["Shuffle verified"] },
   { screen: "VSMineUnused", labels: ["Your seed was sent but not used"], absent: ["Shuffle verified"] },
   { screen: "VSMineUnusedOften", labels: ["Your seed was sent but not used"], absent: ["Shuffle verified"] },

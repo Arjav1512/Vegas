@@ -34,7 +34,7 @@ export interface Verdict {
 
 /**
  * The hand's verdict. A hand with a missing seed or a restarted shuffle never reads "Shuffle verified", and this
- * browser's own seed sent but not used is the stronger warning (owner, 2026-12-16; frames in review pack B1).
+ * browser's own seed sent but not used is the stronger warning (owner, 2026-12-16; frames approved, B1).
  */
 export function verdictOf({ outcome, detail, playerSeeds = 0, missing = 0, openings = 1, mineUnused = null, session }: VerdictInput): Verdict {
   if (outcome === "mismatch") {
@@ -55,7 +55,9 @@ export function verdictOf({ outcome, detail, playerSeeds = 0, missing = 0, openi
       tone: "warn",
       icon: "shuffle",
       title: missing > 0 ? `Verified · shuffle restarted, ${ofAll} missing` : "Verified · this hand's shuffle was restarted",
-      body: `The deck was locked before the deal, but the server started this hand's shuffle ${openings === 2 ? "twice" : `${openings} times`}. A server restart does this.${often}`,
+      // Plain words (owner, 2026-12-16): friends see this after every server update during a game. The hand in play at the
+      // restart is cancelled; this is the next one.
+      body: `The server restarted${openings > 2 ? ` ${openings - 1} times` : ""} before this hand was dealt (for example, for an update), so its shuffle was started again. The deck was still locked before the deal.${often}`,
     };
   }
   if (missing > 0) return { tone: "warn", icon: "minus", title: `Verified · ${ofAll} missing`, body: `The deck was locked before the deal, but not every player's seed was mixed in. A lost connection does this.${often}` };

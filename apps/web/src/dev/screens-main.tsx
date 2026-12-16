@@ -63,7 +63,7 @@ const PAGES: Record<string, () => React.ReactElement> = {
   VSVerified: () => verify("verified"),
   VSServerOnly: () => verify("server-only"),
   VSMismatch: () => verify("mismatch"),
-  // Review pack B1 (2026-12-16): missing seeds, a restarted shuffle, and this browser's own seed not used.
+  // B1 (approved 2026-12-16): missing seeds, a restarted shuffle, and this browser's own seed not used.
   VSMissing: () => verify("verified", { playerSeeds: 7, missing: 2 }),
   VSMissingOften: () => verify("verified", { playerSeeds: 8, missing: 1, session: { hands: 31, warned: 6, mineUnused: 0 } }),
   VSRestarted: () => verify("verified", { playerSeeds: 9, openings: 2 }),

@@ -169,11 +169,11 @@ commitments aren't the ones it saw, on top of §5's checks.
 | Verdict | When |
 |---|---|
 | "Your seed was sent but not used" / "Shuffle restarted after your seed was sent" (strong) | This browser's seed left it and isn't in the deck |
-| "Verified · this hand's shuffle was restarted" | The hand had more than one server commitment, the dealt one included |
+| "Verified · this hand's shuffle was restarted" | The hand had more than one server commitment, the dealt one included. Every server update or restart during a game does this to the next hand |
 | "Verified · 2 of 9 player seeds missing" | A commitment of a player dealt in wasn't mixed in. Counted from the list at the close, so a commitment the server leaves out of the hand altogether counts too. A player who committed and wasn't dealt in doesn't |
 
 Verify a hand opens the gravest hand of the session; the text says in how many hands it happened, since one lost
-connection is normal and a pattern isn't. The standalone script prints the same warnings from the proof file.
+connection is normal and a pattern isn't. Frames and words: `design-system/screens/E8VerifyShuffle.md` (B1). The standalone script prints the same warnings from the proof file.
 
 ### 7.4 Stored (no migration)
 
@@ -184,6 +184,4 @@ and a phase-1 payload fixture is tested. `SCHEMA_VERSION` stays 1, as with earli
 
 ### 7.5 Open
 
-- **The frames for §7.3's warnings** are in review pack B1 (2026-12-16). Their words are tested (`labels.spec.ts`);
-  their snapshots and the design-system spec follow the owner's approval.
 - **The 2 s window** is `[A]`, accepted by the owner (2026-12-16): `FAIRNESS_REVEAL_MS` in `table.ts`.

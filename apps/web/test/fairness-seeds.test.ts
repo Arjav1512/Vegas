@@ -179,6 +179,8 @@ describe("the verdict on a hand with players' seeds (A6, A7)", () => {
     const early = await hand({ before: [first] });
     expect(early.verdict).toMatchObject({ tone: "warn", title: "Verified · this hand's shuffle was restarted" });
     expect(early.script).toBe("verified (shuffle restarted)");
+    // In plain words, as after every server update during a game (owner, 2026-12-16).
+    expect(early.verdict.body).toBe("The server restarted before this hand was dealt (for example, for an update), so its shuffle was started again. The deck was still locked before the deal.");
     const both = await hand({ before: [first], used: [me, eve] });
     expect(both.verdict).toMatchObject({ tone: "warn", title: "Verified · shuffle restarted, 1 of 3 player seeds missing" });
     const late = await hand({ before: [{ ...first, sent: true }] });
