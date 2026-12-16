@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-16: players' browser seeds and the shuffle warnings merged (#45, B1 approved); the owner can turn on `FAIRNESS`; the landing page's words for it wait for the owner.
+**Last updated:** the verifiable shuffle is on in production (`FAIRNESS=on`, set by the owner, 2026-12), and the landing page and README say so.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -168,7 +168,7 @@ The owner's working agreement (2026-12-08):
   - Still open: #32 (P5, not to merge), #35 (draft).
   - **D5 (20 open tables)** lives in #32, in its own commit "Cap open tables at 20 by default": the default of
     `MAX_OPEN_TABLES`. There is no cap in production until #32 is merged.
-  - D3: the owner turns `FAIRNESS=on` in Render after this work; D8 later; D9 the owner turns on push protection.
+  - D3: done, the owner turned `FAIRNESS=on` in Render; D8 later; D9 the owner turns on push protection.
 - **Merged branches deleted (2026-12-14):** only `main` and open PR branches remain; the tag `archive/old-plan-v0.1`
   stays.
 
@@ -189,9 +189,7 @@ The owner's working agreement (2026-12-08):
    - Supabase minimum password length 10;
    - the two-device smoke test, if not done yet;
    - the monthly Render check.
-2. The owner turns on `FAIRNESS=on` in Render (D3) when no table is open: steps in `docs/deploy-checklist.md` §4. Then
-   the landing page ("Secure shuffle … Hand checks are coming.") and the README get their new words, once the owner
-   approves them.
+2. Open sign-up (#32): the owner's dashboard steps (`docs/accounts.md` §6), then merge.
 3. Then, by `docs/mvp-plan.md`, the next phase the owner picks.
 
 ## Later (planned, not started)

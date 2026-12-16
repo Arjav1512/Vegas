@@ -23,9 +23,9 @@ anything, and there are no prizes.
   create an account with an email address and a 6-digit code; verified accounts host, within limits.
 - **A fair table:** no HUDs, odds or opponent stats during a hand.
 
-**About fairness:** every deck is shuffled on the server with a cryptographically secure random generator. Shuffle
-verification (seeds committed before the deal, every hand checkable afterwards) is designed and coming; until then,
-nothing in the app claims it.
+**About fairness:** the server and, when they can, the players' browsers each add a secret seed to every shuffle, and
+the deck is locked before the deal. After the session, players can check every hand they were dealt into. This can't
+stop whoever runs the server from seeing cards. How it works: [`docs/verifiable-shuffle.md`](docs/verifiable-shuffle.md).
 
 ## Tech stack
 
@@ -86,8 +86,8 @@ Locally, storage is in memory and accounts are off unless you set `DATABASE_URL`
 
 ## Status
 
-A live pilot for one friend group since December 2026: all four games, house rules, persistence, accounts and the
-lifetime ledger, and open sign-up. Next: shuffle verification. Details in [`docs/STATUS.md`](docs/STATUS.md).
+A live pilot for one friend group since December 2026: all four games, house rules, persistence, accounts, the
+lifetime ledger, the verifiable shuffle and open sign-up. Details in [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Contributing and security
 

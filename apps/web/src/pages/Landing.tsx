@@ -109,8 +109,8 @@ export function Landing({ toast }: { toast?: string } = {}) {
               <Icon name="shield" size={18} />
             </span>
             <span>
-              <strong>Secure shuffle</strong>
-              <span>A secure random generator shuffles every deck. Hand checks are coming.</span>
+              <strong>Verifiable shuffle</strong>
+              <span>Every deck is locked before the deal. Players can check their hands after the game.</span>
             </span>
           </li>
           <li>

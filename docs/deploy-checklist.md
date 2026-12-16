@@ -217,12 +217,26 @@ sees it, about 5 KiB for 9 players before compression (the largest 15 KiB), sent
 3. If not done yet: the smoke test in `docs/deployment.md` §5 E (two devices, a redeploy mid-hand).
 
 4. **Turning on the verifiable shuffle** (owner's D3), after PR #45 is deployed:
-   1. Pick a time with no table open: saving the setting restarts the server, and a session that began before it would
-      be told all its decks were locked, when only the later ones were.
+   1. Pick a time with no table open: saving the setting restarts the server, which cancels a hand in play and pauses
+      the table. (A session that began before it stays "comes later" on its results page: only sessions whose every
+      hand used the verifiable shuffle say it can be checked.) **Which tables are open** (read-only, Supabase SQL
+      editor):
+
+      ```sql
+      select t.name, t.id, t.created_at, u.email as host
+      from vegas.tables t left join auth.users u on u.id = t.host_account_id
+      where t.status = 'open' order by t.created_at;
+      ```
+
+      Render's log line "N table(s) to restore" doesn't answer this: it counts sessions that ended in the last 30 days
+      too, as they were at the last restart. To close an open table, its host opens `/t/<id>` and chooses Menu → End
+      session; or wait: a table nobody is connected to ends by itself after 2 hours (counted again from a restart),
+      results saved. **Never** change or delete the rows in SQL: the running server keeps the table in memory, and the
+      results and ledger would be lost.
    2. Render → `vegas-server` → **Environment** → add `FAIRNESS` = `on` → save. Wait until the deploy is **Live**.
    3. Open a table and the menu: "Verify shuffle · When the session ends" (off, it says "Coming later").
-   4. Merge the landing page's new words (they're fixed text and don't follow the setting).
-   - To turn it off: set `FAIRNESS` to `off`. Bandwidth: about 0.62 MiB per player-hour instead of 0.51 (seeds don't
+   4. The landing page and the README say the shuffle is verifiable. That is fixed text and doesn't follow the setting.
+   - To turn it off: set `FAIRNESS` to `off`, and change those words back. Bandwidth: about 0.62 MiB per player-hour instead of 0.51 (seeds don't
      compress), about 8,200 player-hours in 5 GB.
 
 ### Every month (about 5 minutes)
