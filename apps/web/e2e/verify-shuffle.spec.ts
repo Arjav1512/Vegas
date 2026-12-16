@@ -24,6 +24,10 @@ test("a hand dealt from committed seeds (the server's and both players') verifie
   const invite = await createTable(maya);
   const ben = await newPlayer(browser, "Ben", undefined, { baseURL: BASE });
   await joinAndSit(ben, maya, invite, 2);
+  // Before the first hand the menu already says when verification opens, not "Coming later".
+  await maya.page.getByRole("button", { name: "Menu" }).click();
+  await expect(maya.page.getByRole("menuitem", { name: /Verify shuffle/ })).toContainText("When the session ends");
+  await maya.page.keyboard.press("Escape");
   await startGame(maya);
 
   // During play: the menu says verification opens when the session ends.
