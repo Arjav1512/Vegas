@@ -180,8 +180,8 @@ Supabase Postgres, one transaction per batch (`apps/server/src/persist/`).
   outbox and releases the write lease before exiting.
 - **One writer during a deploy:** Render starts the new server while the old one still serves its open sockets
   (about 60 s). A single-row lease (`vegas.server_lease`, `persist/lease.ts`) keeps one writer: the new server answers
-  health checks at once but loads the tables only once it holds the lease. The first player request it receives asks
-  the old server to hand over; the old one closes its sockets (`1012`, clients reconnect to the new server), stores
+  health checks at once but loads the tables only once it holds the lease. The first player request it receives (not
+  Render's health or port checks) asks the old server to hand over; the old one closes its sockets (`1012`, clients reconnect to the new server), stores
   everything and lets go. Every write checks the lease in its own transaction, so a replaced server cannot write. A
   crashed server's lease expires after 15 s. Details and the timings: `docs/deployment.md`.
 

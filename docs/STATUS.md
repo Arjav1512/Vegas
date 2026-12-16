@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** the verifiable shuffle is on in production (`FAIRNESS=on`, set by the owner, 2026-12), and the landing page and README say so.
+**Last updated:** 2026-12-16: the verifiable shuffle is on in production (`FAIRNESS=on`), and the landing page and README say so (#49). The owner's two-device session passed (laptop host, phone guest on mobile data): hands verified with both players' seeds, the payment recorded, the ledger matched.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -99,9 +99,11 @@ The owner's working agreement (2026-12-08):
 
 - **Audit fixes, group 2 (PR #24, merged 2026-12-10):** SEC-02, SEC-05, SEC-06, SEC-08, SEC-09 and SEC-11: abuse
   limits, names, spectator chat (seated only unless the host allows it), "New invite link", removal as a ban that also
-  replaces the link. Production needs `CLIENT_IP_HEADER=cf-connecting-ip`: Blueprint Auto Sync is off, so the owner
-  adds it in the Render dashboard (2026-12-10); then check the log line `[vegas] client address headers: …`.
+  replaces the link. Production has `CLIENT_IP_HEADER=cf-connecting-ip`, set by the owner in the Render dashboard.
   The per-address socket cap is 40 since 2026-12-10 (owner: a home game on one Wi-Fi shares an address).
+  - Follow-up (2026-12-16): the header log line covers only requests through Render's public edge, once for HTTP and
+    once for WebSocket; per-IP limits fall back to `true-client-ip`, never to `X-Forwarded-For`; Render's port check
+    no longer triggers the server handover during a deploy.
 - **Audit fixes, group 4 (PR #25, merged 2026-12-10):** QA-02, QA-03, QA-04, QA-06: guest seats survive new tabs and
   reopened links (localStorage, cleared at session end), "Disconnected" for dropped players, reconnecting within 3 s,
   and Make host with a 5-minute hand-over.
@@ -181,7 +183,7 @@ The owner's working agreement (2026-12-08):
 ## Next step
 0. The owner runs the read-only database check after PR #22's migrations apply (`docs/deploy-checklist.md` §2.1:
    11 tables, 11 with RLS, 27 policies, 9 triggers, chip columns bigint, every account a host). Then check the log
-   lines `[vegas] client address headers:` (once `CLIENT_IP_HEADER` is set in the dashboard) and
+   lines `[vegas] client address headers (HTTP)` and `(WebSocket)` (`docs/deploy-checklist.md` §1) and
    `[vegas] WebSocket compression:`. Any new `render.yaml` setting needs a manual Blueprint sync or a dashboard
    change (`docs/deploy-checklist.md` §1).
 1. The owner's dashboard steps, in `docs/deploy-checklist.md` §4 (UptimeRobot is done, 2026-12-12: both monitors

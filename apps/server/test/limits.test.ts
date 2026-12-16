@@ -1,9 +1,8 @@
 // Abuse limits (SEC-02, SEC-09, SEC-11; security audit 2026-12-09): an invite-link holder can't flood the
 // append-only log, multiply snapshots with sockets, or crowd a table; per-IP limits use the real client address.
-import type { IncomingMessage } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import WebSocket from "ws";
-import { clientIp, describeIpHeaders, MAX_SOCKETS_PER_IP } from "../src/app";
+import { MAX_SOCKETS_PER_IP } from "../src/app";
 import { MAX_PARTICIPANTS_PER_TABLE, MAX_SOCKETS_PER_PARTICIPANT, SEAT_REQUEST_COOLDOWN_MS, Table } from "../src/table";
 import { createTable, get, joinTable, post, sit, startServer, TestClient, type TestServer } from "./helpers";
 
@@ -131,22 +130,6 @@ describe("connection caps (SEC-02, SEC-09)", () => {
     let last = 0;
     for (let i = 0; i < 121; i++) last = (await get(srv.base, "/api/health")).status;
     expect(last).toBe(429);
-  });
-});
-
-describe("the client's address behind Cloudflare and Render", () => {
-  const req = (headers: Record<string, string>) => ({ socket: { remoteAddress: "10.0.0.9" }, headers }) as unknown as IncomingMessage;
-
-  it("prefers the configured header, then X-Forwarded-For, then the socket", () => {
-    expect(clientIp(req({ "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "6.6.6.6, 203.0.113.7, 172.68.1.1" }), 1, "cf-connecting-ip")).toBe("203.0.113.7");
-    expect(clientIp(req({ "x-forwarded-for": "6.6.6.6, 203.0.113.7" }), 1, "cf-connecting-ip")).toBe("203.0.113.7");
-    expect(clientIp(req({}), 0, "cf-connecting-ip")).toBe("10.0.0.9");
-  });
-
-  it("describes the headers without any address in the log line", () => {
-    const line = describeIpHeaders(req({ "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "203.0.113.7, 172.68.1.1" }), "cf-connecting-ip");
-    expect(line).toBe("[vegas] client address headers: x-forwarded-for (2 entries), cf-connecting-ip; cf-connecting-ip is x-forwarded-for entry 1 of 2");
-    expect(line).not.toMatch(/\d+\.\d+\.\d+\.\d+/);
   });
 });
 

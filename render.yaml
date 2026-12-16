@@ -34,11 +34,11 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      # Render's proxy appends the client's address to X-Forwarded-For (per-IP limits use it).
+      # A public edge is in front: its client-address headers are trusted for per-IP limits (docs/security.md §8.1).
       - key: TRUST_PROXY
         value: "1"
-      # Render's edge is Cloudflare, which sets the client's address here and overwrites any value a client sends.
-      # The server logs once which headers arrive (names only), to confirm it (SEC-02).
+      # Render's edge is Cloudflare, which sets the client's address here and refuses a request that brings its own.
+      # The server logs which headers arrive (names only), once for HTTP and once for WebSocket (SEC-02).
       - key: CLIENT_IP_HEADER
         value: cf-connecting-ip
       # P5 bandwidth guard: Render's billing period starts on the 1st (owner, 2026-12-13). Auto Sync is off, so the
