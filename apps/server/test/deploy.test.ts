@@ -83,25 +83,67 @@ describe("cross-origin (ALLOWED_ORIGINS)", () => {
   });
 });
 
-describe("client IP behind a proxy (TRUST_PROXY)", () => {
-  const req = (xff: string | undefined, socket = "10.0.0.9") => ({ headers: xff === undefined ? {} : { "x-forwarded-for": xff }, socket: { remoteAddress: socket } }) as unknown as IncomingMessage;
+// What Render's public edge (Cloudflare) adds to a request, as measured on 2026-12-16 (docs/security.md §8.1): both
+// client headers hold the player's address, and the last X-Forwarded-For entry is a machine inside Render.
+const edge = (ip: string, forged = "") => ({ "cf-connecting-ip": ip, "true-client-ip": ip, "x-forwarded-for": `${forged}${ip}, 172.69.1.1, 10.28.0.1` });
 
-  it("takes the address the trusted proxy appended, not what the client wrote", () => {
-    expect(clientIp(req("203.0.113.7"), 1)).toBe("203.0.113.7");
-    expect(clientIp(req("6.6.6.6, 203.0.113.7"), 1)).toBe("203.0.113.7"); // spoofed first entry ignored
-    expect(clientIp(req("6.6.6.6, 203.0.113.7, 198.51.100.1"), 2)).toBe("203.0.113.7");
-    expect(clientIp(req("203.0.113.7"), 0)).toBe("10.0.0.9");
-    expect(clientIp(req(undefined), 1)).toBe("10.0.0.9");
-    expect(clientIp(req(""), 1)).toBe("10.0.0.9");
+describe("client IP behind Render's edge (TRUST_PROXY)", () => {
+  const req = (headers: Record<string, string>) => ({ headers, socket: { remoteAddress: "10.0.0.9" } }) as unknown as IncomingMessage;
+
+  it("falls back to true-client-ip, never to an X-Forwarded-For entry", () => {
+    expect(clientIp(req(edge("203.0.113.7")), 1, "cf-connecting-ip")).toBe("203.0.113.7");
+    // CLIENT_IP_HEADER not set, or its header missing: the other header the edge sets.
+    expect(clientIp(req(edge("203.0.113.7")), 1)).toBe("203.0.113.7");
+    expect(clientIp(req({ "true-client-ip": "203.0.113.7", "x-forwarded-for": "6.6.6.6, 10.28.0.1" }), 1, "cf-connecting-ip")).toBe("203.0.113.7");
+    // Neither: the connection itself. The entries are the client's own words or a machine inside Render.
+    expect(clientIp(req({ "x-forwarded-for": "6.6.6.6, 10.28.0.1" }), 1, "cf-connecting-ip")).toBe("10.0.0.9");
+    expect(clientIp(req({}), 1)).toBe("10.0.0.9");
   });
 
-  it("per-IP limits apply per player, not to the proxy as a whole", async () => {
+  it("trusts no header when no proxy is configured", () => {
+    expect(clientIp(req(edge("203.0.113.7")), 0)).toBe("10.0.0.9");
+  });
+
+  it("per-IP limits apply per player, not to the proxy as a whole, even without CLIENT_IP_HEADER", async () => {
     const srv = await boot({ deps: { trustProxy: 1, limits: { createPerMinute: 1 } } });
-    const from = (ip: string) => fetch(`${srv.base}/api/tables`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip }, body: JSON.stringify(TABLE) });
-    expect((await from("203.0.113.7")).status).toBe(201);
-    expect((await from("203.0.113.7")).status).toBe(429);
-    expect((await from("203.0.113.8")).status).toBe(201);
-    expect((await from("1.2.3.4, 203.0.113.7")).status).toBe(429); // a spoofed prefix does not buy a new bucket
+    const from = (headers: Record<string, string>) => fetch(`${srv.base}/api/tables`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(TABLE) });
+    expect((await from(edge("203.0.113.7"))).status).toBe(201);
+    expect((await from(edge("203.0.113.7"))).status).toBe(429);
+    expect((await from(edge("203.0.113.8"))).status).toBe(201);
+    expect((await from(edge("203.0.113.7", "1.2.3.4, "))).status).toBe(429); // a spoofed prefix does not buy a new bucket
+  });
+});
+
+describe("the address-header log line (SEC-02)", () => {
+  const PROXIED = { trustProxy: 1, clientIpHeader: "cf-connecting-ip" };
+  const openSocket = (port: number, headers: Record<string, string> = {}) =>
+    new Promise<void>((resolve, reject) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers });
+      ws.once("open", () => {
+        ws.close();
+        resolve();
+      });
+      ws.once("error", reject);
+    });
+
+  it("is written once for HTTP and once for WebSocket, and only for requests through the public edge", async () => {
+    const lines: string[] = [];
+    const srv = await boot({ deps: { ...PROXIED, logger: (l) => lines.push(l) } });
+    const logged = () => lines.filter((l) => l.includes("client address headers"));
+    await fetch(`${srv.base}/`, { method: "HEAD" }); // Render's port check at startup: no proxy headers
+    await fetch(`${srv.base}/api/health`);
+    await openSocket(srv.port);
+    expect(logged()).toEqual([]);
+
+    await fetch(`${srv.base}/api/health`, { headers: edge("203.0.113.7") }); // the uptime monitor is enough
+    await fetch(`${srv.base}/api/health`, { headers: edge("203.0.113.8") });
+    await openSocket(srv.port, edge("203.0.113.7"));
+    await openSocket(srv.port, edge("203.0.113.8"));
+    expect(logged()).toEqual([
+      "[vegas] client address headers (HTTP): cf-connecting-ip, true-client-ip, x-forwarded-for (3 entries); per-IP limits use cf-connecting-ip",
+      "[vegas] client address headers (WebSocket): cf-connecting-ip, true-client-ip, x-forwarded-for (3 entries); per-IP limits use cf-connecting-ip",
+    ]);
+    expect(logged().join()).not.toMatch(/\d+\.\d+\.\d+\.\d+/); // names only, never an address
   });
 });
 
@@ -124,6 +166,39 @@ describe("a starting server (restore still loading)", () => {
     expect((await pending).status).toBe(201);
     await createFrom(srv.base);
     expect(demands).toBe(1); // asked once
+  });
+
+  it("an internal request (Render's port check) never triggers the handover; a player's does, over HTTP or WebSocket", async () => {
+    for (const via of ["http", "ws"] as const) {
+      let finish!: (t: readonly LoadedTable[]) => void;
+      const restore = new Promise<readonly LoadedTable[]>((r) => (finish = r));
+      let demands = 0;
+      const srv = await boot({ restore, deps: { trustProxy: 1, clientIpHeader: "cf-connecting-ip", onDemand: () => demands++ } });
+      // Answered at once, while the tables are still loading: a port check that hangs could fail the deploy.
+      expect((await fetch(`${srv.base}/`, { method: "HEAD", signal: AbortSignal.timeout(2000) })).status).toBe(404);
+      const internal = fetch(`${srv.base}/api/invites/${"x".repeat(22)}`);
+      await upgrade(srv.port);
+      await new Promise((r) => setTimeout(r, 30));
+      expect(demands).toBe(0);
+
+      let player: Promise<unknown>;
+      if (via === "http") player = fetch(`${srv.base}/api/invites/${"x".repeat(22)}`, { headers: edge("203.0.113.7") });
+      else {
+        const ws = new WebSocket(`ws://127.0.0.1:${srv.port}/ws`, { headers: edge("203.0.113.7") });
+        player = new Promise((resolve, reject) => {
+          ws.once("open", () => {
+            ws.close();
+            resolve(undefined);
+          });
+          ws.once("error", reject);
+        });
+      }
+      await new Promise((r) => setTimeout(r, 60));
+      expect(demands).toBe(1);
+      finish([]);
+      await Promise.all([internal, player]);
+      expect(demands).toBe(1);
+    }
   });
 
   it("a socket's HELLO waits for the tables too, instead of calling the seat link invalid", async () => {

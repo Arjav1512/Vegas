@@ -26,8 +26,9 @@ plan, the owner's routine after launch, and every free-tier limit (§5). How it 
   its own. Any new or changed setting there (an environment variable, the health check path, the plan) needs either a
   manual Blueprint sync in the Render dashboard, after checking the diff Render shows, or the same change made by hand
   in the service's settings. Say which in the PR that changes `render.yaml`.
-  - `CLIENT_IP_HEADER=cf-connecting-ip` (PR #24): the owner adds it in the dashboard (2026-12-10). Check afterwards
-    that the log line `[vegas] client address headers: …` names `cf-connecting-ip`.
+  - `CLIENT_IP_HEADER=cf-connecting-ip` (PR #24): set by the owner in the dashboard. After a deploy, Render's log
+    should have two lines, the second once someone opens a table:
+    `[vegas] client address headers (HTTP): …; per-IP limits use cf-connecting-ip`, and the same with `(WebSocket)`.
 - The Blueprint can only declare the free web service: `tests/render-billing.test.ts` fails CI on any other plan,
   on a service without a plan (Render's default is paid), and on databases, disks, workers, private services, cron
   jobs, key-value stores, scaling or preview environments.
