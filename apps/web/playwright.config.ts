@@ -39,7 +39,9 @@ export default defineConfig({
   webServer: [
     {
       command: `pnpm --filter @vegas/server start`,
-      env: { PORT: String(SERVER_PORT), WEB_PORT: String(WEB_PORT), VEGAS_E2E_RATE_LIMIT: "500", VEGAS_E2E_BETWEEN_HANDS_SEC: "9", SUPABASE_URL: "", DATABASE_URL: "" },
+      // The whole suite shares this server and leaves its tables open, so production's cap (20) would refuse the last
+      // specs. The cap itself is tested in apps/server/test (accounts.test.ts, config.test.ts).
+      env: { PORT: String(SERVER_PORT), WEB_PORT: String(WEB_PORT), MAX_OPEN_TABLES: "500", VEGAS_E2E_RATE_LIMIT: "500", VEGAS_E2E_BETWEEN_HANDS_SEC: "9", SUPABASE_URL: "", DATABASE_URL: "" },
       url: `http://127.0.0.1:${SERVER_PORT}/api/health`,
       reuseExistingServer: false,
       cwd: "../..",
