@@ -285,6 +285,8 @@ export class Table {
   private readonly sentViews = new WeakMap<Connection, { seq: number; view: TableView }>();
   /** The hand in play's commitments (verifiable shuffle on). */
   private fairness: FairnessCommitView | null = null;
+  /** A hand of this session was dealt without the verifiable shuffle (FAIRNESS was off then), so it can't be checked. */
+  private uncheckableHand = false;
   /**
    * Shuffle phase 2 (verifiable-shuffle.md §7): the next hand's server seed, committed to before any player seed, and
    * the players' commits and reveals for it. Reveals stay here (and then in a restricted event) until the session ends.
@@ -1446,7 +1448,10 @@ export class Table {
       // The next hand's round opens at once, so players commit during this hand (no wait at the next deal).
       this.nextFair = null;
       this.ensureNextFair();
-    } else this.fairness = null;
+    } else {
+      this.fairness = null;
+      this.uncheckableHand = true;
+    }
     this.commit(r.state, r.events);
   }
 
@@ -2029,6 +2034,7 @@ export class Table {
   restore(state: TableSnapshotState, voided: readonly number[]): void {
     Object.assign(this.settings, state.settings);
     this.handNumber = Math.max(state.handNumber, ...voided);
+    for (let n = 1; n <= this.handNumber && !this.uncheckableHand; n++) this.uncheckableHand = !this.deps.log.read(`${this.id}:hand:${n}`).some((e) => e.type === "FAIRNESS_COMMITTED");
     this.button = state.button;
     this.started = state.started;
     this.ended = state.ended;
@@ -2134,7 +2140,9 @@ export class Table {
     return {
       ...(this.fairness && hand ? { fairness: this.fairness } : {}),
       ...(this.nextFair && this.nextFair.hand === this.handNumber + 1 && !this.ended ? { fairnessNext: this.nextFairView() } : {}),
-      ...(this.deps.fairness ? { shuffleVerifiable: true as const } : {}),
+      // A claim about the whole session ("each of these decks was locked"), so every hand must have used it: not just
+      // the setting now, which may have been turned on or off since (owner, 2026-12-16: keep the claims honest).
+      ...(!this.uncheckableHand && (this.deps.fairness || (this.ended && this.handNumber > 0)) ? { shuffleVerifiable: true as const } : {}),
       protocolVersion: PROTOCOL_VERSION,
       tableId: this.id,
       name: this.name,
