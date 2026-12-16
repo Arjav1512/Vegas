@@ -9,12 +9,15 @@ const BASE = `http://localhost:${ACCOUNTS_WEB_PORT}`;
 test.afterEach(closePlayers);
 
 test("a hand dealt from a committed seed verifies after the session, for the host and a guest", async ({ browser }) => {
+  // A host account of this run's own: maya@example.com already has the 2 open tables an account may have (P5), from
+  // accounts.spec.ts.
+  const email = `shuffle-${Date.now().toString(36)}${test.info().workerIndex}${test.info().repeatEachIndex}@walk.example.com`;
   const maya = await newPlayer(browser, "Maya", undefined, { baseURL: BASE });
   await maya.page.goto("/new");
   await maya.page.getByRole("button", { name: "Sign in to host" }).click();
   const signin = maya.page.getByRole("dialog", { name: "Sign in" });
-  await signin.getByLabel("Email").fill("maya@example.com");
-  await signin.getByLabel("Password").fill("maya-test-password");
+  await signin.getByLabel("Email").fill(email);
+  await signin.getByLabel("Password").fill("walk-test-password");
   await signin.getByRole("button", { name: "Sign in" }).click();
   await expect(signin).toBeHidden();
   const invite = await createTable(maya);
