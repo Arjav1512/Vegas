@@ -6,7 +6,7 @@
 
 ## Behaviour and states
 
-- Items: Game settings, Players (request tag), [phone: Ledger, Hand log], Add chips, Sit out next hand (switch), Stand up, Copy invite link, Verify shuffle (disabled, sub 'Coming later': not built yet; owner, 2026-12-09), Pause game, End session (danger).
+- Items: Game settings, Players (request tag), [phone: Ledger, Hand log], Add chips, Sit out next hand (switch), Stand up, Copy invite link, Verify shuffle (disabled; sub 'When the session ends' where the server deals with the verifiable shuffle, `FAIRNESS=on`, at any moment of the session; otherwise 'Coming later'), Pause game, End session (danger).
 
 ## New functionality
 

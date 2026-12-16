@@ -975,7 +975,7 @@ export const SCREENS: Record<string, ScreenFixture> = {
   A5Saved: { view: s6(false), preAction: "checkFold", toasts: [{ id: 1, kind: "success", text: "Saved to your account" }] },
   P1Menu: { view: { ...s6(false), requests: [{ alias: "sp_k", nickname: "Kabir", seat: 4, stack: 200, away: false }] }, preAction: "checkFold", menu: true },
   // Verifiable shuffle on (review frames): the menu says when verification opens; the live hand log shows the commitment.
-  VSMenu: { view: { ...s6(false), fairness: VS_FAIR }, preAction: "checkFold", menu: true },
+  VSMenu: { view: { ...s6(false), fairness: VS_FAIR, shuffleVerifiable: true }, preAction: "checkFold", menu: true },
   VSHandLog: { view: { ...s6(false), handNumber: 48, fairness: { ...VS_FAIR, hand: 48 }, config: { ...s6(false).config, liveLog: true } }, preAction: "checkFold", handLog: { lines: logLines(), ledger: logLedger() } },
   H10HighHand: { view: highHand() },
   H5RabbitHunt: { view: uncontested({ board: ["Kh", "9s", "4d"], pot: 36, stack: 448, rabbit: ["7c", "Qd"] }) },

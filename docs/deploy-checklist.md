@@ -14,6 +14,14 @@ plan, the owner's routine after launch, and every free-tier limit (§5). How it 
 - Eight migrations, the last two from PR #22 (`20261211120000_vegas_bigint_chips`, `20261211130000_vegas_hosts`);
   check them with §2.1 after they apply. Accounts are on (`/api/health` says `"accounts":true`).
 - Render deploys only after CI passes on `main`, and only when server files change (`render.yaml`).
+- **Don't merge server changes while a game is likely on, e.g. evenings (owner, 2026-12-16).** Such a merge restarts
+  the server about 10 minutes later, once CI has passed on `main`. The restart cancels the hand in play (stacks go
+  back to where they were before it), the table comes back paused until the host resumes, and, with `FAIRNESS=on`,
+  the next hand's check reads "Verified · this hand's shuffle was restarted".
+  - Restarts the server: a merge that changes `apps/server/`, `packages/` (not their tests or Markdown) or the root
+    package files; `render.yaml`; a manual deploy; any change to an environment variable in the Render dashboard.
+  - Doesn't: merges that change only docs, tests or the web app.
+  - A migration is applied on the merge itself, so it follows the same rule.
 - **Blueprint Auto Sync is off (the owner's choice, 2026-12-10):** a change to `render.yaml` does not reach Render on
   its own. Any new or changed setting there (an environment variable, the health check path, the plan) needs either a
   manual Blueprint sync in the Render dashboard, after checking the diff Render shows, or the same change made by hand
@@ -192,6 +200,15 @@ sees it, about 5 KiB for 9 players before compression (the largest 15 KiB), sent
 2. **Supabase:** Authentication → Sign In / Providers → Email → **Minimum password length** = 10 (the same as Change
    password asks; `docs/accounts.md` §3).
 3. If not done yet: the smoke test in `docs/deployment.md` §5 E (two devices, a redeploy mid-hand).
+
+4. **Turning on the verifiable shuffle** (owner's D3), after PR #45 is deployed:
+   1. Pick a time with no table open: saving the setting restarts the server, and a session that began before it would
+      be told all its decks were locked, when only the later ones were.
+   2. Render → `vegas-server` → **Environment** → add `FAIRNESS` = `on` → save. Wait until the deploy is **Live**.
+   3. Open a table and the menu: "Verify shuffle · When the session ends" (off, it says "Coming later").
+   4. Merge the landing page's new words (they're fixed text and don't follow the setting).
+   - To turn it off: set `FAIRNESS` to `off`. Bandwidth: about 0.62 MiB per player-hour instead of 0.51 (seeds don't
+     compress), about 8,200 player-hours in 5 GB.
 
 ### Every month (about 5 minutes)
 
