@@ -607,6 +607,8 @@ export function createApp(deps: AppDeps): App {
         send({ type: "ACK", intentId: msg.intentId });
         return;
       }
+      if (msg.type === "SEED_COMMIT") return session.table.seedCommit(session.alias, msg.hand, msg.commit);
+      if (msg.type === "SEED_REVEAL") return session.table.seedReveal(session.alias, msg.hand, msg.seed);
       if (msg.type === "RESYNC") {
         session.table.resync(session.alias, conn);
         return;

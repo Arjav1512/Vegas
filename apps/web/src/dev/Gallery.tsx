@@ -2051,7 +2051,7 @@ function VerifyDemo({ phone }: { readonly phone?: boolean }) {
   const deck = ["Ah", "Kc", "7d", "2s", "Qh", "9c", "Td", "3h", "Js", "5c", "8d", "4h", "6s", "Ac", "Kd", "7s", "2h", "Qc", "9d", "Th", "Jc", "5d", "8s", "4c", "6h", "As", "Kh", "7c", "2d", "Qs", "9h", "Tc", "Jd", "5s", "8h", "4d", "6c", "Ad", "Ks", "7h", "2c", "Qd", "9s", "Ts", "Jh", "5h", "8c", "4s", "6d", "3c", "3d", "3s"];
   return (
     <div style={{ maxWidth: phone ? 358 : 700, display: "grid", gap: 8 }}>
-      <VerifyStatus ok title="Shuffle verified" body="Hand #47: the deck matches the commitment published before the deal." />
+      <VerifyStatus tone="ok" icon="shield" title="Shuffle verified" body="Hand #47: the deck matches the commitment published before the deal." />
       <HexLine label="Commitment" value="9f2c4e1a7b3d5f60c8e2a4b6d8f0123456789abcdef0123456789abcdef01" />
       <HexLine label="Server seed" value="3b7d9f1e5a2c4e6f8a0b2d4f6e8a0c2e4f6a8b0d2c4e6f8a0b2d4f6e8a0c2e" />
       <FoldedNote>The deck order includes folded and mucked cards, so it is revealed only after the session and only to its players.</FoldedNote>

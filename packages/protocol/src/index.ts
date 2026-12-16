@@ -264,6 +264,10 @@ export type ClientMessage =
   /** Verifiable shuffle: after the session, a player dealt in asks for the reveal (docs/verifiable-shuffle.md). */
   | { readonly type: "FAIRNESS_REVEAL"; readonly intentId: string }
   | { readonly type: "PING"; readonly t: number }
+  /** Shuffle phase 2: a seated player's browser commits to its seed for the next hand (SHA-256, hex). Quiet. */
+  | { readonly type: "SEED_COMMIT"; readonly hand: number; readonly commit: string }
+  /** Shuffle phase 2: once commits are closed, the seed itself (32 bytes, hex). Quiet; never relayed before the end. */
+  | { readonly type: "SEED_REVEAL"; readonly hand: number; readonly seed: string }
   /** The client's view is out of step with a SNAPSHOT_DIFF: send the whole table again. */
   | { readonly type: "RESYNC" }
   | { readonly type: "REACT"; readonly emoji: Reaction }
@@ -562,13 +566,36 @@ export interface FairnessCommitView {
   readonly serverCommit: string;
   /** SHA-256 commitment to the deck order (hex). */
   readonly deckCommit: string;
+  /** Phase 2: the players' seed commitments for this hand, by seat (each device keeps them to check the reveal). */
+  readonly clientCommits?: readonly { readonly seat: number; readonly commit: string }[];
+}
+
+/**
+ * Phase 2 (verifiable-shuffle.md §7): the next hand's server commitment, shown before any player seed for it. While
+ * `reveal` is false a seated player's browser commits to a seed; once true, commits are closed (listed by seat) and it
+ * sends the seed.
+ */
+export interface FairnessNextView {
+  readonly hand: number;
+  readonly serverCommit: string;
+  readonly reveal: boolean;
+  readonly commits: readonly { readonly seat: number; readonly commit: string }[];
 }
 
 /** The session's reveal (after it ends, to the players dealt into it): everything needed to recompute every deck. */
 export interface FairnessReveal {
   readonly fairnessVersion: number;
   readonly tableId: string;
-  readonly hands: readonly { readonly hand: number; readonly serverSeed: string; readonly serverCommit: string; readonly deckCommit: string; readonly clientSeeds: readonly { readonly seat: number; readonly alias: string; readonly seed: string }[] }[];
+  readonly hands: readonly {
+    readonly hand: number;
+    readonly serverSeed: string;
+    readonly serverCommit: string;
+    readonly deckCommit: string;
+    readonly clientSeeds: readonly { readonly seat: number; readonly alias: string; readonly seed: string }[];
+    /** Phase 2: every seat's commitment, and the seats that committed but whose seed is missing (not mixed in). */
+    readonly clientCommits?: readonly { readonly seat: number; readonly alias: string; readonly commit: string }[];
+    readonly missing?: readonly number[];
+  }[];
 }
 
 export interface TableView {
@@ -576,6 +603,7 @@ export interface TableView {
   readonly tableId: string;
   /** Verifiable shuffle on: this hand's commitments. Absent when it's off. */
   readonly fairness?: FairnessCommitView;
+  readonly fairnessNext?: FairnessNextView;
   /** Verifiable shuffle on at this table: after the session, its players can verify every hand they were dealt into. */
   readonly shuffleVerifiable?: true;
   readonly name: string;
@@ -935,6 +963,15 @@ export function parseClientMessage(raw: string): Parsed<ClientMessage> {
       if (e) return fail(e);
       if (!intentOk || !str(data.accessToken, LIMITS.accessToken.min, LIMITS.accessToken.max)) return fail("LINK_ACCOUNT needs intentId and accessToken");
       return { ok: true, value: { type: "LINK_ACCOUNT", intentId: data.intentId as string, accessToken: data.accessToken } };
+    }
+    case "SEED_COMMIT":
+    case "SEED_REVEAL": {
+      const field = data.type === "SEED_COMMIT" ? "commit" : "seed";
+      const e = check(["hand", field]);
+      if (e) return fail(e);
+      const hex = data[field];
+      if (!Number.isInteger(data.hand) || (data.hand as number) < 1 || typeof hex !== "string" || !/^[0-9a-f]{64}$/.test(hex)) return fail(`${data.type} needs a hand number and 64 lowercase hex characters`);
+      return { ok: true, value: data.type === "SEED_COMMIT" ? { type: "SEED_COMMIT", hand: data.hand as number, commit: hex } : { type: "SEED_REVEAL", hand: data.hand as number, seed: hex } };
     }
     case "RESYNC": {
       const e = check([]);

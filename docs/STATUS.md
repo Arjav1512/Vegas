@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-15: the owner's order of work: shuffle screens (#41), snapshot deltas (#42), our own compression (#43), players' browser seeds (#45), README images (#44); review pack sent.
+**Last updated:** 2026-12-16: players' browser seeds and the shuffle warnings merged (#45, B1 approved); the owner can turn on `FAIRNESS`; the landing page's words for it wait for the owner.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -13,6 +13,13 @@ The owner's working agreement (2026-12-08):
 - **Visual approvals** come as one review pack: a contact sheet or HTML page with numbered decisions.
 - **Claude may merge its own PR** (merge commit, never squash) when CI is green, there's no migration, and there's no
   unapproved visual change.
+- **Merge commits hold conflict resolution only (owner, 2026-12-16).** When `main` is merged into a branch, never put
+  another change inside the merge commit; any other change goes in its own, clearly named commit.
+- **After any merge to `main`, check CI on every open PR** and tell the owner about any red one in the next message
+  (owner, 2026-12-16).
+- **Don't merge to `main` while a game is likely on, e.g. evenings (owner, 2026-12-16):** Render deploys server changes
+  on merge, which restarts the server, cancels the hand in play and, with `FAIRNESS=on`, marks the next hand's check
+  "restarted". Docs-only and web-only merges don't restart it. Details: `docs/deploy-checklist.md` §1.
 - **Flaky tests** are fixed at the cause, never with retries.
 - **PRs:** few, with short descriptions.
 - **CI runs** on pull requests and on pushes to `main` only (owner, 2026-12-09).
@@ -152,10 +159,15 @@ The owner's working agreement (2026-12-08):
   2. **Snapshot deltas, D6 (#42, merged):** production bandwidth 6.95 → 1.16 MiB per player-hour.
   3. **Our own compression, D7 (#43, merged):** big messages without cards are deflated one by one (`security.md` §3.4);
      0.51 MiB per player-hour, about 10,000 player-hours in the free 5 GB; CPU at 25 tables 0.062 of 0.1.
-  4. **Players' browser seeds, shuffle phase 2 (#45):** design in `docs/verifiable-shuffle.md` §7 (disconnects and
-     missing seeds), built behind `FAIRNESS`. Waits for the owner on two frames (seed missing, the 3-hand notice).
-  - Still open: #32 (P5, not to merge; the D5 cap of 20 goes in its setup steps), #35 (draft). README screenshots
-    and social preview (V1–V3 approved) are in #44.
+  4. **Players' browser seeds, shuffle phase 2 (#45, merged 2026-12-16):** design in `docs/verifiable-shuffle.md` §7 (disconnects and
+     missing seeds), built behind `FAIRNESS`. The owner's answers (2026-12-16) are built: a hand with a missing seed
+     or a restarted shuffle gets its own verdict, stronger when the player's own seed wasn't used; two tabs share one
+     seed; no 3-hand notice. Frames approved (B1.1–B1.6).
+  - README screenshots and the social preview image (#44, merged 2026-12-16; V1–V3). The owner uploads
+    `docs/images/social-preview.png` in GitHub → Settings → General → Social preview.
+  - Still open: #32 (P5, not to merge), #35 (draft).
+  - **D5 (20 open tables)** lives in #32, in its own commit "Cap open tables at 20 by default": the default of
+    `MAX_OPEN_TABLES`. There is no cap in production until #32 is merged.
   - D3: the owner turns `FAIRNESS=on` in Render after this work; D8 later; D9 the owner turns on push protection.
 - **Merged branches deleted (2026-12-14):** only `main` and open PR branches remain; the tag `archive/old-plan-v0.1`
   stays.
@@ -177,9 +189,10 @@ The owner's working agreement (2026-12-08):
    - Supabase minimum password length 10;
    - the two-device smoke test, if not done yet;
    - the monthly Render check.
-2. The owner's review pack (2026-12-15): check #45 (players' seeds), then `FAIRNESS=on` in Render (D3).
+2. The owner turns on `FAIRNESS=on` in Render (D3) when no table is open: steps in `docs/deploy-checklist.md` §4. Then
+   the landing page ("Secure shuffle … Hand checks are coming.") and the README get their new words, once the owner
+   approves them.
 3. Then, by `docs/mvp-plan.md`, the next phase the owner picks.
 
 ## Later (planned, not started)
-- **Shuffle verification, leftovers:** the "seed missing" state in E8 and the 3-hand notice (`security.md` §5.4),
-  once their frames are approved.
+- **Lazy-load GSAP** (owner's D8, 2026-12-15: later).

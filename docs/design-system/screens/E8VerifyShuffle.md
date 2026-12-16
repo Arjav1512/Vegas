@@ -72,6 +72,19 @@ _Verify shuffle, hand #47, after the session · phone_
   shows every card dealt in the hand, including folded ones."
 - Outcomes: "Shuffle verified" (player seeds mixed in), "Shuffle verified · server seed only" (phase 1), "This hand
   didn't verify" (red). Player seeds row: "None this hand: dealt from the server seed alone" until phase 2.
+- Warnings (owner, 2026-12-16, B1; tones in `components/verify.md`). A hand with a missing seed or a restarted shuffle
+  never reads "Shuffle verified":
+  - amber: "Verified · 2 of 9 player seeds missing"; "Verified · this hand's shuffle was restarted"; "Verified ·
+    shuffle restarted, 2 of 9 player seeds missing". A restart says plainly what it is, since every server update
+    during a game causes one: "The server restarted before this hand was dealt (for example, for an update), so its
+    shuffle was started again. The deck was still locked before the deal."
+  - red, on the browser whose seed it was: "Your seed was sent but not used" (its player seeds row ends "· yours not
+    used"); "Shuffle restarted after your seed was sent".
+  - If it happened in more than one hand, the text says in how many ("in 6 of your 31 hands").
+  - Screens: VSMissing, VSMissingOften, VSRestarted, VSRestartedMissing, VSMineUnused, VSMineUnusedOften,
+    VSMineRestarted.
+- Verify a hand opens the session's gravest hand: one that didn't verify, then this player's own seed unused, then
+  any other warning, then the last hand.
 - How it works opens `docs/verifiable-shuffle.md`; Proof file downloads the reveal and what this device saw.
 - Opened from E7's Verify a hand, enabled when the table used the verifiable shuffle; the menu's "Verify shuffle"
   reads "When the session ends" during play; the live hand log shows "Deck locked before the deal · <commitment>".

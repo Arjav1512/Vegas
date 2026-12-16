@@ -214,10 +214,16 @@ Notation: hand `h` in session `S`; dealt-in seats `i ∈ D_h`; `alias_i` is the 
 - A seat that has not committed by step 3 is dealt in but contributes no seed for that hand.
 - A seat that committed but does not reveal by the deadline (default 2 s `[A]`) is excluded from `K_h`. The hand is dealt and the hand record marks the seat "seed missing".
 - If no client seed is revealed, the hand is dealt from `serverSeed_h` alone and marked **server-only**. The verify page shows this.
-- A seat with "seed missing" on 3 consecutive hands gets a table notice `[A]`.
+- No notice at the table for repeated missing seeds (owner, 2026-12-16): the verify dialog tells each player (§5.6).
 
 ### 5.5 What withholding can do
-Because reveals are not relayed before the deadline, an honest server prevents any player from seeing other seeds before revealing. If the operator colludes with a player, that player can see the other seeds and decide whether to withhold their own. This gives a choice between at most two decks per hand. It is visible on the verify page as "seed missing". This residual risk is accepted and documented. `[C]`
+Because reveals are not relayed before the deadline, an honest server prevents any player from seeing other seeds before revealing: a player who withholds swaps one unknown deck for another.
+
+The **server** sees every seed just before it deals. A dishonest one, alone or with a player, could:
+- **leave seeds out:** each committed seat doubles its choice of decks (2 with one seat, 512 with nine);
+- **start the round again** with a new server seed after seeing the seeds, as often as it likes.
+
+Neither can be prevented while the server deals; both are **made visible** (owner, 2026-12-16). Each device keeps every opening of a round, the commitments shown when commits closed, and whether its own seed was sent, and a hand with a missing seed or a restarted round never reads "Shuffle verified" (`docs/verifiable-shuffle.md` §7.3). What remains: a colluding player who leaves the table in the last 2 seconds takes their seed out without it counting as missing (a choice of two decks), and a server could show different commitments to different players, which only comparing proof files reveals. `[C]`
 
 ### 5.6 Verification algorithm `[C]`
 Each client stores locally, for every hand it played: `C_h`, the commit set, its own `clientSeed`, its own hole cards and the public cards. After the session ends, the verify page:
@@ -226,7 +232,7 @@ Each client stores locally, for every hand it played: `C_h`, the commit set, its
 3. Checks every revealed `clientSeed` against its commit, and that its own seed is included.
 4. Recomputes `K_h`, the shuffle and the deal order (`game-rules.md` §4.3) **in the browser**, using the published verifier code.
 5. Checks that the recomputed deck matches its own hole cards, every board card, every shown card, rabbit-hunt cards and `deckCommitment`.
-6. Reports per hand: verified, mismatch (with detail), server-only or seed missing.
+6. Reports per hand: verified, verified with a warning (seeds missing, the round restarted, or the strongest one: its own seed sent but not used), server-only, or mismatch (with detail).
 
 The verifier is the same engine and fairness code that the server runs (see ADR 0001). A plain-text description of the algorithm is published so anyone can write an independent verifier.
 

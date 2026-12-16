@@ -190,6 +190,21 @@ export const MATCHED: ReadonlyArray<readonly [screen: string, frame: "desktop" |
   ["VSServerOnly", "phone"],
   ["VSMismatch", "desktop"],
   ["VSMismatch", "phone"],
+  // Missing seeds and restarts (B1 approved 2026-12-16).
+  ["VSMissing", "desktop"],
+  ["VSMissing", "phone"],
+  ["VSMissingOften", "desktop"],
+  ["VSMissingOften", "phone"],
+  ["VSRestarted", "desktop"],
+  ["VSRestarted", "phone"],
+  ["VSRestartedMissing", "desktop"],
+  ["VSRestartedMissing", "phone"],
+  ["VSMineUnused", "desktop"],
+  ["VSMineUnused", "phone"],
+  ["VSMineUnusedOften", "desktop"],
+  ["VSMineUnusedOften", "phone"],
+  ["VSMineRestarted", "desktop"],
+  ["VSMineRestarted", "phone"],
 ];
 
 const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } } as const;
