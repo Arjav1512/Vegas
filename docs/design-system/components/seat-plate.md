@@ -7,7 +7,7 @@ Compact seat for 9-handed portrait.
 - Plate 80x72 centred on `layout.phone.plateCenters`, radius 14, bg `seatPlateBg`, border 1px `seatPlateBorder`, `shadow.plate`
 - Avatar 26, name 13/15 500, stack mono 14/17 600
 - Card backs 9x13 at avatar right
-- Timer / amount pill: centred, bottom −11
+- Timer / amount pill: centred, bottom −11 (corner seats: top −10, because their bet hangs from the bottom edge)
 
 ## Sizes
 

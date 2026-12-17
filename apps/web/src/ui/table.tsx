@@ -3,7 +3,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { cx } from "./controls";
 import { AmountPill, type PillVariant } from "./controls";
-import { CardBacks, DealerButton, PlayingCard } from "./cards";
+import { BetChip, CardBacks, DealerButton, PlayingCard } from "./cards";
 import { Icon } from "./Icon";
 import { Emoji, type EmojiName } from "./content";
 import "./table.css";
@@ -254,17 +254,21 @@ export function ReactionBubble({ reaction, phone }: { readonly reaction: SeatRea
 
 export interface SeatPlateProps extends Omit<SeatProps, "state"> {
   readonly state: SeatState;
+  /** Corner seats: the timer and the label sit on the plate's top edge, because the seat's bet hangs from its bottom. */
+  readonly pillOnTop?: boolean | undefined;
+  /** A corner seat showing its cards: its bet, drawn beside its stack (there is no felt of its own for it). */
+  readonly bet?: number | undefined;
 }
 
 export function SeatPlate(props: SeatPlateProps) {
-  const { state, name = "", stack, stackNode, seatNumber, backs, secondsLeft = 0, paused, dealer, cards, result, used, pill, reaction, selected, onClick, className, style } = props;
+  const { state, name = "", stack, stackNode, seatNumber, backs, secondsLeft = 0, paused, dealer, cards, result, used, pill, reaction, selected, onClick, className, style, pillOnTop, bet } = props;
   const label = seatLabel(props);
   // S3: the requested plate is dashed in the accent; its avatar stays plain.
   // SPEC-GAP: no "disconnected" plate state; a dropped player who isn't acting shows the away avatar unchanged (QA-03).
   const offline = props.offline && (state === "in" || state === "wait");
   const avatarVariant: AvatarVariant = offline ? "away" : state === "acting" || state === "in" ? "in" : state === "away" ? "away" : "plain";
   const shown = state === "showdown" && cards !== undefined;
-  const cls = cx("c-plate", `c-plate--${state}`, result && `is-${result}`, selected && "is-selected", className);
+  const cls = cx("c-plate", `c-plate--${state}`, result && `is-${result}`, selected && "is-selected", pillOnTop && "has-pill-on-top", className);
   const inner = (
     <>
       {state === "showdown" && cards && (
@@ -297,7 +301,11 @@ export function SeatPlate(props: SeatPlateProps) {
               </span>
               <span className="c-plate__chips">
                 <span className="c-plate__stack num">{stackNode ?? stack}</span>
-                {pill && (
+                {bet !== undefined ? (
+                  <span data-bet-seat={seatNumber}>
+                    <BetChip amount={bet} phone />
+                  </span>
+                ) : pill && (
                   <span className="c-plate__under">
                     <AmountPill variant={pill.variant} phone>
                       {pill.text}

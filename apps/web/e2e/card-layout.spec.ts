@@ -153,6 +153,79 @@ for (const size of SCREENS) {
   });
 }
 
+/**
+ * Whose bet is it? (owner, 2026-12-17) Every bet lies clearly nearest its own seat: any other seat is at least half as
+ * far away again, plus 2 px of the table at full size. A seat is everything drawn for it: the phone plate; the avatar or cards, name, stack and
+ * pill on desktop. The bets also touch no name, stack, pill, timer, other bet, pot, board card or other seat.
+ */
+async function strayBets(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    await document.fonts.ready;
+    type R = { l: number; t: number; r: number; b: number };
+    const rect = (el: Element): R => {
+      const r = el.getBoundingClientRect();
+      return { l: r.left, t: r.top, r: r.right, b: r.bottom };
+    };
+    const textRect = (el: Element): R => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const [t, r] = [range.getBoundingClientRect(), el.getBoundingClientRect()];
+      return { l: Math.max(t.left, r.left), t: Math.max(t.top, r.top), r: Math.min(t.right, r.right), b: Math.min(t.bottom, r.bottom) };
+    };
+    const apart = (a: R, b: R) => Math.hypot(Math.max(0, a.l - b.r, b.l - a.r), Math.max(0, a.t - b.b, b.t - a.b));
+    const overlap = (a: R, b: R) => Math.min(a.r, b.r) - Math.max(a.l, b.l) > 0.75 && Math.min(a.b, b.b) - Math.max(a.t, b.t) > 0.75;
+    const seats = new Map<string, R[]>();
+    for (const el of Array.from(document.querySelectorAll('[data-testid^="seat-"]'))) {
+      const plate = el.querySelector(".c-plate");
+      const parts = plate ? [rect(plate)] : [...Array.from(el.querySelectorAll(".c-avatar, .c-back, .c-card, .c-seat__under > *")).map(rect), ...Array.from(el.querySelectorAll(".c-seat__name, .c-seat__stack")).map(textRect)];
+      seats.set(el.getAttribute("data-testid")!.slice(5), parts);
+    }
+    const stage = document.querySelector<HTMLElement>(".t-stage")!;
+    const scale = stage.getBoundingClientRect().width / stage.offsetWidth;
+    const bets = Array.from(document.querySelectorAll("[data-bet-seat]")).map((el) => ({ seat: el.getAttribute("data-bet-seat")!, r: rect(el.querySelector(".c-bet") ?? el) }));
+    const out: string[] = [];
+    if (bets.length !== seats.size) out.push(`${bets.length} bets for ${seats.size} seats`);
+    const others: [string, R][] = [
+      ...Array.from(document.querySelectorAll(".c-seat__name, .c-seat__stack, .c-plate__name, .c-plate__stack, .c-pot__label, .c-pot__amount, .c-board__overline, .c-board__tag")).map((el): [string, R] => [el.textContent ?? "", textRect(el)]),
+      ...Array.from(document.querySelectorAll(".c-timer-pill, .c-pill, .c-dealer, [data-testid^=seat-] .c-card, [data-testid=board] .c-card, [data-testid=board] .c-slot, .c-back")).map((el): [string, R] => [el.className, rect(el)]),
+    ];
+    for (const bet of bets) {
+      const near = [...seats].map(([seat, parts]) => ({ seat, d: Math.min(...parts.map((p) => apart(bet.r, p))) }));
+      const own = near.find((x) => x.seat === bet.seat)!.d;
+      // A bet drawn inside its own plate can't be anyone else's.
+      const inside = seats.get(bet.seat)!.some((p) => bet.r.l >= p.l && bet.r.r <= p.r && bet.r.t >= p.t && bet.r.b <= p.b);
+      for (const x of near) if (!inside && x.seat !== bet.seat && x.d < own * 1.5 + 2 * scale) out.push(`seat ${bet.seat}'s bet: ${own.toFixed(1)} from its own seat, ${x.d.toFixed(1)} from seat ${x.seat}`);
+      for (const [what, r] of others) if (overlap(bet.r, r)) out.push(`seat ${bet.seat}'s bet lies on "${what}"`);
+      for (const b of bets) if (b.seat > bet.seat && overlap(bet.r, b.r)) out.push(`the bets of seats ${bet.seat} and ${b.seat} overlap`);
+    }
+    return out;
+  });
+}
+
+for (const size of SCREENS) {
+  test(`${size.name}: every bet is clearly nearest its own seat`, async ({ page }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    const failures: string[] = [];
+    for (let seats = 2; seats <= 9; seats++) {
+      for (const bet of [2, 125, 12500]) {
+        const cases = [
+          // The flop with everyone's bet out, each seat to act in turn (its timer stands by its plate).
+          ...Array.from({ length: seats - 1 }, (_, i) => ({ state: "bets", acting: i + 2, variant: i % 2 ? "DBO" : "NLHE" })),
+          // All in with the cards face up and the bets not yet gathered.
+          ...["NLHE", "PLO4", "DBO"].map((variant) => ({ state: "runout", variant })),
+        ];
+        for (const c of cases) {
+          const q = query({ ...c, seats, bet, dealer: (seats % 8) + 2 > seats ? 2 : (seats % 8) + 2 });
+          await page.goto(`/dev/screen/Layout?fit&${q}`);
+          await expect(page.getByTestId("table")).toBeVisible();
+          failures.push(...(await strayBets(page)).map((p) => `${q}: ${p}`));
+        }
+      }
+    }
+    expect(failures).toEqual([]);
+  });
+}
+
 // The pilot's bug: the chips pushed to the winner flew over the shown cards and then stayed on them until the next hand.
 for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 664 }]) {
   test(`${size.width}x${size.height}: in a live hand, chips fly under the cards and none stays behind`, async ({ browser }) => {

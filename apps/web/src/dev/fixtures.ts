@@ -1013,9 +1013,12 @@ export interface LayoutCase {
   /**
    * runout: everyone all in with cards face up and bets still in front of them; result: the showdown, every hand
    * shown; folded: the hand ended without a showdown and players chose to show one or all of their cards; turn: your
-   * turn, with your own cards and stack.
+   * turn, with your own cards and stack; bets: the flop, every seat with a bet out and one of them to act.
    */
-  readonly state: "runout" | "result" | "folded" | "turn";
+  readonly state: "runout" | "result" | "folded" | "turn" | "bets";
+  /** bets: the seat to act, and every seat's bet. */
+  readonly acting?: number;
+  readonly bet?: number;
   /** Two rows of cards: run it twice (result), or a double-board bomb pot. Double Board Omaha always has two. */
   readonly rows?: 1 | 2;
   readonly dealer?: number;
@@ -1040,7 +1043,8 @@ export function layoutView(c: LayoutCase): TableView {
   const twice = two && c.variant !== "DBO" && c.state !== "turn";
   const seatsOf = Array.from({ length: c.seats }, (_, i) => i + 1);
   const cards = new Map(seatsOf.map((s) => [s, deck.splice(0, Math.min(hole, deck.length))]));
-  const stack = (s: number) => [436, 10240, 98, 5125, 1500, 24800, 702, 265, 12150][s - 1]!;
+  // All in is all in: the stack is 0.
+  const stack = (s: number) => c.state === "runout" ? 0 : [436, 10240, 98, 5125, 1500, 24800, 702, 265, 12150][s - 1]!;
   const win = (s: number) => 1200 + s;
   const result = c.state === "result" || c.state === "folded";
   const use = hole === 4 ? "EXACTLY_TWO_PLUS_THREE" : "ANY_FIVE";
@@ -1075,27 +1079,27 @@ export function layoutView(c: LayoutCase): TableView {
   };
   const hand: Hand = {
     variant: c.variant,
-    street: c.state === "turn" ? "PREFLOP" : "RIVER",
-    status: result ? "POST_HAND" : c.state === "turn" ? "BETTING" : "RUNOUT",
+    street: c.state === "turn" ? "PREFLOP" : c.state === "bets" ? "FLOP" : "RIVER",
+    status: result ? "POST_HAND" : c.state === "turn" || c.state === "bets" ? "BETTING" : "RUNOUT",
     button: c.dealer ?? 2,
     sbSeat: 1,
     bbSeat: 2,
-    boards: c.state === "turn" ? [[]] : two && !twice ? boards : [boards[0]!],
+    boards: c.state === "turn" ? [[]] : c.state === "bets" ? (c.variant === "DBO" ? boards : [boards[0]!]).map((b) => b.slice(0, 3)) : two && !twice ? boards : [boards[0]!],
     currentBet: c.state === "turn" ? 2 : 0,
     potTotal: c.real ? 480 : 9600,
     pots: [{ amount: c.real ? 480 : 9600, eligible: seatsOf }],
-    toAct: c.state === "turn" ? 1 : null,
+    toAct: c.state === "turn" ? 1 : c.state === "bets" ? (c.acting ?? 2) : null,
     seats: seatsOf.map((s) => {
       const mine = cards.get(s)!;
       const shown = c.state === "runout" || (c.state === "result" && s !== 1);
-      const part = c.state === "folded" && s !== 1 ? { folded: true, shownCards: s % 3 === 0 ? mine.slice(0, 1) : mine } : {};
+      const part = c.state === "bets" && s % 3 === 0 && s !== (c.acting ?? 2) ? { folded: true, cardCount: 0 } : c.state === "folded" && s !== 1 ? { folded: true, shownCards: s % 3 === 0 ? mine.slice(0, 1) : mine } : {};
       return handSeat(s, {
         stack: stack(s),
         cardCount: hole,
         cards: s === 1 || shown ? mine : null,
         shown: shown && s !== 1,
         allIn: c.state === "runout",
-        streetContribution: c.state === "runout" ? (c.real ? 125 : 12500) : c.state === "turn" && s === 2 ? 2 : 0,
+        streetContribution: c.state === "runout" || c.state === "bets" ? (c.bet ?? (c.real ? 125 : 12500)) : c.state === "turn" && s === 2 ? 2 : 0,
         ...part,
       });
     }),
@@ -1112,10 +1116,10 @@ export function layoutView(c: LayoutCase): TableView {
     config: { ...base.config, variant: c.variant, maxSeats: c.seats },
     seats: seatsOf.map((s) => ({ seat: s, player: { ...player(s, { stack: stack(s) }), nickname: longNames[s - 1]! } })),
     hand,
-    turn: c.state === "turn" ? { seat: 1, deadline: NOW + 18_000, timeBank: false } : null,
+    turn: c.state === "turn" || c.state === "bets" ? { seat: c.state === "bets" ? (c.acting ?? 2) : 1, deadline: NOW + 18_000, timeBank: false } : null,
     legal: c.state === "turn" ? SCREENS[c.variant === "NLHE" ? "V1cNLHETurn" : "V1PLOTurn"]!.view.legal : null,
     nextHandAt: result ? NOW + 4_000 : null,
-    you: { ...base.you, handLabel: c.state === "turn" ? (c.real ? madeHandName(use, cards.get(1)! as Card[], []) : "Pair of aces") : pair ? `Board 1: ${nameOf(1, 0)} · Board 2: ${nameOf(1, 1)}` : nameOf(1, 0), handBest: result || c.state === "turn" ? null : pair ? [best(1), best(1, 1)] : [best(1)] },
+    you: { ...base.you, handLabel: c.state === "turn" ? (c.real ? madeHandName(use, cards.get(1)! as Card[], []) : "Pair of aces") : pair ? `Board 1: ${nameOf(1, 0)} · Board 2: ${nameOf(1, 1)}` : nameOf(1, 0), handBest: result || c.state === "turn" || c.state === "bets" ? null : pair ? [best(1), best(1, 1)] : [best(1)] },
   };
 }
 
@@ -1130,5 +1134,7 @@ export function layoutCase(q: URLSearchParams): LayoutCase {
     bounty: q.has("bounty"),
     real: q.has("real"),
     deal: Number(q.get("deal") ?? 7),
+    ...(q.has("acting") ? { acting: Number(q.get("acting")) } : {}),
+    ...(q.has("bet") ? { bet: Number(q.get("bet")) } : {}),
   };
 }

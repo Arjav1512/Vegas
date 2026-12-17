@@ -424,6 +424,11 @@
   bottom: -11px;
   transform: translateX(-50%);
 }
+/* A corner seat's bet hangs from its plate (game/seating.ts betSpot), so its timer and label take the top edge. */
+.c-plate.has-pill-on-top > .c-plate__under {
+  top: -10px;
+  bottom: auto;
+}
 .c-plate__dealer {
   position: absolute;
   left: -7px;
@@ -527,6 +532,22 @@
   position: static;
   display: flex;
   transform: none;
+}
+.c-plate__chips [data-bet-seat] {
+  display: flex;
+}
+.c-plate__chips .c-bet {
+  height: 14px;
+  padding: 0 5px 0 1px;
+  gap: 3px;
+}
+.c-plate__chips .c-bet__amount {
+  font-size: 12px;
+  line-height: 14px;
+}
+.c-plate__chips .c-chip-glyph {
+  width: 13px;
+  height: 13px;
 }
 .c-plate__chips .c-pill {
   height: 14px;

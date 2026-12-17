@@ -6,7 +6,7 @@ import { motionSpeed } from "../lib/motion";
 import { play } from "../lib/sound";
 import { cardsLabel } from "../lib/cards";
 import type { Point } from "../lib/layout";
-import { anchorSeat, shownLabelPositions, stagePercentPositions } from "../game/seating";
+import { anchorSeat, betPositions, stagePercentPositions } from "../game/seating";
 import { shownCounts } from "../game/tableModel";
 import { CounterTable } from "./counter/CounterTable";
 import { MotionPlanContext } from "./motionPlan";
@@ -53,9 +53,9 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
     () => (view ? stagePercentPositions(fit.frame, view.config.maxSeats, anchor, hero) : new Map<number, Point>()),
     [view?.config.maxSeats, anchor, fit.frame, hero?.x, hero?.y],
   );
-  // Words about a seat that shows its cards float at its bet spot, not over the cards.
-  const shownLabels = useMemo(() => (view ? shownLabelPositions(fit.frame, view.config.maxSeats, anchor, shownCounts(view)) : new Map<number, Point>()), [view, fit.frame, anchor]);
-  const { plan, planKey } = usePlan(view, positions, prefs.animation === "off" ? 0 : motionSpeed(), fit.frame === "phone" ? "portrait" : "landscape", shownLabels);
+  // Chips fly to and from the bet pills themselves; words about a seat that shows its cards float beside them.
+  const spots = useMemo(() => (view ? betPositions(fit.frame, view.config.maxSeats, anchor, shownCounts(view)) : undefined), [view, fit.frame, anchor]);
+  const { plan, planKey } = usePlan(view, positions, prefs.animation === "off" ? 0 : motionSpeed(), fit.frame === "phone" ? "portrait" : "landscape", spots);
   const motionPlan = useMemo(() => (plan ? { plan, key: planKey } : null), [plan, planKey]);
   const [sitSeat, setSitSeat] = useState<number | null>(null);
   const [chipsOpen, setChipsOpen] = useState(false);
@@ -268,7 +268,7 @@ function useClock(serverNow: () => number, ms: number): number {
 export type Panel = "ledger" | "chat" | "log" | "players" | "game" | "prefs" | "roster";
 
 /** Computes the animation plan for each new snapshot, plays its sounds, and the "your turn" chime. */
-function usePlan(view: TableView | null, positions: ReadonlyMap<number, { x: number; y: number }>, speed: number, orientation: "landscape" | "portrait", shownLabels: ReadonlyMap<number, Point>): { plan: Plan | null; planKey: number } {
+function usePlan(view: TableView | null, positions: ReadonlyMap<number, { x: number; y: number }>, speed: number, orientation: "landscape" | "portrait", spots: ReturnType<typeof betPositions> | undefined): { plan: Plan | null; planKey: number } {
   const prev = useRef<TableView | null>(null);
   const [state, setState] = useState<{ plan: Plan | null; planKey: number }>({ plan: null, planKey: 0 });
   useEffect(() => {
@@ -282,7 +282,7 @@ function usePlan(view: TableView | null, positions: ReadonlyMap<number, { x: num
     // A hidden tab (another app or browser tab in front) gets no animations or sounds: when the player comes
     // back they see the current state at once instead of a backlog of queued motion.
     const hidden = document.visibilityState === "hidden";
-    const plan = planCues(before, view, positions, hidden ? 0 : speed, orientation, shownLabels);
+    const plan = planCues(before, view, positions, hidden ? 0 : speed, orientation, spots);
     if (!hidden) for (const s of plan.sounds) play(s.name, s.at);
     if (view.legal && !before?.legal && getPrefs().turnAlert) play("yourTurn", plan.total);
     setState((st) => ({ plan, planKey: st.planKey + 1 }));

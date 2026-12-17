@@ -18,7 +18,7 @@ A player's bet in front of them.
 ## Behaviour
 
 - Placed between the seat and the pot; animates per Motion table.
-- Never over a card or another seat: on the phone the side seats' bets hold their outer edge at x 100 (290) and grow inward, the corner seats' at y 202; beside a seat showing its cards (desktop) the bet moves 10 past them.
+- Every bet lies clearly nearest its own seat and on nothing else (owner, 2026-12-17; `game/seating.ts` `betSpot`, measured by `e2e/card-layout.spec.ts`). Desktop: the top seats' bets under them; a side seat's beside its avatar (10 below its centre, past the card backs or the dealer button), or 10 past the cards it shows. Phone: the top seats' under their plate; a side seat's beside its plate (outer edge at x 100 / 290, growing inward); a corner seat's hangs from its own plate's bottom edge, and that plate's timer and label sit on its top edge. A corner seat showing its cards has its bet in the plate, in place of the label.
 
 ## Accessibility
 

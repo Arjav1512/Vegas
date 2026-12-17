@@ -95,6 +95,12 @@
 .t-bet {
   z-index: var(--z-bet);
 }
+/* A phone corner seat's bet hangs from its plate, under the stack and clear of the next plate. */
+.t-bet--hangs .c-bet {
+  padding-top: 1px;
+  padding-bottom: 1px;
+  box-shadow: 0 0 0 1px var(--color-seat-plate-border);
+}
 .t-pot,
 .t-board {
   z-index: var(--z-board);

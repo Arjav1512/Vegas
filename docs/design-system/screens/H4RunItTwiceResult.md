@@ -55,7 +55,7 @@ _Run it twice results · phone_
 | seat-plate | Raj, 702, folded | 300 | 90 | 80 | 72 |
 | seat-plate | Theo, 530, folded | 10 | 182 | 80 | 72 |
 | seat-plate | Leo, 265, folded | 300 | 182 | 80 | 72 |
-| notice:status | POT · 356 PER RUN 712 | 126 | 216 | 138 | 48 |
+| notice:status | POT · 356 PER RUN 712 | 126 | 242 | 138 | 48 |
 | seat-plate | Nina, 188, folded | 10 | 274 | 80 | 72 |
 | seat-plate | Ollie, 150, folded | 300 | 274 | 80 | 72 |
 | board | R1 | 70 | 348 | 285 | 60 |

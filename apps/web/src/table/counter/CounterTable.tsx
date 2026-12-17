@@ -3,7 +3,7 @@
 // comes from the TableView and the models in game/, and every action goes out through the callbacks.
 import type { TableView } from "@vegas/protocol";
 import { useRef, type CSSProperties, type ReactNode } from "react";
-import { anchorSeat, betSpot, seatSlots, SHOWN, shownSeat, slotCenter, type Frame } from "../../game/seating";
+import { anchorSeat, betSpot, hangsBet, seatSlots, SHOWN, shownSeat, slotCenter, type Frame } from "../../game/seating";
 import { bets, boardModel, bountyModel, gameLabel, potModel, seatModel } from "../../game/tableModel";
 import { LAYOUT } from "../../styles/tokens";
 import { BetChip, Board } from "../../ui/cards";
@@ -91,7 +91,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
     <>
         <TableFelt phone={phone} />
         {pot && (
-          <div data-testid="pot" className="t-pot" style={result || (phone && double) ? at(L.pot.centerX, phone ? (double ? 216 : bounty ? 221 : 229) : 252, { transform: "translateX(-50%)" }) : at(L.pot.centerX, L.pot.centerY, { transform: "translate(-50%, -50%)" })}>
+          <div data-testid="pot" className="t-pot" style={result || (phone && double) ? at(L.pot.centerX, phone ? (double ? 242 : bounty ? 221 : 229) : 252, { transform: "translateX(-50%)" }) : at(L.pot.centerX, L.pot.centerY, { transform: "translate(-50%, -50%)" })}>
             {/* H4, H7 phone: with two rows or in a bomb pot the pot label is in the accent colour. */}
             <Pot phone={phone} label={pot.label} amount={mp?.plan.collect && pot.tone === "pot" ? <CountingNumber value={pot.amount} count={{ from: mp.plan.collect.from, delayMs: mp.plan.collect.at, durationMs: mp.plan.collect.duration, key: mp.key }} /> : pot.amount} tone={phone && pot.tone === "pot" && (double || view.hand?.bombPot) ? "win" : pot.tone} hand={pot.hand} />
           </div>
@@ -119,9 +119,11 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
           .map((b) => {
             const slot = slots.get(b.seat);
             if (!slot) return null;
-            const c = betSpot(frame, slot, seatModel(view, b.seat, now).cards?.length);
+            const m = seatModel(view, b.seat, now);
+            const c = betSpot(frame, slot, m.cards?.length, m.backs > 0);
+            if (c.anchor === "plate") return null; // drawn in the seat's own plate, below
             return (
-              <div key={b.seat} data-testid={`bet-${b.seat}`} className="t-bet" style={at(c.x, c.y, { transform: `translate(${c.anchor === "left" ? "0" : c.anchor === "right" ? "-100%" : "-50%"}, -50%)` })}>
+              <div key={b.seat} data-testid={`bet-${b.seat}`} data-bet-seat={b.seat} className={hangsBet(frame, slot) ? "t-bet t-bet--hangs" : "t-bet"} style={at(c.x, c.y, { transform: `translate(${c.anchor === "left" ? "0" : c.anchor === "right" ? "-100%" : "-50%"}, -50%)` })}>
                 <BetChip amount={b.amount} phone={phone} />
               </div>
             );
@@ -161,7 +163,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
           } as const;
           return phone ? (
             <div key={seat} data-testid={`seat-${seat}`} className="t-seat" style={at(c.x - plate.width / 2, c.y - plate.height / 2)}>
-              <SeatPlate {...common} />
+              <SeatPlate {...common} pillOnTop={hangsBet(frame, slot)} bet={hangsBet(frame, slot) && shown ? bets(view).find((b) => b.seat === seat)?.amount : undefined} />
             </div>
           ) : (
             <div key={seat} data-testid={`seat-${seat}`} className="t-seat" style={at(c.x + LAYOUT.desktop.seatBox.offsetX, c.y + LAYOUT.desktop.seatBox.offsetY, shown?.shift ? ({ "--shift": `${shown.shift}px` } as CSSProperties) : undefined)}>

@@ -58,7 +58,7 @@ _Bomb pot, double board · phone_
 | seat-plate | Raj, 702, in hand | 300 | 90 | 80 | 72 |
 | seat-plate | Theo, 530, in hand | 10 | 182 | 80 | 72 |
 | seat-plate | Leo, 265, in hand | 300 | 182 | 80 | 72 |
-| notice:status | BOMB POT 80 | 157 | 216 | 76 | 48 |
+| notice:status | BOMB POT 80 | 157 | 242 | 76 | 48 |
 | seat-plate | Nina, 188, acting, 22 seconds left | 10 | 274 | 80 | 72 |
 | seat-plate | Ollie, 150, in hand | 300 | 274 | 80 | 72 |
 | board | B1 | 70 | 348 | 285 | 60 |

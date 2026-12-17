@@ -1,7 +1,7 @@
 // Seat placement and what the Counter table shows (game/seating.ts, game/tableModel.ts), checked against the reference
 // screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
 import { describe, expect, it } from "vitest";
-import { anchorSeat, betCenter, betSpot, seatSlots, shownSeat, shownWidth, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
+import { anchorSeat, betSpot, seatSlots, shownSeat, shownWidth, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
 import { bets, bombIntro, discardProgress, phoneGameLine, jackpotRows, jackpotShare, seatKicker, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
 import { sitOutText } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
@@ -33,9 +33,9 @@ describe("seat placement", () => {
     expect([sam.x - 40, sam.y - 36]).toEqual([10, 274]);
   });
 
-  it("places the S6b bet 120 px below a top seat on desktop and 55 px on phone", () => {
-    expect(betCenter("desktop", 6)).toEqual({ x: 843, y: 229 });
-    expect(betCenter("phone", 6)).toEqual({ x: 242, y: 181 });
+  it("places the S6b bet 120 px below a top seat on desktop and 58 px on phone", () => {
+    expect(betSpot("desktop", 6)).toEqual({ x: 843, y: 229, anchor: "center" });
+    expect(betSpot("phone", 6)).toEqual({ x: 242, y: 184, anchor: "center" });
   });
 
   // Pilot feedback, 2026-12-17 (the whole layout is measured in e2e/card-layout.spec.ts).
@@ -53,10 +53,10 @@ describe("seat placement", () => {
     }
   });
 
-  it("phone bets of the side and corner seats grow inward from the plate, never over the next seat", () => {
-    expect(betSpot("phone", 4)).toEqual({ x: 100, y: 202, anchor: "left" });
+  it("phone side bets stand beside their plate; a corner seat's hangs from its own plate, or stands in it", () => {
     expect(betSpot("phone", 8)).toEqual({ x: 290, y: 228, anchor: "right" });
-    expect(betSpot("phone", 6)).toEqual({ x: 242, y: 181, anchor: "center" });
+    expect(betSpot("phone", 4)).toEqual({ x: 50, y: 168, anchor: "center" });
+    expect(betSpot("phone", 4, 2)).toMatchObject({ anchor: "plate" });
   });
 
   it("covers every table size, and anchors watchers on the first open seat", () => {
