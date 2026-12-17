@@ -190,14 +190,16 @@ Decisions: ADR 0005 amendment (2026-12-12), TD-012 (amended), TD-029 (Cloudflare
   deleted) and `vegas.hosts` (the owner's revocations and overrides), so no dashboard switch alone opens hosting
   (SEC-07). Limits: 2 open tables per account (override per account), 10 new tables per account in 24 hours, and at
   most 20 open tables on the server (`MAX_OPEN_TABLES`).
-- **Bandwidth guard (same migration):** the server counts the bytes it sends per Render billing period
+- **Bandwidth guard (same migration):** the server counts the bytes it sends to players, and estimates what it sends to the
+  database, per Render billing period
   (`vegas.bandwidth_usage`); a warning in the log at 3 GB; new tables refused at 4 GB ("Vegas is full right now");
   open tables keep playing. `/api/health` shows `bandwidth`.
 
 ## 6. Owner: the P5 settings, in order (done 2026-12-17)
 
 All nine steps are done; keep them for reference, or to set the project up again. The owner checked on the live site:
-sign-in with CAPTCHA on, Forgot password (the code arrived within seconds), and a full new sign-up.
+sign-in with CAPTCHA on, Forgot password (the code arrived within seconds), a full new sign-up, and hosting a table with
+the new account.
 
 Nothing here goes into the chat. The order matters: CAPTCHA protection before the web app sends tokens would stop
 every sign-in, and sign-up opens last.

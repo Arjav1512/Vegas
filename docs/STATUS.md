@@ -139,8 +139,12 @@ The owner's working agreement (2026-12-08):
     6-digit codes for 600 s, minimum password 10 (closes SEC-13), the rate limits, CAPTCHA, sign-up on, and this
     month's bandwidth so far (0.078 GB since 2026-12-01).
   - Tested by the owner on the live site: sign-in with CAPTCHA, Forgot password (the code arrived within seconds) and
-    a full new sign-up. Before the merge: server and Postgres tests, `e2e/signup.spec.ts` (CI), and the whole journey
+    a full new sign-up, then hosting a table with that account. Before the merge: server and Postgres tests, `e2e/signup.spec.ts` (CI), and the whole journey
     against the local Supabase stack (`e2e/signup.local.ts`).
+- **The bandwidth guard counts the server's own traffic (2026-12-17, owner):** an estimate of its database queries, which
+  Render bills too; limits unchanged (3 GB and 4 GB). With no table open the write lease is renewed every 10 s instead
+  of 2 (0.29 → 0.09 GB a month), and a deploy's handover is heard at once through a Postgres notification
+  (`docs/deployment.md` §3, figures in `docs/deploy-checklist.md` §3).
 - **Pilot feedback, batch 1 (PR #51, merged and live 2026-12-17; P1–P8 approved):**
   - Nothing covers a shown card, and every bet is clearly nearest its own seat: `e2e/card-layout.spec.ts` measures every
     game, table size (2 to 9) and five screen sizes, plus a live hand.

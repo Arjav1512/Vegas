@@ -152,6 +152,8 @@ export interface Store {
   hostStatus(accountId: string): Promise<HostStatus>;
   /** Adds bytes the server sent to a bandwidth period (from its first day, YYYY-MM-DD) and returns the period's total. */
   addBandwidth(periodStart: string, bytes: number): Promise<number>;
+  /** Estimated bytes sent to the database since the last call, for the bandwidth guard. Absent: nothing leaves the server. */
+  takeOwnTraffic?(): number;
   /** A settlement by its id, or the one a payment belongs to. */
   settlement(id: string): Promise<StoredSettlement | null>;
   settlementOfPayment(paymentId: string): Promise<StoredSettlement | null>;

@@ -8,6 +8,7 @@
  */
 import type postgres from "postgres";
 import type { App } from "../app";
+import { OWN_TRAFFIC } from "../bandwidth";
 import { PgLease, type LeaseTimings } from "./lease";
 import { PostgresStore } from "./postgres";
 import type { LoadedTable } from "./store";
@@ -35,8 +36,13 @@ export interface DurableServer {
 }
 
 export function startDurable(sql: postgres.Sql, key: Buffer, opts: DurableOptions): DurableServer {
-  const lease = new PgLease(sql, { logger: opts.logger, ...(opts.timings ? { timings: opts.timings } : {}) });
-  const store = new PostgresStore(sql, key, lease.holder, opts.logger);
+  const lease = new PgLease(sql, {
+    logger: opts.logger,
+    idle: () => app !== null && app.registry.openCount() === 0,
+    onRenewal: (rang) => store.countOwnTraffic(rang ? OWN_TRAFFIC.idleLeaseRenewal : OWN_TRAFFIC.leaseRenewal),
+    ...(opts.timings ? { timings: opts.timings } : {}),
+  });
+  const store: PostgresStore = new PostgresStore(sql, key, lease.holder, opts.logger);
   let onDemand!: () => void;
   const demand = new Promise<void>((resolve) => (onDemand = resolve));
   let app: App | null = null;

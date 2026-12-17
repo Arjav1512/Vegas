@@ -180,6 +180,26 @@ sending changes instead of whole snapshots) needs the owner's decision first.
 Almost all of it is table snapshots: 1,205 of the host's 1,439 messages. Each is the whole table as that player
 sees it, about 5 KiB for 9 players before compression (the largest 15 KiB), sent after every action.
 
+### The server's own traffic (measured 2026-12-17)
+
+Render also bills what the server itself sends out ("Service-Initiated" in its graph): here, its queries to Supabase.
+Until 2026-12-17 the bandwidth guard didn't count it. Measured with the real server code in a container, against Postgres
+over TLS 1.3 on its own network, from the kernel's byte counter (TCP/IP headers and ACKs included):
+
+| | Sent to the database |
+|---|---|
+| Server awake, a table open | 6.7 KB a minute (the write lease renewed every 2 s, and the guard's own write) |
+| Server awake, no table open | 2.2 KB a minute, about 0.09 GB a month. It was 6.7 KB (0.29 GB) before idle renewals every 10 s |
+| A hand | about 4 KB, plus 3 KB per player dealt in |
+| Per player-hour (60 hands) | 0.20 MB at a 9-player table, 0.22 at 6, 0.25 at 4, 0.30 at 2 |
+
+For comparison, the same play sends 0.66, 0.52, 0.41 and 0.29 MB per player-hour to the players. Without the server's own
+part, the guard's 4 GB would have been 5.5 GB (full tables) to 6.7 GB (4 players) on Render's bill.
+
+**The guard now adds an estimate** from these figures (`OWN_TRAFFIC` in `apps/server/src/bandwidth.ts`): per lease renewal,
+per count stored, per hand and per player dealt in. With it, Render's free 5 GB is about 5,500 player-hours a month at full
+tables and about 7,000 at 4-player tables (verifiable shuffle on).
+
 ### Compression options (decided)
 
 | | Per player-hour | Player-hours in 5 GB |
@@ -252,8 +272,9 @@ sees it, about 5 KiB for 9 players before compression (the largest 15 KiB), sent
    after a week of inactivity (how we avoid it: §5); if the dashboard ever shows it paused, press **Restore**.
 4. **UptimeRobot:** no unexplained downtime. Each deploy restarts the server and can show a short blip.
 5. **GitHub** → the private **vegas-backup** repository → Actions: the twice-weekly backups ran (`ops/vegas-backup/`).
-6. **P5:** `/api/health`'s `bandwidth.bytes` against Render's Billing figure (the server can't see TLS overhead, so
-   Render's is a little higher; new tables stop at 4 GB, a log line warns at 3 GB). And delete sign-ups that never
+6. **P5:** `/api/health`'s `bandwidth.bytes` against Render's Billing figure. They should be close: since 2026-12-17 the
+   count includes an estimate of the server's own database traffic (§3); TLS overhead to players isn't in it. If Render's
+   is more than about 10% higher, the estimate needs another look. New tables stop at 4 GB, a log line warns at 3 GB. And delete sign-ups that never
    entered their code (`docs/accounts.md` §7).
 
 ## 5. Free-tier limits (₹0 rule, owner 2026-12-12)
@@ -269,7 +290,7 @@ were read from each provider's own page on 2026-12-12; providers change them, so
 |---|---|---|---|---|
 | **Supabase** (Postgres and Auth) | One project, Singapore | 50,000 monthly active users; 500 MB database; 5 GB egress a month (database and Auth together); 2 active free projects. Over the quota after a warning: restrictions such as read-only database or `402` on API requests, until the next billing cycle | Project → **Usage** (monthly routine, §4); Supabase emails when the Free quota is exceeded | Pro, about $25 a month: no pausing, 8 GB database, 250 GB egress, 100,000 users |
 | **Gmail** (sign-up and reset emails, P5) | A dedicated Gmail account, App Password, Supabase custom SMTP (`smtp.gmail.com`, 465) | About 500 emails a day, rolling 24 hours ("more than 500 emails sent in a day" locks sending for 1–24 hours). Supabase's email rate limit is set to **20 an hour**, so at most 480 a day | Supabase → Auth → **Rate Limits** hits (users see "Too many tries"); bounce or "limit reached" messages in that Gmail inbox | A domain (a yearly fee) and a transactional sender with a free tier, such as Resend. Breaks the ₹0 rule, so only if the owner changes it |
-| **Render** (game server) | One free web service, Singapore | 750 instance hours a month per workspace; sleeps after 15 minutes without inbound traffic; outbound bandwidth 5 GB a month (shown on the Billing page). **A card is on file, so bandwidth over 5 GB is billed, not stopped**; build minutes have a $0 limit. Over the instance hours, free services are suspended for the rest of the month | Render → **Billing** (monthly routine, §4), and since P5 the server's own guard: a warning at 3 GB, new tables refused at 4 GB (`/api/health` shows the count). §3 budgets about 10,000 player-hours a month with snapshot deltas and D7 (4,300 with deltas alone, 750 before); if a month is on course to pass 5 GB, pause hosting new tables before it does | Starter instance, about $7 a month (no sleeping); extra bandwidth billed per GB |
+| **Render** (game server) | One free web service, Singapore | 750 instance hours a month per workspace; sleeps after 15 minutes without inbound traffic; outbound bandwidth 5 GB a month (shown on the Billing page). **A card is on file, so bandwidth over 5 GB is billed, not stopped**; build minutes have a $0 limit. Over the instance hours, free services are suspended for the rest of the month | Render → **Billing** (monthly routine, §4), and since P5 the server's own guard: a warning at 3 GB, new tables refused at 4 GB (`/api/health` shows the count). §3 budgets about 5,500 to 7,000 player-hours a month, the server's own database traffic included; if a month is on course to pass 5 GB, pause hosting new tables before it does | Starter instance, about $7 a month (no sleeping); extra bandwidth billed per GB |
 | **Vercel** (web app) | Hobby project | 100 GB Fast Data Transfer, 10 GB Fast Origin Transfer, 1,000,000 CDN requests, 1,000,000 function invocations, 100 deployments a day. Over a limit: that feature stops until 30 days have passed. Hobby is for non-commercial use | Vercel → project → **Usage**. A first visit is about 345 KiB, so 100 GB is roughly 300,000 first visits a month | Pro, about $20 a month per member |
 | **GitHub Actions** (CI, backups) | CI in Vegas; backups in the private `vegas-backup` repository | Public repositories: standard runners are free. Private repositories: $12 of compute a month on GitHub Free (about 2,000 Linux minutes); 500 MB artifact storage. Without a card, usage is blocked once the allowance is used (as happened on 2026-12-10) | Settings → **Billing and plans** → Usage; jobs fail with "recent account payments have failed or your spending limit needs to be increased" | Keep Vegas public (free CI). The backup job uses about 20 minutes a month, far inside the allowance |
 | **Cloudflare Turnstile** (CAPTCHA, P5) | One widget for `vegas-web-pi.vercel.app`, Managed mode | Free: unlimited challenges, 20 widgets, 10 hostnames per widget | Nothing to watch in practice; the Turnstile dashboard shows solve rates if sign-ups look odd | Enterprise only; not needed |
@@ -277,8 +298,8 @@ were read from each provider's own page on 2026-12-12; providers change them, so
 
 **Could the Supabase project pause for inactivity?** Supabase pauses a free project "after 1 week of inactivity"
 and doesn't publish what counts as activity. With today's traffic it can happen:
-- While the game server is awake it renews its lease in the database every 2 seconds (`apps/server/src/persist/lease.ts`),
-  so the database is busy all the time.
+- While the game server is awake it renews its lease in the database every 2 seconds, or every 10 with no table open
+  (`apps/server/src/persist/lease.ts`), so the database is busy all the time.
 - But Render puts the server to sleep after 15 minutes without visitors. After a week with no games and no visits,
   nothing touches the database.
 - The twice-weekly backup connects too; it runs in the private `vegas-backup` repository.
@@ -292,8 +313,8 @@ How we avoid it, at ₹0:
 3. **The monthly routine (§4):** if Supabase ever shows the project paused, press **Restore**. A paused project keeps
    its data.
 
-The lease renewals cost egress: 1.3 million small queries a month, roughly 0.3 GB of Supabase's 5 GB (an estimate;
-check **Usage** after the first full month).
+The lease renewals also cost Supabase egress: about 0.07 GB a month of its 5 GB with no table open (measured 2026-12-17:
+27 bytes a second in replies; check **Usage** after the first full month).
 
 ### If Gmail's daily limit is reached
 
