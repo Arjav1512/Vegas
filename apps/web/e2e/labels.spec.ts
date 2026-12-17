@@ -124,6 +124,21 @@ export const CHECKS: readonly Check[] = [
   { screen: "L5ReversePayment", labels: ["Reverse this payment?", "The 60 chips Raj recorded on Nov 29 stop counting toward what you owe Raj. The entry stays in the history, with your reversal under it.", "Cancel", "Reverse payment"] },
 ];
 
+/** Hand names in short, with the ranks as on the cards (the table approved 2026-12-17; foundations §8.3). Ten is T. */
+const HAND_NAMES: readonly Check[] = [
+  { screen: "S6PreActions", labels: ["Pair of K"] },
+  { screen: "H1Showdown", labels: ["Flush (A)", "Pair of K", "A kicker", "Flush (A) beats your Pair of K."] },
+  { screen: "H2SplitPot", labels: ["Straight (Q)"], desktop: ["You and Raj both have a Straight (Q). 300 splits two ways, 150 each."] },
+  { screen: "H4RunItTwiceResult", desktop: ["Maya · Pair of K", "You · Straight (K)", "High Card (K)", "Straight (K)", "Run 1 goes to Maya with a Pair of K. Run 2 goes to you with a Straight (K). 356 each."], phone: ["Pair of K", "Straight (K)"] },
+  { screen: "H7BombPot", labels: ["Pair of 8", "Pair of 9"] },
+  { screen: "H8Bounty", labels: ["Two Pair (7, 2)"] },
+  { screen: "H9Jackpot", labels: ["Theo · Four of a Kind (4)", "Maya · Straight Flush (K)"] },
+  { screen: "H10HighHand", labels: ["Four of a Kind (9)"] },
+  { screen: "V2PLOShowdown", labels: ["Three of a Kind (K)", "Pair of A"] },
+  { screen: "V4DoubleBoardOmaha", desktop: ["Maya · Flush (A)", "You · Straight (Q)", "Board 1 goes to Maya with a Flush (A). Board 2 goes to you with a Straight (Q). 180 each."] },
+  { screen: "P8LedgerTimeline", labels: ["Hand #48 · Maya won 240 with Three of a Kind (K)", "High hand · Theo · Four of a Kind (9)"] },
+];
+
 const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } } as const;
 
 /**
@@ -144,8 +159,8 @@ function visibleText(page: Page, text: string): Promise<boolean> {
   }, text);
 }
 
-test.describe("key labels (exact wording)", () => {
-  for (const check of CHECKS) {
+for (const [group, checks] of [["key labels (exact wording)", CHECKS], ["hand names in short", HAND_NAMES]] as const) test.describe(group, () => {
+  for (const check of checks) {
     for (const frame of check.frames ?? (["desktop", "phone"] as const)) {
       const expected = [...(check.labels ?? []), ...(check[frame] ?? [])];
       test(`${check.screen} ${frame}`, async ({ page }) => {
@@ -159,4 +174,30 @@ test.describe("key labels (exact wording)", () => {
       });
     }
   }
+});
+
+// Drawn short, spoken in full (owner, 2026-12-17): the short name is hidden from screen readers, which get the words.
+test.describe("hand names for screen readers", () => {
+  for (const [screen, words] of [
+    ["H1Showdown", ["Flush, ace high", "Pair of kings", "Ace kicker", "Flush, ace high beats your pair of kings."]],
+    ["V4DoubleBoardOmaha", ["Maya · Flush, ace high"]],
+    ["H9Jackpot", ["Theo · Four of a kind, fours"]],
+  ] as const) {
+    test(`${screen}: the full words are in the accessibility tree, the short ones are not`, async ({ page }) => {
+      await page.goto(`/dev/screen/${screen}?frame=desktop`);
+      await expect(page.getByTestId("table")).toBeVisible();
+      const heard = await page.evaluate(() => {
+        const out: string[] = [];
+        const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) if (!walk.currentNode.parentElement!.closest('[aria-hidden="true"], script, style')) out.push(walk.currentNode.textContent!.trim());
+        return out;
+      });
+      for (const w of words) expect(heard).toContain(w);
+      expect(heard.filter((t) => /Pair of [2-9TJQKA]\b|\([2-9TJQKA](, [2-9TJQKA])?\)|\b[2-9TJQKA] kicker/.test(t))).toEqual([]);
+    });
+  }
+  test("your hand during play is announced in full", async ({ page }) => {
+    await page.goto("/dev/screen/S6PreActions?frame=desktop");
+    await expect(page.getByRole("status", { name: "Your hand: Pair of kings" })).toBeVisible();
+  });
 });

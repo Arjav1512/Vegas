@@ -54,7 +54,7 @@ _Double Board Omaha showdown · phone_
 | seat-plate | Raj, 702, folded | 300 | 90 | 80 | 72 |
 | seat-plate | Theo, 530, folded | 10 | 182 | 80 | 72 |
 | seat-plate | Leo, 265, folded | 300 | 182 | 80 | 72 |
-| notice:status | POT · 180 PER BOARD 360 | 116 | 216 | 157 | 48 |
+| notice:status | POT · 180 PER BOARD 360 | 116 | 242 | 157 | 48 |
 | seat-plate | Nina, 188, folded | 10 | 274 | 80 | 72 |
 | seat-plate | Ollie, 150, folded | 300 | 274 | 80 | 72 |
 | board | B1 | 70 | 348 | 285 | 60 |

@@ -3,10 +3,10 @@
 // comes from the TableView and the models in game/, and every action goes out through the callbacks.
 import type { TableView } from "@vegas/protocol";
 import { useRef, type CSSProperties, type ReactNode } from "react";
-import { anchorSeat, betCenter, consoleCenter, seatSlots, slotCenter, type Frame } from "../../game/seating";
-import { bets, boardModel, bountyModel, gameLabel, potModel, seatModel, winnings } from "../../game/tableModel";
+import { anchorSeat, betSpot, hangsBet, seatSlots, SHOWN, shownSeat, slotCenter, type Frame } from "../../game/seating";
+import { bets, boardModel, bountyModel, gameLabel, potModel, seatModel } from "../../game/tableModel";
 import { LAYOUT } from "../../styles/tokens";
-import { BetChip, Board, ChipTrail } from "../../ui/cards";
+import { BetChip, Board } from "../../ui/cards";
 import { Pot, Seat, SeatPlate, TableFelt, type SeatReaction } from "../../ui/table";
 import { BountyPill } from "../../ui/content";
 import { Jackpot } from "./Jackpot";
@@ -27,6 +27,8 @@ export interface CounterTableProps {
   readonly console: Omit<TableConsoleProps, "view" | "frame" | "now">;
   /** Seat buttons for watchers: pick an open seat. Null when seats cannot be picked. */
   readonly onPickSeat: ((seat: number) => void) | null;
+  /** Chips in flight, in % of the stage: drawn on the felt, under every card, seat and bet. */
+  readonly chips?: ReactNode;
   /** Animation and reaction layers, positioned in % of the stage. */
   readonly effects?: ReactNode;
   /** Popovers anchored in stage coordinates (reactions tray, seat request). */
@@ -66,7 +68,7 @@ function at(x: number, y: number, extra?: CSSProperties): CSSProperties {
   return { position: "absolute", left: x, top: y, ...extra };
 }
 
-export function CounterTable({ view, fit, now, header, console: consoleProps, onPickSeat, effects, overlay, reactions, notices, selectedSeat, reconnecting, onRetry, onResume }: CounterTableProps) {
+export function CounterTable({ view, fit, now, header, console: consoleProps, onPickSeat, chips, effects, overlay, reactions, notices, selectedSeat, reconnecting, onRetry, onResume }: CounterTableProps) {
   const frame: Frame = fit.frame;
   const phone = frame === "phone";
   const anchor = anchorSeat(view);
@@ -85,12 +87,11 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
   // QA-12: on the phone the header and console are their own layer (never below their designed size) and the table
   // fits between them; the hero point and the banner follow.
   const split = phone ? (fit.split ?? phoneSplit(fit.width / fit.scale, fit.height / fit.scale, { scale: fit.scale, left: fit.left, top: fit.top })) : null;
-  const heroAt = split ? split.hero : consoleCenter(frame);
   const table = (
     <>
         <TableFelt phone={phone} />
         {pot && (
-          <div data-testid="pot" className="t-pot" style={result || (phone && double) ? at(L.pot.centerX, phone ? (double ? 216 : bounty ? 221 : 229) : 252, { transform: "translateX(-50%)" }) : at(L.pot.centerX, L.pot.centerY, { transform: "translate(-50%, -50%)" })}>
+          <div data-testid="pot" className="t-pot" style={result || (phone && double) ? at(L.pot.centerX, phone ? (double ? 242 : bounty ? 221 : 229) : 252, { transform: "translateX(-50%)" }) : at(L.pot.centerX, L.pot.centerY, { transform: "translate(-50%, -50%)" })}>
             {/* H4, H7 phone: with two rows or in a bomb pot the pot label is in the accent colour. */}
             <Pot phone={phone} label={pot.label} amount={mp?.plan.collect && pot.tone === "pot" ? <CountingNumber value={pot.amount} count={{ from: mp.plan.collect.from, delayMs: mp.plan.collect.at, durationMs: mp.plan.collect.duration, key: mp.key }} /> : pot.amount} tone={phone && pot.tone === "pot" && (double || view.hand?.bombPot) ? "win" : pot.tone} hand={pot.hand} />
           </div>
@@ -118,16 +119,20 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
           .map((b) => {
             const slot = slots.get(b.seat);
             if (!slot) return null;
-            const c = betCenter(frame, slot);
+            const m = seatModel(view, b.seat, now);
+            const c = betSpot(frame, slot, m.cards?.length, m.backs > 0);
+            if (c.anchor === "plate") return null; // drawn in the seat's own plate, below
             return (
-              <div key={b.seat} data-testid={`bet-${b.seat}`} className="t-bet" style={at(c.x, c.y, { transform: "translate(-50%, -50%)" })}>
+              <div key={b.seat} data-testid={`bet-${b.seat}`} data-bet-seat={b.seat} className={hangsBet(frame, slot) ? "t-bet t-bet--hangs" : "t-bet"} style={at(c.x, c.y, { transform: `translate(${c.anchor === "left" ? "0" : c.anchor === "right" ? "-100%" : "-50%"}, -50%)` })}>
                 <BetChip amount={b.amount} phone={phone} />
               </div>
             );
           })}
         {[...slots].map(([seat, slot]) => {
           const m = seatModel(view, seat, now);
-          const c = slotCenter(frame, slot);
+          const shown = m.state === "showdown" && m.cards ? shownSeat(frame, slot, m.cards.length) : null;
+          const c = shown ?? slotCenter(frame, slot);
+          const plate = shown ? SHOWN.phone : LAYOUT.phone.plate;
           const pick = m.state === "empty" && onPickSeat ? () => onPickSeat(seat) : undefined;
           const common = {
             state: m.state,
@@ -157,11 +162,11 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
             offline: m.offline,
           } as const;
           return phone ? (
-            <div key={seat} data-testid={`seat-${seat}`} className="t-seat" style={at(c.x - LAYOUT.phone.plate.width / 2, c.y - LAYOUT.phone.plate.height / 2)}>
-              <SeatPlate {...common} />
+            <div key={seat} data-testid={`seat-${seat}`} className="t-seat" style={at(c.x - plate.width / 2, c.y - plate.height / 2)}>
+              <SeatPlate {...common} pillOnTop={hangsBet(frame, slot)} bet={hangsBet(frame, slot) && shown ? bets(view).find((b) => b.seat === seat)?.amount : undefined} />
             </div>
           ) : (
-            <div key={seat} data-testid={`seat-${seat}`} className="t-seat" style={at(c.x + LAYOUT.desktop.seatBox.offsetX, c.y + LAYOUT.desktop.seatBox.offsetY)}>
+            <div key={seat} data-testid={`seat-${seat}`} className="t-seat" style={at(c.x + LAYOUT.desktop.seatBox.offsetX, c.y + LAYOUT.desktop.seatBox.offsetY, shown?.shift ? ({ "--shift": `${shown.shift}px` } as CSSProperties) : undefined)}>
               <Seat {...common} />
             </div>
           );
@@ -172,17 +177,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
             <BountyPill phone={phone} payers={bounty.payers.length} each={bounty.each} total={bounty.total} />
           </div>
         )}
-        {/* Chips to winner (chip-trail.md): from the pot to each winning seat, once per hand. Hidden with motion off. */}
-        {view.hand?.result &&
-          [...winnings(view).keys()].map((seat) => {
-            const slot = slots.get(seat);
-            const to = slot ? slotCenter(frame, slot) : heroAt;
-            return (
-              <span key={`${view.handNumber}-${seat}`} className="t-trail">
-                <ChipTrail animate phone={phone} from={[L.pot.centerX, L.pot.centerY]} to={[to.x, to.y]} />
-              </span>
-            );
-          })}
+        {chips && <div className="t-chips">{chips}</div>}
         {effects && <div className="t-fx">{effects}</div>}
     </>
   );

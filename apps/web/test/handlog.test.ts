@@ -27,7 +27,7 @@ describe("hand log", () => {
   it("finished hands from the ledger, newest first, with the board when the log had it", () => {
     const f = finishedHands(on.handLog!.ledger, hands, "sp_1", 48);
     expect(f.map((h) => [h.handNumber, h.summary, h.board])).toEqual([
-      [47, "Maya won 240 with three kings", "K♥ 9♠ 4♦ 7♥ 2♣"],
+      [47, "Maya won 240 with three of a kind, kings", "K♥ 9♠ 4♦ 7♥ 2♣"],
       [46, "You won 36 · uncontested", ""],
       [45, "Split pot · Raj and you", ""],
     ]);

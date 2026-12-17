@@ -5,7 +5,7 @@ import { usePushToast } from "../toasts";
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { anchorSeat, type Frame } from "../../game/seating";
-import { bestBadges, bestCards, consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, discardProgress, heroRunHands, jackpotShare, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, sitOutText, splitHandLabel, toCall, toCome, turnClock } from "../../game/tableModel";
+import { bestBadges, bestCards, consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, discardProgress, heroRunHands, jackpotShare, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, sitOutText, toCall, toCome, turnClock } from "../../game/tableModel";
 import { clampAmount } from "../../lib/amount";
 import { copyText } from "../../lib/clipboard";
 import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor, type PreAction } from "../../lib/preActions";
@@ -16,6 +16,7 @@ import { ActionButton, Console, ConsoleFootnote, ConsoleStatus, HandPanel, PreAc
 import { Avatar, VoteRing } from "../../ui/table";
 import { PlayingCard, SuitGlyph } from "../../ui/cards";
 import { cardLabel } from "../../lib/cards";
+import { HandText } from "../../ui/HandText";
 import { Icon } from "../../ui/Icon";
 import type { useTableSocket } from "../useTableSocket";
 import { useMotionPlan } from "../motionPlan";
@@ -122,7 +123,7 @@ function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label:
   // V4: after a double-board hand, which boards you won (desktop: bold lines; phone: only those, short).
   const dbo = boards && view.hand?.result && !view.hand.secondRun ? runRows(view) : [];
   const won2 = dbo.length ? boards!.map((_, i) => Boolean(dbo.find((r) => r.board === i + 1)?.youWon)) : undefined;
-  const phoneWon = won2 && phone ? boards!.map((b, i) => (won2[i] ? `B${i + 1} · ${b.split(", ")[0]}` : null)).filter(Boolean).join(" · ") : "";
+  const phoneWon = won2 && phone ? boards!.map((b, i) => (won2[i] ? `B${i + 1} · ${b}` : null)).filter(Boolean).join(" · ") : "";
   const states: Record<number, "lifted" | "best"> = {};
   for (const i of lifted) states[i] = "lifted";
   for (const i of best) states[i] = "best";
@@ -135,7 +136,7 @@ function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label:
   const share = view.you.seat !== null && jackpotShare(view, view.you.seat).as === "table" ? "Table share" : undefined;
   return (
     <div data-testid="hero-cards" className="t-hand">
-      <HandPanel phone={phone} cards={cards} stack={stack} stackNode={<HeroStack seat={view.you.seat} stack={stack} />} best={live ? bestBadges(label!) : undefined} {...(over ? over : folded && share ? { sub: share } : phoneWon ? { label: phoneWon } : boards || !label ? {} : sub !== undefined ? { label, sub } : kicker && !label.includes(", ") ? { label, sub: kicker } : phone || cards.length > 3 ? { label } : splitHandLabel(label))} boards={phoneWon ? undefined : boards} boardsWon={won2} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
+      <HandPanel phone={phone} cards={cards} stack={stack} stackNode={<HeroStack seat={view.you.seat} stack={stack} />} best={live ? bestBadges(label!) : undefined} {...(over ? over : folded && share ? { sub: share } : phoneWon ? { label: phoneWon } : boards || !label ? {} : sub !== undefined ? { label, sub } : { label, ...(kicker ? { sub: kicker } : {}) })} boards={phoneWon ? undefined : boards} boardsWon={won2} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
     </div>
   );
 }
@@ -708,7 +709,7 @@ function AfterHandConsole(p: StateProps) {
                     <span className="t-runs__tag">{r.tag}</span>
                     <span className="t-runs__who">
                       <strong>{r.who}</strong>
-                      {r.hand && <> · {runs.length ? r.hand : r.fullHand}</>}
+                      {r.hand && <> · <HandText text={r.hand} /></>}
                     </span>
                     <span className="t-runs__amount num">{r.amount}</span>
                   </li>

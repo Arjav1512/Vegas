@@ -10,6 +10,8 @@ Motion of chips from the pot to the winner.
 
 - 420 ms `standard`, 40 ms stagger; split pots animate to each winner in parallel.
 
+- The chips travel on the felt, under every card, seat and bet (z `felt`), and fade as they land: none stays on the table (pilot feedback, 2026-12-17).
+
 ## Accessibility
 
 - Reduced motion: no trail; amount pill appears.

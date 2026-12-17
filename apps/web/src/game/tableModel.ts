@@ -95,6 +95,16 @@ export function seatModel(view: TableView, seat: number, now: number): SeatModel
   return { ...base, state: "wait", pill: offlinePill };
 }
 
+/** How many cards each other seat shows face up now (seats showing none are left out). */
+export function shownCounts(view: TableView): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const s of view.hand?.seats ?? []) {
+    const m = s.seat === view.you.seat ? null : seatModel(view, s.seat, 0);
+    if (m?.state === "showdown" && m.cards) out.set(s.seat, m.cards.length);
+  }
+  return out;
+}
+
 /** Bets in front of each seat this street. */
 export function bets(view: TableView): { seat: number; amount: number }[] {
   if (!view.hand || view.hand.status === "CLOSED" || view.hand.result) return [];
@@ -127,7 +137,10 @@ export function potModel(view: TableView): PotModel | null {
       return { label: `Pot · ${per} per ${runs > 1 ? "run" : "board"}`, amount: String(r.pots.reduce((a, p) => a + p.amount, 0)), tone: "pot", hand: undefined };
     }
     if (winners.length > 1) {
-      return { label: `Split pot · ${winners.length} ways`, amount: winners.map((w) => won.get(w)).join(" / "), tone: "win", hand: handName };
+      // Two shares fit side by side ("150 / 150"); with more winners the row would run over the seats and the board, so
+      // the pot shows its total and each winner's seat shows its own share.
+      const shares = winners.map((w) => won.get(w) ?? 0);
+      return { label: `Split pot · ${winners.length} ways`, amount: winners.length > 2 ? String(shares.reduce((a, b) => a + b, 0)) : shares.join(" / "), tone: "win", hand: handName };
     }
     const w = winners[0];
     return { label: `${w === view.you.seat ? "You win" : `${n.get(w ?? 0) ?? "Seat " + w} wins`}`, amount: String(w ? won.get(w) : 0), tone: "win", hand: handName };
@@ -298,14 +311,10 @@ export function heroCards(view: TableView): { cards: readonly string[]; folded: 
   return { cards, folded: Boolean(mine?.folded), lifted, best };
 }
 
-/** One ranking badge per board from your hand label: "Two pair" with "Kings and nines" as its detail. */
-export function bestBadges(label: string): { tag?: string; rank: string; detail?: string }[] {
+/** One ranking badge per board from your hand label, each named in full ("Two pair, kings and nines"). */
+export function bestBadges(label: string): { tag?: string; rank: string }[] {
   const parts = label.includes(" · Board 2") ? label.split(" · ") : [label];
-  return parts.map((part, i) => {
-    const text = part.replace(/^Board \d+: /, "");
-    const { label: rank, sub } = splitHandLabel(text);
-    return { ...(parts.length > 1 ? { tag: `B${i + 1}` } : {}), rank, ...(sub ? { detail: sub } : {}) };
-  });
+  return parts.map((part, i) => ({ ...(parts.length > 1 ? { tag: `B${i + 1}` } : {}), rank: part.replace(/^Board \d+: /, "") }));
 }
 
 /** "NLH 1/2" for the header: the game and the blinds now in force. */
@@ -489,17 +498,6 @@ export function bountyModel(view: TableView): { winner: number; total: number; e
   return { winner: b.winner, total: b.total, each: payers.length ? Math.floor(b.total / payers.length) : 0, payers };
 }
 
-/**
- * Desktop hand label on two lines (H2: "Straight" / "Queen high"); the phone keeps one line ("Straight, queen high").
- * H1's kicker line ("Ace kicker") comes from seatKicker.
- */
-export function splitHandLabel(label: string): { label: string; sub?: string } {
-  const i = label.indexOf(", ");
-  if (i < 0) return { label };
-  const rest = label.slice(i + 2);
-  return { label: label.slice(0, i), sub: rest.charAt(0).toUpperCase() + rest.slice(1) };
-}
-
 /** "Straight, queen high" -> "a queen-high straight" (H2 desktop: "You and Raj both have a queen-high straight."). */
 export function handPhrase(handName: string): string | null {
   const m = /^(.+), (\w+) high$/.exec(handName);
@@ -547,9 +545,8 @@ export interface RunRow {
   readonly tag: string;
   /** "Maya", "You", "Maya and Raj". */
   readonly who: string;
-  /** Short hand name: "Pair of kings", "Straight" (the part before the comma). */
+  /** The winning hand in full words; empty without a showdown. */
   readonly hand: string;
-  readonly fullHand: string;
   readonly amount: number;
   readonly youWon: boolean;
 }
@@ -577,8 +574,7 @@ export function runRows(view: TableView): RunRow[] {
         board,
         tag: runs > 1 ? `R${run}` : `B${board}`,
         who: who.length > 1 ? `${who.slice(0, -1).join(", ")} and ${who.at(-1)}` : (who[0] ?? ""),
-        hand: full.split(", ")[0]!,
-        fullHand: full,
+        hand: full,
         amount: portions.reduce((a, q) => a + q.amount, 0),
         youWon: view.you.seat !== null && main.winners.includes(view.you.seat),
       });
@@ -608,7 +604,7 @@ function inSentence(handName: string): string {
   const phrase = handPhrase(handName);
   if (phrase) return phrase;
   const lower = handName.charAt(0).toLowerCase() + handName.slice(1);
-  return /^(pair|straight|flush|full house|set|trips)/.test(lower) ? `a ${lower}` : lower;
+  return /^(pair|straight|flush|full house|royal flush)/.test(lower) ? `a ${lower}` : lower;
 }
 
 /**
@@ -618,7 +614,7 @@ function inSentence(handName: string): string {
 function runResultText(view: TableView): ResultText {
   const rows = runRows(view);
   const who = new Set(rows.map((x) => x.who));
-  const sentences = rows.map((x) => `Run ${x.run} goes to ${x.who === "You" ? "you" : x.who}${x.fullHand ? ` with ${inSentence(x.fullHand)}` : ""}.`);
+  const sentences = rows.map((x) => `Run ${x.run} goes to ${x.who === "You" ? "you" : x.who}${x.hand ? ` with ${inSentence(x.hand)}` : ""}.`);
   const same = rows.every((x) => x.amount === rows[0]!.amount);
   const tail = same && rows.length ? `${rows[0]!.amount} each.` : "";
   if (who.size === 1) {
@@ -635,7 +631,7 @@ function runResultText(view: TableView): ResultText {
 function boardResultText(view: TableView): ResultText {
   const rows = runRows(view);
   const who = new Set(rows.map((x) => x.who));
-  const sentences = rows.map((x) => `Board ${x.board} goes to ${x.who === "You" ? "you" : x.who}${x.fullHand ? ` with ${inSentence(x.fullHand)}` : ""}.`);
+  const sentences = rows.map((x) => `Board ${x.board} goes to ${x.who === "You" ? "you" : x.who}${x.hand ? ` with ${inSentence(x.hand)}` : ""}.`);
   const same = rows.every((x) => x.amount === rows[0]!.amount);
   const line = [...sentences, same && rows.length ? `${rows[0]!.amount} each.` : ""].filter(Boolean).join(" ");
   const kicker = "Double board · showdown";
@@ -656,7 +652,7 @@ export function runSummary(view: TableView): string {
   return w.size === 1 ? `${[...w][0]} won ${rows.length === 2 ? "both runs" : "every run"}` : "You lost both runs";
 }
 
-/** H4 desktop hand panel: your hand on each run ("Run 1 · King high", "Run 2 · Straight"). */
+/** H4 desktop hand panel: your hand on each run ("Run 1 · High card, king", "Run 2 · Straight, king high"). */
 export function heroRunHands(view: TableView): { name: string; hand: string }[] {
   const hand = view.hand;
   const r = hand?.result;
@@ -664,7 +660,7 @@ export function heroRunHands(view: TableView): { name: string; hand: string }[] 
   const mine = r.reveals.find((x) => x.seat === view.you.seat);
   if (!mine) return [];
   const B = hand.boards.length;
-  return Array.from({ length: r.runs }, (_, i) => ({ name: `Run ${i + 1}`, hand: (mine.handNames[i * B] ?? "").split(", ")[0]! }));
+  return Array.from({ length: r.runs }, (_, i) => ({ name: `Run ${i + 1}`, hand: mine.handNames[i * B] ?? "" }));
 }
 
 /** " on the flop" / " before the flop": where a hand won without a showdown ended (H5). */

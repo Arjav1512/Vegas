@@ -92,6 +92,14 @@
   height: calc(var(--font) * 0.62);
   margin-top: 1px;
 }
+/* Rank and suit side by side (an Omaha hand shown on a phone, two by two). */
+.c-card--side {
+  flex-direction: row;
+  gap: var(--space-1);
+}
+.c-card--side .c-card__suit {
+  margin-top: 0;
+}
 /* Double-board phone: 53x60, rank 24 + suit 19 side by side. */
 .c-card--double-phone {
   --r: var(--radius-slot-phone);

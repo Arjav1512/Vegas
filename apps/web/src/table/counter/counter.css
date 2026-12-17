@@ -95,6 +95,12 @@
 .t-bet {
   z-index: var(--z-bet);
 }
+/* A phone corner seat's bet hangs from its plate, under the stack and clear of the next plate. */
+.t-bet--hangs .c-bet {
+  padding-top: 1px;
+  padding-bottom: 1px;
+  box-shadow: 0 0 0 1px var(--color-seat-plate-border);
+}
 .t-pot,
 .t-board {
   z-index: var(--z-board);
@@ -484,11 +490,12 @@ p.t-felt-note {
   gap: var(--space-6);
 }
 
-.t-trail {
+/* Chips in flight travel on the felt, under every card, seat and bet: they never cover a card (owner, 2026-12-17). */
+.t-chips {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: var(--z-chip-flight);
+  z-index: var(--z-felt);
 }
 
 /* Run it twice vote (H3). SPEC-GAP: the vote list is not a specified component; built from body text, the

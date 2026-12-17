@@ -545,6 +545,10 @@ export const TOKENS = {
         72,
         100
       ],
+      "pineapple-you-desktop": [
+        92,
+        129
+      ],
       "plo-you-desktop": [
         80,
         112
@@ -566,20 +570,28 @@ export const TOKENS = {
         60
       ],
       "seat-show-desktop": [
-        44,
-        62
+        60,
+        84
       ],
       "seat-show-4-desktop": [
-        30,
-        50
+        52,
+        84
       ],
       "seat-show-phone": [
-        26,
-        34
+        43,
+        54
       ],
       "seat-show-4-phone": [
-        19,
-        32
+        43,
+        26
+      ],
+      "seat-show-3-phone": [
+        28,
+        54
+      ],
+      "jackpot-desktop": [
+        44,
+        62
       ],
       "back-desktop": [
         16,
