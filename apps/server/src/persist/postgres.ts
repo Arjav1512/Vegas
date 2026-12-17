@@ -4,6 +4,7 @@
  * (SEAT_PRIVATE, SYSTEM_RESTRICTED) only as AES-256-GCM ciphertext (crypto.ts, TD-014).
  */
 import postgres from "postgres";
+import { OWN_TRAFFIC } from "../bandwidth";
 import type { StoredEvent } from "../eventlog";
 import { decryptPayload, encryptPayload } from "./crypto";
 import { LeaseLostError } from "./lease";
@@ -48,7 +49,24 @@ export class PostgresStore implements Store {
     private readonly logger: (line: string) => void = () => {},
   ) {}
 
+  /** Estimated bytes sent to the database and not yet counted by the bandwidth guard (bandwidth.ts, OWN_TRAFFIC). */
+  private ownTraffic = 0;
+
+  countOwnTraffic(bytes: number): void {
+    this.ownTraffic += bytes;
+  }
+
+  takeOwnTraffic(): number {
+    const n = this.ownTraffic;
+    this.ownTraffic = 0;
+    return n;
+  }
+
   async write(tableId: string, b: Batch): Promise<void> {
+    for (const e of b.events ?? []) {
+      if (e.type === "HAND_STARTED") this.countOwnTraffic(OWN_TRAFFIC.hand);
+      else if (e.type === "HOLE_CARDS_DEALT") this.countOwnTraffic(OWN_TRAFFIC.playerDealtIn);
+    }
     await this.sql.begin(async (tx) => {
       if (this.fence !== undefined) {
         const [lease] = await tx<{ holder: string }[]>`select holder from vegas.server_lease where id = 1 for share`;
@@ -136,6 +154,7 @@ export class PostgresStore implements Store {
   }
 
   async addBandwidth(periodStart: string, bytes: number): Promise<number> {
+    this.countOwnTraffic(OWN_TRAFFIC.bandwidthFlush);
     // bigint comes back as a string (postgres 4.1.1); the count only grows (trigger bandwidth_usage_only_grows).
     const [row] = await this.sql<{ bytes: string | number }[]>`
       insert into vegas.bandwidth_usage (period_start, bytes) values (${periodStart}, ${Math.max(0, Math.round(bytes))})

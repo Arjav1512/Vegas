@@ -44,7 +44,12 @@ export class PgLease {
 
   constructor(
     private readonly sql: postgres.Sql,
-    private readonly opts: { readonly timings?: LeaseTimings; readonly logger?: (line: string) => void } = {},
+    private readonly opts: {
+      readonly timings?: LeaseTimings;
+      readonly logger?: (line: string) => void;
+      /** Called for every renewal sent, for the bandwidth guard's estimate (bandwidth.ts, OWN_TRAFFIC). */
+      readonly onRenewal?: () => void;
+    } = {},
   ) {}
 
   private get t(): LeaseTimings {
@@ -107,6 +112,7 @@ export class PgLease {
 
   private async renew(events: LeaseEvents): Promise<void> {
     if (this.stopped || this.lost) return;
+    this.opts.onRenewal?.();
     try {
       const rows = await this.sql<{ takeover_by: string | null }[]>`
         update vegas.server_lease set expires_at = now() + ${this.t.ttlMs} * interval '1 millisecond'

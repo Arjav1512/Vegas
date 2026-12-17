@@ -1,7 +1,8 @@
 /**
  * Bandwidth guard (P5, owner 2026-12-12; migration 20261212120000). Render bills outbound bandwidth past 5 GB a month
  * because a card is on file, and open sign-up means strangers' tables. The server counts every byte it writes to
- * client sockets (HTTP responses and WebSocket frames), adds them to vegas.bandwidth_usage about once a minute, and:
+ * client sockets (HTTP responses and WebSocket frames) and an estimate of what it sends to the database (below), adds
+ * them to vegas.bandwidth_usage about once a minute, and:
  * - logs a warning once per period at 3 GB;
  * - refuses new tables at 4 GB ("Vegas is full right now"); tables already open keep playing.
  * The server can't see TLS and connection overhead, which Render also counts, hence the margin below 5 GB. Decimal GB.
@@ -15,6 +16,21 @@ import type { Store } from "./persist/store";
 export const BANDWIDTH_WARN_BYTES = 3_000_000_000;
 export const BANDWIDTH_REFUSE_BYTES = 4_000_000_000;
 const FLUSH_MS = 60_000;
+
+/**
+ * The server's own traffic to the database, which Render bills as "Service-Initiated" (owner, 2026-12-17). Estimated,
+ * not counted: the socket's own byte count leaves out TCP/IP headers and ACKs, half of a small query. Measured on the
+ * wire against Postgres over TLS 1.3 (docs/deploy-checklist.md §3): about 6.7 KB per minute awake, and 4 KB a hand plus
+ * 3 KB per player dealt in, whatever the table's size (2 to 9 players, within 5%).
+ */
+export const OWN_TRAFFIC = {
+  /** One lease renewal (persist/lease.ts), 30 a minute. */
+  leaseRenewal: 215,
+  /** This guard's own write, once a minute. */
+  bandwidthFlush: 230,
+  hand: 4_000,
+  playerDealtIn: 3_000,
+} as const;
 
 /** The first day (YYYY-MM-DD, UTC) of the billing period containing `now`, for periods starting on `startDay` (1-28). */
 export function periodStart(now: number, startDay: number): string {
@@ -84,6 +100,7 @@ export class BandwidthMeter {
   }
 
   private async doFlush(): Promise<void> {
+    this.pending += this.opts.store?.takeOwnTraffic?.() ?? 0;
     for (const [s, seen] of this.sockets) {
       this.pending += s.bytesWritten - seen;
       this.sockets.set(s, s.bytesWritten);
