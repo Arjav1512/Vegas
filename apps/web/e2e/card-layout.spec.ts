@@ -111,6 +111,16 @@ async function overlaps(page: Page): Promise<Found> {
   });
 }
 
+/** Shows one table: the page loads once per test, then draws each next table in place (dev/screens-main.tsx). */
+async function show(page: Page, q: string, motion = true): Promise<void> {
+  if (!page.url().includes("/dev/screen/Layout")) {
+    await page.goto(`/dev/screen/Layout?fit${motion ? "&motion=normal" : ""}&${q}`);
+    await expect(page.getByTestId("table")).toBeVisible();
+    return;
+  }
+  await page.evaluate((x) => (window as unknown as { drawLayout: (query: string) => void }).drawLayout(x), q);
+}
+
 const query = (o: Record<string, string | number>) => new URLSearchParams(Object.entries(o).map(([k, v]) => [k, String(v)])).toString();
 
 for (const size of SCREENS) {
@@ -124,8 +134,7 @@ for (const size of SCREENS) {
         for (let seats = 2; seats <= 9; seats++) {
           for (const m of MOMENTS) {
             const q = query({ variant, seats, dealer: (seats % 8) + 2 > seats ? 2 : (seats % 8) + 2, ...m });
-            await page.goto(`/dev/screen/Layout?fit&motion=normal&${q}`);
-            await expect(page.getByTestId("table")).toBeVisible();
+            await show(page, q);
             const found = await overlaps(page);
             expect(found.cards, q).toBeGreaterThan(2);
             failures.push(...found.problems.map((p) => `${q}: ${p}`));
@@ -143,7 +152,7 @@ for (const size of SCREENS) {
         const failures: string[] = [];
         for (const m of [{ state: "turn" }, { state: "runout" }, { state: "runout", rows: 2 }, { state: "result" }, { state: "result", rows: 2 }, { state: "folded" }]) {
           const q = query({ variant, seats: 2, ...m });
-          await page.goto(`/dev/screen/Layout?fit&motion=normal&${q}`);
+          await show(page, q);
           await expect(page.getByTestId("hero-stack")).toBeVisible();
           failures.push(...(await overlaps(page)).problems.filter((p) => p.startsWith("you")).map((p) => `${q}: ${p}`));
         }
@@ -216,8 +225,7 @@ for (const size of SCREENS) {
         ];
         for (const c of cases) {
           const q = query({ ...c, seats, bet, dealer: (seats % 8) + 2 > seats ? 2 : (seats % 8) + 2 });
-          await page.goto(`/dev/screen/Layout?fit&${q}`);
-          await expect(page.getByTestId("table")).toBeVisible();
+          await show(page, q, false);
           failures.push(...(await strayBets(page)).map((p) => `${q}: ${p}`));
         }
       }
