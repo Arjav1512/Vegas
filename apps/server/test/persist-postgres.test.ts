@@ -21,7 +21,7 @@ const URL_ = process.env.TEST_DATABASE_URL;
 const MIGRATIONS = join(__dirname, "../../../supabase/migrations");
 const key = randomBytes(32);
 /** Lease timings for tests: a crashed holder expires in 1.5 s, renewals and retries every 50-100 ms. */
-const FAST = { ttlMs: 1500, renewMs: 100, pollMs: 50 };
+const FAST = { ttlMs: 1500, renewMs: 100, pollMs: 50, idleRenewMs: 1000, ringMs: 200 };
 
 const ev = (streamId: string, seq: number, type: string, visibility: StoredEvent["visibility"], payload: Record<string, unknown>, seat?: number): StoredEvent => ({
   streamId,
@@ -581,7 +581,7 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     live.start({ onTakeover: () => (tookOver = true), onLost: () => {} });
     const laptop = new PgLease(server, { timings: FAST });
     let acquired = false;
-    void laptop.acquire(Promise.resolve(), false).then(() => (acquired = true), () => {});
+    const waiting = laptop.acquire(Promise.resolve(), false).then(() => void (acquired = true), () => {});
     // Something must NOT happen, so this one needs a window: ten of the laptop's lease polls (QA-15).
     await new Promise((r) => setTimeout(r, 10 * FAST.pollMs));
     expect(tookOver).toBe(false);
@@ -589,7 +589,88 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     const [row] = await admin<{ takeover_by: string | null }[]>`select takeover_by from vegas.server_lease`;
     expect(row!.takeover_by).toBeNull();
     laptop.stop();
+    await waiting; // a try still in flight could take the lease the moment it's free
     await live.release();
+  });
+
+  describe("an idle holder (no table open) renews less often", () => {
+    /** Idle renewals every 5 s, so a handover that waited for one would fail these tests' time limits. */
+    const SLOW = { ttlMs: 8000, renewMs: 100, pollMs: 50, idleRenewMs: 5000, ringMs: 200 };
+    const holder = async (sql: postgres.Sql, idle: () => boolean, timings = SLOW) => {
+      let renewals = 0;
+      let takeoverAt = 0;
+      const lease = new PgLease(sql, { timings, idle, onRenewal: () => (renewals += 1) });
+      expect(await lease.tryAcquire()).toBe(true);
+      lease.start({ onTakeover: () => (takeoverAt = Date.now()), onLost: () => {} });
+      return { lease, renewals: () => renewals, takeoverAt: () => takeoverAt };
+    };
+    /** No renewal for ten of the normal intervals: the holder is at the idle pace. (Something must NOT happen: a window.) */
+    const settledAtIdlePace = async (h: { renewals: () => number }, windows = 20) => {
+      for (let i = 0; i < windows; i++) {
+        const before = h.renewals();
+        await new Promise((r) => setTimeout(r, 10 * SLOW.renewMs));
+        if (h.renewals() === before) return true;
+      }
+      return false;
+    };
+
+    it("slows down once its own ring comes back, and a server that asks is heard at once", async () => {
+      const a = await holder(server, () => true);
+      expect(await settledAtIdlePace(a)).toBe(true);
+      const b = new PgLease(server, { timings: SLOW });
+      const t0 = Date.now();
+      const got = b.acquire(Promise.resolve()); // players are already there
+      await waitFor(() => a.takeoverAt() > 0, "the idle holder to hear the request", 2000);
+      expect(a.takeoverAt() - t0).toBeLessThan(1000);
+      await a.lease.release();
+      await got;
+      await b.release();
+    });
+
+    it("keeps the normal pace while another server waits, even one that never asks", async () => {
+      const a = await holder(server, () => true);
+      expect(await settledAtIdlePace(a)).toBe(true);
+      const b = new PgLease(server, { timings: SLOW });
+      const waiting = b.acquire(new Promise(() => {})).catch(() => {});
+      const before = a.renewals();
+      await waitFor(() => a.renewals() >= before + 8, "renewals at the normal pace", 3000);
+      expect(a.takeoverAt()).toBe(0);
+      b.stop();
+      await waiting; // a try still in flight could take the lease the moment it's free
+      await a.lease.release();
+    });
+
+    it("never slows down with a table open, or when its ring isn't heard (a pooler that drops notifications)", async () => {
+      const a = await holder(server, () => false);
+      expect(await settledAtIdlePace(a, 3)).toBe(false);
+      await a.lease.release();
+      const deaf = new Proxy(server, {
+        get: (t, k, r) => (k === "listen" ? async () => ({ unlisten: async () => {} }) : (Reflect.get(t, k, r) as unknown)),
+      });
+      const b = await holder(deaf, () => true);
+      expect(await settledAtIdlePace(b, 3)).toBe(false);
+      await b.lease.release();
+    }, 20_000); // two windows of three seconds in which nothing may slow down
+
+    it("still hears a request after the bell's connection was lost", async () => {
+      const a = await holder(server, () => true, { ...SLOW, idleRenewMs: 1000 });
+      const pace = async () => {
+        const before = a.renewals();
+        await new Promise((r) => setTimeout(r, 900));
+        return a.renewals() - before;
+      };
+      let n = await pace();
+      for (let i = 0; i < 10 && n > 1; i++) n = await pace();
+      expect(n).toBeLessThanOrEqual(1);
+      await admin`select pg_terminate_backend(pid) from pg_stat_activity where usename = 'vegas_server' and query ilike 'listen%'`;
+      // Until it listens again (postgres.js reconnects by itself) its own ring goes unheard and it renews at the normal pace.
+      const b = new PgLease(server, { timings: SLOW });
+      const got = b.acquire(Promise.resolve());
+      await waitFor(() => a.takeoverAt() > 0, "the request after a lost bell", 3000);
+      await a.lease.release();
+      await got;
+      await b.release();
+    }, 30_000);
   });
 
   it("a deploy mid-session: the new server waits, takes over when players arrive, and has everything the old one stored", async () => {

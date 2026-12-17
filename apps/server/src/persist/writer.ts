@@ -38,7 +38,8 @@ export interface DurableServer {
 export function startDurable(sql: postgres.Sql, key: Buffer, opts: DurableOptions): DurableServer {
   const lease = new PgLease(sql, {
     logger: opts.logger,
-    onRenewal: () => store.countOwnTraffic(OWN_TRAFFIC.leaseRenewal),
+    idle: () => app !== null && app.registry.openCount() === 0,
+    onRenewal: (rang) => store.countOwnTraffic(rang ? OWN_TRAFFIC.idleLeaseRenewal : OWN_TRAFFIC.leaseRenewal),
     ...(opts.timings ? { timings: opts.timings } : {}),
   });
   const store: PostgresStore = new PostgresStore(sql, key, lease.holder, opts.logger);

@@ -9,6 +9,11 @@
  *   `renewMs`, stores what is queued, closes its connections (clients reconnect to the new server) and releases.
  * - The holder renews every `renewMs`. If a renewal finds someone else holding the lease, the server has been
  *   replaced and must stop (`onLost`).
+ * - With no table open, the holder renews only every `idleRenewMs` (the renewals are most of an idle server's billed
+ *   bandwidth). A waiting server rings a doorbell (Postgres NOTIFY) when it starts waiting and when it asks: the holder
+ *   then renews at once, and every `renewMs` for as long as the other one waits, so a handover is never slower for it.
+ *   Each idle renewal also rings the holder's own bell. If that isn't heard, the bell doesn't work (a pooler that drops
+ *   notifications, a lost connection) and the holder goes back to `renewMs` until it is.
  * - Every write checks the lease inside its own transaction (PostgresStore's fence), so a replaced server cannot
  *   write even before it notices.
  *
@@ -24,9 +29,16 @@ export interface LeaseTimings {
   readonly renewMs: number;
   /** How often a waiting server retries. */
   readonly pollMs: number;
+  /** How often an idle holder renews while its doorbell works. Below `ttlMs`, so the lease never lapses in between. */
+  readonly idleRenewMs: number;
+  /** How often a waiting server rings. The holder stays at `renewMs` for three of these after the last ring. */
+  readonly ringMs: number;
 }
 
-export const DEFAULT_LEASE_TIMINGS: LeaseTimings = { ttlMs: 15_000, renewMs: 2_000, pollMs: 1_000 };
+export const DEFAULT_LEASE_TIMINGS: LeaseTimings = { ttlMs: 15_000, renewMs: 2_000, pollMs: 1_000, idleRenewMs: 10_000, ringMs: 10_000 };
+
+/** The doorbell's channel. Payloads: the holder's own id (its test ring), or anything else (a server is waiting). */
+const BELL = "vegas_lease";
 
 export interface LeaseEvents {
   /** A newer server asked for the lease: store everything, close connections, then call release(). */
@@ -37,7 +49,13 @@ export interface LeaseEvents {
 
 export class PgLease {
   readonly holder = randomUUID();
-  private timer: ReturnType<typeof setInterval> | undefined;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  /** The last test ring was heard, so a waiting server's ring will be too. */
+  private bellWorks = false;
+  private bellRung = false;
+  /** When another server last rang (Date.now()). */
+  private waiterAt = -Infinity;
+  private unlisten: (() => Promise<void>) | null = null;
   private stopped = false;
   private handingOver = false;
   private lost = false;
@@ -47,8 +65,10 @@ export class PgLease {
     private readonly opts: {
       readonly timings?: LeaseTimings;
       readonly logger?: (line: string) => void;
-      /** Called for every renewal sent, for the bandwidth guard's estimate (bandwidth.ts, OWN_TRAFFIC). */
-      readonly onRenewal?: () => void;
+      /** Called for every renewal sent (`rang`: with a test ring), for the bandwidth guard's estimate (bandwidth.ts). */
+      readonly onRenewal?: (rang: boolean) => void;
+      /** True while no table is open: renewals may then slow down. Absent: never. */
+      readonly idle?: () => boolean;
     } = {},
   ) {}
 
@@ -77,6 +97,7 @@ export class PgLease {
     let wanted = false;
     let asked = false;
     let failing = "";
+    let rangAt = -Infinity;
     void demand.then(() => (wanted = true));
     for (;;) {
       if (this.stopped) throw new Error("lease: stopped while waiting");
@@ -91,9 +112,15 @@ export class PgLease {
           this.opts.logger?.("[vegas] lease: another server is using this database; waiting (a development server never takes over)");
         }
         if (wanted && !asked) {
-          await this.sql`update vegas.server_lease set takeover_by = ${this.holder} where id = 1 and holder <> ${this.holder}`;
+          await this.sql`update vegas.server_lease set takeover_by = ${this.holder} where id = 1 and holder <> ${this.holder}
+                         returning pg_notify(${BELL}, 'waiting')`;
+          rangAt = Date.now();
           asked = true;
           this.opts.logger?.("[vegas] lease: players are arriving; asked the previous server to hand over");
+        }
+        if (Date.now() - rangAt >= this.t.ringMs) {
+          await this.sql`select pg_notify(${BELL}, 'waiting')`;
+          rangAt = Date.now();
         }
       } catch (err) {
         const code = sqlState(err);
@@ -106,17 +133,58 @@ export class PgLease {
 
   /** Starts renewing (after acquire). */
   start(events: LeaseEvents): void {
-    this.timer = setInterval(() => void this.renew(events), this.t.renewMs);
+    this.schedule(events);
+    if (!this.opts.idle) return;
+    // The bell has its own connection. If it can't listen, bellWorks stays false and nothing slows down.
+    void this.sql
+      .listen(BELL, (payload) => {
+        if (payload === this.holder) {
+          this.bellWorks = true;
+          this.bellRung = false;
+          return;
+        }
+        this.waiterAt = Date.now();
+        void this.renew(events);
+      })
+      .then(
+        (l) => {
+          this.unlisten = l.unlisten;
+          if (this.stopped) this.dropBell();
+        },
+        () => {},
+      );
+  }
+
+  private schedule(events: LeaseEvents): void {
+    clearTimeout(this.timer);
+    if (this.stopped || this.lost) return;
+    const slow = this.bellWorks && this.opts.idle?.() === true && Date.now() - this.waiterAt > 3 * this.t.ringMs;
+    this.timer = setTimeout(() => void this.renew(events), slow ? this.t.idleRenewMs : this.t.renewMs);
     this.timer.unref();
+  }
+
+  private dropBell(): void {
+    void this.unlisten?.().catch(() => {});
+    this.unlisten = null;
   }
 
   private async renew(events: LeaseEvents): Promise<void> {
     if (this.stopped || this.lost) return;
-    this.opts.onRenewal?.();
+    // The test ring is only sent while idle, when its answer matters. One still unheard by now means the bell is broken.
+    if (this.bellRung) this.bellWorks = false;
+    const ring = this.opts.idle?.() === true;
+    this.bellRung = ring;
+    this.opts.onRenewal?.(ring);
+    // Before the query, not after it: a query that hangs (a dead connection) must not stop the renewals.
+    this.schedule(events);
     try {
-      const rows = await this.sql<{ takeover_by: string | null }[]>`
-        update vegas.server_lease set expires_at = now() + ${this.t.ttlMs} * interval '1 millisecond'
-        where id = 1 and holder = ${this.holder} returning takeover_by`;
+      const rows = ring
+        ? await this.sql<{ takeover_by: string | null }[]>`
+            update vegas.server_lease set expires_at = now() + ${this.t.ttlMs} * interval '1 millisecond'
+            where id = 1 and holder = ${this.holder} returning takeover_by, pg_notify(${BELL}, ${this.holder})`
+        : await this.sql<{ takeover_by: string | null }[]>`
+            update vegas.server_lease set expires_at = now() + ${this.t.ttlMs} * interval '1 millisecond'
+            where id = 1 and holder = ${this.holder} returning takeover_by`;
       if (rows.length === 0) {
         this.lost = true;
         this.stop();
@@ -127,6 +195,11 @@ export class PgLease {
       }
     } catch {
       // The database is unreachable: keep trying. The write fence keeps the data safe meanwhile.
+      // Not at the idle pace, though.
+      if (this.bellWorks) {
+        this.bellWorks = false;
+        this.schedule(events);
+      }
     }
   }
 
@@ -143,7 +216,8 @@ export class PgLease {
 
   stop(): void {
     this.stopped = true;
-    clearInterval(this.timer);
+    clearTimeout(this.timer);
+    this.dropBell();
   }
 }
 

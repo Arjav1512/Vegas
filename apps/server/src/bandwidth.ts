@@ -20,12 +20,14 @@ const FLUSH_MS = 60_000;
 /**
  * The server's own traffic to the database, which Render bills as "Service-Initiated" (owner, 2026-12-17). Estimated,
  * not counted: the socket's own byte count leaves out TCP/IP headers and ACKs, half of a small query. Measured on the
- * wire against Postgres over TLS 1.3 (docs/deploy-checklist.md §3): about 6.7 KB per minute awake, and 4 KB a hand plus
- * 3 KB per player dealt in, whatever the table's size (2 to 9 players, within 5%).
+ * wire against Postgres over TLS 1.3 (docs/deploy-checklist.md §3): about 6.7 KB per minute with a table open, 2.2 KB
+ * without, and 4 KB a hand plus 3 KB per player dealt in, whatever the table's size (2 to 9 players, within 5%).
  */
 export const OWN_TRAFFIC = {
   /** One lease renewal (persist/lease.ts), 30 a minute. */
   leaseRenewal: 215,
+  /** One renewal at the idle pace, 6 a minute, with its test ring and the listening connection's share. */
+  idleLeaseRenewal: 320,
   /** This guard's own write, once a minute. */
   bandwidthFlush: 230,
   hand: 4_000,
