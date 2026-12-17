@@ -4,6 +4,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AmountPill, Button, Kbd, Segmented, cx, type ForcedState, type PillVariant } from "./controls";
 import { PlayingCard, type CardState } from "./cards";
+import { HandText, handNode } from "./HandText";
 import { Icon } from "./Icon";
 import { TimerBar } from "./table";
 import "./console.css";
@@ -66,9 +67,9 @@ export interface HandPanelProps {
   readonly cardStates?: Readonly<Record<number, CardState>> | undefined;
   /**
    * During play: your made hand as ranking badges (one per board; hand-panel.md "best hand"). Desktop: under your
-   * cards, the detail beside the stack; phone: above the stack.
+   * cards; phone: above the stack.
    */
-  readonly best?: readonly { readonly tag?: string | undefined; readonly rank: string; readonly detail?: string | undefined }[] | undefined;
+  readonly best?: readonly { readonly tag?: string | undefined; readonly rank: string }[] | undefined;
   readonly className?: string | undefined;
 }
 
@@ -76,7 +77,7 @@ function BestBadge({ tag, rank }: { readonly tag?: string | undefined; readonly 
   return (
     <span className="c-hand__badge">
       {tag && <span className="c-hand__badge-tag">{tag}</span>}
-      {rank}
+      <HandText text={rank} />
     </span>
   );
 }
@@ -87,17 +88,10 @@ export function HandPanel({ cards, stack, stackNode, phone, label, sub, boards, 
   const three = cards.length === 3;
   const size = phone ? (cards.length > 3 ? "plo-you-phone" : "you-phone") : cards.length > 3 ? "plo-you-desktop" : three ? "pineapple-you-desktop" : "you-desktop";
   if (best && best.length > 0 && !folded) {
-    const spoken = best.map((b) => `${b.tag ? `Board ${b.tag.slice(1)}: ` : ""}${b.rank}${b.detail ? `, ${b.detail.toLowerCase()}` : ""}`).join(". ");
-    const badges = best.map((b, i) =>
-      four && !phone ? (
-        <span className="c-hand__best-row" key={i}>
-          <BestBadge tag={b.tag} rank={b.rank} />
-          {b.detail && <span className="c-hand__sub">{b.detail}</span>}
-        </span>
-      ) : (
-        <BestBadge key={i} tag={b.tag} rank={b.rank} />
-      ),
-    );
+    const spoken = best.map((b) => `${b.tag ? `Board ${b.tag.slice(1)}: ` : ""}${b.rank}`).join(". ");
+    const badges = best.map((b, i) => (
+      <BestBadge key={i} tag={b.tag} rank={b.rank} />
+    ));
     const stackEl = (
       <span className="c-hand__stack num" data-testid="hero-stack">
         {stackNode ?? stack}
@@ -131,8 +125,7 @@ export function HandPanel({ cards, stack, stackNode, phone, label, sub, boards, 
             <div className="c-hand__info">
               {stackEl}
               {pillEl}
-              {!four && best[0]?.detail && <span className="c-hand__sub">{best[0].detail}</span>}
-              {sub && <span className="c-hand__sub">{sub}</span>}
+              {sub && <span className="c-hand__sub">{handNode(sub)}</span>}
             </div>
           </>
         )}
@@ -163,20 +156,20 @@ export function HandPanel({ cards, stack, stackNode, phone, label, sub, boards, 
         {folded ? (
           <>
             <span className="c-hand__label">Folded</span>
-            {sub && <span className="c-hand__sub">{sub}</span>}
+            {sub && <span className="c-hand__sub">{handNode(sub)}</span>}
           </>
         ) : runs ? (
           // H4 desktop: your hand on each run, the run name above it.
           runs.map((r) => (
             <span className="c-hand__run" key={r.name}>
               <span className="c-hand__run-name">{r.name}</span>
-              <span className="c-hand__label">{r.hand}</span>
+              <span className="c-hand__label">{handNode(r.hand)}</span>
             </span>
           ))
         ) : boards && !phone && boardsWon ? (
           boards.map((b, i) => (
             <span className={cx("c-hand__board-line", boardsWon[i] && "is-won")} key={i}>
-              Board {i + 1} · {b}
+              Board {i + 1} · <HandText text={b} />
             </span>
           ))
         ) : boards && !phone ? (
@@ -184,19 +177,19 @@ export function HandPanel({ cards, stack, stackNode, phone, label, sub, boards, 
           boards.map((b, i) => (
             <span className="c-hand__run" key={i}>
               <span className="c-hand__run-name">{`Board ${i + 1}`}</span>
-              <span className="c-hand__label">{b}</span>
+              <span className="c-hand__label">{handNode(b)}</span>
             </span>
           ))
         ) : boards ? (
           boards.map((b, i) => (
             <span className="c-hand__board" key={i}>
-              <span className="c-hand__board-name">{phone ? `B${i + 1}` : `Board ${i + 1}`}</span> · <span className="c-hand__board-value">{b}</span>
+              <span className="c-hand__board-name">{phone ? `B${i + 1}` : `Board ${i + 1}`}</span> · <span className="c-hand__board-value">{handNode(b)}</span>
             </span>
           ))
         ) : (
           <>
-            {label && <span className="c-hand__label">{label}</span>}
-            {sub && <span className="c-hand__sub">{sub}</span>}
+            {label && <span className="c-hand__label">{handNode(label)}</span>}
+            {sub && <span className="c-hand__sub">{handNode(sub)}</span>}
           </>
         )}
       </div>
@@ -564,7 +557,7 @@ export function ConsoleStatus({ kicker, title, time, progress, line, compact, bo
           )}
         </>
       )}
-      {line && <span className="c-status__line">{line}</span>}
+      {line && <span className="c-status__line">{handNode(line)}</span>}
       {body && <p className="c-status__body">{body}</p>}
       {meta && <span className="c-status__meta num">{meta}</span>}
     </div>

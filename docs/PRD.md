@@ -734,7 +734,7 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-62 | Counter design system (2026-12-04) | `docs/design-system/` is the source of truth for the UI and replaces the earlier look in `design.md`. Themes Jade (default, replaces RQ-39's classic red), Oxblood, Ink and Carbon ship now, each viewer's own choice (RQ-41 unchanged) |
 | RQ-63 | Hand log during play (2026-12-04) | Finished hands appear in the hand log only while the live log is on; with it off, only the last hand's summary (INV-9 and E24 unchanged) |
 | RQ-64 | Fairness claims (2026-12-04) | The landing page's "Provably fair shuffle" point and the results page's "Shuffles are now verifiable" stay hidden until the verifiable shuffle ships |
-| RQ-65 | Own hand label wording (2026-12-04) | Made-hand names only ("Pair of kings"), never board-relative terms like "Top pair" (INV-8) |
+| RQ-65 | Own hand label wording (2026-12-04) | Made-hand names only ("Pair of kings", drawn "Pair of K" since 2026-12-17, foundations §8.3), never board-relative terms like "Top pair" (INV-8) |
 | RQ-66 | Rising blinds wording (2026-12-04) | Keep the ladder; level lengths 15 / 20 / 30 minutes; subtitle "Blinds rise every level" |
 | RQ-67 | Timer choices (2026-12-04) | Action timer 15 / 20 / 30 s, time bank Off / 30 / 60 s; defaults stay 30 s and 60 s; time bank refills every 10 hands (fixed) |
 | RQ-68 | Who can chat (2026-12-04) | "Everyone / Hosts only" (today's guest-chat behaviour) plus the Chat on/off switch; watchers never write |

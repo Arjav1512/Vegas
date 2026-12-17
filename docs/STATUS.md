@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-16: the verifiable shuffle is on in production (`FAIRNESS=on`), and the landing page and README say so (#49). The owner's two-device session passed (laptop host, phone guest on mobile data): hands verified with both players' seeds, the payment recorded, the ledger matched.
+**Last updated:** 2026-12-17: the first batch of pilot feedback (chips off shown cards, larger shown cards, Pineapple layout, whose bet is whose, short hand names) is built in one PR; it merges once the owner has seen the final frames.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -169,6 +169,14 @@ The owner's working agreement (2026-12-08):
   - D3: done, the owner turned `FAIRNESS=on` in Render; D8 later; D9 the owner turns on push protection.
 - **Merged branches deleted (2026-12-14):** only `main` and open PR branches remain; the tag `archive/old-plan-v0.1`
   stays.
+
+- **Pilot feedback, batch 1 (2026-12-17; P1–P8 approved):**
+  - Nothing covers a shown card, and every bet is clearly nearest its own seat: `e2e/card-layout.spec.ts` measures every
+    game, table size (2 to 9) and five screen sizes, plus a live hand.
+  - Shown cards about twice as large on phones (four cards two by two), 1.6 to 1.9 times on desktop.
+  - Three Pineapple cards leave the stack and hand label in view; the phone header stays on one line.
+  - Hand names in short ("Pair of A", "Two Pair (A, 8)"; foundations §8.3); screen readers keep the full words.
+  - "Larger cards" removed from Preferences: it never did anything, and no larger step fits a full table.
 
 ## Blocked
 - Nothing is blocked on code. The owner's dashboard steps (not blocking), in `docs/deploy-checklist.md` §4:

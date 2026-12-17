@@ -386,7 +386,7 @@ function ritResult(): TableView {
     ],
     reveals: [
       { seat: 6, cards: ["Ah", "Ks"], handNames: ["Pair of kings", "Pair of kings"], bestCards: [["Ks", "Kh", "Ah", "9s", "7c"], ["Ks", "Kh", "Ah", "Qd", "9s"]] },
-      { seat: 1, cards: ["Js", "Th"], handNames: ["King high", "Straight, king high"], bestCards: [["Kh", "Js", "Th", "9s", "7c"], ["Kh", "Qd", "Js", "Th", "9s"]] },
+      { seat: 1, cards: ["Js", "Th"], handNames: ["High card, king", "Straight, king high"], bestCards: [["Kh", "Js", "Th", "9s", "7c"], ["Kh", "Qd", "Js", "Th", "9s"]] },
     ],
   };
   const hand: Hand = { ...h, street: "RIVER", status: "POST_HAND", boards: [["Kh", "9s", "4d", "2c", "7c"]], secondRun: [["Kh", "9s", "4d", "2c", "Qd"]], result, seats: h.seats.map((x) => (x.seat === 1 || x.seat === 6 ? { ...x, stack: 356 } : x)) };
@@ -471,14 +471,14 @@ function bounty72(): TableView {
 function highHand(): TableView {
   const v = showdown({
     board: ["9c", "9d", "Ks", "2h", "9h"],
-    shown: [{ seat: 3, cards: ["9s", "Ac"], hand: "Four nines", best: ["9c", "9d", "9h", "9s", "Ks"] }],
+    shown: [{ seat: 3, cards: ["9s", "Ac"], hand: "Four of a kind, nines", best: ["9c", "9d", "9h", "9s", "Ks"] }],
     winners: [{ seat: 3, amount: 180 }],
-    handName: "Four nines",
+    handName: "Four of a kind, nines",
     stacks: { 1: 412 },
     heroLabel: "Pair of kings",
   });
   const hand = { ...v.hand!, seats: v.hand!.seats.map((x) => (x.seat === 1 ? { ...x, folded: true, cards: ["Ah", "Kc"] } : x)) };
-  return { ...v, hand, highHand: { nickname: "Theo", handName: "Four nines", cards: ["9s", "Ac"], handNumber: v.handNumber }, you: { ...v.you, handLabel: null } };
+  return { ...v, hand, highHand: { nickname: "Theo", handName: "Four of a kind, nines", cards: ["9s", "Ac"], handNumber: v.handNumber }, you: { ...v.you, handLabel: null } };
 }
 
 /** H9: Maya's straight flush beats Theo's four fours; the 1,200 jackpot is shared 600 / 300 / 6 x 50. You folded. */
@@ -486,11 +486,11 @@ function jackpotHit(): TableView {
   const v = showdown({
     board: ["9h", "Th", "Jh", "4s", "4d"],
     shown: [
-      { seat: 6, cards: ["Qh", "Kh"], hand: "Straight flush", best: ["Kh", "Qh", "Jh", "Th", "9h"] },
-      { seat: 3, cards: ["4c", "4h"], hand: "Four fours", best: ["4c", "4h", "4s", "4d", "Jh"] },
+      { seat: 6, cards: ["Qh", "Kh"], hand: "Straight flush, king high", best: ["Kh", "Qh", "Jh", "Th", "9h"] },
+      { seat: 3, cards: ["4c", "4h"], hand: "Four of a kind, fours", best: ["4c", "4h", "4s", "4d", "Jh"] },
     ],
     winners: [{ seat: 6, amount: 380 }],
-    handName: "Straight flush",
+    handName: "Straight flush, king high",
     stacks: { 1: 474 },
     heroLabel: "",
   });
@@ -564,11 +564,11 @@ function ploShowdown(): TableView {
   const v = showdown({
     board: ["Kh", "9s", "4d", "7h", "2c"],
     shown: [
-      { seat: 6, cards: ["Ks", "Kd", "Qc", "Jc"], hand: "Three kings", best: ["Kh", "Ks", "Kd", "9s", "7h"] },
+      { seat: 6, cards: ["Ks", "Kd", "Qc", "Jc"], hand: "Three of a kind, kings", best: ["Kh", "Ks", "Kd", "9s", "7h"] },
       { seat: 1, cards: ["Ah", "Ac", "9d", "8s"], hand: "Pair of aces", best: ["Ah", "Ac", "Kh", "9s", "7h"] },
     ],
     winners: [{ seat: 6, amount: 240 }],
-    handName: "Three kings",
+    handName: "Three of a kind, kings",
     stacks: { 1: 412 },
     heroLabel: "Pair of aces",
   });
@@ -668,14 +668,14 @@ function ledgerFixture(): LedgerView {
   });
   const timeline = [
     ev("20:27", 0, "SESSION_STARTED", "", "", 0, { detail: "NLH 1/2" }),
-    ev("21:02", 12, "HIGH_HAND", "sp_3", "Theo", 0, { detail: "Four nines" }),
+    ev("21:02", 12, "HIGH_HAND", "sp_3", "Theo", 0, { detail: "Four of a kind, nines" }),
     ev("21:20", 18, "BUY_IN", "sp_5", "Priya", 300, { detail: "5" }),
     ev("21:55", 30, "LEVEL_UP", "", "", 2, { detail: "2/4" }),
     ev("22:12", 39, "BOUNTY", "sp_1", "Ari", 35),
     ev("22:30", 45, "SEAT_REQUESTED", "sp_k", "Kabir", 0, { detail: "4" }),
     ev("22:31", 45, "ADJUSTMENT", "sp_4", "Sam", 40, { by: "you", reason: "Correction" }),
     ev("22:38", 47, "REBUY", "sp_8", "Leo", 200, { by: "you" }),
-    ev("22:41", 48, "HAND_WON", "sp_6", "Maya", 240, { detail: "Three kings" }),
+    ev("22:41", 48, "HAND_WON", "sp_6", "Maya", 240, { detail: "Three of a kind, kings" }),
   ];
   const t = (from: string, fromNickname: string, to: string, toNickname: string, amount: number, paid = false) => ({ from, fromNickname, to, toNickname, amount, paid });
   const preview = [
@@ -782,7 +782,7 @@ function betweenHands(): TableView {
 function logLedger(): LedgerView {
   const l = ledgerFixture();
   const ev = (hm: string, handNumber: number, alias: string, nickname: string, amount: number, detail: string | null) => ({ at: `2026-12-04T${hm}:00.000Z`, handNumber, kind: "HAND_WON" as const, alias, nickname, amount, by: null, reason: null, detail });
-  return { ...l, timeline: [ev("22:30", 45, "sp_7", "Raj", 150, "Straight, queen high"), ev("22:30", 45, "sp_1", "Ari", 150, "Straight, queen high"), ev("22:36", 46, "sp_1", "Ari", 36, null), ev("22:41", 47, "sp_6", "Maya", 240, "Three kings")] };
+  return { ...l, timeline: [ev("22:30", 45, "sp_7", "Raj", 150, "Straight, queen high"), ev("22:30", 45, "sp_1", "Ari", 150, "Straight, queen high"), ev("22:36", 46, "sp_1", "Ari", 36, null), ev("22:41", 47, "sp_6", "Maya", 240, "Three of a kind, kings")] };
 }
 
 /** P10 live log on: hand #48 so far, and hand #47 for its board. */

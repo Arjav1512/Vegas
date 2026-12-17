@@ -2,7 +2,7 @@
 // screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
 import { describe, expect, it } from "vitest";
 import { anchorSeat, betSpot, seatSlots, shownSeat, shownWidth, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
-import { bets, bombIntro, discardProgress, phoneGameLine, jackpotRows, jackpotShare, seatKicker, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
+import { bets, bombIntro, discardProgress, phoneGameLine, jackpotRows, jackpotShare, seatKicker, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shownByOthers, toCall, toCome } from "../src/game/tableModel";
 import { sitOutText } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
 
@@ -129,9 +129,7 @@ describe("after the hand (H1, H2)", () => {
     expect(potModel(three)).toMatchObject({ label: "Split pot · 3 ways", amount: "300" });
   });
 
-  it("hand labels split on desktop; hand phrases read naturally", () => {
-    expect(splitHandLabel("Straight, queen high")).toEqual({ label: "Straight", sub: "Queen high" });
-    expect(splitHandLabel("Pair of kings")).toEqual({ label: "Pair of kings" });
+  it("hand phrases read naturally", () => {
     expect(handPhrase("Straight, queen high")).toBe("a queen-high straight");
     expect(handPhrase("Flush, ace high")).toBe("an ace-high flush");
     expect(handPhrase("Full house, kings full of nines")).toBeNull();
@@ -163,15 +161,15 @@ describe("run it twice vote (H3)", () => {
 
 describe("run it twice result (H4)", () => {
   const v = SCREENS.H4RunItTwiceResult!.view;
-  it("a row per run: who, short hand, amount", () => {
+  it("a row per run: who, their hand, amount", () => {
     expect(runRows(v).map((r) => [r.tag, r.who, r.hand, r.amount, r.youWon])).toEqual([
       ["R1", "Maya", "Pair of kings", 356, false],
-      ["R2", "You", "Straight", 356, true],
+      ["R2", "You", "Straight, king high", 356, true],
     ]);
     expect(runSummary(v)).toBe("You split the pot");
     expect(heroRunHands(v)).toEqual([
-      { name: "Run 1", hand: "King high" },
-      { name: "Run 2", hand: "Straight" },
+      { name: "Run 1", hand: "High card, king" },
+      { name: "Run 2", hand: "Straight, king high" },
     ]);
   });
 
@@ -182,7 +180,7 @@ describe("run it twice result (H4)", () => {
       line: "Run 1 goes to Maya with a pair of kings. Run 2 goes to you with a king-high straight. 356 each.",
     });
     const rows = boardModel(v);
-    expect(rows.map((r) => r.winner)).toEqual(["Maya · Pair of kings", "You · Straight"]);
+    expect(rows.map((r) => r.winner)).toEqual(["Maya · Pair of kings", "You · Straight, king high"]);
     // Run 1: K 9 7 used (Maya), 4 2 not; run 2: K 9 Q used (you), 4 2 not.
     expect(rows[0]!.states).toEqual({ 0: "lifted", 1: "lifted", 2: "unused", 3: "unused", 4: "lifted" });
     expect(rows[1]!.states).toEqual({ 0: "lifted", 1: "lifted", 2: "unused", 3: "unused", 4: "lifted" });
@@ -244,12 +242,12 @@ describe("7-2 bounty (H8)", () => {
 describe("high hand (H10)", () => {
   it("names the new high hand for the hand it was made in only", () => {
     const v = SCREENS.H10HighHand!.view;
-    expect(newHighHand(v)).toEqual({ holder: "Theo", hand: "Four nines" });
+    expect(newHighHand(v)).toEqual({ holder: "Theo", hand: "Four of a kind, nines" });
     expect(resultText(v)).toEqual({
       kicker: "High hand",
       title: "Theo wins 180",
-      line: "Four nines. New high hand of the session.",
-      longLine: "Four nines is the new high hand of the session. It shows in the header until someone beats it.",
+      line: "Four of a kind, nines. New high hand of the session.",
+      longLine: "Four of a kind, nines is the new high hand of the session. It shows in the header until someone beats it.",
     });
     expect(newHighHand({ ...v, handNumber: v.handNumber + 1 })).toBeNull();
   });
@@ -286,8 +284,8 @@ describe("bad beat jackpot (H9)", () => {
     expect(jackpotRows(v)).toEqual({
       total: 1200,
       rows: [
-        { name: "Theo · Four fours", role: "Lost the hand · 50%", amount: 600, cards: ["4c", "4h"] },
-        { name: "Maya · Straight flush", role: "Won the hand · 25%", amount: 300, cards: ["Qh", "Kh"] },
+        { name: "Theo · Four of a kind, fours", role: "Lost the hand · 50%", amount: 600, cards: ["4c", "4h"] },
+        { name: "Maya · Straight flush, king high", role: "Won the hand · 25%", amount: 300, cards: ["Qh", "Kh"] },
         { name: "Table share", role: "6 players dealt in · 50 each", amount: 300 },
       ],
     });
@@ -308,8 +306,8 @@ describe("variants (V1-V3)", () => {
   it("PLO showdown reminds that exactly two hole cards play", () => {
     expect(resultText(SCREENS.V2PLOShowdown!.view)).toMatchObject({
       title: "Maya wins 240",
-      line: "Three kings beats your pair of aces. Exactly two hole cards play.",
-      longLine: "Three kings beats your pair of aces. Omaha hands use exactly two hole cards and three from the board.",
+      line: "Three of a kind, kings beats your pair of aces. Exactly two hole cards play.",
+      longLine: "Three of a kind, kings beats your pair of aces. Omaha hands use exactly two hole cards and three from the board.",
     });
   });
   it("Pineapple discard: its own console, others' progress, Choosing / Done on seats", () => {
@@ -330,7 +328,7 @@ describe("Double Board Omaha (V4)", () => {
       title: "Boards split",
       line: "Board 1 goes to Maya with an ace-high flush. Board 2 goes to you with a queen-high straight. 180 each.",
     });
-    expect(boardModel(v).map((r) => r.winner)).toEqual(["Maya · Flush", "You · Straight"]);
+    expect(boardModel(v).map((r) => r.winner)).toEqual(["Maya · Flush, ace high", "You · Straight, queen high"]);
     expect(runRows(v).map((r) => [r.tag, r.youWon])).toEqual([
       ["B1", false],
       ["B2", true],
@@ -373,7 +371,7 @@ describe("best hand during play (you.handBest, option B)", () => {
       { tag: "B1", rank: "Pair of eights" },
       { tag: "B2", rank: "Pair of nines" },
     ]);
-    expect(bestBadges("Two pair, kings and nines")).toEqual([{ rank: "Two pair", detail: "Kings and nines" }]);
+    expect(bestBadges("Two pair, kings and nines")).toEqual([{ rank: "Two pair, kings and nines" }]);
   });
   it("highlights the cards that make the ranking, not the kickers (owner, 2026-12-06)", async () => {
     const { rankingCards } = await import("../src/game/tableModel");

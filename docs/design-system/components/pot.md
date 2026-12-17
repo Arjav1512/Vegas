@@ -21,7 +21,7 @@ Pot amount, and the result after a hand.
 | Variant | Spec |
 |---|---|
 | pot |  |
-| result | 'MAYA WINS 240 Flush, ace high' at top 290 desktop / 262 phone |
+| result | 'MAYA WINS 240 Flush (A)' at top 290 desktop / 262 phone |
 | split | 'SPLIT POT · 2 WAYS 150 / 150'; three or more winners: the total, each seat showing its own share |
 
 ## Behaviour

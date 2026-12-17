@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { cx } from "./controls";
 import { AmountPill, type PillVariant } from "./controls";
 import { BetChip, CardBacks, DealerButton, PlayingCard } from "./cards";
+import { HandText } from "./HandText";
 import { Icon } from "./Icon";
 import { Emoji, type EmojiName } from "./content";
 import "./table.css";
@@ -374,7 +375,11 @@ export function Pot({ label, amount, tone = "pot", hand, phone, className, style
     <div className={cx("c-pot", `c-pot--${tone}`, phone && "c-pot--phone", result && "is-result", className)} style={style} role={result ? "status" : undefined}>
       <span className="c-pot__label">{label}</span>
       <span className="c-pot__amount num">{amount}</span>
-      {hand && <span className="c-pot__hand">{hand}</span>}
+      {hand && (
+        <span className="c-pot__hand">
+          <HandText text={hand} />
+        </span>
+      )}
     </div>
   );
 }

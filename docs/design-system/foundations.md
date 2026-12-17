@@ -508,3 +508,28 @@ Inactive (by design, exempt as inactive UI): folded seats at opacity 0.38, unuse
 |---|---|---|---|
 | E2 Create table (and A2) | "Create table" | "Create table · NLH 1/2" | The phone button carries the summary (game and blinds) that desktop shows in its side panel (owner, 2026-12-08). |
 | V1, V1b and every action panel: the time bank | "Time bank +30s" | "+30s" | The phone's 72 px button can't hold the full label at 390 px (it wraps and clips). Accessible name "Use time bank, +30s" on both (owner, 2026-12-09). |
+
+### 8.3 Hand names (owner, table approved 2026-12-17)
+Wherever a made hand is drawn (your own hand, the showdown, the hand log and live log, the high hand, the jackpot, chat
+notices, the ledger timeline), its name is short and its ranks are written as on the cards, ten as T:
+
+| Hand | Drawn | Spoken (accessible name) |
+|---|---|---|
+| High card | High Card (K) | High card, king |
+| Pair | Pair of A | Pair of aces |
+| Two pair (the higher first) | Two Pair (A, 8) | Two pair, aces and eights |
+| Three of a kind | Three of a Kind (Q) | Three of a kind, queens |
+| Straight (its top card; A-2-3-4-5 is **Straight (5)**) | Straight (T) | Straight, ten high |
+| Flush | Flush (A) | Flush, ace high |
+| Full house (the three first) | Full House (K, 5) | Full house, kings full of fives |
+| Four of a kind | Four of a Kind (9) | Four of a kind, nines |
+| Straight flush | Straight Flush (9) | Straight flush, nine high |
+| Royal flush | Royal Flush | Royal flush |
+| Kicker | A kicker | Ace kicker |
+| Two boards | Board 1 · Pair of 8 (phone: B1 · Pair of 8) | Board 1: Pair of eights |
+| Two runs | Run 2 · Straight (K) | Run 2: Straight, king high |
+| In a sentence | Flush (A) beats your Pair of K. | Flush, ace high beats your pair of kings. |
+
+The engine, the event log and the server keep the full words; `ui/HandText.tsx` draws the short ones (`shortHandText`,
+`packages/engine/src/handText.ts`) and leaves the full ones to screen readers. A name never breaks before its brackets.
+Where a screen's spec quotes the full words, this table wins.

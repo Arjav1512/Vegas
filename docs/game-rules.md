@@ -411,7 +411,7 @@ Suits never break ties. The evaluator returns a totally ordered value; equal val
 - With two boards, each board is evaluated separately against the same hole cards.
 
 ### 13.3 Hand names
-The evaluator also returns a display name (for example "Flush, ace high"). Names appear only after the hand's betting is over (`design.md` §6); they are never shown during a hand.
+The evaluator also returns a display name (for example "Flush, ace high"; the screens draw it short, "Flush (A)", `docs/design-system/foundations.md` §8.3). Names appear only after the hand's betting is over (`design.md` §6); they are never shown during a hand.
 
 ---
 

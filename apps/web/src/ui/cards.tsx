@@ -3,6 +3,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { cardLabel, cardsLabel, rankText } from "../lib/cards";
 import { cx } from "./controls";
+import { HandText } from "./HandText";
 import { Icon } from "./Icon";
 import "./cards.css";
 
@@ -235,7 +236,7 @@ export function Board({ rows, phone, rabbit, className }: BoardProps) {
               <span className="c-board__overline">{row.label}</span>
               {row.winner && (
                 <span className="c-board__winner" data-testid="board-winner">
-                  {row.winner}
+                  <HandText text={row.winner} />
                 </span>
               )}
             </span>

@@ -829,11 +829,6 @@
   font: var(--type-title-s);
   letter-spacing: var(--type-title-s-tracking);
 }
-.c-hand__best-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-5);
-}
 .c-hand--best.c-hand--four:not(.c-hand--phone) .c-hand__info {
   display: flex;
   flex-direction: column;

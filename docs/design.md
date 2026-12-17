@@ -240,7 +240,7 @@ One panel, part of the table rather than a form. Docked bottom-right on wide lan
 
 ### 4.11a Winner moment `[C]`
 - The cards that make each winning hand (hole and board) glow gold and lift slightly; shown losing hands dim.
-- The winner's seat gets a pulsing gold ring and a gold hand-name badge ("Flush, ace high").
+- The winner's seat gets a pulsing gold ring and a gold hand-name badge ("Flush (A)").
 - Split pots highlight every winner; side-pot and run awards each fly to their own winners.
 - A result line under the board names who won which pot and with what.
 

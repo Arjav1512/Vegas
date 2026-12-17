@@ -1338,13 +1338,13 @@ const SECTIONS: Section[] = [
           <HandPanel cards={["Ah", "Kc"]} stack={436} folded />
         </div>
         <div className="g-hand-box">
-          <HandPanel cards={["Ks", "9d"]} stack={436} best={[{ rank: "Two pair", detail: "Kings and nines" }]} cardStates={{ 0: "best", 1: "best" }} />
+          <HandPanel cards={["Ks", "9d"]} stack={436} best={[{ rank: "Two pair, kings and nines" }]} cardStates={{ 0: "best", 1: "best" }} />
         </div>
         <div className="g-hand-box">
-          <HandPanel cards={["Ah", "Kh", "Qs", "Jd"]} stack={436} best={[{ rank: "Flush", detail: "Ace high" }]} cardStates={{ 0: "best", 1: "best" }} />
+          <HandPanel cards={["Ah", "Kh", "Qs", "Jd"]} stack={436} best={[{ rank: "Flush, ace high" }]} cardStates={{ 0: "best", 1: "best" }} />
         </div>
         <div className="g-hand-box">
-          <HandPanel cards={["Ah", "Ad", "Kc", "Qc"]} stack={436} best={[{ tag: "B1", rank: "Three of a kind", detail: "Aces" }, { tag: "B2", rank: "Flush", detail: "King high" }]} cardStates={{ 0: "best", 1: "best", 2: "best", 3: "best" }} />
+          <HandPanel cards={["Ah", "Ad", "Kc", "Qc"]} stack={436} best={[{ tag: "B1", rank: "Three of a kind, aces" }, { tag: "B2", rank: "Flush, king high" }]} cardStates={{ 0: "best", 1: "best", 2: "best", 3: "best" }} />
         </div>
       </div>
     ),
@@ -1357,7 +1357,7 @@ const SECTIONS: Section[] = [
           <HandPanel phone cards={["Ah", "Kh", "Qs", "Jd"]} stack={436} boards={["Pair of eights", "Flush"]} />
         </div>
         <div className="g-hand-box g-hand-box--phone">
-          <HandPanel phone cards={["Ah", "Th"]} stack={436} best={[{ rank: "Flush", detail: "Ace high" }]} cardStates={{ 0: "best", 1: "best" }} />
+          <HandPanel phone cards={["Ah", "Th"]} stack={436} best={[{ rank: "Flush, ace high" }]} cardStates={{ 0: "best", 1: "best" }} />
         </div>
         <div className="g-hand-box g-hand-box--phone">
           <HandPanel phone cards={["Ah", "Ad", "Kc", "Qc"]} stack={436} best={[{ tag: "B1", rank: "Three of a kind" }, { tag: "B2", rank: "Flush" }]} cardStates={{ 0: "best", 1: "best", 2: "best", 3: "best" }} />
