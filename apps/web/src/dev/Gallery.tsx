@@ -1865,7 +1865,7 @@ const SECTIONS: Section[] = [
     refs: [],
     gaps: [
       "Settings the design does not draw (RQ-75): built from the closest component in the matching section",
-      "Preferences 'Larger cards' and 'Keyboard shortcuts' (RQ-76)",
+      "Preference 'Keyboard shortcuts' (RQ-76)",
       "Added-chips approval card (RQ-69)",
       "Shortcut sheet ('?'): not designed; built from Dialog and key labels, desktop only",
     ],
@@ -2062,7 +2062,6 @@ function VerifyDemo({ phone }: { readonly phone?: boolean }) {
 }
 
 function NotInDesignDemo() {
-  const [larger, setLarger] = useState(false);
   const [shortcuts, setShortcuts] = useState(true);
   const [ante, setAnte] = useState("0");
   return (
@@ -2074,7 +2073,6 @@ function NotInDesignDemo() {
       <Row label={<>Deal to away players <span className="g-gap">SPEC-GAP</span></>} sub="Away players post blinds and check or fold" control={<Switch checked={false} label="Deal to away players" />} />
       <Row label={<>Bomb pot next hand <span className="g-gap">SPEC-GAP</span></>} control={<Button size="s">Call bomb pot</Button>} />
       <SectionHeader>Preferences</SectionHeader>
-      <Row label={<>Larger cards <span className="g-gap">SPEC-GAP</span></>} control={<Switch checked={larger} onChange={setLarger} label="Larger cards" />} />
       <Row label={<>Keyboard shortcuts <span className="g-gap">SPEC-GAP</span></>} sub="F K C R, Enter, Esc" control={<Switch checked={shortcuts} onChange={setShortcuts} label="Keyboard shortcuts" />} />
       <SectionHeader>Seats</SectionHeader>
       <Row label="Approve added chips" sub="You or a co-host approves" control={<Switch checked={false} label="Approve added chips" />} />

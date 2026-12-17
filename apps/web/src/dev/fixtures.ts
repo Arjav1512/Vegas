@@ -1025,6 +1025,10 @@ export interface LayoutCase {
   readonly bounty?: boolean;
   /** The hands' true names and winners (review frames); otherwise every other seat wins, for the layout check. */
   readonly real?: boolean;
+  /** The header's words: the small blind (the big blind and the next level follow) and the table's name. */
+  readonly smallBlind?: number;
+  readonly tableName?: string;
+  readonly sittingOut?: boolean;
   /** Another deal (0 to 51). */
   readonly deal?: number;
 }
@@ -1113,8 +1117,10 @@ export function layoutView(c: LayoutCase): TableView {
   const pair = two && c.state !== "turn";
   return {
     ...base,
-    config: { ...base.config, variant: c.variant, maxSeats: c.seats },
-    seats: seatsOf.map((s) => ({ seat: s, player: { ...player(s, { stack: stack(s) }), nickname: longNames[s - 1]! } })),
+    name: c.tableName ?? base.name,
+    config: { ...base.config, variant: c.variant, maxSeats: c.seats, ...(c.smallBlind ? { smallBlind: c.smallBlind, bigBlind: 2 * c.smallBlind } : {}) },
+    ...(c.smallBlind ? { blinds: { ...base.blinds, smallBlind: c.smallBlind, bigBlind: 2 * c.smallBlind, nextLevelAt: NOW + (18 * 60 + 12) * 1000 } } : {}),
+    seats: seatsOf.map((s) => ({ seat: s, player: { ...player(s, { stack: stack(s), ...(c.sittingOut && s === 1 ? { status: "SITTING_OUT" as const } : {}) }), nickname: longNames[s - 1]! } })),
     hand,
     turn: c.state === "turn" || c.state === "bets" ? { seat: c.state === "bets" ? (c.acting ?? 2) : 1, deadline: NOW + 18_000, timeBank: false } : null,
     legal: c.state === "turn" ? SCREENS[c.variant === "NLHE" ? "V1cNLHETurn" : "V1PLOTurn"]!.view.legal : null,
@@ -1134,6 +1140,9 @@ export function layoutCase(q: URLSearchParams): LayoutCase {
     bounty: q.has("bounty"),
     real: q.has("real"),
     deal: Number(q.get("deal") ?? 7),
+    ...(q.has("sb") ? { smallBlind: Number(q.get("sb")) } : {}),
+    ...(q.has("name") ? { tableName: q.get("name")! } : {}),
+    sittingOut: q.has("away"),
     ...(q.has("acting") ? { acting: Number(q.get("acting")) } : {}),
     ...(q.has("bet") ? { bet: Number(q.get("bet")) } : {}),
   };

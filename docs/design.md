@@ -169,7 +169,7 @@ Dark room with a low-contrast tonal pattern (original geometric or damask-like m
 - The acting seat's plate gets a thin timer bar; the hero gets the green glow (§4.9).
 
 ### 4.4 Cards
-- Hero's face-up cards are larger than opponents' (about 1.6×); board cards sit between the two. A personal "larger cards" option scales all three up by about 20%.
+- Hero's face-up cards are larger than opponents' (about 1.6×); board cards sit between the two. There is no "larger cards" option (removed 2026-12-17): the sizes are the largest that fit a full table.
 - Card faces: large rank and suit index top-left, a big suit pip bottom-right; legible at 36 px wide.
 - **Card back (original, classic red):** deep red gradient with a fine cream diamond lattice, a cream border inside a thin gold frame, and a round dark-red medallion with a gold serif "V". Drawn in CSS so it scales without assets. Opponents show two fanned backs over the avatar, large enough to read as "this player has cards".
 - Folded cards slide down toward the table and fade out; a folded hero keeps seeing their own cards, dimmed.
@@ -309,7 +309,7 @@ Club home (logo, next/active table, recent sessions), leaderboard per season, ja
 - Disclosure banner: "Verification reveals every card of the session, including folded and mucked hands."
 
 ### 5.10 Settings
-**Personal settings (built, opened from Menu → Preferences; saved in this browser):** sound on/off (default **on at 70%**, RQ-58) with a Test button, volume, animations (Off / Normal / Fast; Off by default when the system asks for reduced motion), four-colour deck, larger cards, large card index (rank and suit fill the face), keyboard shortcuts (default on).
+**Personal settings (built, opened from Menu → Preferences; saved in this browser):** sound on/off (default **on at 70%**, RQ-58) with a Test button, volume, animations (Off / Normal / Fast; Off by default when the system asks for reduced motion), four-colour deck, large card index (rank and suit fill the face of your cards and the board), keyboard shortcuts (default on).
 Later: theme (per viewer), card faces, card backs, chip set, table zoom.
 **Table settings** (host and co-hosts) are specified with the home-game rules UI (Phase 6 pulled forward, `mvp-plan.md` §1b).
 

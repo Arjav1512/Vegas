@@ -333,7 +333,7 @@ Full design: `design.md`.
 | UI-011 | Motion: dealing, board and showdown flips, chip movement (bets, sweep into pot, uncalled return, winnings with "+N"), fold, turn indicator, winner moment; scalable and switchable off; respects reduced motion (`design.md` §10.1). | `[C]` |
 | UI-012 | Original synthesised sounds for every table moment in `design.md` §10.2, with mute and volume. | `[C]` |
 | UI-013 | Emoji reactions from a fixed set, floating above the sender's seat for everyone, rate-limited server-side, not logged. | `[C]` |
-| UI-014 | Personal settings (sound, volume, animations, four-colour deck, larger cards), saved per browser. | `[C]` |
+| UI-014 | Personal settings (sound, volume, animations, four-colour deck, large card index), saved per browser. | `[C]` |
 
 ---
 
@@ -745,7 +745,7 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-73 | Run it twice reveal (2026-12-04) | "Reveal hands at an all-in" stays a separate setting; the vote shows both hands face up only when it is on |
 | RQ-74 | Jackpot qualifier wording (2026-12-04) | "Quads or better" is wording only; the qualifier choice and OQ-6 values stay |
 | RQ-75 | Settings the design does not draw (2026-12-04) | Built from the closest specified component in the matching section, marked SPEC-GAP |
-| RQ-76 | Preferences (2026-12-04) | Keep "Larger cards" and the keyboard shortcuts toggle (SPEC-GAP); volume and the sound Test button return when sounds are approved |
+| RQ-76 | Preferences (2026-12-04) | Keep the keyboard shortcuts toggle (SPEC-GAP); "Larger cards" was kept too, then removed on 2026-12-17: it never did anything, and the cards now fill the room a full table and the 44 pt targets leave; volume and the sound Test button return when sounds are approved |
 | RQ-77 | Sit with away set (2026-12-04) | Dropped from the seat request UI |
 | RQ-78 | Your-turn alert (2026-12-04) | Tab title and screen-reader message only until sounds are approved |
 | RQ-79 | Create table settings (2026-12-04) | Create table sends rising blinds and house rules through the existing settings update right after creating; no protocol change |

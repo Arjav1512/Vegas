@@ -102,7 +102,7 @@ export interface HeaderProps {
   readonly tools: readonly HeaderTool[];
   readonly menu?: HeaderTool | undefined;
   /** Phone sub line under the title ("NLH 1/2 · 2/4 in 8:12"), or the request badge that replaces it. */
-  readonly sub?: ReactNode;
+  readonly sub?: string | undefined;
   readonly badge?: { readonly text: string; readonly onClick?: (() => void) | undefined } | undefined;
   /** Phone: a toast takes the header slot. */
   readonly toast?: ReactNode;
@@ -116,6 +116,20 @@ export function HeaderPillView({ pill }: { readonly pill: HeaderPill }) {
     <span className={cx("c-hpill", `c-hpill--${pill.kind}`)}>
       {icon && <Icon name={icon} size={14} />}
       {pill.text}
+    </span>
+  );
+}
+
+/**
+ * The phone's game line, always one line: the type shrinks from 13 to 12 to fit, and when that isn't enough the part
+ * after the first " · " (the next level) is left out rather than wrapped. Its first part is never left out.
+ */
+function GameLine({ text }: { readonly text: string }) {
+  const i = text.indexOf(" · ");
+  return (
+    <span className="c-header__sub num" style={{ "--chars": text.length } as CSSProperties}>
+      <span className="c-header__game-name">{i < 0 ? text : text.slice(0, i)}</span>
+      {i >= 0 && <span className="c-header__extra">{text.slice(i + 1)}</span>}
     </span>
   );
 }
@@ -138,7 +152,7 @@ export function Header({ phone, tableName, game, pills = [], tools, menu, sub, b
         ) : (
           <div className="c-header__center">
             <span className="c-header__title">{tableName}</span>
-            <span className="c-header__sub num">{sub}</span>
+            {sub && <GameLine text={sub} />}
           </div>
         )}
         {tools.map((t) => (

@@ -228,24 +228,11 @@ export function TableHeader({
           ) : phone && newHighHand(view) ? (
             `High hand: ${view.highHand!.nickname} · ${view.highHand!.handName}`
           ) : phone && phoneGameLine(view) ? (
-            phoneGameLine(view)
+            phoneGameLine(view)!
           ) : phone && view.hand?.bombPot && view.hand.status !== "CLOSED" ? (
-            view.hand.boards.length > 1 ? (
-              "Bomb pot · double board"
-            ) : (
-              "Bomb pot"
-            )
+            view.hand.boards.length > 1 ? "Bomb pot · double board" : "Bomb pot"
           ) : (
-            <>
-              {gameLabel(view)}
-              {next && view.blinds.nextLevelAt && (
-                <>
-                  {" · "}
-                  {next.smallBlind}/{next.bigBlind} in{" "}
-                  {mmss(view.blinds.nextLevelAt - now)}
-                </>
-              )}
-            </>
+            `${gameLabel(view)}${next && view.blinds.nextLevelAt ? ` · ${next.smallBlind}/${next.bigBlind} in ${mmss(view.blinds.nextLevelAt - now)}` : ""}`
           )
         }
         badge={
