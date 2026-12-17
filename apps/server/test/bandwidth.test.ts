@@ -44,6 +44,32 @@ describe("the bandwidth guard", () => {
     expect(health.bandwidth.refusing).toBe(false);
   });
 
+  it("counts the store's estimate of the server's own traffic once, and keeps it when the database can't be reached", async () => {
+    const store = new MemoryStore() as MemoryStore & { takeOwnTraffic(): number };
+    let own = 1_000_000;
+    store.takeOwnTraffic = () => {
+      const n = own;
+      own = 0;
+      return n;
+    };
+    const add = store.addBandwidth.bind(store);
+    let down = true;
+    let tries = 0;
+    store.addBandwidth = async (p, n) => {
+      tries += 1;
+      if (down) throw new Error("unreachable");
+      return add(p, n);
+    };
+    const srv = await startServer(undefined, { store, deps: { bandwidthPeriodStartDay: 1 } });
+    servers.push(srv);
+    await waitFor(() => tries === 1, "the first flush");
+    expect(own).toBe(0);
+    down = false;
+    srv.time.advance(61_000);
+    await waitFor(() => srv.app.bandwidth().bytes > 0, "a flush that reaches the database");
+    expect(srv.app.bandwidth().bytes).toBe(1_000_000);
+  });
+
   it("at 4 GB new tables are refused with \"Vegas is full right now\"; a warning is logged once at 3 GB", async () => {
     const store = new MemoryStore();
     const lines: string[] = [];

@@ -183,7 +183,8 @@ Supabase Postgres, one transaction per batch (`apps/server/src/persist/`).
   health checks at once but loads the tables only once it holds the lease. The first player request it receives (not
   Render's health or port checks) asks the old server to hand over; the old one closes its sockets (`1012`, clients reconnect to the new server), stores
   everything and lets go. Every write checks the lease in its own transaction, so a replaced server cannot write. A
-  crashed server's lease expires after 15 s. Details and the timings: `docs/deployment.md`.
+  crashed server's lease expires after 15 s. With no table open the lease is renewed less often, and a waiting server is
+  heard through `LISTEN`/`NOTIFY` (channel `vegas_lease`, no data in it). Details and the timings: `docs/deployment.md`.
 
 ## 8. Variant Plug-in Shape
 

@@ -86,6 +86,16 @@ A single-row lease in the database (`vegas.server_lease`, migration `20261207120
 Every write checks the lease inside its own transaction, so a server that has been replaced can never write again.
 A crashed server's lease expires after 15 s.
 
+**With no table open** (since 2026-12-17) the holder renews every 10 s instead of every 2 s, which cuts an idle server's
+billed traffic by two thirds. The handover isn't slower for it, because a waiting server rings a doorbell:
+- Postgres `NOTIFY` on the channel `vegas_lease`, when it starts waiting, when it asks, and every 10 s while it waits.
+  The holder listens on a connection of its own, renews at once when it hears it, and stays at 2 s while anyone waits.
+  Measured: 1.0 s from request to handover with no table open (it was 2.0 s).
+- Every idle renewal rings the holder's own bell too. If that isn't heard (a pooler that drops notifications, a lost
+  connection), the holder goes back to 2 s until it is. So it needs a session-mode connection to save anything, but
+  never to be safe.
+- A request in the few seconds before a lost bell is noticed waits for the next renewal, 10 s at most.
+
 A development server pointed at the production database never asks for a handover. It only waits for a free lease.
 Even so, don't run one against production while Render is live.
 
@@ -214,7 +224,8 @@ Tell me which steps passed, and paste any log line that looked wrong (logs conta
   - CORS and Origin checks on the API and the WebSocket;
   - client IP behind a proxy, with per-IP limits per player;
   - a starting server waits for its tables; a retiring server closes its sockets with 1012 and answers 503;
-  - lease: one writer, the fence, expiry of a crashed holder, and no takeover from a development server;
+  - lease: one writer, the fence, expiry of a crashed holder, no takeover from a development server, and the idle pace
+    with its doorbell (2026-12-17);
   - a full simulated deploy against Postgres: the new server gets the hand the old one finished after it started,
     and voids the hand in progress;
   - the bundle scan; the server URL check.
