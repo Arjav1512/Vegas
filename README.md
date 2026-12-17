@@ -19,8 +19,8 @@ anything, and there are no prizes.
 - **Host controls:** approve seats and rebuys, pause, change blinds, adjust stacks, co-hosts, hand the table over.
 - **Ledger and settle-up:** every session's results, who pays whom (in chips), payments and reversals, and each
   account's lifetime ledger.
-- **Guests and accounts:** friends join with just a nickname; accounts keep their ledger across sessions. Only
-  signed-in players host. Sign-up is **coming soon**; during the pilot, accounts are created by the owner.
+- **Guests and accounts:** friends join with just a nickname; accounts keep their ledger across sessions. Anyone can
+  create an account with an email address and a 6-digit code; verified accounts host, within limits.
 - **A fair table:** no HUDs, odds or opponent stats during a hand.
 
 **About fairness:** the server and, when they can, the players' browsers each add a secret seed to every shuffle, and
@@ -86,8 +86,8 @@ Locally, storage is in memory and accounts are off unless you set `DATABASE_URL`
 
 ## Status
 
-A live pilot for one friend group since December 2026: all four games, house rules, persistence, accounts and the
-lifetime ledger and the verifiable shuffle. Next: open sign-up. Details in [`docs/STATUS.md`](docs/STATUS.md).
+A live pilot for one friend group since December 2026: all four games, house rules, persistence, accounts, the
+lifetime ledger, the verifiable shuffle and open sign-up. Details in [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Contributing and security
 

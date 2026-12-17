@@ -9,7 +9,7 @@ import { decryptPayload, encryptPayload } from "./crypto";
 import { LeaseLostError } from "./lease";
 import type { AccountLedger } from "@vegas/protocol";
 import { SCHEMA_VERSION } from "../eventlog";
-import { buildAccountLedger, ENDED_KEEP_MS, PaymentRejectedError, type Batch, type LoadedTable, type PaymentAppend, type PaymentRow, type SnapshotRow, type Store, type StoredSettlement } from "./store";
+import { buildAccountLedger, ENDED_KEEP_MS, PaymentRejectedError, type Batch, type HostStatus, type LoadedTable, type PaymentAppend, type PaymentRow, type SnapshotRow, type Store, type StoredSettlement } from "./store";
 
 type Sql = postgres.Sql;
 
@@ -129,9 +129,19 @@ export class PostgresStore implements Store {
              on conflict (id) do nothing`;
   }
 
-  async canHost(accountId: string): Promise<boolean> {
-    const [row] = await this.sql<{ ok: number }[]>`select 1 as ok from vegas.hosts where account_id = ${accountId}`;
-    return row !== undefined;
+  async hostStatus(accountId: string): Promise<HostStatus> {
+    const [row] = await this.sql<{ allowed: boolean; reason: HostStatus["reason"]; max_open_tables: number | null }[]>`
+      select allowed, reason, max_open_tables from vegas.host_status(${accountId})`;
+    return row ? { allowed: row.allowed, reason: row.reason, maxOpenTables: row.max_open_tables } : { allowed: false, reason: "unknown", maxOpenTables: null };
+  }
+
+  async addBandwidth(periodStart: string, bytes: number): Promise<number> {
+    // bigint comes back as a string (postgres 4.1.1); the count only grows (trigger bandwidth_usage_only_grows).
+    const [row] = await this.sql<{ bytes: string | number }[]>`
+      insert into vegas.bandwidth_usage (period_start, bytes) values (${periodStart}, ${Math.max(0, Math.round(bytes))})
+      on conflict (period_start) do update set bytes = vegas.bandwidth_usage.bytes + excluded.bytes
+      returning bytes`;
+    return Number(row!.bytes);
   }
 
   async accountLedger(accountId: string, now: number): Promise<AccountLedger> {

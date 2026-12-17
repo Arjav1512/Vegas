@@ -33,3 +33,15 @@
   border-radius: var(--radius-card-l);
   box-shadow: var(--shadow-popover);
 }
+/* P5 (review pack): a row of caption text and ghost buttons under a form ("Forgot password?", "Send a new code"). */
+.t-auth__links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-4);
+}
+/* Cloudflare Turnstile's check, only while it asks the person to act (Managed, interaction-only). */
+.t-auth__captcha {
+  display: flex;
+  justify-content: center;
+}

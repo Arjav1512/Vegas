@@ -28,8 +28,15 @@ import { paidOf, PaymentRejectedError, type LoadedTable, type PaymentRow, type S
 import { newId } from "./tokens";
 import { RateLimiter } from "./ratelimit";
 import { Registry } from "./registry";
+import { BandwidthMeter, type BandwidthStatus } from "./bandwidth";
 import { encodeForWire } from "./wire";
 import type { Connection, Table } from "./table";
+
+/** P5 hosting limits (owner, 2026-12-12): open tables per account (vegas.hosts.max_open_tables overrides it), new
+ * tables per account in 24 hours, and open tables on the server (MAX_OPEN_TABLES overrides it). */
+export const HOST_OPEN_TABLES = 2;
+export const HOST_TABLES_PER_DAY = 10;
+export const DEFAULT_MAX_OPEN_TABLES = 20;
 
 export interface AppDeps {
   readonly rng: Rng;
@@ -43,6 +50,10 @@ export interface AppDeps {
   readonly betweenHandsSec?: number;
   /** Durable storage (ADR 0005); without it everything lives in memory. */
   readonly store?: Store;
+  /** P5: the most tables open at once (MAX_OPEN_TABLES, default 20: owner's D5, docs/capacity-render-free.md). */
+  readonly maxOpenTables?: number;
+  /** P5: the day Render's billing period starts, for the bandwidth guard (BANDWIDTH_PERIOD_START_DAY; default 1). */
+  readonly bandwidthPeriodStartDay?: number;
   /** WebSocket permessage-deflate (default on). Off only in tests that stand in for Render's edge, which drops it. */
   readonly wsDeflate?: boolean;
   /** Verifiable shuffle (docs/verifiable-shuffle.md), off unless FAIRNESS=on. */
@@ -86,6 +97,8 @@ export interface App {
    */
   retire(): Promise<void>;
   close(): Promise<void>;
+  /** This billing period's bandwidth as the guard sees it (P5). */
+  bandwidth(): BandwidthStatus;
 }
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -251,6 +264,8 @@ export function createApp(deps: AppDeps): App {
     logger(describeIpHeaders(req, kind, trustProxy, ipHeader));
   };
   const healthLimiter = new RateLimiter(HEALTH_PER_MINUTE, 60_000, clock);
+  const maxOpenTables = deps.maxOpenTables ?? DEFAULT_MAX_OPEN_TABLES;
+  const meter = new BandwidthMeter({ store: deps.store, clock, timers, startDay: deps.bandwidthPeriodStartDay ?? 1, logger });
   const participantLimiter = new RateLimiter(PARTICIPANT_MESSAGES_PER_SECOND, 1000, clock);
   const socketsPerIp = new Map<string, number>();
   const verifier = deps.verifier ?? null;
@@ -335,7 +350,8 @@ export function createApp(deps: AppDeps): App {
       if ((req.method === "GET" || req.method === "HEAD") && path === "/api/health") {
         if (!healthLimiter.take(ipOf(req))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
         // `accounts`: only signed-in accounts can create tables here (the web app shows "Sign in to host").
-        sendJson(res, 200, { ok: true, engineVersion: ENGINE_VERSION, protocolVersion: PROTOCOL_VERSION, accounts: verifier !== null });
+        // `bandwidth` (P5, owner 2026-12-12): this Render billing period's bytes as the guard counts them.
+        sendJson(res, 200, { ok: true, engineVersion: ENGINE_VERSION, protocolVersion: PROTOCOL_VERSION, accounts: verifier !== null, bandwidth: meter.status() });
         return;
       }
       // Nothing is served outside the API. Answered without waiting for the tables: Render's port check asks for `/`
@@ -357,11 +373,21 @@ export function createApp(deps: AppDeps): App {
         const who = await account(req);
         if (!who.ok) return sendError(res, 401, "UNAUTHENTICATED", "Your sign-in has expired. Sign in again.");
         if (verifier && !who.accountId) return sendError(res, 401, "ACCOUNT_REQUIRED", "Sign in to host a table.");
-        // Only accounts on the owner's allowlist host, whatever the Supabase sign-up switch says (SEC-07). Without a
-        // database (local development, the end-to-end tests) every account hosts.
-        if (who.accountId && deps.store && !(await deps.store.canHost(who.accountId))) {
-          return sendError(res, 403, "HOST_NOT_ALLOWED", "This account can't host tables yet. Ask the owner to add it.");
+        // P5: a verified account hosts unless the owner revoked it (vegas.host_status reads Supabase Auth's own record
+        // in the database, so no dashboard switch alone opens hosting: SEC-07). Then the per-account limits (owner,
+        // 2026-12-12): 2 open tables or the owner's override, and 10 new tables in 24 hours.
+        if (who.accountId) {
+          const status = deps.store ? await deps.store.hostStatus(who.accountId) : { allowed: true, maxOpenTables: null };
+          const limit = status.maxOpenTables ?? HOST_OPEN_TABLES;
+          if (!status.allowed || limit === 0) return sendError(res, 403, "HOST_NOT_ALLOWED", "This account can't host tables right now.");
+          const mine = registry.hostedBy(who.accountId, clock.now());
+          if (mine.open >= limit) {
+            return sendError(res, 403, "HOST_LIMIT", limit === 1 ? "You have 1 open table. End it to create another." : `You have ${limit} open tables. End one to create another.`);
+          }
+          if (mine.lastDay >= HOST_TABLES_PER_DAY) return sendError(res, 429, "HOST_DAILY_LIMIT", `You've created ${HOST_TABLES_PER_DAY} tables in the last 24 hours. Try again later.`);
         }
+        // The global cap on open tables, and the bandwidth guard: open tables keep playing, new ones wait.
+        if (registry.openCount() >= maxOpenTables || meter.refusing) return sendError(res, 503, "SERVER_FULL", "Vegas is full right now. Try again later.");
         const { table, guestToken, inviteToken } = registry.createTable(parsed.value, who.accountId);
         await registry.settled(table.id);
         const out: CreateTableResponse = { tableId: table.id, guestToken, invitePath: `/join/${inviteToken}` };
@@ -438,6 +464,7 @@ export function createApp(deps: AppDeps): App {
     }
   });
 
+  meter.attach(server);
   const wss = new WebSocketServer({ noServer: true, maxPayload: LIMITS.frameBytes, perMessageDeflate: deps.wsDeflate === false ? false : WS_COMPRESSION });
   server.on("upgrade", (req, socket, head) => {
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
@@ -657,8 +684,11 @@ export function createApp(deps: AppDeps): App {
     registry,
     ready,
     retire,
+    bandwidth: () => meter.status(),
     close: async () => {
       await retire();
+      meter.stop();
+      await meter.flush();
       for (const ws of wss.clients) ws.terminate();
       wss.close();
       await new Promise<void>((resolve) => {

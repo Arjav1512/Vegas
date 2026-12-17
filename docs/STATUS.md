@@ -130,16 +130,20 @@ The owner's working agreement (2026-12-08):
 - **Fixing both audits (2026-12-09 brief):** all six groups are merged (PRs #20–#22, #24–#26; QA-12 in #28). The
   status of each finding is in the audit reports (`docs/audits/`). Left: **SEC-13**, an owner dashboard step
   (`docs/accounts.md` §3 step 2).
-- **Phase P5, open sign-up (started 2026-12-12; decisions accepted by the owner, ADR 0005 amendment):**
-  - Sign up with an email and a 6-digit code (10 minutes, resend after 60 s), then a password (at least 10). Forgot
-    password uses the same code; an existing account going through "Create an account" gets reset wording and its
-    other devices signed out. A verified account that never set a password finishes later through either path.
-  - Turnstile on sign-up, reset and sign-in (TD-029); emails through a dedicated Gmail account (20 an hour, ₹0 rule).
-  - Hosting automatic for verified accounts: 2 open tables, 10 new a day, an override per account, a global cap on
-    open tables, and revocation through `vegas.hosts`. Checked in the database (SEC-07 stays true).
-  - A privacy page and a terms page (play money only; chips can't be bought, sold or exchanged; no prizes; 18+).
-  - Done: the four Supabase Auth checks on the local stack (GoTrue v2.199.0, production's version).
-  - Next: the owner reviews the migration, then the frame pack.
+- **Phase P5, open sign-up (built 2026-12-13, PR open; migration and frames approved by the owner):**
+  - Sign up with an email and a 6-digit code, then a password (A7–A9); Forgot password (A10); "Set a password" for a
+    sign-up that never finished (A11); Turnstile on sign-up, reset and every password sign-in, A6 included; the
+    welcome toast; Privacy notice and Terms (`/privacy`, `/terms`, linked from A7 and the landing footer).
+  - Server: `vegas.host_status` decides who hosts (verified email, not revoked; SEC-07 stays true); 2 open tables per
+    account (override in `vegas.hosts.max_open_tables`), 10 new a day, 20 open in all (D5); the bandwidth guard (warning
+    at 3 GB, new tables refused at 4 GB per Render billing period, `/api/health` shows it).
+  - Migration `20261212120000_vegas_open_hosting.sql` (approved 2026-12-12 and 2026-12-13).
+  - Tested: server and Postgres tests, `e2e/signup.spec.ts` against the fake Auth (CI), and the whole journey against
+    the local Supabase stack (`e2e/signup.local.ts`, 7 tests: wrong and expired codes, the resend wait, an existing
+    address, an abandoned sign-up, forgot password, the invite return path with A4, two tabs).
+  - Next: the owner merges the PR, then follows `docs/accounts.md` §6 in order (Gmail SMTP, templates, provider
+    settings, rate limits, Turnstile, Render's `BANDWIDTH_PERIOD_START_DAY`, merge, the bandwidth SQL in §7, CAPTCHA,
+    sign-up on). Waiting for the Vegas Gmail address (`VITE_CONTACT_EMAIL`; the pages show a placeholder until then).
 
 - **Owner-away session (2026-12-14; brief: tasks 1–6):**
   - Merged: #33 README for visitors, SECURITY for the live pilot, LICENSE holder Arjav Jain; #34 `ops/vegas-backup/`

@@ -82,3 +82,7 @@ _Landing · phone_
 | toggle:on | Check/Fold F | 254 | 638 | 26 | 29 |
 | toggle:off | Check K | 281 | 638 | 26 | 29 |
 | toggle:off | Call any C | 309 | 638 | 26 | 29 |
+
+## P5 footer (approved 2026-12-13)
+
+- Under the Games and House rules line: ghost buttons size s **Privacy notice** and **Terms** (`nav` labelled "Legal"), opening E9. Reference `../proposals/P5-signup/P5E1AccountCreated-*` and the full page in the snapshots.

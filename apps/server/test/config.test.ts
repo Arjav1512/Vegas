@@ -20,6 +20,12 @@ describe("config", () => {
     expect(r.config).toMatchObject({ production: false, port: 8787, host: "0.0.0.0", databaseUrl: null, eventKey: null, allowedOrigins: null, trustProxy: 0, supabaseUrl: null, e2eRateLimit: null, e2eBetweenHandsSec: null });
   });
 
+  it("at most 20 open tables unless MAX_OPEN_TABLES says otherwise (owner's D5)", () => {
+    const cap = (env: Record<string, string>) => { const r = loadConfig({ ...PROD, ...env }); return r.ok ? r.config.maxOpenTables : r.errors; };
+    expect(cap({})).toBe(20);
+    expect(cap({ MAX_OPEN_TABLES: "35" })).toBe(35);
+  });
+
   it("a complete production setup is accepted", () => {
     const r = loadConfig(PROD);
     expect(r.ok).toBe(true);

@@ -54,19 +54,24 @@ is still refused; a non-browser client can set any header it likes anyway.
 ### 2.1 Database check after a migration (read-only)
 
 Run in the Supabase SQL editor after migrations apply (they apply on push to `main`). Only `select`s. Expected with
-all eight migrations (verified on Supabase's Postgres 17.6.1.134 image, 2026-12-10):
+all nine migrations (verified on Supabase's Postgres 17.6.1.134 image, 2026-12-13; P5 added `bandwidth_usage`, its
+trigger and two functions):
 
-- **Counts:** 11 tables, 11 with RLS, 27 policies, 9 triggers, 3 functions.
-- **Tables:** accounts, events, hosts, invites, participants, server_lease, session_results, settlement_payments,
-  settlements, table_snapshots, tables; none marked `(NO RLS)`.
+- **Counts:** 12 tables, 12 with RLS, 29 policies, 10 triggers, 5 functions (`bandwidth_only_grows`,
+  `events_append_only`, `host_status`, `ledger_append_only`, `settlement_payment_check`).
+- **Tables:** accounts, bandwidth_usage, events, hosts, invites, participants, server_lease, session_results,
+  settlement_payments, settlements, table_snapshots, tables; none marked `(NO RLS)`.
 - **Policies:** per table, `backup_read` for vegas_backup, plus `server_rw` (ALL) on invites, participants,
-  server_lease, table_snapshots and tables; `server_in` (INSERT) and `server_ro` (SELECT) on accounts, events,
+  server_lease, table_snapshots, tables and bandwidth_usage; `server_in` (INSERT) and `server_ro` (SELECT) on accounts, events,
   session_results, settlements and settlement_payments; `server_ro` only on hosts.
 - **Triggers:** the append-only and no-truncate pair on events, session_results, settlements and
-  settlement_payments, plus `settlement_payments_check`; all enabled (`O`).
+  settlement_payments, plus `settlement_payments_check` and `bandwidth_usage_only_grows`; all enabled (`O`).
 - **Chip columns:** all seven `bigint`.
 - **Payment check:** owner postgres, invoker, volatile (`v`), `search_path=""`, `bigint_sums` true.
 - **Hosts:** `hosts` = `accounts`, `accounts_not_hosts` 0, `auth_fk` 1, the server can read but not insert.
+- **P5 (query 6):** `host_status` owner postgres, `definer`, `s`, `search_path=""`; only `vegas_server` may execute it
+  (`server_exec` true, `anon_exec`, `authenticated_exec`, `service_role_exec` false); `revoked_at` and
+  `max_open_tables` columns exist; the server can add to `bandwidth_usage` but not delete.
 
 ```sql
 -- 1. Counts
@@ -96,7 +101,17 @@ select (select count(*) from vegas.hosts) as hosts, (select count(*) from vegas.
        (select count(*) from pg_constraint where conname = 'hosts_auth_user_fk') as auth_fk,
        has_table_privilege('vegas_server', 'vegas.hosts', 'select') as server_can_read,
        has_table_privilege('vegas_server', 'vegas.hosts', 'insert') as server_can_insert;
+-- 6. P5: who may host, and the bandwidth table
+select pg_get_userbyid(proowner) as owner, case when prosecdef then 'definer' else 'invoker' end as security, provolatile, proconfig,
+       has_function_privilege('vegas_server', oid, 'execute') as server_exec, has_function_privilege('anon', oid, 'execute') as anon_exec,
+       has_function_privilege('authenticated', oid, 'execute') as authenticated_exec, has_function_privilege('service_role', oid, 'execute') as service_role_exec,
+       (select count(*) from information_schema.columns where table_schema = 'vegas' and table_name = 'hosts' and column_name in ('revoked_at', 'max_open_tables')) as new_host_columns,
+       has_table_privilege('vegas_server', 'vegas.bandwidth_usage', 'insert') as server_adds_bandwidth,
+       has_table_privilege('vegas_server', 'vegas.bandwidth_usage', 'delete') as server_deletes_bandwidth
+  from pg_proc where oid = 'vegas.host_status(uuid)'::regprocedure;
 ```
+
+Expected for query 6: `postgres | definer | s | {"search_path=\"\""} | t | f | f | f | 2 | t | f`.
 
 ## 3. Bandwidth (measured 2026-12-09; snapshot deltas measured 2026-12-15)
 
@@ -237,6 +252,9 @@ sees it, about 5 KiB for 9 players before compression (the largest 15 KiB), sent
    after a week of inactivity (how we avoid it: §5); if the dashboard ever shows it paused, press **Restore**.
 4. **UptimeRobot:** no unexplained downtime. Each deploy restarts the server and can show a short blip.
 5. **GitHub** → Actions: the twice-weekly backups ran (`docs/persistence-audit.md`).
+6. **P5:** `/api/health`'s `bandwidth.bytes` against Render's Billing figure (the server can't see TLS overhead, so
+   Render's is a little higher; new tables stop at 4 GB, a log line warns at 3 GB). And delete sign-ups that never
+   entered their code (`docs/accounts.md` §7).
 EOF
 
 ## 5. Free-tier limits (₹0 rule, owner 2026-12-12)
@@ -244,15 +262,15 @@ EOF
 Vegas must cost ₹0 (`CLAUDE.md`): every service runs on a free tier that needs no payment card, and no card is added
 to any other account. Without a card, going over a limit pauses or suspends the service instead of billing.
 **Render is the exception:** the owner's card is on file there (added for Blueprint verification), so Render bills
-bandwidth overage instead of stopping; only build minutes have a $0 limit. Render's 5 GB is guarded only by the
-monthly check (§4), not by a hard stop. The figures
+bandwidth overage instead of stopping; only build minutes have a $0 limit. Render's 5 GB is guarded by the
+monthly check (§4) and, since P5, by the server's bandwidth guard (new tables stop at 4 GB), not by a hard stop. The figures
 were read from each provider's own page on 2026-12-12; providers change them, so recheck before relying on one.
 
 | Service | What we use | Free limit | How you'd notice we're close | Cheapest upgrade (later, the owner's decision) |
 |---|---|---|---|---|
 | **Supabase** (Postgres and Auth) | One project, Singapore | 50,000 monthly active users; 500 MB database; 5 GB egress a month (database and Auth together); 2 active free projects. Over the quota after a warning: restrictions such as read-only database or `402` on API requests, until the next billing cycle | Project → **Usage** (monthly routine, §4); Supabase emails when the Free quota is exceeded | Pro, about $25 a month: no pausing, 8 GB database, 250 GB egress, 100,000 users |
 | **Gmail** (sign-up and reset emails, P5) | A dedicated Gmail account, App Password, Supabase custom SMTP (`smtp.gmail.com`, 465) | About 500 emails a day, rolling 24 hours ("more than 500 emails sent in a day" locks sending for 1–24 hours). Supabase's email rate limit is set to **20 an hour**, so at most 480 a day | Supabase → Auth → **Rate Limits** hits (users see "Too many tries"); bounce or "limit reached" messages in that Gmail inbox | A domain (a yearly fee) and a transactional sender with a free tier, such as Resend. Breaks the ₹0 rule, so only if the owner changes it |
-| **Render** (game server) | One free web service, Singapore | 750 instance hours a month per workspace; sleeps after 15 minutes without inbound traffic; outbound bandwidth 5 GB a month (shown on the Billing page). **A card is on file, so bandwidth over 5 GB is billed, not stopped**; build minutes have a $0 limit. Over the instance hours, free services are suspended for the rest of the month | Render → **Billing** (monthly routine, §4): this check is the only guard on bandwidth. §3 budgets about 10,000 player-hours a month with snapshot deltas and D7 (4,300 with deltas alone, 750 before); if a month is on course to pass 5 GB, pause hosting new tables before it does | Starter instance, about $7 a month (no sleeping); extra bandwidth billed per GB |
+| **Render** (game server) | One free web service, Singapore | 750 instance hours a month per workspace; sleeps after 15 minutes without inbound traffic; outbound bandwidth 5 GB a month (shown on the Billing page). **A card is on file, so bandwidth over 5 GB is billed, not stopped**; build minutes have a $0 limit. Over the instance hours, free services are suspended for the rest of the month | Render → **Billing** (monthly routine, §4), and since P5 the server's own guard: a warning at 3 GB, new tables refused at 4 GB (`/api/health` shows the count). §3 budgets about 10,000 player-hours a month with snapshot deltas and D7 (4,300 with deltas alone, 750 before); if a month is on course to pass 5 GB, pause hosting new tables before it does | Starter instance, about $7 a month (no sleeping); extra bandwidth billed per GB |
 | **Vercel** (web app) | Hobby project | 100 GB Fast Data Transfer, 10 GB Fast Origin Transfer, 1,000,000 CDN requests, 1,000,000 function invocations, 100 deployments a day. Over a limit: that feature stops until 30 days have passed. Hobby is for non-commercial use | Vercel → project → **Usage**. A first visit is about 345 KiB, so 100 GB is roughly 300,000 first visits a month | Pro, about $20 a month per member |
 | **GitHub Actions** (CI, backups) | CI in Vegas; backups (to move to a private `vegas-backup` repository) | Public repositories: standard runners are free. Private repositories: $12 of compute a month on GitHub Free (about 2,000 Linux minutes); 500 MB artifact storage. Without a card, usage is blocked once the allowance is used (as happened on 2026-12-10) | Settings → **Billing and plans** → Usage; jobs fail with "recent account payments have failed or your spending limit needs to be increased" | Keep Vegas public (free CI). The backup job uses about 20 minutes a month, far inside the allowance |
 | **Cloudflare Turnstile** (CAPTCHA, P5) | One widget for `vegas-web-pi.vercel.app`, Managed mode | Free: unlimited challenges, 20 widgets, 10 hostnames per widget | Nothing to watch in practice; the Turnstile dashboard shows solve rates if sign-ups look odd | Enterprise only; not needed |

@@ -44,7 +44,7 @@
 | Secrets shipped in the public bundle | Database, event key | Server secrets are never `VITE_` variables; the build fails if the bundle contains secret material (`scripts/scan-bundle.mjs`) |
 | Host abuses stack adjustments | Ledger integrity | Every adjustment is an event, visible to all players in the audit log `[C]` RQ-28 |
 | Chat abuse | Players | Host mute and remove; rate limits; chat deleted at session end `[C]` RQ-33 |
-| Mass sign-up or abuse | Availability | Allowlist sign-up `[C]`; rate limits per user and IP |
+| Mass sign-up or abuse | Availability | Turnstile and Supabase's per-IP limits on sign-up; hosting limits per account and in all; the bandwidth guard (P5) |
 | Collusion between players | Fairness | Out of scope to detect in v1 (friends-only, play money) |
 
 ---
@@ -116,7 +116,7 @@ host answers it (SEC-02).
 | | Guest | Account |
 |---|---|---|
 | How | Opens an invite link, picks a nickname | Signs in (method `OQ-1`) |
-| Sign-up gate | None (needs a valid invite link) | **Allowlist** managed by the owner `[C]`; open sign-up later by config |
+| Sign-up gate | None (needs a valid invite link) | Open sign-up with an email code and Turnstile (P5); hosting revocable by the owner |
 | Plays a full game | Yes | Yes |
 | Can host | Yes `[C]` RQ-6 (see `OQ-2`) | Yes |
 | Ledger | That session only | Across sessions, with lifetime totals |
@@ -126,9 +126,9 @@ host answers it (SEC-02).
 Both can sit at the same table. The host decides whether a table allows guests. `[C]`
 
 ### 4.2 Sign-up policy `[C]`
-- Account creation is checked by a single `SignupPolicy`: `ALLOWLIST` now, `OPEN` later. Switching is a configuration change, not a code change.
-- The allowlist holds normalized sign-in identifiers (for example a lower-cased email). It is restricted data (§8) and managed only by the platform admin (the owner) `OQ-7`.
-- Everything that open sign-up needs is built from the start: per-IP and per-user rate limits, account-level abuse flags and a disable switch.
+- **Open sign-up since P5** (owner, 2026-12-12; ADR 0005 amendment; `docs/accounts.md` §5): an email address, a 6-digit email code, then a password. Supabase Auth enforces the rate limits (per IP) and Cloudflare Turnstile (TD-029) on sign-up, reset and sign-in; answers never reveal whether an address has an account.
+- **Hosting is decided in the database, not by a dashboard switch (SEC-07):** `vegas.host_status` reads Supabase Auth's own record (email confirmed, not banned or deleted) and the owner's `vegas.hosts` (revocations, per-account limits). The server adds limits: 2 open tables per account, 10 new tables per account in 24 hours, 20 open tables in all, and the bandwidth guard.
+- Before P5 the pilot was invitation-only: the owner created every account (RQ-82).
 
 ### 4.3 Guest tokens `[C]` RQ-8
 - Joining as a guest creates a `guestSession` with a ≥ 128-bit random token, stored hashed on the server and in an HTTP-only, secure, same-site cookie scoped to the app.

@@ -1,0 +1,70 @@
+// The bandwidth guard (P5, owner 2026-12-12): counted per Render billing period, a warning at 3 GB, new tables
+// refused at 4 GB, open tables untouched, and /api/health shows the count.
+import { afterEach, describe, expect, it } from "vitest";
+import { BANDWIDTH_REFUSE_BYTES, BANDWIDTH_WARN_BYTES, periodStart } from "../src/bandwidth";
+import { MemoryStore } from "../src/persist/store";
+import { startServer, waitFor, type TestServer } from "./helpers";
+
+describe("periodStart: Render's billing period, from its start day (UTC)", () => {
+  const at = (iso: string) => Date.parse(iso);
+  it("the 1st: the calendar month", () => {
+    expect(periodStart(at("2026-12-01T00:00:00Z"), 1)).toBe("2026-12-01");
+    expect(periodStart(at("2026-12-31T23:59:59Z"), 1)).toBe("2026-12-01");
+    expect(periodStart(at("2027-01-01T00:00:00Z"), 1)).toBe("2027-01-01");
+  });
+  it("another day: before it, the period began last month (across a year end too)", () => {
+    expect(periodStart(at("2026-12-14T10:00:00Z"), 15)).toBe("2026-11-15");
+    expect(periodStart(at("2026-12-15T00:00:00Z"), 15)).toBe("2026-12-15");
+    expect(periodStart(at("2027-01-03T00:00:00Z"), 15)).toBe("2026-12-15");
+  });
+});
+
+describe("the bandwidth guard", () => {
+  const servers: TestServer[] = [];
+  afterEach(async () => {
+    for (const s of servers.splice(0)) await s.close().catch(() => undefined);
+  });
+  const create = (base: string) =>
+    fetch(`${base}/api/tables`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tableName: "Bandwidth", hostNickname: "Ana", maxSeats: 6, smallBlind: 1, bigBlind: 2, minBuyIn: 100, actionTimeoutSec: 30 }),
+    });
+
+  it("counts the bytes the server sends, into the store, and shows them in /api/health", async () => {
+    const store = new MemoryStore();
+    const srv = await startServer(undefined, { store, deps: { bandwidthPeriodStartDay: 1 } });
+    servers.push(srv);
+    for (let i = 0; i < 3; i++) await (await fetch(`${srv.base}/api/health`)).text();
+    srv.time.advance(61_000);
+    const period = periodStart(srv.time.now(), 1);
+    await waitFor(() => (store.bandwidth.get(period) ?? 0) > 300, "three health responses counted"); // headers and bodies
+    const health = (await (await fetch(`${srv.base}/api/health`)).json()) as { bandwidth: { bytes: number; refusing: boolean } };
+    expect(health.bandwidth.bytes).toBeGreaterThan(300);
+    expect(health.bandwidth.refusing).toBe(false);
+  });
+
+  it("at 4 GB new tables are refused with \"Vegas is full right now\"; a warning is logged once at 3 GB", async () => {
+    const store = new MemoryStore();
+    const lines: string[] = [];
+    const srv0 = await startServer(undefined, { store, deps: { bandwidthPeriodStartDay: 1, logger: (l) => lines.push(l) } });
+    servers.push(srv0);
+    const period = periodStart(srv0.time.now(), 1);
+    expect((await create(srv0.base)).status).toBe(201);
+    // The rest of the period happened elsewhere (another server, before a restart): the store holds it.
+    store.bandwidth.set(period, BANDWIDTH_WARN_BYTES + 1);
+    srv0.time.advance(61_000); // the next flush reads the period's total back
+    await waitFor(() => srv0.app.bandwidth().bytes > BANDWIDTH_WARN_BYTES, "the flush after 3 GB");
+    expect(lines.filter((l) => l.startsWith("[vegas] bandwidth:"))).toHaveLength(1);
+    expect((await create(srv0.base)).status).toBe(201);
+    store.bandwidth.set(period, BANDWIDTH_REFUSE_BYTES);
+    srv0.time.advance(61_000);
+    await waitFor(() => srv0.app.bandwidth().refusing, "the flush after 4 GB");
+    const full = await create(srv0.base);
+    expect(full.status).toBe(503);
+    expect(((await full.json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: "SERVER_FULL", message: "Vegas is full right now. Try again later." });
+    const health = (await (await fetch(`${srv0.base}/api/health`)).json()) as { bandwidth: Record<string, unknown> };
+    expect(health.bandwidth).toMatchObject({ periodStart: period, warnAt: 3_000_000_000, refuseAt: 4_000_000_000, refusing: true });
+    expect(lines.filter((l) => l.startsWith("[vegas] bandwidth:"))).toHaveLength(1);
+  });
+});

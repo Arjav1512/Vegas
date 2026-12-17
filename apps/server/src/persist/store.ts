@@ -105,6 +105,13 @@ export interface Batch {
   readonly payments?: readonly PaymentRow[];
 }
 
+/** vegas.host_status: may this account create a table, why not, and the owner's override of its open-table limit. */
+export interface HostStatus {
+  readonly allowed: boolean;
+  readonly reason: "listed" | "verified" | "revoked" | "unverified" | "blocked" | "unknown";
+  readonly maxOpenTables: number | null;
+}
+
 export interface LoadedTable {
   readonly table: TableRow;
   readonly endedAt: string | null;
@@ -138,8 +145,13 @@ export interface Store {
   loadOpen(now: number): Promise<LoadedTable[]>;
   /** The lifetime ledger of one account (LEDG-005): its sessions and the settlements it pays or receives. */
   accountLedger(accountId: string, now: number): Promise<AccountLedger>;
-  /** Whether this account may host tables: it is on the owner's allowlist, vegas.hosts (SEC-07). */
-  canHost(accountId: string): Promise<boolean>;
+  /**
+   * Whether this account may create a table (P5, migration 20261212120000): a verified email, or listed in vegas.hosts,
+   * and not revoked or banned. Read from the database, never from a dashboard switch alone (SEC-07).
+   */
+  hostStatus(accountId: string): Promise<HostStatus>;
+  /** Adds bytes the server sent to a bandwidth period (from its first day, YYYY-MM-DD) and returns the period's total. */
+  addBandwidth(periodStart: string, bytes: number): Promise<number>;
   /** A settlement by its id, or the one a payment belongs to. */
   settlement(id: string): Promise<StoredSettlement | null>;
   settlementOfPayment(paymentId: string): Promise<StoredSettlement | null>;
@@ -280,12 +292,25 @@ export class MemoryStore implements Store {
     };
   }
 
-  /** Accounts allowed to host (tests); null lets every account host, like a development server without a database. */
-  hosts: Set<string> | null = null;
+  /**
+   * Host status by account (tests): absent accounts are "verified" and host, like a development server without a
+   * database, unless `unverified` is set.
+   */
+  hosts = new Map<string, HostStatus>();
+  unverified = false;
+  /** Bandwidth per period (tests). */
+  readonly bandwidth = new Map<string, number>();
 
-  async canHost(accountId: string): Promise<boolean> {
+  async hostStatus(accountId: string): Promise<HostStatus> {
     await Promise.resolve();
-    return this.hosts === null || this.hosts.has(accountId);
+    return this.hosts.get(accountId) ?? (this.unverified ? { allowed: false, reason: "unverified", maxOpenTables: null } : { allowed: true, reason: "verified", maxOpenTables: null });
+  }
+
+  async addBandwidth(periodStart: string, bytes: number): Promise<number> {
+    await Promise.resolve();
+    const total = (this.bandwidth.get(periodStart) ?? 0) + bytes;
+    this.bandwidth.set(periodStart, total);
+    return total;
   }
 
   async accountLedger(accountId: string, now: number): Promise<AccountLedger> {

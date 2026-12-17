@@ -131,6 +131,52 @@ export const MATCHED: ReadonlyArray<readonly [screen: string, frame: "desktop" |
   ["A6ChangePasswordError", "phone"],
   ["A6PasswordChanged", "desktop"],
   ["A6PasswordChanged", "phone"],
+  // P5 · open sign-up (frames 1-26 approved 2026-12-12/13). A7 with Cloudflare's live check is left out: it loads
+  // Cloudflare's script, which a snapshot can't pin. The landing footer (frame 22) is E1Landing.
+  ["P5A1SignIn", "desktop"],
+  ["P5A1SignIn", "phone"],
+  ["P5A7CreateAccount", "desktop"],
+  ["P5A7CreateAccount", "phone"],
+  ["P5A7Error", "desktop"],
+  ["P5A7Error", "phone"],
+  ["P5A8Code", "desktop"],
+  ["P5A8Code", "phone"],
+  ["P5A8Wrong", "desktop"],
+  ["P5A8Wrong", "phone"],
+  ["P5A8Expired", "desktop"],
+  ["P5A8Expired", "phone"],
+  ["P5A8Resent", "desktop"],
+  ["P5A8Resent", "phone"],
+  ["P5A8TooMany", "desktop"],
+  ["P5A8TooMany", "phone"],
+  ["P5A9CreatePassword", "desktop"],
+  ["P5A9CreatePassword", "phone"],
+  ["P5A9Mismatch", "desktop"],
+  ["P5A9Mismatch", "phone"],
+  ["P5A9SetNew", "desktop"],
+  ["P5A9SetNew", "phone"],
+  ["P5A9Changed", "desktop"],
+  ["P5A9Changed", "phone"],
+  ["P5A10Reset", "desktop"],
+  ["P5A10Reset", "phone"],
+  ["P5A10Code", "desktop"],
+  ["P5A10Code", "phone"],
+  ["P5A11FinishSetup", "desktop"],
+  ["P5A11FinishSetup", "phone"],
+  ["P5E2HostLimit", "desktop"],
+  ["P5E2HostLimit", "phone"],
+  ["P5E2DailyLimit", "desktop"],
+  ["P5E2DailyLimit", "phone"],
+  ["P5E2Full", "desktop"],
+  ["P5E2Full", "phone"],
+  ["P5E1AccountCreated", "desktop"],
+  ["P5E1AccountCreated", "phone"],
+  ["P5TableAccountCreated", "desktop"],
+  ["P5TableAccountCreated", "phone"],
+  ["P5Privacy", "desktop"],
+  ["P5Privacy", "phone"],
+  ["P5Terms", "desktop"],
+  ["P5Terms", "phone"],
   // Verifiable shuffle (V4–V9 approved 2026-12-15).
   ["VSMenu", "desktop"],
   ["VSMenu", "phone"],
@@ -170,7 +216,7 @@ test.describe("visual snapshots", () => {
       await page.setViewportSize(SIZES[frame]);
       await page.goto(`/dev/screen/${screen}?frame=${frame}`);
       // Entry pages (E2) have no table.
-      await expect(page.getByTestId("table").or(page.locator(".t-create, .t-notice-page, .t-ended")).first()).toBeVisible();
+      await expect(page.getByTestId("table").or(page.locator(".t-create, .t-notice-page, .t-ended, .t-legal, .t-landing")).first()).toBeVisible();
       await page.evaluate(() => document.fonts.ready);
       // Small tolerance for anti-aliasing only.
       await expect(page).toHaveScreenshot(`${screen}-${frame}.png`, { maxDiffPixelRatio: 0.005, threshold: 0.2, animations: "disabled" });
