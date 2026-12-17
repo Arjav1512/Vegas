@@ -47,9 +47,7 @@ export function PreferencesTab({ phone }: { phone?: boolean }) {
         </span>
       </div>
       {p.matchDeck && <p className="t-settings__note">Turn off Match deck to choose your own.</p>}
-      <Row label="Large card index" sub="Bigger rank and suit on every card" control={<Switch label="Large card index" checked={p.largeIndex} onChange={(v) => setPrefs({ largeIndex: v })} />} />
-      {/* SPEC-GAP: kept by owner decision, not drawn in P4. */}
-      <Row label="Larger cards" sub="Your cards and the board drawn bigger" control={<Switch label="Larger cards" checked={p.largerCards} onChange={(v) => setPrefs({ largerCards: v })} />} />
+      <Row label="Large card index" sub="Bigger rank and suit on your cards and the board" control={<Switch label="Large card index" checked={p.largeIndex} onChange={(v) => setPrefs({ largeIndex: v })} />} />
 
       <SectionHeader>Motion and sound</SectionHeader>
       <Row

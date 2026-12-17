@@ -8,6 +8,7 @@ import type { Frame } from "../game/seating";
 import { finishedHands, logHands, logRows } from "../game/handlog";
 import { gameLabel } from "../game/tableModel";
 import { Button, SectionHeader } from "../ui/controls";
+import { HandText } from "../ui/HandText";
 import { EmptyState, LogCard } from "../ui/content";
 import { FloatPanel, LiveLogNote, PanelRail, Sheet } from "../ui/panels";
 import { useFloatCollapse } from "./useFloatCollapse";
@@ -79,7 +80,7 @@ export function HandLog({ view, lines, ledger, frame, docked, onClose, onSetting
               </span>
               {logRows(s.lines, view.you.nickname).map((r, j) => (
                 <span key={j} className={r.quiet ? "t-log__line t-log__line--quiet" : "t-log__line"}>
-                  {r.text}
+                  <HandText text={r.text} />
                 </span>
               ))}
             </div>
@@ -104,7 +105,9 @@ export function HandLog({ view, lines, ledger, frame, docked, onClose, onSetting
               <span className="t-log__title">Hand #{h.handNumber}</span>
               <span className="t-log__meta num">{hhmm(h.at)}</span>
             </header>
-            <span className="t-log__summary">{h.summary}</span>
+            <span className="t-log__summary">
+              <HandText text={h.summary} />
+            </span>
             {/* SPEC-GAP: the board is shown when the live log had it; with the log off only the result is known. */}
             {h.board && (
               <span className="t-log__foot">
@@ -117,7 +120,9 @@ export function HandLog({ view, lines, ledger, frame, docked, onClose, onSetting
         ) : (
           <section key={h.handNumber} className="t-log__hand t-log__hand--row" aria-label={`Hand ${h.handNumber}`}>
             <span className="t-log__title">Hand #{h.handNumber}</span>
-            <span className="t-log__meta">{h.summary}</span>
+            <span className="t-log__meta">
+              <HandText text={h.summary} />
+            </span>
           </section>
         ),
       )}

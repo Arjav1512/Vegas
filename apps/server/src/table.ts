@@ -5,7 +5,7 @@
  * comes from viewFor (INV-3). Frames carry per-session aliases only (security.md §7).
  */
 import { diffJson } from "@vegas/protocol";
-import { deckCommit, deckFor, deckKey, FAIRNESS_VERSION, keyedRng, serverCommit } from "./fairness";
+import { clientCommit, deckCommit, deckFor, deckKey, FAIRNESS_VERSION, keyedRng, revealedHand, serverCommit } from "./fairness";
 import {
   apply,
   type ActionType,
@@ -35,7 +35,7 @@ import {
   type Rng,
   type RuleErrorCode,
 } from "@vegas/engine";
-import type { ChatMessage, Cue, ErrorCode, FairnessCommitView, FairnessReveal, IntentMessage, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, SitOutReason, TableView, TableSettings } from "@vegas/protocol";
+import type { ChatMessage, Cue, ErrorCode, FairnessCommitView, FairnessNextView, FairnessReveal, IntentMessage, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, SitOutReason, TableView, TableSettings } from "@vegas/protocol";
 import { IMMEDIATE_SETTINGS, LIMITS, PROTOCOL_VERSION, nameSkeleton, REACTION_COOLDOWN_MS, RUNOUT_PAUSE_MS } from "@vegas/protocol";
 import { blindsAtLevel, levelAt, type Blinds } from "./blinds";
 import { cuesFrom, postHandExtraMs } from "./cues";
@@ -108,6 +108,9 @@ export interface Connection {
   close?(): void;
 }
 
+/** Players' seeds (shuffle phase 2): commits close this long before the deal; a missing seed waits no longer. [A] */
+export const FAIRNESS_REVEAL_MS = 2000;
+
 export interface TableDeps {
   readonly rng: Rng;
   readonly clock: Clock;
@@ -120,7 +123,8 @@ export interface TableDeps {
    * Verifiable shuffle (docs/verifiable-shuffle.md), off unless FAIRNESS=on: each hand's deck comes from a server
    * seed committed to before the deal. `seed`: 32 bytes from the platform CSPRNG (a fixed source in tests).
    */
-  readonly fairness?: { readonly seed: () => Buffer } | undefined;
+  /** Verifiable shuffle: the server seed source, and (tests) the players' reveal window (default FAIRNESS_REVEAL_MS). */
+  readonly fairness?: { readonly seed: () => Buffer; readonly revealMs?: number } | undefined;
 }
 
 /**
@@ -281,6 +285,15 @@ export class Table {
   private readonly sentViews = new WeakMap<Connection, { seq: number; view: TableView }>();
   /** The hand in play's commitments (verifiable shuffle on). */
   private fairness: FairnessCommitView | null = null;
+  /** A hand of this session was dealt without the verifiable shuffle (FAIRNESS was off then), so it can't be checked. */
+  private uncheckableHand = false;
+  /**
+   * Shuffle phase 2 (verifiable-shuffle.md §7): the next hand's server seed, committed to before any player seed, and
+   * the players' commits and reveals for it. Reveals stay here (and then in a restricted event) until the session ends.
+   */
+  private nextFair: { hand: number; seed: Buffer; serverCommit: string; commits: Map<string, string>; reveals: Map<string, Buffer>; closedAt: number | null } | null = null;
+  private closeCommitsTimer: unknown = null;
+  private revealWaitTimer: unknown = null;
   private button: number | null = null;
   private started = false;
   private paused = false;
@@ -1352,6 +1365,8 @@ export class Table {
       this.broadcast();
       return;
     }
+    // Players' seeds: close commits (if the countdown hasn't) and give reveals up to the window to arrive.
+    if (this.deps.fairness && this.awaitingReveals()) return;
     if (this.pendingSettings) {
       const patch = this.pendingSettings;
       this.pendingSettings = null;
@@ -1400,7 +1415,7 @@ export class Table {
     }
     const before = { button: this.button, bombPotNext: this.bombPotNext, jackpotBalance: this.jackpotBalance, jackpotFrom: [...this.jackpotFrom.entries()], highHand: this.highHand, needsBigBlind: players.filter((p) => p.needsBigBlind).map((p) => p.alias) };
     // Verifiable shuffle: the deck comes from a fresh server seed, committed to before anything is dealt.
-    const fair = this.deps.fairness ? this.fairDeck(this.handNumber + 1) : null;
+    const fair = this.deps.fairness ? this.fairDeck(this.handNumber + 1, players) : null;
     const r = newHand(
       { variant: st.variant, smallBlind: blindsNow.smallBlind, bigBlind: blindsNow.bigBlind, ante: blindsNow.ante },
       mods,
@@ -1423,23 +1438,137 @@ export class Table {
     this.dealt = new Map(players.map((p) => [p.alias, p.seat!]));
     if (fair) {
       if (r.state.deck.join("") !== fair.deck.join("")) this.deps.logger(`[vegas] table ${this.id}: fairness deck mismatch on hand ${this.handNumber}`);
-      this.fairness = { fairnessVersion: FAIRNESS_VERSION, hand: this.handNumber, serverCommit: fair.serverCommit, deckCommit: fair.deckCommit };
-      // Before the engine's events: the commitments come first in the hand's history. The seed is restricted (stored
+      this.fairness = { fairnessVersion: FAIRNESS_VERSION, hand: this.handNumber, serverCommit: fair.serverCommit, deckCommit: fair.deckCommit, clientCommits: fair.commits.map((c) => ({ seat: c.seat, commit: c.commit })) };
+      // Before the engine's events: the commitments come first in the hand's history. The seeds are restricted (stored
       // encrypted, never sent) until the session's reveal.
       this.record(this.handStream(), [
-        { type: "FAIRNESS_COMMITTED", visibility: "PUBLIC", payload: { ...this.fairness, dealt: players.map((p) => ({ seat: p.seat!, alias: p.alias })) } },
-        { type: "FAIRNESS_SEED", visibility: "SYSTEM_RESTRICTED", payload: { hand: this.handNumber, serverSeed: fair.seed } },
+        { type: "FAIRNESS_COMMITTED", visibility: "PUBLIC", payload: { fairnessVersion: FAIRNESS_VERSION, hand: this.handNumber, serverCommit: fair.serverCommit, deckCommit: fair.deckCommit, dealt: players.map((p) => ({ seat: p.seat!, alias: p.alias })), clientCommits: fair.commits, missing: fair.missing } },
+        { type: "FAIRNESS_SEED", visibility: "SYSTEM_RESTRICTED", payload: { hand: this.handNumber, serverSeed: fair.seed, clientSeeds: fair.clientSeeds } },
       ]);
-    } else this.fairness = null;
+      // The next hand's round opens at once, so players commit during this hand (no wait at the next deal).
+      this.nextFair = null;
+      this.ensureNextFair();
+    } else {
+      this.fairness = null;
+      this.uncheckableHand = true;
+    }
     this.commit(r.state, r.events);
   }
 
-  /** A hand's key and commitments (verifiable shuffle). */
-  private fairDeck(hand: number): { key: Buffer; seed: string; deck: string[]; serverCommit: string; deckCommit: string } {
-    const seed = this.deps.fairness!.seed();
-    const key = deckKey(this.id, hand, seed);
+  /**
+   * A hand's key and commitments (verifiable shuffle): the server seed committed to before the round, plus the revealed
+   * seed of every seat dealt in (phase 2). A seat that committed but didn't reveal is "missing".
+   */
+  private fairDeck(hand: number, players: readonly Participant[]) {
+    this.ensureNextFair();
+    const round = this.nextFair!.hand === hand ? this.nextFair! : null;
+    const seed = round ? round.seed : this.deps.fairness!.seed();
+    const commits: { seat: number; alias: string; commit: string }[] = [];
+    const clients: { seat: number; alias: string; seed: Buffer }[] = [];
+    const missing: number[] = [];
+    for (const p of players) {
+      const commit = round?.commits.get(p.alias);
+      if (!commit) continue;
+      commits.push({ seat: p.seat!, alias: p.alias, commit });
+      const revealed = round!.reveals.get(p.alias);
+      if (revealed) clients.push({ seat: p.seat!, alias: p.alias, seed: revealed });
+      else missing.push(p.seat!);
+    }
+    const key = deckKey(this.id, hand, seed, clients);
     const deck = deckFor(key);
-    return { key, seed: seed.toString("hex"), deck, serverCommit: serverCommit(this.id, hand, seed).toString("hex"), deckCommit: deckCommit(this.id, hand, deck).toString("hex") };
+    return {
+      key,
+      seed: seed.toString("hex"),
+      deck,
+      serverCommit: serverCommit(this.id, hand, seed).toString("hex"),
+      deckCommit: deckCommit(this.id, hand, deck).toString("hex"),
+      commits,
+      clientSeeds: clients.map((c) => ({ seat: c.seat, alias: c.alias, seed: c.seed.toString("hex") })),
+      missing,
+    };
+  }
+
+  /** The next hand's round (phase 2): a fresh server seed, committed to now, before any player seed for that hand. */
+  private ensureNextFair(): void {
+    if (!this.deps.fairness || this.ended) return;
+    const hand = this.handNumber + 1;
+    if (this.nextFair?.hand === hand) return;
+    const seed = this.deps.fairness.seed();
+    this.nextFair = { hand, seed, serverCommit: serverCommit(this.id, hand, seed).toString("hex"), commits: new Map(), reveals: new Map(), closedAt: null };
+  }
+
+  /** Closes the round's commits: from now on its seeds may be revealed (and no more commits are taken). */
+  private closeCommits(): void {
+    this.closeCommitsTimer = null;
+    this.ensureNextFair();
+    const round = this.nextFair;
+    if (!round || round.closedAt !== null) return;
+    round.closedAt = this.deps.clock.now();
+    // Only committed players have anything to send; without commits there's nothing to announce.
+    if (round.commits.size > 0) this.broadcast();
+  }
+
+  /**
+   * At the deal: true while committed seeds are still due (then the deal waits, at most FAIRNESS_REVEAL_MS after the
+   * close). Commits closed by the countdown 2 s earlier have normally all been revealed by now, so there's no wait.
+   */
+  private awaitingReveals(): boolean {
+    if (this.revealWaitTimer !== null) return true;
+    this.ensureNextFair();
+    const round = this.nextFair;
+    if (!round) return false;
+    if (round.closedAt === null) this.closeCommits();
+    const due = [...round.commits.keys()].some((alias) => !round.reveals.has(alias));
+    const left = round.closedAt! + this.revealMs() - this.deps.clock.now();
+    if (!due || left <= 0) return false;
+    this.revealWaitTimer = this.deps.timers.setTimeout(() => {
+      this.revealWaitTimer = null;
+      this.startHand();
+    }, left);
+    return true;
+  }
+
+  private revealMs(): number {
+    return this.deps.fairness?.revealMs ?? FAIRNESS_REVEAL_MS;
+  }
+
+  /** SEED_COMMIT (phase 2): a seated player's commitment to its seed for the open round. Quietly ignored otherwise. */
+  seedCommit(alias: string, hand: number, commit: string): void {
+    const p = this.participants.get(alias);
+    this.ensureNextFair();
+    const round = this.nextFair;
+    if (!p || p.seat === null || !round || round.hand !== hand || round.closedAt !== null || round.commits.has(alias)) return;
+    round.commits.set(alias, commit);
+  }
+
+  /** SEED_REVEAL (phase 2): the seed, once commits are closed; kept only if it matches the commit. Never relayed. */
+  seedReveal(alias: string, hand: number, seedHex: string): void {
+    const round = this.nextFair;
+    const commit = round?.commits.get(alias);
+    if (!round || round.hand !== hand || round.closedAt === null || !commit || round.reveals.has(alias)) return;
+    const seed = Buffer.from(seedHex, "hex");
+    if (clientCommit(this.id, hand, alias, seed).toString("hex") !== commit) return;
+    round.reveals.set(alias, seed);
+    // Everyone due has revealed: deal now instead of waiting out the window.
+    if (this.revealWaitTimer !== null && [...round.commits.keys()].every((a) => round.reveals.has(a))) {
+      this.deps.timers.clearTimeout(this.revealWaitTimer);
+      this.revealWaitTimer = null;
+      this.startHand();
+    }
+  }
+
+  /** The open round as players see it: the server commitment, and the commits by seat once closed. */
+  private nextFairView(): FairnessNextView {
+    const r = this.nextFair!;
+    const commits: { seat: number; commit: string }[] = [];
+    if (r.closedAt !== null) {
+      for (const [alias, commit] of r.commits) {
+        const seat = this.participants.get(alias)?.seat;
+        if (seat !== null && seat !== undefined) commits.push({ seat, commit });
+      }
+      commits.sort((a, b) => a.seat - b.seat);
+    }
+    return { hand: r.hand, serverCommit: r.serverCommit, reveal: r.closedAt !== null, commits };
   }
 
   /**
@@ -1455,9 +1584,8 @@ export class Table {
       const committed = events.find((e) => e.type === "FAIRNESS_COMMITTED");
       const seed = events.find((e) => e.type === "FAIRNESS_SEED");
       if (!committed || !seed) continue;
-      const c = committed.payload as { serverCommit: string; deckCommit: string; dealt: { alias: string }[] };
-      if (c.dealt.some((d) => d.alias === alias)) dealtIn = true;
-      hands.push({ hand: n, serverSeed: String(seed.payload.serverSeed), serverCommit: c.serverCommit, deckCommit: c.deckCommit, clientSeeds: [] });
+      if ((committed.payload as { dealt: { alias: string }[] }).dealt.some((d) => d.alias === alias)) dealtIn = true;
+      hands.push(revealedHand(n, committed.payload, seed.payload));
     }
     return dealtIn && hands.length > 0 ? { fairnessVersion: FAIRNESS_VERSION, tableId: this.id, hands } : null;
   }
@@ -1698,10 +1826,14 @@ export class Table {
     const ms = this.config.betweenHandsSec * 1000 + extraMs;
     this.nextHandAt = this.deps.clock.now() + ms;
     this.nextHandTimer = this.deps.timers.setTimeout(() => this.closeAndContinue(), ms);
+    // Players' seeds: commits close inside the countdown, so their reveals are in before the deal.
+    if (this.deps.fairness && ms > this.revealMs()) this.closeCommitsTimer = this.deps.timers.setTimeout(() => this.closeCommits(), ms - this.revealMs());
   }
 
   private cancelNextHand(): void {
     if (this.nextHandTimer !== null) this.deps.timers.clearTimeout(this.nextHandTimer);
+    if (this.closeCommitsTimer !== null) this.deps.timers.clearTimeout(this.closeCommitsTimer);
+    this.closeCommitsTimer = null;
     this.nextHandTimer = null;
     this.nextHandAt = null;
   }
@@ -1902,6 +2034,7 @@ export class Table {
   restore(state: TableSnapshotState, voided: readonly number[]): void {
     Object.assign(this.settings, state.settings);
     this.handNumber = Math.max(state.handNumber, ...voided);
+    for (let n = 1; n <= this.handNumber && !this.uncheckableHand; n++) this.uncheckableHand = !this.deps.log.read(`${this.id}:hand:${n}`).some((e) => e.type === "FAIRNESS_COMMITTED");
     this.button = state.button;
     this.started = state.started;
     this.ended = state.ended;
@@ -2006,7 +2139,10 @@ export class Table {
     const idle = !this.handRunning();
     return {
       ...(this.fairness && hand ? { fairness: this.fairness } : {}),
-      ...(this.deps.fairness ? { shuffleVerifiable: true as const } : {}),
+      ...(this.nextFair && this.nextFair.hand === this.handNumber + 1 && !this.ended ? { fairnessNext: this.nextFairView() } : {}),
+      // A claim about the whole session ("each of these decks was locked"), so every hand must have used it: not just
+      // the setting now, which may have been turned on or off since (owner, 2026-12-16: keep the claims honest).
+      ...(!this.uncheckableHand && (this.deps.fairness || (this.ended && this.handNumber > 0)) ? { shuffleVerifiable: true as const } : {}),
       protocolVersion: PROTOCOL_VERSION,
       tableId: this.id,
       name: this.name,
@@ -2103,6 +2239,8 @@ export class Table {
   }
 
   broadcast(): void {
+    // Players' seeds: the next hand's round is open (its server commitment shown) before anyone can commit to it.
+    this.ensureNextFair();
     // Chip-moving changes are announced only once stored (bounded wait, decision D2).
     if (this.chipsDue) this.persist();
     if (this.holds > 0) {

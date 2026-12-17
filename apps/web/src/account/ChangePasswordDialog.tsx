@@ -5,6 +5,8 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { Button, Field } from "../ui/controls";
 import { Dialog, Sheet } from "../ui/panels";
 import { changePassword, MIN_PASSWORD, type ChangePasswordError } from "./auth";
+import { CaptchaSlot } from "./AuthSteps";
+import { useTurnstile } from "./turnstile";
 import "./account.css";
 
 const MESSAGES: Record<ChangePasswordError, string> = {
@@ -31,6 +33,8 @@ export function ChangePasswordDialog({ email, phone, onClose, keyboardInset, ini
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ChangePasswordError | null>(initial?.error ?? null);
   const [done, setDone] = useState(initial?.done ?? false);
+  // P5: checking the current password is a password sign-in, which needs a Turnstile token (TD-029).
+  const captcha = useTurnstile();
 
   // After a refusal, focus the field to fix with its contents selected (as A1).
   useEffect(() => {
@@ -55,7 +59,7 @@ export function ChangePasswordDialog({ email, phone, onClose, keyboardInset, ini
     if (busy || !valid) return;
     setBusy(true);
     setError(null);
-    const r = await changePassword(current, next);
+    const r = await changePassword(current, next, await captcha.token());
     setBusy(false);
     if (r.ok) setDone(true);
     else setError(r.error);
@@ -117,6 +121,7 @@ export function ChangePasswordDialog({ email, phone, onClose, keyboardInset, ini
         required
         error={mismatch ? MISMATCH : errorFor("confirm")}
       />
+      <CaptchaSlot>{captcha.slot}</CaptchaSlot>
     </form>
   );
   const footer = done ? (

@@ -33,6 +33,8 @@ export class Registry {
   private readonly guests = new Map<string, GuestRecord>();
   /** Per table: account id → the alias of that account's seat (one seat per account per table). */
   private readonly accounts = new Map<string, Map<string, string>>();
+  /** Per table: the account that created it and when (P5 hosting limits). Survives restarts through the stored rows. */
+  private readonly origins = new Map<string, { readonly creator: string | null; readonly createdAt: number }>();
 
   /** betweenHandsSec: the pause after each hand; only the end-to-end test server changes it (main.ts). */
   constructor(
@@ -60,6 +62,7 @@ export class Registry {
       },
     );
     this.tables.set(id, table);
+    this.origins.set(id, { creator: accountId, createdAt: this.deps.clock.now() });
     const alias = table.addParticipant(req.hostNickname, true, accountId !== null);
     if (accountId) this.accountsOf(id).set(accountId, alias);
     const guestToken = newToken();
@@ -248,6 +251,7 @@ export class Registry {
       }
       table.restore(state, [...started].filter((h) => !closed.has(h)).sort((a, b) => a - b));
       this.tables.set(table.id, table);
+      this.origins.set(table.id, { creator: t.table.hostAccountId ?? null, createdAt: Date.parse(t.table.createdAt) });
       for (const i of t.invites) this.invites.set(i.tokenHash, { tableId: i.tableId, expiresAt: i.expiresAt, revoked: i.revokedAt !== null });
       for (const p of t.participants) {
         if (p.guestTokenHash) this.guests.set(p.guestTokenHash, { tableId: p.tableId, alias: p.alias });
@@ -256,6 +260,25 @@ export class Registry {
       n += 1;
     }
     return n;
+  }
+
+  /** Tables whose session hasn't ended (the global cap, P5). */
+  openCount(): number {
+    let n = 0;
+    for (const t of this.tables.values()) if (!t.isEnded) n += 1;
+    return n;
+  }
+
+  /** P5 per-account limits: tables this account created that are still open, and how many it created in 24 hours. */
+  hostedBy(accountId: string, now: number): { open: number; lastDay: number } {
+    let open = 0;
+    let lastDay = 0;
+    for (const [id, o] of this.origins) {
+      if (o.creator !== accountId) continue;
+      if (now - o.createdAt < 24 * 60 * 60 * 1000) lastDay += 1;
+      if (this.tables.get(id)?.isEnded === false) open += 1;
+    }
+    return { open, lastDay };
   }
 
   /** Resolves once everything queued for this table is stored, or after `ms` (replies never hang on the database). */

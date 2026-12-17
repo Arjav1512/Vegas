@@ -74,3 +74,7 @@ _Create table · phone_
 
 - Phone: the page keeps 140 px of scroll padding at the foot, so keyboard focus never lands under the fixed Create bar (Taste finding 5).
 - "Your name" is `autocomplete="nickname"`, so the browser can fill it (Taste finding 6).
+
+## P5 hosting limits (approved 2026-12-12)
+
+On the form's error line: "You have <n> open tables. End one to create another." (n is the account's limit: 2, or the owner's override) · "You've created 10 tables in the last 24 hours. Try again later." · "Vegas is full right now. Try again later." (the global cap or the bandwidth guard) · "This account can't host tables right now." References `../proposals/P5-signup/P5E2*`.

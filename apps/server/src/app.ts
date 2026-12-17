@@ -28,8 +28,15 @@ import { paidOf, PaymentRejectedError, type LoadedTable, type PaymentRow, type S
 import { newId } from "./tokens";
 import { RateLimiter } from "./ratelimit";
 import { Registry } from "./registry";
+import { BandwidthMeter, type BandwidthStatus } from "./bandwidth";
 import { encodeForWire } from "./wire";
 import type { Connection, Table } from "./table";
+
+/** P5 hosting limits (owner, 2026-12-12): open tables per account (vegas.hosts.max_open_tables overrides it), new
+ * tables per account in 24 hours, and open tables on the server (MAX_OPEN_TABLES overrides it). */
+export const HOST_OPEN_TABLES = 2;
+export const HOST_TABLES_PER_DAY = 10;
+export const DEFAULT_MAX_OPEN_TABLES = 20;
 
 export interface AppDeps {
   readonly rng: Rng;
@@ -43,6 +50,10 @@ export interface AppDeps {
   readonly betweenHandsSec?: number;
   /** Durable storage (ADR 0005); without it everything lives in memory. */
   readonly store?: Store;
+  /** P5: the most tables open at once (MAX_OPEN_TABLES, default 20: owner's D5, docs/capacity-render-free.md). */
+  readonly maxOpenTables?: number;
+  /** P5: the day Render's billing period starts, for the bandwidth guard (BANDWIDTH_PERIOD_START_DAY; default 1). */
+  readonly bandwidthPeriodStartDay?: number;
   /** WebSocket permessage-deflate (default on). Off only in tests that stand in for Render's edge, which drops it. */
   readonly wsDeflate?: boolean;
   /** Verifiable shuffle (docs/verifiable-shuffle.md), off unless FAIRNESS=on. */
@@ -52,15 +63,18 @@ export interface AppDeps {
    * docs/deployment.md): health checks are answered meanwhile, and player requests wait until the tables are back.
    */
   readonly restore?: readonly LoadedTable[] | Promise<readonly LoadedTable[]>;
-  /** Called once, on the first request from a player (not a health check); main.ts then asks for the lease. */
+  /**
+   * Called once, on the first request from a player; main.ts then asks for the lease. Health checks, paths outside
+   * the API and requests from inside Render (its port check) are not players.
+   */
   readonly onDemand?: () => void;
   /** Web origins allowed to call the API and open the WebSocket. Null or absent: not checked (development). */
   readonly allowedOrigins?: readonly string[] | null;
-  /** Proxies in front of the server whose X-Forwarded-For entries are trusted, for per-IP limits (Render: 1). */
+  /** 1 or more: a public edge is in front (Render: 1), so its client-address headers are trusted for per-IP limits. */
   readonly trustProxy?: number;
   /**
-   * A header that a trusted proxy in front sets to the client's address, taking precedence over X-Forwarded-For
-   * (Render's edge is Cloudflare: `cf-connecting-ip`). Clients can't forge it there: Cloudflare overwrites it.
+   * The header the edge sets to the client's address, preferred over `true-client-ip` (Render's edge is Cloudflare:
+   * `cf-connecting-ip`). Clients can't forge it there: Cloudflare refuses a request that brings its own.
    */
   readonly clientIpHeader?: string | null;
   /**
@@ -83,6 +97,8 @@ export interface App {
    */
   retire(): Promise<void>;
   close(): Promise<void>;
+  /** This billing period's bandwidth as the guard sees it (P5). */
+  bandwidth(): BandwidthStatus;
 }
 
 const MAX_BODY_BYTES = 16 * 1024;
@@ -104,20 +120,31 @@ const HEALTH_PER_MINUTE = 120;
 /** A connection that can't keep up (this much unsent) is dropped rather than buffered without bound. */
 const MAX_BUFFERED_BYTES = 1024 * 1024;
 
+/** The client-address headers Render's public edge adds. A request without any of them came from inside Render. */
+const EDGE_HEADERS = ["cf-connecting-ip", "true-client-ip", "x-forwarded-for"] as const;
+/** The fallback for CLIENT_IP_HEADER: Render's edge sets it too, and overwrites a client's own. */
+const FALLBACK_IP_HEADER = "true-client-ip";
+
+const headerValue = (req: IncomingMessage, name: string): string => {
+  const v = req.headers[name];
+  return (Array.isArray(v) ? (v[0] ?? "") : (v ?? "")).trim();
+};
+
+/** Where the client's address comes from: the configured header, then the fallback, then the connection itself. */
+function ipSource(req: IncomingMessage, trustProxy: number, ipHeader: string | null): string | null {
+  if (ipHeader && headerValue(req, ipHeader)) return ipHeader;
+  return (trustProxy > 0 || ipHeader) && headerValue(req, FALLBACK_IP_HEADER) ? FALLBACK_IP_HEADER : null;
+}
+
 /**
- * Names the client-address headers a request arrived with, and which X-Forwarded-For entry matches the configured
- * header, without logging any address. Logged once per process, so the first real request shows how the proxies in
- * front pass the client's address (SEC-02: per-IP limits must see the real client).
+ * Names the client-address headers a request arrived with and the one the per-IP limits use, without logging any
+ * address. Logged once per process for HTTP and once for WebSocket (SEC-02: the limits must see the real client).
  */
-export function describeIpHeaders(req: IncomingMessage, header: string | null): string {
-  const xff = req.headers["x-forwarded-for"];
-  const list = (Array.isArray(xff) ? xff.join(",") : (xff ?? "")).split(",").map((x) => x.trim()).filter(Boolean);
-  const present = ["cf-connecting-ip", "true-client-ip", "x-real-ip", "forwarded"].filter((h) => req.headers[h] !== undefined);
-  const ref = header ? req.headers[header] : undefined;
-  const refOne = (Array.isArray(ref) ? ref[0] : ref)?.trim();
-  const pos = refOne ? list.findIndex((x) => x === refOne) : -1;
-  const where = !header ? "no client IP header configured" : !refOne ? `${header} absent` : pos < 0 ? `${header} not in x-forwarded-for` : `${header} is x-forwarded-for entry ${pos + 1} of ${list.length}`;
-  return `[vegas] client address headers: x-forwarded-for (${list.length} entries)${present.length ? `, ${present.join(", ")}` : ""}; ${where}`;
+function describeIpHeaders(req: IncomingMessage, kind: "HTTP" | "WebSocket", trustProxy: number, ipHeader: string | null): string {
+  const present = EDGE_HEADERS.filter((h) => headerValue(req, h)).map((h) =>
+    h === "x-forwarded-for" ? `${h} (${headerValue(req, h).split(",").filter((x) => x.trim()).length} entries)` : h,
+  );
+  return `[vegas] client address headers (${kind}): ${present.join(", ")}; per-IP limits use ${ipSource(req, trustProxy, ipHeader) ?? "the connection's address (shared between players)"}`;
 }
 /**
  * WebSocket compression (permessage-deflate, RFC 7692; owner, 2026-12-09; docs/security.md §3.4). Each message is
@@ -171,20 +198,13 @@ function readJson(req: IncomingMessage): Promise<{ ok: true; body: unknown } | {
 }
 
 /**
- * The client's IP for per-IP limits. Behind `trustProxy` proxies (Render: 1), it is that many entries from the right
- * of X-Forwarded-For: each proxy appends the address it saw, and anything further left was written by the client.
+ * The client's IP for per-IP limits. Behind Render's edge it is the header the edge sets: the configured one, or
+ * `true-client-ip`. X-Forwarded-For is never used: its first entries are the client's own words, and its last is a
+ * machine inside Render that many players share.
  */
 export function clientIp(req: IncomingMessage, trustProxy = 0, ipHeader: string | null = null): string {
-  const socket = req.socket.remoteAddress ?? "unknown";
-  if (ipHeader) {
-    const v = req.headers[ipHeader];
-    const one = (Array.isArray(v) ? v[0] : v)?.trim();
-    if (one) return one;
-  }
-  if (trustProxy <= 0) return socket;
-  const header = req.headers["x-forwarded-for"];
-  const list = (Array.isArray(header) ? header.join(",") : (header ?? "")).split(",").map((s) => s.trim()).filter(Boolean);
-  return list[list.length - trustProxy] ?? socket;
+  const source = ipSource(req, trustProxy, ipHeader);
+  return source ? headerValue(req, source) : (req.socket.remoteAddress ?? "unknown");
 }
 
 export function createApp(deps: AppDeps): App {
@@ -218,8 +238,8 @@ export function createApp(deps: AppDeps): App {
     }
   };
   let demanded = false;
-  const demand = () => {
-    if (demanded) return;
+  const demand = (req: IncomingMessage) => {
+    if (demanded || isInternal(req)) return;
     demanded = true;
     deps.onDemand?.();
   };
@@ -234,13 +254,18 @@ export function createApp(deps: AppDeps): App {
   const trustProxy = deps.trustProxy ?? 0;
   const ipHeader = deps.clientIpHeader ?? null;
   const ipOf = (req: IncomingMessage) => clientIp(req, trustProxy, ipHeader);
-  let ipHeadersLogged = false;
-  const logIpHeaders = (req: IncomingMessage) => {
-    if (ipHeadersLogged) return;
-    ipHeadersLogged = true;
-    logger(describeIpHeaders(req, ipHeader));
+  /** Behind the edge, a request without any of its headers came from inside Render (its port check), not a player. */
+  const behindEdge = trustProxy > 0 || ipHeader !== null;
+  const isInternal = (req: IncomingMessage) => behindEdge && !EDGE_HEADERS.some((h) => headerValue(req, h));
+  const ipHeadersLogged = new Set<string>();
+  const logIpHeaders = (req: IncomingMessage, kind: "HTTP" | "WebSocket") => {
+    if (!behindEdge || ipHeadersLogged.has(kind) || isInternal(req)) return;
+    ipHeadersLogged.add(kind);
+    logger(describeIpHeaders(req, kind, trustProxy, ipHeader));
   };
   const healthLimiter = new RateLimiter(HEALTH_PER_MINUTE, 60_000, clock);
+  const maxOpenTables = deps.maxOpenTables ?? DEFAULT_MAX_OPEN_TABLES;
+  const meter = new BandwidthMeter({ store: deps.store, clock, timers, startDay: deps.bandwidthPeriodStartDay ?? 1, logger });
   const participantLimiter = new RateLimiter(PARTICIPANT_MESSAGES_PER_SECOND, 1000, clock);
   const socketsPerIp = new Map<string, number>();
   const verifier = deps.verifier ?? null;
@@ -307,6 +332,7 @@ export function createApp(deps: AppDeps): App {
       const url = new URL(req.url ?? "/", "http://localhost");
       const path = url.pathname;
       const origin = req.headers.origin;
+      logIpHeaders(req, "HTTP");
       if (allowed !== null) res.setHeader("vary", "Origin");
       if (!originOk(origin)) return sendError(res, 403, "FORBIDDEN_ORIGIN", "This site may not use the game server.");
       if (allowed !== null && origin !== undefined) res.setHeader("access-control-allow-origin", origin);
@@ -324,12 +350,15 @@ export function createApp(deps: AppDeps): App {
       if ((req.method === "GET" || req.method === "HEAD") && path === "/api/health") {
         if (!healthLimiter.take(ipOf(req))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
         // `accounts`: only signed-in accounts can create tables here (the web app shows "Sign in to host").
-        sendJson(res, 200, { ok: true, engineVersion: ENGINE_VERSION, protocolVersion: PROTOCOL_VERSION, accounts: verifier !== null });
+        // `bandwidth` (P5, owner 2026-12-12): this Render billing period's bytes as the guard counts them.
+        sendJson(res, 200, { ok: true, engineVersion: ENGINE_VERSION, protocolVersion: PROTOCOL_VERSION, accounts: verifier !== null, bandwidth: meter.status() });
         return;
       }
+      // Nothing is served outside the API. Answered without waiting for the tables: Render's port check asks for `/`
+      // while a new server is starting, and one that hangs could hold up the deploy.
+      if (!path.startsWith("/api/")) return sendError(res, 404, "NOT_FOUND", "Not found.");
       // A player request: a starting server asks the old one to hand over, then waits for its tables.
-      logIpHeaders(req);
-      demand();
+      demand(req);
       if (!(await waitReady())) {
         res.setHeader("retry-after", "2");
         return sendError(res, 503, "UNAVAILABLE", "The table server is restarting. Try again in a moment.");
@@ -344,11 +373,21 @@ export function createApp(deps: AppDeps): App {
         const who = await account(req);
         if (!who.ok) return sendError(res, 401, "UNAUTHENTICATED", "Your sign-in has expired. Sign in again.");
         if (verifier && !who.accountId) return sendError(res, 401, "ACCOUNT_REQUIRED", "Sign in to host a table.");
-        // Only accounts on the owner's allowlist host, whatever the Supabase sign-up switch says (SEC-07). Without a
-        // database (local development, the end-to-end tests) every account hosts.
-        if (who.accountId && deps.store && !(await deps.store.canHost(who.accountId))) {
-          return sendError(res, 403, "HOST_NOT_ALLOWED", "This account can't host tables yet. Ask the owner to add it.");
+        // P5: a verified account hosts unless the owner revoked it (vegas.host_status reads Supabase Auth's own record
+        // in the database, so no dashboard switch alone opens hosting: SEC-07). Then the per-account limits (owner,
+        // 2026-12-12): 2 open tables or the owner's override, and 10 new tables in 24 hours.
+        if (who.accountId) {
+          const status = deps.store ? await deps.store.hostStatus(who.accountId) : { allowed: true, maxOpenTables: null };
+          const limit = status.maxOpenTables ?? HOST_OPEN_TABLES;
+          if (!status.allowed || limit === 0) return sendError(res, 403, "HOST_NOT_ALLOWED", "This account can't host tables right now.");
+          const mine = registry.hostedBy(who.accountId, clock.now());
+          if (mine.open >= limit) {
+            return sendError(res, 403, "HOST_LIMIT", limit === 1 ? "You have 1 open table. End it to create another." : `You have ${limit} open tables. End one to create another.`);
+          }
+          if (mine.lastDay >= HOST_TABLES_PER_DAY) return sendError(res, 429, "HOST_DAILY_LIMIT", `You've created ${HOST_TABLES_PER_DAY} tables in the last 24 hours. Try again later.`);
         }
+        // The global cap on open tables, and the bandwidth guard: open tables keep playing, new ones wait.
+        if (registry.openCount() >= maxOpenTables || meter.refusing) return sendError(res, 503, "SERVER_FULL", "Vegas is full right now. Try again later.");
         const { table, guestToken, inviteToken } = registry.createTable(parsed.value, who.accountId);
         await registry.settled(table.id);
         const out: CreateTableResponse = { tableId: table.id, guestToken, invitePath: `/join/${inviteToken}` };
@@ -425,6 +464,7 @@ export function createApp(deps: AppDeps): App {
     }
   });
 
+  meter.attach(server);
   const wss = new WebSocketServer({ noServer: true, maxPayload: LIMITS.frameBytes, perMessageDeflate: deps.wsDeflate === false ? false : WS_COMPRESSION });
   server.on("upgrade", (req, socket, head) => {
     const path = new URL(req.url ?? "/", "http://localhost").pathname;
@@ -437,7 +477,7 @@ export function createApp(deps: AppDeps): App {
       socket.end(`HTTP/1.1 ${retired ? "503 Service Unavailable" : "403 Forbidden"}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
       return;
     }
-    logIpHeaders(req);
+    logIpHeaders(req, "WebSocket");
     const ip = ipOf(req);
     const open = socketsPerIp.get(ip) ?? 0;
     if (open >= (deps.limits?.socketsPerIp ?? MAX_SOCKETS_PER_IP)) {
@@ -445,7 +485,7 @@ export function createApp(deps: AppDeps): App {
       return;
     }
     socketsPerIp.set(ip, open + 1);
-    demand();
+    demand(req);
     const offered = /permessage-deflate/i.test(String(req.headers["sec-websocket-extensions"] ?? ""));
     wss.handleUpgrade(req, socket, head, (ws) => {
       logCompressionOnce(offered, /permessage-deflate/i.test(ws.extensions));
@@ -580,6 +620,8 @@ export function createApp(deps: AppDeps): App {
         send({ type: "ACK", intentId: msg.intentId });
         return;
       }
+      if (msg.type === "SEED_COMMIT") return session.table.seedCommit(session.alias, msg.hand, msg.commit);
+      if (msg.type === "SEED_REVEAL") return session.table.seedReveal(session.alias, msg.hand, msg.seed);
       if (msg.type === "RESYNC") {
         session.table.resync(session.alias, conn);
         return;
@@ -642,8 +684,11 @@ export function createApp(deps: AppDeps): App {
     registry,
     ready,
     retire,
+    bandwidth: () => meter.status(),
     close: async () => {
       await retire();
+      meter.stop();
+      await meter.flush();
       for (const ws of wss.clients) ws.terminate();
       wss.close();
       await new Promise<void>((resolve) => {

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { suitSymbol, rankText } from "../lib/cards";
 import { Button, Chip, IconButton, Tag, cx, signed } from "./controls";
 import { PlayingCard } from "./cards";
+import { HandText, handNode } from "./HandText";
 import { Icon, type IconName } from "./Icon";
 import { Avatar } from "./table";
 import "./content.css";
@@ -149,7 +150,7 @@ export function TimelineRow({ time, icon, text, amount }: { readonly time: strin
     <li className="c-timeline">
       <span className="c-timeline__time num">{time}</span>
       <Icon name={icon} size={18} />
-      <span className="c-timeline__text">{text}</span>
+      <span className="c-timeline__text">{handNode(text)}</span>
       {amount && <span className="c-timeline__amount num">{amount}</span>}
     </li>
   );
@@ -291,7 +292,7 @@ export function ChatBubble({ name, text, time, mine }: { readonly name: string; 
 }
 
 export function SystemLine({ children }: { readonly children: ReactNode }) {
-  return <li className="c-msg-system">{children}</li>;
+  return <li className="c-msg-system">{handNode(children)}</li>;
 }
 
 export function Composer({ value, onChange, onSend, onEmoji, disabled, placeholder = "Message", emoji = true }: { readonly value: string; readonly onChange?: ((v: string) => void) | undefined; readonly onSend?: (() => void) | undefined; readonly onEmoji?: (() => void) | undefined; readonly disabled?: boolean | undefined; readonly placeholder?: string | undefined; readonly emoji?: boolean | undefined }) {
@@ -393,7 +394,7 @@ export function JackpotContent({ amount, rows, countdown, onContinue, phone }: {
           <li key={r.name} className="c-jackpot__row">
             <span className="c-jackpot__cards">
               {r.cards ? (
-                r.cards.map((c) => <PlayingCard key={c} card={c} mini={phone ? "jackpot-phone" : "seat-show-desktop"} />)
+                r.cards.map((c) => <PlayingCard key={c} card={c} mini={phone ? "jackpot-phone" : "jackpot-desktop"} />)
               ) : (
                 <span className="c-jackpot__share-icon">
                   <Icon name="user" size={15} />
@@ -401,7 +402,9 @@ export function JackpotContent({ amount, rows, countdown, onContinue, phone }: {
               )}
             </span>
             <span className="c-jackpot__who">
-              <span className="c-jackpot__name">{r.name}</span>
+              <span className="c-jackpot__name">
+                <HandText text={r.name} />
+              </span>
               <span className="c-jackpot__role">{r.role}</span>
             </span>
             <span className="c-jackpot__share num">{r.amount}</span>
@@ -430,11 +433,12 @@ export function BountyPill({ payers, each, total, phone }: { readonly payers: nu
 
 // ---------------------------------------------------------------- Verify shuffle (ships later: shown only after the session)
 
-export function VerifyStatus({ ok, title, body }: { readonly ok: boolean; readonly title: string; readonly body: string }) {
+/** The tones and icons are in verify.md (owner, 2026-12-16, B1). */
+export function VerifyStatus({ tone, icon, title, body }: { readonly tone: "ok" | "warn" | "alert" | "bad"; readonly icon: IconName; readonly title: string; readonly body: string }) {
   return (
-    <div className={cx("c-verify-status", !ok && "is-bad")} role="status">
+    <div className={cx("c-verify-status", (tone === "bad" || tone === "alert") && "is-bad", tone === "warn" && "is-warn")} role="status">
       <span className="c-verify-status__disc">
-        <Icon name={ok ? "shield" : "x"} size={20} />
+        <Icon name={icon} size={20} />
       </span>
       <span className="c-verify-status__text">
         <span className="c-verify-status__title">{title}</span>

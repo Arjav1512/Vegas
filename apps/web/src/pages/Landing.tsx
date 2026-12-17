@@ -81,14 +81,15 @@ export function JoinForm() {
   );
 }
 
-export function Landing() {
+/** `toast`: an E3 success toast under the header ("Account created. Welcome to Vegas.", P5). */
+export function Landing({ toast }: { toast?: string } = {}) {
   const view = usePreviewView();
   const narrow = useNarrow();
   // Start waking a sleeping game server while the visitor reads (it takes about a minute); nothing waits for it.
   useEffect(() => void serverAwake(), []);
   return (
     <div className="t-entry">
-      <EntryHeader create />
+      <EntryHeader create toast={toast} />
       <main className="t-landing">
         <section className="t-landing__hero">
           <p className="t-landing__over">Private poker for your group</p>
@@ -108,8 +109,8 @@ export function Landing() {
               <Icon name="shield" size={18} />
             </span>
             <span>
-              <strong>Secure shuffle</strong>
-              <span>A secure random generator shuffles every deck. Hand checks are coming.</span>
+              <strong>Verifiable shuffle</strong>
+              <span>Every deck is locked before the deal. Players can check their hands after the game.</span>
             </span>
           </li>
           <li>
@@ -135,6 +136,15 @@ export function Landing() {
           <strong>Games</strong> No-limit Hold&apos;em · Pot-limit Omaha · Pineapple · Double board PLO <span className="t-landing__sep" aria-hidden="true" />
           <strong>House rules</strong> Run it twice · Rabbit hunt · 7-2 bounty · Bomb pots · Bad beat jackpot · High hand
         </p>
+        {/* P5 (owner, 2026-12-12): the Privacy notice and Terms from the landing page too. Ghost buttons, as in A7. */}
+        <nav className="t-landing__legal" aria-label="Legal">
+          <Button variant="ghost" size="s" onClick={() => navigate("/privacy")}>
+            Privacy notice
+          </Button>
+          <Button variant="ghost" size="s" onClick={() => navigate("/terms")}>
+            Terms
+          </Button>
+        </nav>
       </main>
     </div>
   );

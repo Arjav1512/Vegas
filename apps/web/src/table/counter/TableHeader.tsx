@@ -226,26 +226,14 @@ export function TableHeader({
           phone && view.jackpotHit ? (
             "Jackpot hit"
           ) : phone && newHighHand(view) ? (
-            `High hand: ${view.highHand!.nickname} · ${view.highHand!.handName}`
+            // One line: the notice and the result name the player.
+            `High hand · ${view.highHand!.handName}`
           ) : phone && phoneGameLine(view) ? (
-            phoneGameLine(view)
+            phoneGameLine(view)!
           ) : phone && view.hand?.bombPot && view.hand.status !== "CLOSED" ? (
-            view.hand.boards.length > 1 ? (
-              "Bomb pot · double board"
-            ) : (
-              "Bomb pot"
-            )
+            view.hand.boards.length > 1 ? "Bomb pot · double board" : "Bomb pot"
           ) : (
-            <>
-              {gameLabel(view)}
-              {next && view.blinds.nextLevelAt && (
-                <>
-                  {" · "}
-                  {next.smallBlind}/{next.bigBlind} in{" "}
-                  {mmss(view.blinds.nextLevelAt - now)}
-                </>
-              )}
-            </>
+            `${gameLabel(view)}${next && view.blinds.nextLevelAt ? ` · ${next.smallBlind}/${next.bigBlind} in ${mmss(view.blinds.nextLevelAt - now)}` : ""}`
           )
         }
         badge={
@@ -443,13 +431,13 @@ function TableMenu({
           },
         ]
       : []),
-    // Shuffle verification isn't built (NEW-FUNCTIONALITY.md): shown disabled, saying so (owner, 2026-12-09).
     {
       id: "verify",
       label: "Verify shuffle",
       icon: "shield",
-      // Verifiable shuffle on (review frames): it opens on the results page when the session ends.
-      sub: view.fairness ? "When the session ends" : "Coming later",
+      // Where the server deals with the verifiable shuffle (FAIRNESS), it opens on the results page when the session
+      // ends; also before the first hand and between hands. Elsewhere it says it isn't here yet (owner, 2026-12-09).
+      sub: view.shuffleVerifiable ? "When the session ends" : "Coming later",
       disabled: true,
     },
     ...(view.you.canManage && view.started && !view.ended

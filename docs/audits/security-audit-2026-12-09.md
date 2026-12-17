@@ -91,7 +91,7 @@ or "Open" with the group of the fix plan it belongs to (groups 1 to 6, owner's b
 | SEC-10 | Low | Deleted users handled in PR #22; docs corrected in PR #26 |
 | SEC-11 | Low | Fixed in PR #24: an error in one message closes that connection, logged by code |
 | SEC-12 | Low | Fixed in PR #26: a session nobody is connected to for 2 hours ends, results saved |
-| SEC-13 | Low | Open: owner's dashboard step (`docs/accounts.md` §3 step 2) |
+| SEC-13 | Low | Fixed 2026-12-17: the owner set the minimum password length to 10 (`docs/accounts.md` §6) |
 
 Each finding gives its severity, the threat it falls under (A–D from the brief), the evidence, how to reproduce it
 locally, and a suggested fix. Code references are `file:line` at the audited commit.

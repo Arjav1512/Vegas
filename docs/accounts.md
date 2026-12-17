@@ -1,10 +1,11 @@
-# Accounts (P3)
+# Accounts (P3, P5)
 
-How sign-in works in Vegas, what the game server checks, the database change, and the owner's Supabase settings.
-Decisions: RQ-82 (email and password, sign-up closed, the owner creates accounts), RQ-83 (only accounts host),
+How sign-in works in Vegas, what the game server checks, the database changes, and the owner's Supabase settings.
+**Open sign-up (P5) is live since 2026-12-17: §5 to §8.** Anyone can create an account; §6 replaces §3 steps 1, 2 and 6.
+Decisions: RQ-82 (email and password; during the pilot sign-up was closed), RQ-83 (only accounts host),
 RQ-7 (a guest can move the current session to an account), RQ-85 (deleting an account anonymizes). ADR 0005.
 
-**Status:** built (P3, waiting for the owner's review).
+**Status:** live (P3 since 2026-12-09, P5 since 2026-12-17).
 - Server: token checks, the hosting rule, account seats and linking, and the database migration.
 - Web app: the sign-in screens A1–A5 as approved on 2026-12-07 (`design-system/screens/A1SignIn.md` to
   `A5Saved.md`).
@@ -92,6 +93,9 @@ Expected: **4**, **7**, **7**, **16**, **1**, **false**.
 
 ## 3. Owner: Supabase Auth settings
 
+**Steps 1, 2 and 6 are the pilot's (sign-up closed, no email confirmation) and no longer apply: P5's settings are in
+§6.** Steps 3, 4, 5, 7 and 8 still hold.
+
 Change these once, in the Supabase dashboard for the "Vegas" project. No value from here goes into the chat. Only
 the two public values in step 5 go anywhere: your local `.env`, and later Vercel and Render.
 
@@ -131,7 +135,8 @@ the two public values in step 5 go anywhere: your local `.env`, and later Vercel
    ```sql
    insert into vegas.hosts (account_id, note) values ('<User UID>', '<who it is>');
    ```
-   To stop someone hosting: `delete from vegas.hosts where account_id = '<User UID>';`. Joining tables and the
+   To stop someone hosting: since P5, set `revoked_at` (§7); deleting the row no longer stops a verified account.
+   Joining tables and the
    lifetime ledger don't need it. An account that isn't listed sees "This account can't host tables yet. Ask the
    owner to add it." Deleting the user in Supabase removes them from the list too.
 
@@ -157,6 +162,118 @@ the two public values in step 5 go anywhere: your local `.env`, and later Vercel
   signing in again and turns their seats into pseudonyms, but an access token they already hold keeps working at the
   tables for up to that hour (SEC-10, security audit 2026-12-09). Their seat is then stored as a guest's (SEC-04). To
   remove someone from a table at once, the host removes them there.
-- **Passwords:** players change their own (A6), but there's no "forgot password" email until custom SMTP (Resend)
-  is set up. The owner resets a forgotten password in the dashboard.
+- **Passwords:** players change their own (A6) or reset a forgotten one with an emailed code (A10, since P5).
 - **Names:** accounts have no display name in P3. The nickname is still chosen per table.
+
+## 5. Open sign-up (P5)
+
+Decisions: ADR 0005 amendment (2026-12-12), TD-012 (amended), TD-029 (Cloudflare Turnstile). Screens A7–A11 and E9
+(`design-system/screens/`).
+
+- **Sign up:** an email address, then a 6-digit code Supabase emails (a code, not a link: links from email often open
+  in another browser on iPhones), then a password of at least 10 characters. supabase-js:
+  `signInWithOtp({ email, options: { shouldCreateUser: true, data: { password_set: false }, captchaToken } })`,
+  `verifyOtp({ email, token, type: "email" })`, `updateUser({ password, data: { password_set: true } })`.
+- **Forgot password:** `resetPasswordForEmail(email, { captchaToken })`, `verifyOtp({ …, type: "recovery" })`,
+  `updateUser({ password })`, then `signOut({ scope: "others" })`.
+- **An existing account through Create an account** gets reset wording and its other devices are signed out (owner's
+  change 1). **A sign-up that never set a password** finishes later: "Set a password" in the account menu (A11), or
+  Create an account / Forgot password again.
+- **No enumeration:** a new and an existing address get the same answers and screens; a wrong password is one message.
+- **Turnstile** on sign-up, reset and every password sign-in (Supabase's CAPTCHA protection covers all of them, so
+  A6 Change password's check of the current password needs a token too). Supabase ignores `current_password` in its
+  update (GoTrue v2.199.0), so A6 keeps its own sign-in check; leave Supabase's "require current password" off.
+- **Where the person returns:** every step runs in the same dialog over the page they were on: an invite takes them to
+  that table (A4 Keep this session follows for a guest); otherwise the landing page or the Create table form, filled in.
+- **Hosting (migration `20261212120000_vegas_open_hosting.sql`):** a verified account hosts automatically. The game
+  server asks `vegas.host_status(account)`, which reads Supabase Auth's own record (email confirmed, not banned or
+  deleted) and `vegas.hosts` (the owner's revocations and overrides), so no dashboard switch alone opens hosting
+  (SEC-07). Limits: 2 open tables per account (override per account), 10 new tables per account in 24 hours, and at
+  most 20 open tables on the server (`MAX_OPEN_TABLES`).
+- **Bandwidth guard (same migration):** the server counts the bytes it sends per Render billing period
+  (`vegas.bandwidth_usage`); a warning in the log at 3 GB; new tables refused at 4 GB ("Vegas is full right now");
+  open tables keep playing. `/api/health` shows `bandwidth`.
+
+## 6. Owner: the P5 settings, in order (done 2026-12-17)
+
+All nine steps are done; keep them for reference, or to set the project up again. The owner checked on the live site:
+sign-in with CAPTCHA on, Forgot password (the code arrived within seconds), and a full new sign-up.
+
+Nothing here goes into the chat. The order matters: CAPTCHA protection before the web app sends tokens would stop
+every sign-in, and sign-up opens last.
+
+1. **Gmail (₹0, no domain):** create a dedicated Gmail account for Vegas; turn on **2-Step Verification**; create an
+   **App Password** (Google Account → Security → 2-Step Verification → App passwords). Enter it only in Supabase →
+   **Authentication** → **Emails** → **SMTP Settings** → Enable custom SMTP: host `smtp.gmail.com`, port `465`,
+   username the full Gmail address, password the App Password, sender email the same Gmail address, sender name
+   **Vegas**.
+2. **Email templates** (same page, Templates): paste `supabase/templates/confirmation.html` into **Confirm signup**,
+   `magic_link.html` into **Magic Link** and `recovery.html` into **Reset Password**; subject "Your Vegas code" for
+   each. They show `{{ .Token }}` and no link.
+3. **Email provider** (**Sign In / Providers** → Email): **Confirm email: on**; **Email OTP length 6**; **Email OTP
+   expiration 600**; **Minimum password length 10** (also closes SEC-13).
+4. **Rate limits** (**Rate Limits**): emails **20 an hour**; sign-ups and sign-ins 30 per 5 minutes per IP (default);
+   token verifications 30 per 5 minutes per IP (default); token refreshes 150 per 5 minutes per IP (default). The
+   60 s between emails to one address is Supabase's default "minimum interval".
+5. **Cloudflare (free account, no card):** Turnstile → Add widget → hostname `vegas-web-pi.vercel.app`, mode
+   **Managed**. In Vercel → Settings → Environment Variables (Production): `VITE_TURNSTILE_SITE_KEY` = the site key
+   (public) and `VITE_CONTACT_EMAIL` = the Vegas Gmail address. Keep the secret key for step 8.
+6. **Render** (Auto Sync is off, so in the dashboard): `BANDWIDTH_PERIOD_START_DAY=1`. Optional: `MAX_OPEN_TABLES`
+   (default 20).
+7. **Merge the P5 PR** (the migration applies) and let Vercel and Render deploy. Then, at once, enter this billing
+   period's bandwidth so far (§7) and run the read-only check in `deploy-checklist.md` §2.1.
+8. **CAPTCHA:** Supabase → **Attack Protection** → Enable CAPTCHA protection → Turnstile → the secret key → Save.
+   Check: sign in on the live site still works.
+9. **Last: Allow new users to sign up: on** (**Sign In / Providers** → User Signups). Check: create an account with
+   an address of your own; the code arrives from the Vegas Gmail.
+
+## 7. Owner: SQL for P5 (Supabase SQL editor)
+
+**Done 2026-12-17** (0.078 GB for the period from 2026-12-01). Don't run it again for the same period: it adds.
+
+**Right after the first deploy (step 7): this period's bandwidth so far.** The counter only sees bytes from when it
+starts, so add what Render already counted. Read **Outbound bandwidth** on Render → **Billing** for the current period
+(it starts on the 1st) and put it in GB:
+
+```sql
+insert into vegas.bandwidth_usage (period_start, bytes)
+values (date_trunc('month', now() at time zone 'utc')::date, round(<GB from Render> * 1e9)::bigint)
+on conflict (period_start) do update set bytes = vegas.bandwidth_usage.bytes + excluded.bytes;
+select period_start, bytes / 1e9 as gb from vegas.bandwidth_usage order by period_start desc limit 1;
+```
+
+The server reads the total at its next flush (within a minute); `/api/health` then shows it.
+
+**Stop someone hosting, let them host again, raise their limit** (the account id is the user's UID in
+Authentication → Users):
+
+```sql
+insert into vegas.hosts (account_id, note, revoked_at) values ('<User UID>', '<why>', now())
+  on conflict (account_id) do update set revoked_at = now();
+update vegas.hosts set revoked_at = null where account_id = '<User UID>';
+update vegas.hosts set max_open_tables = 4 where account_id = '<User UID>';
+```
+
+Their open tables keep running; the change applies to the next table they create.
+
+**Monthly: sign-ups that never entered their code** (no Vegas data; the privacy notice says they go within a month):
+
+```sql
+delete from auth.users where email_confirmed_at is null and created_at < now() - interval '7 days';
+```
+
+## 8. Testing locally
+
+- **Unit and server tests:** `pnpm check` (the Postgres tests need `TEST_DATABASE_URL`).
+- **Browser tests (CI):** `pnpm e2e` runs `e2e/signup.spec.ts` against the fake Supabase Auth, which answers the code
+  endpoints as GoTrue v2.199.0 does.
+- **The real journey (by hand, before merging):** the local Supabase stack, never production:
+  1. `supabase start -x realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,postgrest,studio,postgres-meta`
+     in a folder whose `supabase/config.toml` has `[auth.captcha]` on with Cloudflare's always-pass test secret
+     (`1x0000000000000000000000000000000AA`), email confirmations on, OTP length 6 and expiry 600, the three
+     templates, and `supabase/.temp/gotrue-version` set to production's version (`v2.199.0`, from
+     `<project URL>/auth/v1/health`);
+  2. `LOCAL_SUPABASE_PUBLISHABLE_KEY=<from supabase status> pnpm --filter @vegas/web exec playwright test -c playwright.local-supabase.config.ts`.
+  Mailpit (http://127.0.0.1:54324) is the inbox. The local Auth doesn't enforce the per-IP limit on code checks (it
+  needs the client-IP header Supabase's hosted service sets): "Too many tries" is checked by A8's label check and the
+  error mapping, not by a live limit.

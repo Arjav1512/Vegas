@@ -761,6 +761,7 @@
   border-color: var(--color-danger-border);
 }
 .c-verify-status__disc {
+  flex: none; /* stays a 36 px circle beside a long text (B1.6) */
   display: grid;
   place-items: center;
   width: 36px;
@@ -772,6 +773,14 @@
 .c-verify-status.is-bad .c-verify-status__disc {
   background: var(--color-danger);
   color: var(--color-bg);
+}
+.c-verify-status.is-warn {
+  background: var(--color-warning-surface);
+  border-color: var(--color-warning-border);
+}
+.c-verify-status.is-warn .c-verify-status__disc {
+  background: var(--color-warning);
+  color: var(--color-warning-ink);
 }
 .c-verify-status__text {
   display: flex;

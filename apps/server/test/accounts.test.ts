@@ -24,11 +24,11 @@ afterEach(async () => {
 });
 
 const logs: string[] = [];
-async function boot(opts: { accounts?: boolean; store?: MemoryStore; restore?: boolean } = {}): Promise<TestServer> {
+async function boot(opts: { accounts?: boolean; store?: MemoryStore; restore?: boolean; maxOpenTables?: number } = {}): Promise<TestServer> {
   const srv = await startServer(seededRng(9), {
     ...(opts.store ? { store: opts.store } : {}),
     ...(opts.store && opts.restore ? { restore: await opts.store.loadOpen(Date.UTC(2026, 11, 2, 20, 0, 0)) } : {}),
-    deps: { logger: (l) => logs.push(l), ...(opts.accounts === false ? {} : { verifier: supabaseVerifier(supa.url) }) },
+    deps: { logger: (l) => logs.push(l), ...(opts.accounts === false ? {} : { verifier: supabaseVerifier(supa.url) }), ...(opts.maxOpenTables ? { maxOpenTables: opts.maxOpenTables } : {}) },
   });
   servers.push(srv);
   return srv;
@@ -216,19 +216,61 @@ describe("tokens never reach the logs", () => {
   });
 });
 
-describe("hosting allowlist (SEC-07): only accounts in vegas.hosts host, whatever Supabase's sign-up switch says", () => {
-  it("an account not on the list can't create a table but can still join one", async () => {
+describe("hosting (P5, SEC-07): verified accounts host within limits; the database decides, not a dashboard switch", () => {
+  it("an account the database doesn't allow (revoked, unverified) can't create a table but can still join one", async () => {
     const store = new MemoryStore();
-    const owner = randomUUID();
-    store.hosts = new Set([owner]);
+    const revoked = randomUUID();
+    store.hosts.set(revoked, { allowed: false, reason: "revoked", maxOpenTables: null });
     const srv = await boot({ store });
-    const stranger = await supa.token(randomUUID());
-    const refused = await create(srv.base, await stranger);
+    const refused = await create(srv.base, await supa.token(revoked));
     expect(refused.status).toBe(403);
     expect(refused.body.error?.code).toBe("HOST_NOT_ALLOWED");
-    const ok = await create(srv.base, await supa.token(owner));
+    const ok = await create(srv.base, await supa.token(randomUUID()));
     expect(ok.status).toBe(201);
-    expect((await join(srv.base, ok.inviteToken, await stranger)).status).toBe(200);
+    expect((await join(srv.base, ok.inviteToken, await supa.token(revoked))).status).toBe(200);
+    store.unverified = true;
+    expect((await create(srv.base, await supa.token(randomUUID()))).body.error?.code).toBe("HOST_NOT_ALLOWED");
+  });
+
+  it("2 open tables per account, or the owner's override; the message names the account's real limit", async () => {
+    const store = new MemoryStore();
+    const maya = randomUUID();
+    const raj = randomUUID();
+    store.hosts.set(raj, { allowed: true, reason: "listed", maxOpenTables: 3 });
+    const srv = await boot({ store });
+    const mayaTok = await supa.token(maya);
+    for (let i = 0; i < 2; i++) expect((await create(srv.base, mayaTok)).status).toBe(201);
+    const third = await create(srv.base, mayaTok);
+    expect(third.status).toBe(403);
+    expect(third.body.error).toMatchObject({ code: "HOST_LIMIT", message: "You have 2 open tables. End one to create another." });
+    const rajTok = await supa.token(raj);
+    for (let i = 0; i < 3; i++) expect((await create(srv.base, rajTok)).status).toBe(201);
+    expect((await create(srv.base, rajTok)).body.error).toMatchObject({ code: "HOST_LIMIT", message: "You have 3 open tables. End one to create another." });
+  });
+
+  it("ending a table frees its place; 10 new tables in 24 hours is the most", async () => {
+    const store = new MemoryStore();
+    const srv = await boot({ store, maxOpenTables: 100 });
+    const tok = await supa.token(randomUUID());
+    for (let i = 0; i < 10; i++) {
+      const made = await create(srv.base, tok);
+      expect(made.status).toBe(201);
+      const host = await hello(srv, { tableId: String(made.body.tableId), guestToken: String(made.body.guestToken) });
+      expect(await host.intent({ type: "END_SESSION" })).toMatchObject({ type: "ACK" });
+      host.close();
+    }
+    const eleventh = await create(srv.base, tok);
+    expect(eleventh.status).toBe(429);
+    expect(eleventh.body.error).toMatchObject({ code: "HOST_DAILY_LIMIT", message: "You've created 10 tables in the last 24 hours. Try again later." });
+  });
+
+  it("the global cap: when the server has its most open tables, everyone sees \"Vegas is full right now\"", async () => {
+    const srv = await boot({ store: new MemoryStore(), maxOpenTables: 2 });
+    expect((await create(srv.base, await supa.token(randomUUID()))).status).toBe(201);
+    expect((await create(srv.base, await supa.token(randomUUID()))).status).toBe(201);
+    const full = await create(srv.base, await supa.token(randomUUID()));
+    expect(full.status).toBe(503);
+    expect(full.body.error).toMatchObject({ code: "SERVER_FULL", message: "Vegas is full right now. Try again later." });
   });
 });
 

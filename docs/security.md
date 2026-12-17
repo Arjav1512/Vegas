@@ -44,7 +44,7 @@
 | Secrets shipped in the public bundle | Database, event key | Server secrets are never `VITE_` variables; the build fails if the bundle contains secret material (`scripts/scan-bundle.mjs`) |
 | Host abuses stack adjustments | Ledger integrity | Every adjustment is an event, visible to all players in the audit log `[C]` RQ-28 |
 | Chat abuse | Players | Host mute and remove; rate limits; chat deleted at session end `[C]` RQ-33 |
-| Mass sign-up or abuse | Availability | Allowlist sign-up `[C]`; rate limits per user and IP |
+| Mass sign-up or abuse | Availability | Turnstile and Supabase's per-IP limits on sign-up; hosting limits per account and in all; the bandwidth guard (P5) |
 | Collusion between players | Fairness | Out of scope to detect in v1 (friends-only, play money) |
 
 ---
@@ -116,7 +116,7 @@ host answers it (SEC-02).
 | | Guest | Account |
 |---|---|---|
 | How | Opens an invite link, picks a nickname | Signs in (method `OQ-1`) |
-| Sign-up gate | None (needs a valid invite link) | **Allowlist** managed by the owner `[C]`; open sign-up later by config |
+| Sign-up gate | None (needs a valid invite link) | Open sign-up with an email code and Turnstile (P5); hosting revocable by the owner |
 | Plays a full game | Yes | Yes |
 | Can host | Yes `[C]` RQ-6 (see `OQ-2`) | Yes |
 | Ledger | That session only | Across sessions, with lifetime totals |
@@ -126,9 +126,9 @@ host answers it (SEC-02).
 Both can sit at the same table. The host decides whether a table allows guests. `[C]`
 
 ### 4.2 Sign-up policy `[C]`
-- Account creation is checked by a single `SignupPolicy`: `ALLOWLIST` now, `OPEN` later. Switching is a configuration change, not a code change.
-- The allowlist holds normalized sign-in identifiers (for example a lower-cased email). It is restricted data (§8) and managed only by the platform admin (the owner) `OQ-7`.
-- Everything that open sign-up needs is built from the start: per-IP and per-user rate limits, account-level abuse flags and a disable switch.
+- **Open sign-up since P5** (owner, 2026-12-12; ADR 0005 amendment; `docs/accounts.md` §5): an email address, a 6-digit email code, then a password. Supabase Auth enforces the rate limits (per IP) and Cloudflare Turnstile (TD-029) on sign-up, reset and sign-in; answers never reveal whether an address has an account.
+- **Hosting is decided in the database, not by a dashboard switch (SEC-07):** `vegas.host_status` reads Supabase Auth's own record (email confirmed, not banned or deleted) and the owner's `vegas.hosts` (revocations, per-account limits). The server adds limits: 2 open tables per account, 10 new tables per account in 24 hours, 20 open tables in all, and the bandwidth guard.
+- Before P5 the pilot was invitation-only: the owner created every account (RQ-82).
 
 ### 4.3 Guest tokens `[C]` RQ-8
 - Joining as a guest creates a `guestSession` with a ≥ 128-bit random token, stored hashed on the server and in an HTTP-only, secure, same-site cookie scoped to the app.
@@ -214,10 +214,16 @@ Notation: hand `h` in session `S`; dealt-in seats `i ∈ D_h`; `alias_i` is the 
 - A seat that has not committed by step 3 is dealt in but contributes no seed for that hand.
 - A seat that committed but does not reveal by the deadline (default 2 s `[A]`) is excluded from `K_h`. The hand is dealt and the hand record marks the seat "seed missing".
 - If no client seed is revealed, the hand is dealt from `serverSeed_h` alone and marked **server-only**. The verify page shows this.
-- A seat with "seed missing" on 3 consecutive hands gets a table notice `[A]`.
+- No notice at the table for repeated missing seeds (owner, 2026-12-16): the verify dialog tells each player (§5.6).
 
 ### 5.5 What withholding can do
-Because reveals are not relayed before the deadline, an honest server prevents any player from seeing other seeds before revealing. If the operator colludes with a player, that player can see the other seeds and decide whether to withhold their own. This gives a choice between at most two decks per hand. It is visible on the verify page as "seed missing". This residual risk is accepted and documented. `[C]`
+Because reveals are not relayed before the deadline, an honest server prevents any player from seeing other seeds before revealing: a player who withholds swaps one unknown deck for another.
+
+The **server** sees every seed just before it deals. A dishonest one, alone or with a player, could:
+- **leave seeds out:** each committed seat doubles its choice of decks (2 with one seat, 512 with nine);
+- **start the round again** with a new server seed after seeing the seeds, as often as it likes.
+
+Neither can be prevented while the server deals; both are **made visible** (owner, 2026-12-16). Each device keeps every opening of a round, the commitments shown when commits closed, and whether its own seed was sent, and a hand with a missing seed or a restarted round never reads "Shuffle verified" (`docs/verifiable-shuffle.md` §7.3). What remains: a colluding player who leaves the table in the last 2 seconds takes their seed out without it counting as missing (a choice of two decks), and a server could show different commitments to different players, which only comparing proof files reveals. `[C]`
 
 ### 5.6 Verification algorithm `[C]`
 Each client stores locally, for every hand it played: `C_h`, the commit set, its own `clientSeed`, its own hole cards and the public cards. After the session ends, the verify page:
@@ -226,7 +232,7 @@ Each client stores locally, for every hand it played: `C_h`, the commit set, its
 3. Checks every revealed `clientSeed` against its commit, and that its own seed is included.
 4. Recomputes `K_h`, the shuffle and the deal order (`game-rules.md` §4.3) **in the browser**, using the published verifier code.
 5. Checks that the recomputed deck matches its own hole cards, every board card, every shown card, rabbit-hunt cards and `deckCommitment`.
-6. Reports per hand: verified, mismatch (with detail), server-only or seed missing.
+6. Reports per hand: verified, verified with a warning (seeds missing, the round restarted, or the strongest one: its own seed sent but not used), server-only, or mismatch (with detail).
 
 The verifier is the same engine and fairness code that the server runs (see ADR 0001). A plain-text description of the algorithm is published so anyone can write an independent verifier.
 
@@ -301,9 +307,13 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
 - Every state-bearing server frame carries `seq`; a gap makes the client send `RESUME`.
 - All amounts are integers; reject negatives, non-integers and overflow.
 - Rate limits per user, per guest token and per IP on every entry point. `[C]` Behind Render's edge (Cloudflare) the
-  client's address comes from `CF-Connecting-IP` (`CLIENT_IP_HEADER`), which Cloudflare sets and overwrites; without
-  it, the rightmost `X-Forwarded-For` entry (`TRUST_PROXY=1`). The server logs once which address headers arrive
-  (names only).
+  client's address comes from `CF-Connecting-IP` (`CLIENT_IP_HEADER`), which Cloudflare sets (it refuses a request
+  that brings its own); without it, from `True-Client-IP`, where Cloudflare overwrites a client's value. Both carry
+  the real address on HTTP requests and WebSocket upgrades (checked 2026-12-16 on public header-echo services behind
+  the same edge). `X-Forwarded-For` is never used: its first entries
+  are whatever the client wrote, and its last is a machine inside Render that many players share. Without either
+  header the key is the connection's own address. The server logs which address headers arrive (names only), once for
+  HTTP and once for WebSocket, and only for requests that came through the public edge.
 
 ### 8.2 Data protection
 

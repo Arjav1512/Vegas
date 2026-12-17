@@ -4,6 +4,8 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { Button, Chip, IconButton, Kbd, Segmented, Spinner, cx, type SegmentOption } from "./controls";
 import { useKeyboardInset } from "../lib/keyboard";
+import { shortHandText } from "@vegas/engine";
+import { HandText, handNode } from "./HandText";
 import { Icon, type IconName } from "./Icon";
 import { Avatar } from "./table";
 import "./panels.css";
@@ -102,7 +104,7 @@ export interface HeaderProps {
   readonly tools: readonly HeaderTool[];
   readonly menu?: HeaderTool | undefined;
   /** Phone sub line under the title ("NLH 1/2 · 2/4 in 8:12"), or the request badge that replaces it. */
-  readonly sub?: ReactNode;
+  readonly sub?: string | undefined;
   readonly badge?: { readonly text: string; readonly onClick?: (() => void) | undefined } | undefined;
   /** Phone: a toast takes the header slot. */
   readonly toast?: ReactNode;
@@ -115,7 +117,21 @@ export function HeaderPillView({ pill }: { readonly pill: HeaderPill }) {
   return (
     <span className={cx("c-hpill", `c-hpill--${pill.kind}`)}>
       {icon && <Icon name={icon} size={14} />}
-      {pill.text}
+      {handNode(pill.text)}
+    </span>
+  );
+}
+
+/**
+ * The phone's game line, always one line: the type shrinks from 13 to 12 to fit, and when that isn't enough the part
+ * after the first " · " (the next level) is left out rather than wrapped. Its first part is never left out.
+ */
+function GameLine({ text }: { readonly text: string }) {
+  const i = text.indexOf(" · ");
+  return (
+    <span className="c-header__sub num" style={{ "--chars": shortHandText(text).length } as CSSProperties}>
+      <span className="c-header__game-name">{i < 0 ? text : text.slice(0, i)}</span>
+      {i >= 0 && <span className="c-header__extra"><HandText text={text.slice(i + 1)} /></span>}
     </span>
   );
 }
@@ -138,7 +154,7 @@ export function Header({ phone, tableName, game, pills = [], tools, menu, sub, b
         ) : (
           <div className="c-header__center">
             <span className="c-header__title">{tableName}</span>
-            <span className="c-header__sub num">{sub}</span>
+            {sub && <GameLine text={sub} />}
           </div>
         )}
         {tools.map((t) => (
@@ -614,7 +630,7 @@ export function HighHandCard({ holder, hand, phone, onClose, style }: { readonly
         <div className="c-notice__text">
           <span className="c-notice__overline">New high hand</span>
           <span className="c-notice__title">
-            {holder} · {hand}
+            {holder} · <HandText text={hand} />
           </span>
         </div>
         {onClose && <IconButton icon="x" label="Close" compact iconSize={18} onClick={onClose} className="c-notice__close" />}

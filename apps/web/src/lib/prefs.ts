@@ -17,7 +17,6 @@ export interface Prefs {
   /** Four-colour deck; used only when `matchDeck` is off. */
   readonly fourColour: boolean;
   readonly animation: AnimationSpeed;
-  readonly largerCards: boolean;
   /** Big rank and suit filling the card face, readable across the room. */
   readonly largeIndex: boolean;
   /** F / K / C / R / Enter / Esc in the action area. */
@@ -37,7 +36,7 @@ function systemReducedMotion(): boolean {
  * motion (design.md §10), keyboard shortcuts on.
  */
 export function defaultPrefs(reducedMotion = systemReducedMotion()): Prefs {
-  return { theme: DEFAULT_THEME, matchDeck: true, sound: true, volume: 0.7, fourColour: false, animation: reducedMotion ? "off" : "normal", largerCards: false, largeIndex: false, shortcuts: true, turnAlert: true };
+  return { theme: DEFAULT_THEME, matchDeck: true, sound: true, volume: 0.7, fourColour: false, animation: reducedMotion ? "off" : "normal", largeIndex: false, shortcuts: true, turnAlert: true };
 }
 
 export function parsePrefs(raw: string | null, reducedMotion = systemReducedMotion()): Prefs {
@@ -52,7 +51,6 @@ export function parsePrefs(raw: string | null, reducedMotion = systemReducedMoti
       volume: typeof o.volume === "number" && o.volume >= 0 && o.volume <= 1 ? o.volume : d.volume,
       fourColour: typeof o.fourColour === "boolean" ? o.fourColour : d.fourColour,
       animation: o.animation === "off" || o.animation === "normal" || o.animation === "fast" ? o.animation : d.animation,
-      largerCards: typeof o.largerCards === "boolean" ? o.largerCards : d.largerCards,
       largeIndex: typeof o.largeIndex === "boolean" ? o.largeIndex : d.largeIndex,
       shortcuts: typeof o.shortcuts === "boolean" ? o.shortcuts : d.shortcuts,
       turnAlert: typeof o.turnAlert === "boolean" ? o.turnAlert : d.turnAlert,
@@ -75,14 +73,13 @@ export function effectiveFourColour(p: Prefs): boolean {
 /**
  * Puts the viewer's choices on the document root so the token CSS applies them: data-theme picks the
  * theme block, data-motion the animation speed (the system's reduced-motion setting forces "off"),
- * data-deck the suit colours, data-large-index and data-larger-cards the card faces.
+ * data-deck the suit colours, data-large-index the card faces.
  */
 export function applyPrefsToRoot(p: Prefs, root: HTMLElement, reducedMotion = systemReducedMotion()): void {
   root.dataset.theme = p.theme;
   root.dataset.motion = reducedMotion ? "off" : p.animation;
   root.dataset.deck = effectiveFourColour(p) ? "four-colour" : "two-colour";
   root.dataset.largeIndex = String(p.largeIndex);
-  root.dataset.largerCards = String(p.largerCards);
 }
 
 const listeners = new Set<(p: Prefs) => void>();

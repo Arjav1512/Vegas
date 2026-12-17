@@ -8,12 +8,11 @@ import { floatLabel, travel } from "../../lib/motion";
 import { AmountPill } from "../../ui/controls";
 import { ChipGlyph } from "../../ui/cards";
 
-export function FlightLayer({ planKey, flights, labels, phone }: { planKey: number; flights: readonly Flight[]; labels: readonly FloatLabel[]; phone?: boolean | undefined }) {
+/** Chips travel on the felt, under the cards (CounterTable's `chips` layer); cards and amounts above everything. */
+export function FlightLayer({ planKey, kind, flights, labels = [], phone }: { planKey: number; kind: Flight["kind"]; flights: readonly Flight[]; labels?: readonly FloatLabel[]; phone?: boolean | undefined }) {
   return (
     <div className="t-flights" aria-hidden="true">
-      {flights.map((f, i) => (
-        <FlightSprite key={`${planKey}-f${i}`} flight={f} phone={phone} />
-      ))}
+      {flights.map((f, i) => f.kind === kind && <FlightSprite key={`${planKey}-f${i}`} flight={f} phone={phone} />)}
       {labels.map((l, i) => (
         <FloatingAmount key={`${planKey}-l${i}`} label={l} phone={phone} />
       ))}

@@ -1,7 +1,7 @@
 # Status
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-14: owner-away session: README/SECURITY/LICENSE (#33), backup-repo files (#34), minimatch override (#36), bundle budget (#37), verifiable shuffle server behind FAIRNESS (#38), tests (#39), capacity report; review pack sent.
+**Last updated:** 2026-12-17: open sign-up (P5, PR #32) and the first batch of pilot feedback (PR #51) are live.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -13,6 +13,13 @@ The owner's working agreement (2026-12-08):
 - **Visual approvals** come as one review pack: a contact sheet or HTML page with numbered decisions.
 - **Claude may merge its own PR** (merge commit, never squash) when CI is green, there's no migration, and there's no
   unapproved visual change.
+- **Merge commits hold conflict resolution only (owner, 2026-12-16).** When `main` is merged into a branch, never put
+  another change inside the merge commit; any other change goes in its own, clearly named commit.
+- **After any merge to `main`, check CI on every open PR** and tell the owner about any red one in the next message
+  (owner, 2026-12-16).
+- **Don't merge to `main` while a game is likely on, e.g. evenings (owner, 2026-12-16):** Render deploys server changes
+  on merge, which restarts the server, cancels the hand in play and, with `FAIRNESS=on`, marks the next hand's check
+  "restarted". Docs-only and web-only merges don't restart it. Details: `docs/deploy-checklist.md` §1.
 - **Flaky tests** are fixed at the cause, never with retries.
 - **PRs:** few, with short descriptions.
 - **CI runs** on pull requests and on pushes to `main` only (owner, 2026-12-09).
@@ -92,9 +99,11 @@ The owner's working agreement (2026-12-08):
 
 - **Audit fixes, group 2 (PR #24, merged 2026-12-10):** SEC-02, SEC-05, SEC-06, SEC-08, SEC-09 and SEC-11: abuse
   limits, names, spectator chat (seated only unless the host allows it), "New invite link", removal as a ban that also
-  replaces the link. Production needs `CLIENT_IP_HEADER=cf-connecting-ip`: Blueprint Auto Sync is off, so the owner
-  adds it in the Render dashboard (2026-12-10); then check the log line `[vegas] client address headers: …`.
+  replaces the link. Production has `CLIENT_IP_HEADER=cf-connecting-ip`, set by the owner in the Render dashboard.
   The per-address socket cap is 40 since 2026-12-10 (owner: a home game on one Wi-Fi shares an address).
+  - Follow-up (2026-12-16): the header log line covers only requests through Render's public edge, once for HTTP and
+    once for WebSocket; per-IP limits fall back to `true-client-ip`, never to `X-Forwarded-For`; Render's port check
+    no longer triggers the server handover during a deploy.
 - **Audit fixes, group 4 (PR #25, merged 2026-12-10):** QA-02, QA-03, QA-04, QA-06: guest seats survive new tabs and
   reopened links (localStorage, cleared at session end), "Disconnected" for dropped players, reconnecting within 3 s,
   and Make host with a 5-minute hand-over.
@@ -117,52 +126,69 @@ The owner's working agreement (2026-12-08):
   44 pt tall at full size. Table at 375×600: 0.57 (seat names about 7.4 pt). The owner keeps the targets at 44 pt
   for now; bigger targets (letting the console shrink on small phones) only if pilot players find names too small.
 
-## In progress
-- **Fixing both audits (2026-12-09 brief):** all six groups are merged (PRs #20–#22, #24–#26; QA-12 in #28). The
-  status of each finding is in the audit reports (`docs/audits/`). Left: **SEC-13**, an owner dashboard step
-  (`docs/accounts.md` §3 step 2).
-- **Phase P5, open sign-up (started 2026-12-12; decisions accepted by the owner, ADR 0005 amendment):**
-  - Sign up with an email and a 6-digit code (10 minutes, resend after 60 s), then a password (at least 10). Forgot
-    password uses the same code; an existing account going through "Create an account" gets reset wording and its
-    other devices signed out. A verified account that never set a password finishes later through either path.
-  - Turnstile on sign-up, reset and sign-in (TD-029); emails through a dedicated Gmail account (20 an hour, ₹0 rule).
-  - Hosting automatic for verified accounts: 2 open tables, 10 new a day, an override per account, a global cap on
-    open tables, and revocation through `vegas.hosts`. Checked in the database (SEC-07 stays true).
-  - A privacy page and a terms page (play money only; chips can't be bought, sold or exchanged; no prizes; 18+).
-  - Done: the four Supabase Auth checks on the local stack (GoTrue v2.199.0, production's version).
-  - Next: the owner reviews the migration, then the frame pack.
+- **Phase P5, open sign-up (PR #32, merged by the owner and live 2026-12-17):**
+  - Sign up with an email and a 6-digit code, then a password (A7–A9); Forgot password (A10); "Set a password" for a
+    sign-up that never finished (A11); Turnstile on sign-up, reset and every password sign-in, A6 included; the
+    welcome toast; Privacy notice and Terms (`/privacy`, `/terms`, linked from A7 and the landing footer).
+  - Server: `vegas.host_status` decides who hosts (verified email, not revoked; SEC-07 stays true); 2 open tables per
+    account (override in `vegas.hosts.max_open_tables`), 10 new a day, 20 open in all (D5); the bandwidth guard
+    (warning at 3 GB, new tables refused at 4 GB per Render billing period, `/api/health` shows it).
+  - Migration `20261212120000_vegas_open_hosting.sql` applied; the read-only count check returned what's expected:
+    12 tables, 12 with RLS, 29 policies, 10 triggers, 5 functions (`docs/deploy-checklist.md` §2.1).
+  - The owner's settings (`docs/accounts.md` §6 and §7) are done: Gmail SMTP, the three code templates, Confirm email,
+    6-digit codes for 600 s, minimum password 10 (closes SEC-13), the rate limits, CAPTCHA, sign-up on, and this
+    month's bandwidth so far (0.078 GB since 2026-12-01).
+  - Tested by the owner on the live site: sign-in with CAPTCHA, Forgot password (the code arrived within seconds) and
+    a full new sign-up. Before the merge: server and Postgres tests, `e2e/signup.spec.ts` (CI), and the whole journey
+    against the local Supabase stack (`e2e/signup.local.ts`).
+- **Pilot feedback, batch 1 (PR #51, merged and live 2026-12-17; P1–P8 approved):**
+  - Nothing covers a shown card, and every bet is clearly nearest its own seat: `e2e/card-layout.spec.ts` measures every
+    game, table size (2 to 9) and five screen sizes, plus a live hand.
+  - Shown cards about twice as large on phones (four cards two by two), 1.6 to 1.9 times on desktop.
+  - Three Pineapple cards leave the stack and hand label in view; the phone header stays on one line.
+  - Hand names in short ("Pair of A", "Two Pair (A, 8)"; foundations §8.3); screen readers keep the full words.
+  - "Larger cards" removed from Preferences: it never did anything, and no larger step fits a full table.
 
+## In progress
+- **Fixing both audits (2026-12-09 brief):** all six groups are merged (PRs #20–#22, #24–#26; QA-12 in #28), and
+  SEC-13 closed with P5's settings (2026-12-17). The status of each finding is in the audit reports (`docs/audits/`).
 - **Owner-away session (2026-12-14; brief: tasks 1–6):**
   - Merged: #33 README for visitors, SECURITY for the live pilot, LICENSE holder Arjav Jain; #34 `ops/vegas-backup/`
     (files and `SETUP.md` for a private backup repository); #36 minimatch 11.0.10 (Dependabot alert 1; CodeQL alert
     1 dismissed as a false positive); #37 CI bundle budget (initial JS 200 KiB gzip); #38 verifiable shuffle, server
     and verifiers, behind `FAIRNESS=on` (off); #39 contrast in four themes and engine robustness tests.
-  - Open, not to merge yet: #32 (P5; kept up to date with main), #35 draft (removes `backup.yml` after the owner's
-    first run in `vegas-backup`).
+  - #32 (P5) merged 2026-12-17. Open, not to merge yet: #35 draft (removes `backup.yml` after the owner's first run
+    in `vegas-backup`).
   - Capacity: `docs/capacity-render-free.md` (25 full tables fit 0.1 CPU; p99 about 1 s; bandwidth is the limit).
-  - Waiting for the owner: the review pack (README screenshots, social preview, verifiable-shuffle frames, TD-013,
-    the open-table cap); the P5 dashboard steps; `vegas-backup` setup; the Gmail address.
+  - The review pack was answered on 2026-12-15. Waiting for the owner: the `vegas-backup` setup.
+- **Owner's order of work (2026-12-15; V1–V9 approved, D1–D9 answered):**
+  1. **Shuffle screens (#41, merged):** V4–V9 wired behind `FAIRNESS`, D4 labels above values, the owner's reveal
+     wording; baselines from CI.
+  2. **Snapshot deltas, D6 (#42, merged):** production bandwidth 6.95 → 1.16 MiB per player-hour.
+  3. **Our own compression, D7 (#43, merged):** big messages without cards are deflated one by one (`security.md` §3.4);
+     0.51 MiB per player-hour, about 10,000 player-hours in the free 5 GB; CPU at 25 tables 0.062 of 0.1.
+  4. **Players' browser seeds, shuffle phase 2 (#45, merged 2026-12-16):** design in `docs/verifiable-shuffle.md` §7 (disconnects and
+     missing seeds), built behind `FAIRNESS`. The owner's answers (2026-12-16) are built: a hand with a missing seed
+     or a restarted shuffle gets its own verdict, stronger when the player's own seed wasn't used; two tabs share one
+     seed; no 3-hand notice. Frames approved (B1.1–B1.6).
+  - README screenshots and the social preview image (#44, merged 2026-12-16; V1–V3). The owner uploads
+    `docs/images/social-preview.png` in GitHub → Settings → General → Social preview.
+  - Still open: #35 (draft).
+  - **D5 (20 open tables)**, the default of `MAX_OPEN_TABLES`, is in production since #32 (2026-12-17).
+  - D3: done, the owner turned `FAIRNESS=on` in Render; D8 later; D9 the owner turns on push protection.
 - **Merged branches deleted (2026-12-14):** only `main` and open PR branches remain; the tag `archive/old-plan-v0.1`
   stays.
 
 ## Blocked
-- Nothing is blocked on code. The owner's dashboard steps (not blocking), in `docs/deploy-checklist.md` §4:
-  - Supabase minimum password length 10 (also part of the P5 dashboard steps);
-  - the two-device smoke test, if not done yet;
-  - the monthly Render billing check.
+- Nothing is blocked on code. The owner's steps (not blocking):
+  - set up `vegas-backup` (`ops/vegas-backup/SETUP.md`); after its first green run, merge #35;
+  - the monthly routine (`docs/deploy-checklist.md` §4), now also Render's bandwidth against `/api/health` and deleting
+    sign-ups that never entered their code;
+  - upload `docs/images/social-preview.png` (GitHub → Settings → Social preview) and turn on push protection (D9).
 
 ## Next step
-0. The owner runs the read-only database check after PR #22's migrations apply (`docs/deploy-checklist.md` §2.1:
-   11 tables, 11 with RLS, 27 policies, 9 triggers, chip columns bigint, every account a host). Then check the log
-   lines `[vegas] client address headers:` (once `CLIENT_IP_HEADER` is set in the dashboard) and
-   `[vegas] WebSocket compression:`. Any new `render.yaml` setting needs a manual Blueprint sync or a dashboard
-   change (`docs/deploy-checklist.md` §1).
-1. The owner's dashboard steps, in `docs/deploy-checklist.md` §4 (UptimeRobot is done, 2026-12-12: both monitors
-   run, the server monitor resumed after the HEAD fix):
-   - Supabase minimum password length 10;
-   - the two-device smoke test, if not done yet;
-   - the monthly Render check.
-2. Then, by `docs/mvp-plan.md`: shuffle verification (Phase 2 tasks 2.6 and 3.5), or the next phase the owner picks.
+1. The next batch of pilot feedback from the owner.
+2. Then, by `docs/mvp-plan.md`, the next phase the owner picks.
 
 ## Later (planned, not started)
-- **Shuffle verification** (Phase 2 tasks 2.6 and 3.5): seed commits and reveals, and the verify page (E8).
+- **Lazy-load GSAP** (owner's D8, 2026-12-15: later).

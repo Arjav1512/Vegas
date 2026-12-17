@@ -24,14 +24,19 @@ if one is missing or wrong. The log names the variable, never its value.
 | Where | Variable | Secret | Value |
 |---|---|---|---|
 | Render | `NODE_ENV` | No | `production` (in `render.yaml`) |
-| Render | `TRUST_PROXY` | No | `1` (in `render.yaml`): Render's proxy appends the client's address to `X-Forwarded-For`; per-IP limits use it |
+| Render | `TRUST_PROXY` | No | `1` (in `render.yaml`): Render's public edge is in front, so its client-address headers are trusted for per-IP limits |
+| Render | `CLIENT_IP_HEADER` | No | `cf-connecting-ip` (in `render.yaml`): the header the edge sets to the client's address. If it is missing, `true-client-ip` is used (`docs/security.md` §8.1) |
 | Render | `DATABASE_URL` | **Yes** | Supabase session pooler string for `vegas_server` (`persistence-audit.md` §7 E) |
 | Render | `EVENT_KEY` | **Yes** | The key in your password manager (§7 D). Never a new one for an existing database |
 | Render | `ALLOWED_ORIGINS` | No | The Vercel production URL, `https://vegas-web-pi.vercel.app`: scheme and host only, no trailing slash. Several: comma-separated |
 | Render | `SUPABASE_URL` | No | `https://<project-ref>.supabase.co`: sign-in tokens are checked against this project's published keys; only signed-in accounts create tables (`docs/accounts.md`) |
 | Render | `PORT` | No | Set by Render (10000) |
+| Render | `BANDWIDTH_PERIOD_START_DAY` | No | P5: `1` (Render's billing period starts on the 1st; in `render.yaml`, and in the dashboard since Auto Sync is off). The bandwidth guard counts per period |
+| Render | `MAX_OPEN_TABLES` | No | P5, optional: the most tables open at once (default 20, owner's D5 from the capacity test) |
 | Vercel (Production only) | `VITE_SERVER_URL` | No (public) | The Render URL, `https://vegas-server-taaa.onrender.com`. The production build fails without it |
 | Vercel (all environments) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | No (public) | Sign-in (P3): the project URL and its publishable key, never the secret key. The CSP allows `*.supabase.co`; each build's meta policy names the exact project |
+| Vercel (Production) | `VITE_TURNSTILE_SITE_KEY` | No (public) | P5: Cloudflare Turnstile's site key. The secret key goes only into Supabase (Attack Protection) |
+| Vercel (Production) | `VITE_CONTACT_EMAIL` | No (public) | P5: the Vegas Gmail address, shown on the Privacy notice and Terms |
 | Vercel (all environments) | `ENABLE_EXPERIMENTAL_COREPACK` | No | `1`: Vercel then uses the exact pnpm version from `package.json` |
 
 Never give a secret a `VITE_` name: Vite builds every `VITE_` value into the public web bundle. The Vercel build
@@ -69,8 +74,9 @@ A single-row lease in the database (`vegas.server_lease`, migration `20261207120
 `apps/server/src/persist/lease.ts`) makes one server the writer:
 
 1. The new server answers health checks at once, so Render switches traffic to it. It does not load any table yet.
-2. The first player request that reaches it (a page, an invite, a reconnecting socket) asks the old server to hand
-   over. The old server notices within 2 s. It closes its sockets with code 1012 ("service restart"), so clients
+2. The first player request that reaches it (an invite, a reconnecting socket) asks the old server to hand over.
+   Render's own requests don't: its health checks, and the port check it makes on `/` while the new server starts,
+   which is answered at once (404) without waiting for the tables. The old server notices within 2 s. It closes its sockets with code 1012 ("service restart"), so clients
    reconnect to the new server. It stores everything queued, then lets go of the lease.
 3. The new server takes the lease, loads the tables, voids any hand in progress (`HAND_VOIDED`), and brings the
    game back paused for the host. Player requests that arrived meanwhile were waiting (up to 25 s) and now go
@@ -224,9 +230,10 @@ Tell me which steps passed, and paste any log line that looked wrong (logs conta
 Not verified here, because it needs your accounts:
 - The real Render and Vercel deployments: the smoke test (§5 E) checks them. The read-only checks of the live
   stack passed on 2026-12-09 (`docs/deploy-checklist.md` §2).
-- That Render's proxy puts the client's address last in `X-Forwarded-For`. Render's own guide trusts one proxy hop.
-  If this is wrong, players could end up sharing one rate-limit bucket, and a burst of joins would get "Slow down a
-  little". Tell me if anyone sees that.
+- Which headers reach Vegas itself: the log lines `[vegas] client address headers (HTTP)` and `(WebSocket)` say.
+  Public header-echo services behind the same Render edge received the client's address in `cf-connecting-ip` and
+  `true-client-ip`, for both kinds of request (2026-12-16). The last `X-Forwarded-For` entry is **not** the client:
+  it's a machine inside Render.
 
 ## 7. Not available: GitHub secret scanning
 

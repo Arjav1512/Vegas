@@ -17,9 +17,9 @@ export interface Config {
   readonly eventKey: Buffer | null;
   /** Web origins allowed to call the API and open the WebSocket. Null: not checked (development only). */
   readonly allowedOrigins: readonly string[] | null;
-  /** Proxies in front of the server whose X-Forwarded-For entries are trusted (Render: 1). 0 = use the socket. */
+  /** 1 or more: a public edge is in front, so its client-address headers are trusted (Render: 1). 0 = use the socket. */
   readonly trustProxy: number;
-  /** A header the proxy in front sets to the client's address (Render's Cloudflare edge: cf-connecting-ip). */
+  /** A header the proxy in front sets to the client's address (Render's Cloudflare edge: cf-connecting-ip). Missing: true-client-ip. */
   readonly clientIpHeader: string | null;
   /**
    * The Supabase project URL (public). When set, accounts are on: access tokens are verified against the project's
@@ -27,6 +27,10 @@ export interface Config {
    */
   readonly supabaseUrl: string | null;
   /** End-to-end test server only: per-IP limit per minute for creating tables and following invites. */
+  /** The day of the month Render's billing period starts (UTC), for the bandwidth guard; null = unset (the 1st). */
+  readonly bandwidthPeriodStartDay: number | null;
+  /** The most tables open at once on this server (P5; 20 since the owner's D5, 2026-12-15). */
+  readonly maxOpenTables: number;
   /** Verifiable shuffle (docs/verifiable-shuffle.md): FAIRNESS=on. Off by default until its screens are approved. */
   readonly fairness: boolean;
   readonly e2eRateLimit: number | null;
@@ -123,6 +127,10 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
     errors.push("SUPABASE_URL is required in production: accounts sign in with Supabase Auth, and only accounts can create tables.");
   }
 
+  // P5: the bandwidth guard counts per Render billing period (owner, 2026-12-13: it starts on the 1st). Days past
+  // the 28th would skip February, so they're refused.
+  const bandwidthPeriodStartDay = value("BANDWIDTH_PERIOD_START_DAY") === undefined ? null : int("BANDWIDTH_PERIOD_START_DAY", 1, 1, 28);
+  const maxOpenTables = int("MAX_OPEN_TABLES", 20, 1, 500);
   const fairnessValue = value("FAIRNESS")?.toLowerCase();
   if (fairnessValue !== undefined && fairnessValue !== "on" && fairnessValue !== "off") errors.push("FAIRNESS must be on or off.");
   const fairness = fairnessValue === "on";
@@ -142,5 +150,5 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): C
   const e2eNoWsDeflate = e2e("VEGAS_E2E_NO_WS_DEFLATE", 1) === 1;
 
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, config: { production, port, host, webPort, databaseUrl, eventKey, allowedOrigins, trustProxy, clientIpHeader, supabaseUrl, fairness, e2eRateLimit, e2eBetweenHandsSec, e2eNoWsDeflate } };
+  return { ok: true, config: { production, port, host, webPort, databaseUrl, eventKey, allowedOrigins, trustProxy, clientIpHeader, supabaseUrl, bandwidthPeriodStartDay, maxOpenTables, fairness, e2eRateLimit, e2eBetweenHandsSec, e2eNoWsDeflate } };
 }

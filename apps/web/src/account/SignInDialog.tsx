@@ -1,9 +1,10 @@
 // A1 · Sign in (docs/design-system/screens/A1SignIn.md): a Dialog on desktop, a dialog Sheet on phones, over whatever
 // the player was doing, so a filled-in Create table form or a seat at the table is never lost (owner, 2026-12-07).
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react";
 import { Button, Field } from "../ui/controls";
 import { Dialog, Sheet } from "../ui/panels";
 import { signIn, type SignInError } from "./auth";
+import { CaptchaSlot } from "./AuthSteps";
 import "./account.css";
 
 const MESSAGES: Record<SignInError, string> = {
@@ -14,7 +15,8 @@ const MESSAGES: Record<SignInError, string> = {
 };
 
 /** `initial`: the dev screens draw A1 after a failed attempt (email, password and the error). */
-export function SignInDialog({ phone, onClose, onSignedIn, keyboardInset, initial }: { phone: boolean; onClose: () => void; onSignedIn: () => void; keyboardInset?: number; initial?: { email: string; password: string; error: SignInError } }) {
+/** `captchaToken`: Turnstile's next token (P5), drawn in `captcha`. */
+export function SignInDialog({ phone, onClose, onSignedIn, onForgot, onCreate, captcha, captchaToken, keyboardInset, initial }: { phone: boolean; onClose: () => void; onSignedIn: () => void; onForgot?: () => void; onCreate?: () => void; captcha?: ReactNode; captchaToken?: () => Promise<string | undefined>; keyboardInset?: number; initial?: { email: string; password: string; error: SignInError } }) {
   const id = useId();
   const emailId = `${id}-email`;
   const passwordId = `${id}-password`;
@@ -37,7 +39,7 @@ export function SignInDialog({ phone, onClose, onSignedIn, keyboardInset, initia
     if (busy || !email.trim() || !password) return;
     setBusy(true);
     setError(null);
-    const r = await signIn(email, password);
+    const r = await signIn(email, password, await captchaToken?.());
     setBusy(false);
     if (r.ok) onSignedIn();
     else setError(r.error);
@@ -58,7 +60,19 @@ export function SignInDialog({ phone, onClose, onSignedIn, keyboardInset, initia
         required
         {...(error ? { error: MESSAGES[error] } : {})}
       />
-      <p className="t-signin__note">Accounts are by invitation. Forgot your password? Ask the person who invited you to reset it.</p>
+      <CaptchaSlot>{captcha}</CaptchaSlot>
+      {/* P5 (review pack): the invitation note gives way to Forgot password and Create an account. */}
+      <div className="t-auth__links">
+        <Button variant="ghost" size="s" onClick={onForgot} disabled={busy}>
+          Forgot password?
+        </Button>
+      </div>
+      <div className="t-auth__links">
+        <span className="t-signin__note">New to Vegas?</span>
+        <Button variant="ghost" size="s" onClick={onCreate} disabled={busy}>
+          Create an account
+        </Button>
+      </div>
     </form>
   );
   const footer = (

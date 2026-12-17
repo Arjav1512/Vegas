@@ -3,8 +3,8 @@
  * main.ts and by the integration tests, so the handover the tests check is the one production runs.
  *
  * The app is created at once with `restore` still pending: it answers health checks (so Render can switch traffic
- * to it) while it waits for the lease. The first player request calls `onDemand`, which asks the previous server to
- * hand over. Once the lease is ours, the tables are loaded and put back, and player requests proceed.
+ * to it) while it waits for the lease. The first player request (not Render's own port check) calls `onDemand`, which
+ * asks the previous server to hand over. Once the lease is ours, the tables are loaded and put back, and player requests proceed.
  */
 import type postgres from "postgres";
 import type { App } from "../app";

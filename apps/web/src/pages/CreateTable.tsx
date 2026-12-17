@@ -143,7 +143,7 @@ const PRESETS: { name: string; variant: VariantKind }[] = [
 ];
 
 /** `fixture`: the dev screens draw A2 and A3 (accounts required, signed in or out) without a server or a session. */
-export function CreateTable({ initialName = "", fixture }: { initialName?: string; fixture?: { needsAccount: boolean; email: string | null } } = {}) {
+export function CreateTable({ initialName = "", fixture }: { initialName?: string; fixture?: { needsAccount: boolean; email: string | null; error?: string } } = {}) {
   const narrow = useNarrow();
   const live = useAccount();
   const account = fixture ? { ...live, available: true, email: fixture.email } : live;
@@ -151,7 +151,7 @@ export function CreateTable({ initialName = "", fixture }: { initialName?: strin
   const [seed] = useState(takeSeed);
   const [form, setForm] = useState<TableForm>(seed ? { ...seed.form, hostNickname: seed.hostNickname || initialName } : { ...INITIAL, hostNickname: initialName });
   const [touched, setTouched] = useState<Partial<Record<TableField, boolean>>>({});
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(fixture?.error ?? null);
   const [busy, setBusy] = useState(false);
   const [variant, setVariant] = useState<VariantKind>(seed?.variant ?? "NLHE");
   const [rising, setRising] = useState(Boolean(seed?.settings.blindLevels));

@@ -15,3 +15,4 @@ export { BAD_BEAT_QUALIFIERS, badBeatShares, highHandCandidate, proRata, qualifi
 export { viewFor, type HandView, type PotView, type ResultView, type SeatView } from "./view";
 export { raisePresets, type RaisePreset } from "./presets";
 export type * from "./types";
+export { shortHandText } from "./handText";

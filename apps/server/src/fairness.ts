@@ -97,10 +97,12 @@ export interface HandReveal {
   readonly hand: number;
   readonly serverSeed: string; // hex
   readonly clientSeeds: readonly { readonly seat: number; readonly alias: string; readonly seed: string }[];
+  /** Phase 2: each seat's commitment; every revealed seed must match its seat's. */
+  readonly clientCommits?: readonly { readonly seat: number; readonly alias: string; readonly commit: string }[];
 }
 export type HandCheck =
   | { readonly ok: true; readonly hand: number; readonly deck: readonly string[]; readonly serverOnly: boolean }
-  | { readonly ok: false; readonly hand: number; readonly reason: "server-commit" | "deck-commit" | "cards"; readonly detail?: string };
+  | { readonly ok: false; readonly hand: number; readonly reason: "server-commit" | "client-commit" | "deck-commit" | "cards"; readonly detail?: string };
 
 const same = (a: Buffer, hex: string) => {
   const b = Buffer.from(hex, "hex");
@@ -116,10 +118,35 @@ export function verifyHand(tableId: string, record: HandRecord, reveal: HandReve
   const seed = Buffer.from(reveal.serverSeed, "hex");
   if (!same(serverCommit(tableId, record.hand, seed), record.serverCommit)) return { ok: false, hand: record.hand, reason: "server-commit" };
   const clients = reveal.clientSeeds.map((c) => ({ seat: c.seat, alias: c.alias, seed: Buffer.from(c.seed, "hex") }));
+  for (const c of clients) {
+    const listed = reveal.clientCommits?.find((x) => x.seat === c.seat)?.commit;
+    if (reveal.clientCommits && (!listed || !same(clientCommit(tableId, record.hand, c.alias, c.seed), listed))) return { ok: false, hand: record.hand, reason: "client-commit", detail: `seat ${c.seat}` };
+  }
   const deck = deckFor(deckKey(tableId, record.hand, seed, clients));
   if (!same(deckCommit(tableId, record.hand, deck), record.deckCommit)) return { ok: false, hand: record.hand, reason: "deck-commit" };
   for (const s of seen) {
     if (deck[s.position] !== s.card) return { ok: false, hand: record.hand, reason: "cards", detail: `position ${s.position}: saw ${s.card}, the deck has ${deck[s.position] ?? "nothing"}` };
   }
   return { ok: true, hand: record.hand, deck, serverOnly: clients.length === 0 };
+}
+
+/** One hand of the session's reveal, from its two stored events. */
+export interface RevealedHand {
+  readonly hand: number;
+  readonly serverSeed: string;
+  readonly serverCommit: string;
+  readonly deckCommit: string;
+  readonly clientSeeds: readonly { readonly seat: number; readonly alias: string; readonly seed: string }[];
+  readonly clientCommits: readonly { readonly seat: number; readonly alias: string; readonly commit: string }[];
+  readonly missing: readonly number[];
+}
+
+/**
+ * Reads a hand's FAIRNESS_COMMITTED and FAIRNESS_SEED payloads into its reveal. Hands stored before players' seeds
+ * (phase 1) have no player fields: they read as empty lists, which is "server seed only".
+ */
+export function revealedHand(hand: number, committed: Readonly<Record<string, unknown>>, seed: Readonly<Record<string, unknown>>): RevealedHand {
+  const c = committed as { serverCommit: string; deckCommit: string; clientCommits?: RevealedHand["clientCommits"]; missing?: readonly number[] };
+  const s = seed as { serverSeed: string; clientSeeds?: RevealedHand["clientSeeds"] };
+  return { hand, serverSeed: String(s.serverSeed), serverCommit: c.serverCommit, deckCommit: c.deckCommit, clientSeeds: s.clientSeeds ?? [], clientCommits: c.clientCommits ?? [], missing: c.missing ?? [] };
 }

@@ -2,8 +2,8 @@
 
 How a player can check, after a session, that every deck was fixed before the deal and dealt exactly as recorded.
 It builds on the confirmed protocol in `security.md` §5 and settles TD-013 (the primitives). Status (2026-12-15):
-**built behind `FAIRNESS=on` (off by default): engine, server and the screens (approved V4–V9, D4). Phase 2 (player
-seeds) next.**
+**built behind `FAIRNESS=on` (off by default): engine, server, the screens (approved V4–V9, D4) and phase 2, the
+players' browser seeds (§7).**
 
 **What players are told** (owner, 2026-12-15; the verify dialog and `game-rules.md` §4.5): "After the session, players
 who were dealt into a hand can check its shuffle. That shows every card dealt in the hand, including folded ones."
@@ -89,7 +89,7 @@ session has ended, only to a viewer whose seat (guest token or account) was deal
   then), checks every recorded hand in the browser with Web Crypto (`apps/web/src/lib/fairness.ts`, loaded only then),
   and opens E8 on the hand that didn't verify, or else the last one. **Proof file** downloads the reveal and what the
   device saw, for the standalone script.
-- **On their own computer:** `scripts/verify-shuffle.mjs` is ~120 lines of plain Node.js with no dependencies and no
+- **On their own computer:** `scripts/verify-shuffle.mjs` is ~140 lines of plain Node.js with no dependencies and no
   code from the app: `node verify-shuffle.mjs reveal.json [my-hands.json]`. It is a second, independent
   implementation; the tests run both on random inputs and require identical results.
 
@@ -100,6 +100,88 @@ session has ended, only to a viewer whose seat (guest token or account) was deal
 | Primitives, keyed generator, shuffle, commitments, verify function, test vectors | Built: `apps/server/src/fairness.ts`, tests |
 | Standalone verifier | Built: `scripts/verify-shuffle.mjs` |
 | Commitments recorded per hand; reveal endpoint `POST /api/tables/:id/fairness` | Built behind `FAIRNESS=on`, off by default |
-| Client seeds (phase 2) | Designed (§2.3, `security.md` §5.3–5.5); needs protocol messages and a browser side |
+| Client seeds (phase 2) | Built behind `FAIRNESS=on` (§7): `table.ts` (the round), `lib/fairnessSeeds.ts` (the browser), checks in all three verifiers |
 | Screens: hand log line, table menu item, results page entry, verify dialog | Built (approved 2026-12-15) |
 | Turning it on in production | `FAIRNESS=on` in Render's dashboard (owner's D3: after the screens are wired and tested) |
+
+## 7. Phase 2: players' browser seeds (design, 2026-12-15)
+
+Implements `security.md` §5.3–5.6 behind the same `FAIRNESS=on` flag. Fairness version stays 1: §2's formulas already
+take client seeds; phase 1's hands are the case with none.
+
+### 7.1 The exchange, per hand `h`
+
+| When | Who | What |
+|---|---|---|
+| As soon as hand `h−1` is dealt (for hand 1: when the table opens) | Server | Draws `serverSeed_h` and shows `serverCommit_h` in every snapshot as `fairnessNext: { hand: h, serverCommit, reveal: false }` |
+| On seeing it, if seated | Browser | Draws 32 bytes (`crypto.getRandomValues`), stores `{hand, serverCommit, seed}` in this browser (`vegas.fairseed.<tableId>`) **before** sending, then sends `SEED_COMMIT { hand, commit }` (§2.3's formula) |
+| 2 s before the deal (`nextHandAt − 2 s`); at the deal itself for hand 1 and after a pause | Server | Closes commits for `h`: no more accepted. `fairnessNext.reveal` becomes true and the snapshot lists the commits by seat (each device keeps them) |
+| On seeing `reveal: true` | Browser | Sends `SEED_REVEAL { hand, seed }` if it holds a seed for that hand and that `serverCommit` |
+| At the deal | Server | Keys the deck with the server seed plus every revealed seed of a seat dealt into `h`, sorted by seat. Records the commits, the revealed seeds (restricted) and the seats whose seed is missing |
+
+**No added wait in normal play:** commits happen during hand `h−1`, and the reveal round trip fits inside the last
+2 s of the between-hands countdown. Only the first hand, and the first after a pause, wait. That wait ends when every
+committed seat has revealed (about one round trip), or after 2 s at most.
+
+**Rules the server enforces:**
+- Only a seated player may commit, once per hand. The first commit stands; a different one later is refused
+  quietly.
+- A commit must be 64 hex characters. A reveal must be 64 hex characters and match its commit, or it is refused and
+  the seat counts as missing.
+- No reveal is accepted before the close.
+- Reveals are never sent to anyone before the session ends. They are restricted, like the server seed, and reach
+  only §5.7's reveal.
+- Commits are public once closed. They reveal nothing.
+
+### 7.2 Players who disconnect or never send a seed
+
+| Case | What happens | What the verify dialog shows for that hand |
+|---|---|---|
+| A browser without Web Crypto, an old tab, a spectator, or a player who sits down after the close | No commit: the seat is dealt in and adds nothing | Their seat isn't listed among the player seeds |
+| Committed, then disconnected before the close | The seed waits in that browser's storage. If it reconnects before the deal, it sees `reveal: true` and sends the seed | "Shuffle verified", or a seed missing |
+| Committed, disconnected and not back by the deal | Dealt without that seed. Nobody waits for it beyond the 2 s window | "Verified · 1 of 9 player seeds missing" |
+| A reveal that doesn't match its commit (a bug, or tampering), or that is lost or late | Refused or never seen; counts as missing | The same; on the browser that sent it, "Your seed was sent but not used" |
+| One seat open in two tabs | Both tabs use one stored seed. If one overwrites the other's, the tab whose commitment the server took still sends its own | "Shuffle verified" |
+| Nobody committed or revealed | Dealt from the server seed alone | "Shuffle verified · server seed only" (as today) |
+| The server restarts between commit and deal | The unrevealed round is lost; the server draws a new seed, so the browser sees a new `serverCommit` for the same hand and commits again | "Verified · this hand's shuffle was restarted"; if this browser's seed had been sent, "Shuffle restarted after your seed was sent" |
+| A player withholds a seed on purpose | `security.md` §5.5: they can't predict either deck | "Verified · 1 of 9 player seeds missing" |
+
+A disconnect never delays the table by more than the 2 s window, and never by anything at all between hands that
+are already counting down.
+
+**Tests:** `apps/server/test/fairness-seeds.test.ts` covers four cases. Both seeds mixed in and never relayed. A
+committed seed that never comes, where the deal waits exactly the window. Commits closing inside the countdown, so
+the deal is on time, with a reconnecting player still revealing. The refusals. `apps/web/test/fairness-seeds.test.ts`
+covers the browser's steps and the verifier's checks. `e2e/verify-shuffle.spec.ts` has two real browsers mix in
+their seeds; both verify, and the standalone script accepts each proof file.
+
+### 7.3 What the device checks (adds to §5)
+
+For each hand the browser keeps its record (commitments, cards) and **every opening of the hand's round**
+(`vegas.fairseed.<tableId>`): the server commitment, the commitments shown when commits closed (a list that gets
+shorter stays whole), its own seed, and whether that seed was sent.
+
+**"This hand didn't verify"** if a revealed seed doesn't match the commitment it saw during the hand, or the hand's
+commitments aren't the ones it saw, on top of §5's checks.
+
+**A warning, never the plain "Shuffle verified"** (owner, 2026-12-16), strongest first:
+
+| Verdict | When |
+|---|---|
+| "Your seed was sent but not used" / "Shuffle restarted after your seed was sent" (strong) | This browser's seed left it and isn't in the deck |
+| "Verified · this hand's shuffle was restarted" | The hand had more than one server commitment, the dealt one included. Every server update or restart during a game does this to the next hand |
+| "Verified · 2 of 9 player seeds missing" | A commitment of a player dealt in wasn't mixed in. Counted from the list at the close, so a commitment the server leaves out of the hand altogether counts too. A player who committed and wasn't dealt in doesn't |
+
+Verify a hand opens the gravest hand of the session; the text says in how many hands it happened, since one lost
+connection is normal and a pattern isn't. Frames and words: `design-system/screens/E8VerifyShuffle.md` (B1). The standalone script prints the same warnings from the proof file.
+
+### 7.4 Stored (no migration)
+
+New optional fields. An older hand reads as "no player seeds": `revealedHand` in `fairness.ts` fills empty lists,
+and a phase-1 payload fixture is tested. `SCHEMA_VERSION` stays 1, as with earlier optional fields:
+- `FAIRNESS_COMMITTED` gets `clientCommits: {seat, alias, commit}[]` and `missing: seat[]`.
+- `FAIRNESS_SEED` (restricted, encrypted) gets `clientSeeds: {seat, alias, seed}[]`.
+
+### 7.5 Open
+
+- **The 2 s window** is `[A]`, accepted by the owner (2026-12-16): `FAIRNESS_REVEAL_MS` in `table.ts`.

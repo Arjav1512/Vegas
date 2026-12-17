@@ -6,7 +6,7 @@
 
 ## Behaviour and states
 
-- Hero, Create a table, invite-link join, product preview (live scaled table), three fairness points (the first: '**Secure shuffle** · A secure random generator shuffles every deck. Hand checks are coming.', owner 2026-12-09), games and house rules. The lede is the same on both layouts (foundations §8.1). Nav 'Sign in' (NEW, DEFERRED).
+- Hero, Create a table, invite-link join, product preview (live scaled table), three fairness points (the first: '**Verifiable shuffle** · Every deck is locked before the deal. Players can check their hands after the game.', owner 2026-12-16; fixed text, true only while production runs with `FAIRNESS=on`), games and house rules. The lede is the same on both layouts (foundations §8.1). Nav 'Sign in' (NEW, DEFERRED).
 
 ## New functionality
 
@@ -82,3 +82,7 @@ _Landing · phone_
 | toggle:on | Check/Fold F | 254 | 638 | 26 | 29 |
 | toggle:off | Check K | 281 | 638 | 26 | 29 |
 | toggle:off | Call any C | 309 | 638 | 26 | 29 |
+
+## P5 footer (approved 2026-12-13)
+
+- Under the Games and House rules line: ghost buttons size s **Privacy notice** and **Terms** (`nav` labelled "Legal"), opening E9. Reference `../proposals/P5-signup/P5E1AccountCreated-*` and the full page in the snapshots.

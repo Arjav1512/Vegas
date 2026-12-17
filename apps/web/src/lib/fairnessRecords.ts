@@ -18,6 +18,8 @@ export interface HandRecord {
   readonly cards: readonly string[];
   /** Run 1's board cards, per board, as far as they were dealt. */
   readonly boards: readonly (readonly string[])[];
+  /** Phase 2: the players' seed commitments shown during the hand (this browser's own seeds: ./fairnessSeeds). */
+  readonly clientCommits?: readonly { readonly seat: number; readonly commit: string }[];
 }
 
 const key = (tableId: string) => `vegas.fair.${tableId}`;
@@ -54,6 +56,7 @@ export function recordFromView(tableId: string, view: TableView, fair: FairnessC
     seat,
     cards: [...mine.cards.map(String), ...(mine.discarded ? [String(mine.discarded)] : [])],
     boards: hand.boards.map((b) => b.map(String)),
+    clientCommits: fair.clientCommits ?? [],
   };
   const all = loadRecords(tableId);
   all[rec.hand] = rec;

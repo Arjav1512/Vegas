@@ -6,11 +6,16 @@ import { navigate } from "../lib/router";
 import { useNarrow } from "../lib/useNarrow";
 import { Menu } from "../ui/panels";
 import { Avatar, initials } from "../ui/table";
-import { avatarName, signOut } from "./auth";
+import { avatarName, signOut, useAccount } from "./auth";
+import { SetPasswordDialog } from "./AuthFlow";
 import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import "./account.css";
 
-export function AccountMenu({ email, initialOpen = false }: { email: string; initialOpen?: boolean }) {
+/** `needsPassword` (P5, review pack): a verified account that never set a password sees "Set a password" instead of
+ * "Change password" (A11, finishing sign-up later). */
+export function AccountMenu({ email, initialOpen = false, needsPassword: fixtureNeeds = false }: { email: string; initialOpen?: boolean; needsPassword?: boolean }) {
+  const live = useAccount();
+  const needsPassword = fixtureNeeds || live.needsPassword;
   const [open, setOpen] = useState(initialOpen);
   const [changing, setChanging] = useState(false);
   const phone = useNarrow();
@@ -54,7 +59,7 @@ export function AccountMenu({ email, initialOpen = false }: { email: string; ini
               },
               {
                 id: "password",
-                label: "Change password",
+                label: needsPassword ? "Set a password" : "Change password",
                 icon: "lock",
                 onSelect: () => {
                   setOpen(false);
@@ -75,7 +80,7 @@ export function AccountMenu({ email, initialOpen = false }: { email: string; ini
           />
         </div>
       )}
-      {changing && <ChangePasswordDialog email={email} phone={phone} onClose={() => setChanging(false)} />}
+      {changing && (needsPassword ? <SetPasswordDialog phone={phone} onClose={() => setChanging(false)} /> : <ChangePasswordDialog email={email} phone={phone} onClose={() => setChanging(false)} />)}
     </span>
   );
 }
