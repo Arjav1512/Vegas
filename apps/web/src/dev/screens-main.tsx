@@ -2,6 +2,7 @@
 // fixture at the reference frame size (scale 1, no motion), for comparison with docs/design-system/reference/ and
 // for the Playwright visual snapshots. Never bundled by `vite build`.
 import { StrictMode } from "react";
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import "../styles/tokens.css";
 import "../styles/base.css";
@@ -21,8 +22,10 @@ import { REACTION_CHARS, ReactionTray } from "../ui/content";
 import { PlayersPanel } from "../table/counter/PlayersPanel";
 import { StackEditor } from "../table/counter/EditStack";
 import { frameSize, type Frame } from "../game/seating";
+import { effectiveFourColour, getPrefs } from "../lib/prefs";
+import type { ThemeName } from "../styles/tokens";
 import { fitStage } from "../table/counter/useStage";
-import { LEDGER_NOW, NOW, SCREENS, lifetimeFixture, sessionEndedFixture, sessionEndedGuestFixture } from "./fixtures";
+import { LEDGER_NOW, NOW, SCREENS, layoutCase, layoutView, lifetimeFixture, sessionEndedFixture, sessionEndedGuestFixture } from "./fixtures";
 import { LifetimeLedger } from "../ledger/LifetimeLedger";
 import { ChangePasswordDialog } from "../account/ChangePasswordDialog";
 import { SignInDialog } from "../account/SignInDialog";
@@ -50,7 +53,13 @@ const frame: Frame = realFit ? realFit.frame : new URLSearchParams(location.sear
 const phone = frame === "phone";
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
-const fx = SCREENS[name];
+// ?theme=ink and ?motion=normal: the viewer's preferences (the screens default to Jade with motion off).
+const q = new URLSearchParams(location.search);
+for (const [key, name] of [["theme", "theme"], ["motion", "motion"]] as const) if (q.get(key)) document.documentElement.dataset[name] = q.get(key)!;
+if (q.get("theme")) document.documentElement.dataset.deck = effectiveFourColour({ ...getPrefs(), matchDeck: true, theme: q.get("theme") as ThemeName }) ? "four-colour" : "two-colour";
+// Layout: any variant, table size and moment, from the query (e2e/card-layout.spec.ts).
+type Fixture = NonNullable<(typeof SCREENS)[string]>;
+const fx: Fixture | undefined = name === "Layout" ? { view: layoutView(layoutCase(q)) } : SCREENS[name];
 // Entry pages (E1, E2) render whole, at the frame size.
 const PAGES: Record<string, () => React.ReactElement> = {
   E1Landing: () => <Landing />,
@@ -183,8 +192,9 @@ function verify(outcome: VerifyOutcome, extra: Omit<VerdictInput, "outcome"> = {
 }
 const send = (() => Promise.resolve({ type: "ACK" })) as never;
 
-createRoot(root).render(
-  <StrictMode>
+const reactRoot = createRoot(root);
+const draw = (fx: Fixture | undefined, key: string) => reactRoot.render(
+  <StrictMode key={key}>
     {page ? (
       page()
     ) : fx ? (
@@ -231,3 +241,7 @@ createRoot(root).render(
     )}
   </StrictMode>,
 );
+draw(fx, "first");
+// Layout: the layout checks look at over a thousand tables; each is drawn afresh in the same page (a new key mounts
+// everything again), because loading the page for each one took a CI runner more than ten minutes.
+if (name === "Layout") (window as unknown as { drawLayout: (query: string) => void }).drawLayout = (query) => flushSync(() => draw({ view: layoutView(layoutCase(new URLSearchParams(query))) }, query));

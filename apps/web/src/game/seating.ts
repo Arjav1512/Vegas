@@ -4,7 +4,7 @@
 // (increasing seat number) through the design's slots 2-9: left-bottom, left, left-upper, top-left, top-right,
 // right-upper, right, right-bottom. A watcher is anchored on the first open seat, so the console can offer it.
 import type { TableView } from "@vegas/protocol";
-import { LAYOUT } from "../styles/tokens";
+import { LAYOUT, TOKENS } from "../styles/tokens";
 
 export type Frame = "desktop" | "phone";
 export type SlotKey = 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | "T";
@@ -49,25 +49,78 @@ export function slotCenter(frame: Frame, slot: SlotKey): StagePoint {
 }
 
 /**
- * Bet pill centre for a slot. S6b shows the top seats' bet 120 px (desktop) / 55 px (phone) below the seat centre.
- * SPEC-GAP: the other slots are not drawn with bets; side seats bet inward on the felt at the same distance.
+ * Cards shown at a seat (owner, 2026-12-17: readable across the table, never covered). Desktop: one row standing on
+ * the avatar's bottom edge, growing upward. Phone: the plate grows to 92 x 86 with the cards across its top; four
+ * cards stand two by two, so an Omaha hand reads at the size of a Hold'em one.
  */
-export function betCenter(frame: Frame, slot: SlotKey): StagePoint {
+export const SHOWN = {
+  desktop: { gap: 4, /** The top seats drop this much, so their taller cards stay under the header. */ topDrop: 20 },
+  phone: { width: 92, height: 86, /** Plate centres by row: three grown plates fit between the header and the board. */ rows: [123, 212, 301] },
+} as const;
+
+/** The desktop row's width for a number of shown cards. */
+export function shownWidth(cards: number): number {
+  const [w] = TOKENS.size.card[cards > 3 ? "seat-show-4-desktop" : "seat-show-desktop"];
+  return cards * w + (cards - 1) * SHOWN.desktop.gap;
+}
+
+const isTop = (slot: SlotKey) => slot === 5 || slot === 6 || slot === "T";
+const isLeft = (slot: SlotKey) => slot === 2 || slot === 3 || slot === 4;
+const isRight = (slot: SlotKey) => slot === 7 || slot === 8 || slot === 9;
+/** Space kept between a side seat's cards and the edge of the stage. */
+const EDGE = 8;
+
+/** Where a seat showing `cards` cards is drawn: its centre, and how far the card row moves in from the stage edge. */
+export function shownSeat(frame: Frame, slot: SlotKey, cards: number): StagePoint & { readonly shift: number } {
   const c = slotCenter(frame, slot);
-  const down = frame === "desktop" ? 120 : 55;
-  const side = frame === "desktop" ? 128 : 0;
-  switch (slot) {
-    case 2:
-      return frame === "desktop" ? { x: c.x + side, y: c.y - 20 } : { x: c.x + 62, y: c.y + 10 };
-    case 3:
-      return frame === "desktop" ? { x: c.x + side, y: c.y + 20 } : { x: c.x + 62, y: c.y + 10 };
-    case 8:
-      return frame === "desktop" ? { x: c.x - side, y: c.y + 20 } : { x: c.x - 62, y: c.y + 10 };
-    case 9:
-      return frame === "desktop" ? { x: c.x - side, y: c.y - 20 } : { x: c.x - 62, y: c.y + 10 };
-    default:
-      return { x: c.x, y: c.y + down };
+  if (frame === "phone") {
+    const row = slot === 2 || slot === 9 ? 2 : slot === 3 || slot === 8 ? 1 : 0;
+    return { x: c.x, y: SHOWN.phone.rows[row]!, shift: 0 };
   }
+  const half = shownWidth(cards) / 2;
+  const shift = Math.max(0, EDGE - (c.x - half)) - Math.max(0, c.x + half - (LAYOUT.frame.desktop[0] - EDGE));
+  return { x: c.x, y: c.y + (isTop(slot) ? SHOWN.desktop.topDrop : 0), shift };
+}
+
+export interface BetSpot extends StagePoint {
+  /**
+   * Which point of the pill sits there: side seats hold its outer edge, so a long amount grows toward the pot.
+   * "plate": the pill is drawn inside the seat's own plate (a phone corner seat showing its cards).
+   */
+  readonly anchor: "center" | "left" | "right" | "plate";
+}
+
+/** Phone: the outer edge of the side seats' bets, clear of a grown plate (4 to 96 and 294 to 386). */
+const PHONE_BET_EDGE = 100;
+
+/**
+ * Where a seat's bet pill goes (`shown` = how many cards it shows; `backs` = it has card backs beside its avatar). Every bet lies clearly nearest its own seat, so
+ * nobody can mistake whose it is (owner, 2026-12-17; measured in e2e/card-layout.spec.ts), and on nothing else:
+ * - the top seats' bets are under them (S6b);
+ * - desktop side seats' bets stand beside their avatar, or past the cards they show;
+ * - phone side seats' bets stand beside their plate;
+ * - the phone's corner seats have no felt of their own (the next seats are closer to all of it), so their bet hangs
+ *   from their own plate, whose timer and label move to its top edge (hangsBet).
+ */
+export function betSpot(frame: Frame, slot: SlotKey, shown = 0, backs = true): BetSpot {
+  const c = slotCenter(frame, slot);
+  if (frame === "phone") {
+    if (isTop(slot)) return { x: c.x, y: c.y + (shown ? 53 : 58), anchor: "center" };
+    if (hangsBet(frame, slot)) return { x: c.x, y: c.y + 42, anchor: shown ? "plate" : "center" };
+    return isLeft(slot) ? { x: PHONE_BET_EDGE, y: c.y + 10, anchor: "left" } : { x: LAYOUT.frame.phone[0] - PHONE_BET_EDGE, y: c.y + 10, anchor: "right" };
+  }
+  if (isTop(slot)) return { x: c.x, y: c.y + 120 + (shown ? SHOWN.desktop.topDrop : 0), anchor: "center" };
+  if (slot === 4 || slot === 7) return { x: c.x, y: c.y + 113, anchor: "center" };
+  const anchor = isRight(slot) ? "right" : "left";
+  // Past the card backs on the left half (a folded seat has none); past the dealer button on the right half.
+  if (shown === 0) return { x: c.x + (isRight(slot) ? -46 : backs ? 57 : 42), y: c.y + 10, anchor };
+  const s = shownSeat(frame, slot, shown);
+  return { x: s.x + s.shift + (isRight(slot) ? -1 : 1) * (shownWidth(shown) / 2 + 10), y: c.y + (slot === 2 || slot === 9 ? -20 : 20), anchor };
+}
+
+/** The phone's corner seats: their bet hangs from their own plate, so the plate's timer and label sit on its top edge. */
+export function hangsBet(frame: Frame, slot: SlotKey): boolean {
+  return frame === "phone" && (slot === 4 || slot === 7);
 }
 
 /** The seat the console stands for: your seat, else the first open seat (or seat 1 when the table is full). */
@@ -92,6 +145,31 @@ export function seatSlots(maxSeats: number, anchor: number): Map<number, SlotKey
 /** Where your own cards sit in the console, for animations that fly to or from you. */
 export function consoleCenter(frame: Frame): StagePoint {
   return frame === "desktop" ? { x: 258, y: 728 } : { x: 88, y: 548 };
+}
+
+/**
+ * Where chips bet by a seat land, and where words about a seat showing its cards float ("+50 back"), in % of the
+ * stage: the bet pill's own place, and the felt beside the cards.
+ */
+export function betPositions(frame: Frame, maxSeats: number, anchor: number, shown: ReadonlyMap<number, number>): { bets: Map<number, StagePoint>; labels: Map<number, StagePoint> } {
+  const { w, h } = frameSize(frame);
+  const pct = (x: number, y: number) => ({ x: (x / w) * 100, y: (y / h) * 100 });
+  const phone = frame === "phone";
+  const bets = new Map<number, StagePoint>();
+  const labels = new Map<number, StagePoint>();
+  for (const [seat, slot] of seatSlots(maxSeats, anchor)) {
+    const cards = shown.get(seat) ?? 0;
+    const b = betSpot(frame, slot, cards);
+    const inward = (d: number) => b.x + (b.anchor === "left" ? d : b.anchor === "right" ? -d : 0);
+    // The chip is the first thing in the pill; a pill is about 60 wide.
+    bets.set(seat, pct(inward(phone ? 25 : 30), b.y));
+    if (!cards) continue;
+    // Half a long label ("+12500 back") in from the edge; a label rises by its own height and a half. A corner seat's
+    // label floats on the felt under the top row.
+    const corner = hangsBet(frame, slot);
+    labels.set(seat, corner ? pct(slot === 4 ? 148 : 242, 230) : pct(inward(phone ? 48 : 64), b.y + (phone ? 28 : 36)));
+  }
+  return { bets, labels };
 }
 
 /** Stage size for a frame. */

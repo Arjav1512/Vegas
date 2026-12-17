@@ -30,7 +30,7 @@ describe("theme preferences", () => {
   it("put theme, motion, deck and card options on the document root", () => {
     const root = fakeRoot();
     applyPrefsToRoot({ ...defaultPrefs(false), theme: "oxblood", animation: "fast", largeIndex: true }, root, false);
-    expect(root.dataset).toEqual({ theme: "oxblood", motion: "fast", deck: "two-colour", largeIndex: "true", largerCards: "false" });
+    expect(root.dataset).toEqual({ theme: "oxblood", motion: "fast", deck: "two-colour", largeIndex: "true" });
   });
 
   it("let the system's reduced-motion setting force animations off", () => {

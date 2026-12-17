@@ -333,7 +333,7 @@ Full design: `design.md`.
 | UI-011 | Motion: dealing, board and showdown flips, chip movement (bets, sweep into pot, uncalled return, winnings with "+N"), fold, turn indicator, winner moment; scalable and switchable off; respects reduced motion (`design.md` §10.1). | `[C]` |
 | UI-012 | Original synthesised sounds for every table moment in `design.md` §10.2, with mute and volume. | `[C]` |
 | UI-013 | Emoji reactions from a fixed set, floating above the sender's seat for everyone, rate-limited server-side, not logged. | `[C]` |
-| UI-014 | Personal settings (sound, volume, animations, four-colour deck, larger cards), saved per browser. | `[C]` |
+| UI-014 | Personal settings (sound, volume, animations, four-colour deck, large card index), saved per browser. | `[C]` |
 
 ---
 
@@ -734,7 +734,7 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-62 | Counter design system (2026-12-04) | `docs/design-system/` is the source of truth for the UI and replaces the earlier look in `design.md`. Themes Jade (default, replaces RQ-39's classic red), Oxblood, Ink and Carbon ship now, each viewer's own choice (RQ-41 unchanged) |
 | RQ-63 | Hand log during play (2026-12-04) | Finished hands appear in the hand log only while the live log is on; with it off, only the last hand's summary (INV-9 and E24 unchanged) |
 | RQ-64 | Fairness claims (2026-12-04) | The landing page's "Provably fair shuffle" point and the results page's "Shuffles are now verifiable" stay hidden until the verifiable shuffle ships |
-| RQ-65 | Own hand label wording (2026-12-04) | Made-hand names only ("Pair of kings"), never board-relative terms like "Top pair" (INV-8) |
+| RQ-65 | Own hand label wording (2026-12-04) | Made-hand names only ("Pair of kings", drawn "Pair of K" since 2026-12-17, foundations §8.3), never board-relative terms like "Top pair" (INV-8) |
 | RQ-66 | Rising blinds wording (2026-12-04) | Keep the ladder; level lengths 15 / 20 / 30 minutes; subtitle "Blinds rise every level" |
 | RQ-67 | Timer choices (2026-12-04) | Action timer 15 / 20 / 30 s, time bank Off / 30 / 60 s; defaults stay 30 s and 60 s; time bank refills every 10 hands (fixed) |
 | RQ-68 | Who can chat (2026-12-04) | "Everyone / Hosts only" (today's guest-chat behaviour) plus the Chat on/off switch; watchers never write |
@@ -745,7 +745,7 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-73 | Run it twice reveal (2026-12-04) | "Reveal hands at an all-in" stays a separate setting; the vote shows both hands face up only when it is on |
 | RQ-74 | Jackpot qualifier wording (2026-12-04) | "Quads or better" is wording only; the qualifier choice and OQ-6 values stay |
 | RQ-75 | Settings the design does not draw (2026-12-04) | Built from the closest specified component in the matching section, marked SPEC-GAP |
-| RQ-76 | Preferences (2026-12-04) | Keep "Larger cards" and the keyboard shortcuts toggle (SPEC-GAP); volume and the sound Test button return when sounds are approved |
+| RQ-76 | Preferences (2026-12-04) | Keep the keyboard shortcuts toggle (SPEC-GAP); "Larger cards" was kept too, then removed on 2026-12-17: it never did anything, and the cards now fill the room a full table and the 44 pt targets leave; volume and the sound Test button return when sounds are approved |
 | RQ-77 | Sit with away set (2026-12-04) | Dropped from the seat request UI |
 | RQ-78 | Your-turn alert (2026-12-04) | Tab title and screen-reader message only until sounds are approved |
 | RQ-79 | Create table settings (2026-12-04) | Create table sends rising blinds and house rules through the existing settings update right after creating; no protocol change |

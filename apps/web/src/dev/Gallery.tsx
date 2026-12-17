@@ -828,6 +828,7 @@ const SECTIONS: Section[] = [
         </div>
         <div className="g-row g-row--end" style={{ marginTop: 12 }}>
           <PlayingCard card="Ah" mini="seat-show-phone" />
+          <PlayingCard card="Ah" mini="seat-show-3-phone" />
           <PlayingCard card="Ah" mini="seat-show-4-phone" />
           <PlayingCard card="Qd" mini="board-double-phone" />
           <PlayingCard card="Qd" mini="verify-phone" />
@@ -1337,13 +1338,13 @@ const SECTIONS: Section[] = [
           <HandPanel cards={["Ah", "Kc"]} stack={436} folded />
         </div>
         <div className="g-hand-box">
-          <HandPanel cards={["Ks", "9d"]} stack={436} best={[{ rank: "Two pair", detail: "Kings and nines" }]} cardStates={{ 0: "best", 1: "best" }} />
+          <HandPanel cards={["Ks", "9d"]} stack={436} best={[{ rank: "Two pair, kings and nines" }]} cardStates={{ 0: "best", 1: "best" }} />
         </div>
         <div className="g-hand-box">
-          <HandPanel cards={["Ah", "Kh", "Qs", "Jd"]} stack={436} best={[{ rank: "Flush", detail: "Ace high" }]} cardStates={{ 0: "best", 1: "best" }} />
+          <HandPanel cards={["Ah", "Kh", "Qs", "Jd"]} stack={436} best={[{ rank: "Flush, ace high" }]} cardStates={{ 0: "best", 1: "best" }} />
         </div>
         <div className="g-hand-box">
-          <HandPanel cards={["Ah", "Ad", "Kc", "Qc"]} stack={436} best={[{ tag: "B1", rank: "Three of a kind", detail: "Aces" }, { tag: "B2", rank: "Flush", detail: "King high" }]} cardStates={{ 0: "best", 1: "best", 2: "best", 3: "best" }} />
+          <HandPanel cards={["Ah", "Ad", "Kc", "Qc"]} stack={436} best={[{ tag: "B1", rank: "Three of a kind, aces" }, { tag: "B2", rank: "Flush, king high" }]} cardStates={{ 0: "best", 1: "best", 2: "best", 3: "best" }} />
         </div>
       </div>
     ),
@@ -1356,7 +1357,7 @@ const SECTIONS: Section[] = [
           <HandPanel phone cards={["Ah", "Kh", "Qs", "Jd"]} stack={436} boards={["Pair of eights", "Flush"]} />
         </div>
         <div className="g-hand-box g-hand-box--phone">
-          <HandPanel phone cards={["Ah", "Th"]} stack={436} best={[{ rank: "Flush", detail: "Ace high" }]} cardStates={{ 0: "best", 1: "best" }} />
+          <HandPanel phone cards={["Ah", "Th"]} stack={436} best={[{ rank: "Flush, ace high" }]} cardStates={{ 0: "best", 1: "best" }} />
         </div>
         <div className="g-hand-box g-hand-box--phone">
           <HandPanel phone cards={["Ah", "Ad", "Kc", "Qc"]} stack={436} best={[{ tag: "B1", rank: "Three of a kind" }, { tag: "B2", rank: "Flush" }]} cardStates={{ 0: "best", 1: "best", 2: "best", 3: "best" }} />
@@ -1864,7 +1865,7 @@ const SECTIONS: Section[] = [
     refs: [],
     gaps: [
       "Settings the design does not draw (RQ-75): built from the closest component in the matching section",
-      "Preferences 'Larger cards' and 'Keyboard shortcuts' (RQ-76)",
+      "Preference 'Keyboard shortcuts' (RQ-76)",
       "Added-chips approval card (RQ-69)",
       "Shortcut sheet ('?'): not designed; built from Dialog and key labels, desktop only",
     ],
@@ -2061,7 +2062,6 @@ function VerifyDemo({ phone }: { readonly phone?: boolean }) {
 }
 
 function NotInDesignDemo() {
-  const [larger, setLarger] = useState(false);
   const [shortcuts, setShortcuts] = useState(true);
   const [ante, setAnte] = useState("0");
   return (
@@ -2073,7 +2073,6 @@ function NotInDesignDemo() {
       <Row label={<>Deal to away players <span className="g-gap">SPEC-GAP</span></>} sub="Away players post blinds and check or fold" control={<Switch checked={false} label="Deal to away players" />} />
       <Row label={<>Bomb pot next hand <span className="g-gap">SPEC-GAP</span></>} control={<Button size="s">Call bomb pot</Button>} />
       <SectionHeader>Preferences</SectionHeader>
-      <Row label={<>Larger cards <span className="g-gap">SPEC-GAP</span></>} control={<Switch checked={larger} onChange={setLarger} label="Larger cards" />} />
       <Row label={<>Keyboard shortcuts <span className="g-gap">SPEC-GAP</span></>} sub="F K C R, Enter, Esc" control={<Switch checked={shortcuts} onChange={setShortcuts} label="Keyboard shortcuts" />} />
       <SectionHeader>Seats</SectionHeader>
       <Row label="Approve added chips" sub="You or a co-host approves" control={<Switch checked={false} label="Approve added chips" />} />

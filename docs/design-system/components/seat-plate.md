@@ -7,7 +7,7 @@ Compact seat for 9-handed portrait.
 - Plate 80x72 centred on `layout.phone.plateCenters`, radius 14, bg `seatPlateBg`, border 1px `seatPlateBorder`, `shadow.plate`
 - Avatar 26, name 13/15 500, stack mono 14/17 600
 - Card backs 9x13 at avatar right
-- Timer / amount pill: centred, bottom −11
+- Timer / amount pill: centred, bottom −11 (corner seats: top −10, because their bet hangs from the bottom edge)
 
 ## Sizes
 
@@ -25,7 +25,7 @@ Compact seat for 9-handed portrait.
 | away | dashed plate, avatar .55, warning badge 16 |
 | empty | button: dashed 1.5px `lineDashed`, bg rgba(10,11,13,.7), plus 20 accent + 'Seat N' |
 | pending | 1.5px dashed accent, 'Requested' 12 accent |
-| show-down | cards (26x34, 4 cards 19x32) rise 12 above the plate; winner plate border accent |
+| show-down | the plate grows to 92x86 (row centres y 123, 212, 301; `game/seating.ts` `SHOWN`): the cards across the top in a 54 high band (1 or 2 cards 43x54, 3 cards 28x54, 4 cards two by two 43x26, 2 apart), then the name (12/14, the dealer button 13 beside it), then the stack (13/14) with the amount pill (14 high) beside it. A card that played takes a 2px accent ring drawn inside it, no lift. Winner plate border accent. Nothing covers a shown card (`e2e/card-layout.spec.ts`; pilot feedback 2026-12-17) |
 
 ## States
 

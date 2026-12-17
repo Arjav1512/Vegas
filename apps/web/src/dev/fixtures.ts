@@ -1,5 +1,6 @@
 // Fixed TableView states that reproduce the design reference screens (docs/design-system/reference/*.png), for the
 // dev screen harness (/dev/screen/<Screen>) and the Playwright visual snapshots. Synthetic data only.
+import { bestFive, bestHandValue, describeHand, madeHandName, type Card } from "@vegas/engine";
 import type { GameDraft, Preset } from "../game/settings";
 import { withinResultsWindow, type AccountLedger, type ChatMessage, type LedgerView, type LogLine, type SettlementPayment, type TableView } from "@vegas/protocol";
 
@@ -385,7 +386,7 @@ function ritResult(): TableView {
     ],
     reveals: [
       { seat: 6, cards: ["Ah", "Ks"], handNames: ["Pair of kings", "Pair of kings"], bestCards: [["Ks", "Kh", "Ah", "9s", "7c"], ["Ks", "Kh", "Ah", "Qd", "9s"]] },
-      { seat: 1, cards: ["Js", "Th"], handNames: ["King high", "Straight, king high"], bestCards: [["Kh", "Js", "Th", "9s", "7c"], ["Kh", "Qd", "Js", "Th", "9s"]] },
+      { seat: 1, cards: ["Js", "Th"], handNames: ["High card, king", "Straight, king high"], bestCards: [["Kh", "Js", "Th", "9s", "7c"], ["Kh", "Qd", "Js", "Th", "9s"]] },
     ],
   };
   const hand: Hand = { ...h, street: "RIVER", status: "POST_HAND", boards: [["Kh", "9s", "4d", "2c", "7c"]], secondRun: [["Kh", "9s", "4d", "2c", "Qd"]], result, seats: h.seats.map((x) => (x.seat === 1 || x.seat === 6 ? { ...x, stack: 356 } : x)) };
@@ -470,14 +471,14 @@ function bounty72(): TableView {
 function highHand(): TableView {
   const v = showdown({
     board: ["9c", "9d", "Ks", "2h", "9h"],
-    shown: [{ seat: 3, cards: ["9s", "Ac"], hand: "Four nines", best: ["9c", "9d", "9h", "9s", "Ks"] }],
+    shown: [{ seat: 3, cards: ["9s", "Ac"], hand: "Four of a kind, nines", best: ["9c", "9d", "9h", "9s", "Ks"] }],
     winners: [{ seat: 3, amount: 180 }],
-    handName: "Four nines",
+    handName: "Four of a kind, nines",
     stacks: { 1: 412 },
     heroLabel: "Pair of kings",
   });
   const hand = { ...v.hand!, seats: v.hand!.seats.map((x) => (x.seat === 1 ? { ...x, folded: true, cards: ["Ah", "Kc"] } : x)) };
-  return { ...v, hand, highHand: { nickname: "Theo", handName: "Four nines", cards: ["9s", "Ac"], handNumber: v.handNumber }, you: { ...v.you, handLabel: null } };
+  return { ...v, hand, highHand: { nickname: "Theo", handName: "Four of a kind, nines", cards: ["9s", "Ac"], handNumber: v.handNumber }, you: { ...v.you, handLabel: null } };
 }
 
 /** H9: Maya's straight flush beats Theo's four fours; the 1,200 jackpot is shared 600 / 300 / 6 x 50. You folded. */
@@ -485,11 +486,11 @@ function jackpotHit(): TableView {
   const v = showdown({
     board: ["9h", "Th", "Jh", "4s", "4d"],
     shown: [
-      { seat: 6, cards: ["Qh", "Kh"], hand: "Straight flush", best: ["Kh", "Qh", "Jh", "Th", "9h"] },
-      { seat: 3, cards: ["4c", "4h"], hand: "Four fours", best: ["4c", "4h", "4s", "4d", "Jh"] },
+      { seat: 6, cards: ["Qh", "Kh"], hand: "Straight flush, king high", best: ["Kh", "Qh", "Jh", "Th", "9h"] },
+      { seat: 3, cards: ["4c", "4h"], hand: "Four of a kind, fours", best: ["4c", "4h", "4s", "4d", "Jh"] },
     ],
     winners: [{ seat: 6, amount: 380 }],
-    handName: "Straight flush",
+    handName: "Straight flush, king high",
     stacks: { 1: 474 },
     heroLabel: "",
   });
@@ -563,11 +564,11 @@ function ploShowdown(): TableView {
   const v = showdown({
     board: ["Kh", "9s", "4d", "7h", "2c"],
     shown: [
-      { seat: 6, cards: ["Ks", "Kd", "Qc", "Jc"], hand: "Three kings", best: ["Kh", "Ks", "Kd", "9s", "7h"] },
+      { seat: 6, cards: ["Ks", "Kd", "Qc", "Jc"], hand: "Three of a kind, kings", best: ["Kh", "Ks", "Kd", "9s", "7h"] },
       { seat: 1, cards: ["Ah", "Ac", "9d", "8s"], hand: "Pair of aces", best: ["Ah", "Ac", "Kh", "9s", "7h"] },
     ],
     winners: [{ seat: 6, amount: 240 }],
-    handName: "Three kings",
+    handName: "Three of a kind, kings",
     stacks: { 1: 412 },
     heroLabel: "Pair of aces",
   });
@@ -667,14 +668,14 @@ function ledgerFixture(): LedgerView {
   });
   const timeline = [
     ev("20:27", 0, "SESSION_STARTED", "", "", 0, { detail: "NLH 1/2" }),
-    ev("21:02", 12, "HIGH_HAND", "sp_3", "Theo", 0, { detail: "Four nines" }),
+    ev("21:02", 12, "HIGH_HAND", "sp_3", "Theo", 0, { detail: "Four of a kind, nines" }),
     ev("21:20", 18, "BUY_IN", "sp_5", "Priya", 300, { detail: "5" }),
     ev("21:55", 30, "LEVEL_UP", "", "", 2, { detail: "2/4" }),
     ev("22:12", 39, "BOUNTY", "sp_1", "Ari", 35),
     ev("22:30", 45, "SEAT_REQUESTED", "sp_k", "Kabir", 0, { detail: "4" }),
     ev("22:31", 45, "ADJUSTMENT", "sp_4", "Sam", 40, { by: "you", reason: "Correction" }),
     ev("22:38", 47, "REBUY", "sp_8", "Leo", 200, { by: "you" }),
-    ev("22:41", 48, "HAND_WON", "sp_6", "Maya", 240, { detail: "Three kings" }),
+    ev("22:41", 48, "HAND_WON", "sp_6", "Maya", 240, { detail: "Three of a kind, kings" }),
   ];
   const t = (from: string, fromNickname: string, to: string, toNickname: string, amount: number, paid = false) => ({ from, fromNickname, to, toNickname, amount, paid });
   const preview = [
@@ -781,7 +782,7 @@ function betweenHands(): TableView {
 function logLedger(): LedgerView {
   const l = ledgerFixture();
   const ev = (hm: string, handNumber: number, alias: string, nickname: string, amount: number, detail: string | null) => ({ at: `2026-12-04T${hm}:00.000Z`, handNumber, kind: "HAND_WON" as const, alias, nickname, amount, by: null, reason: null, detail });
-  return { ...l, timeline: [ev("22:30", 45, "sp_7", "Raj", 150, "Straight, queen high"), ev("22:30", 45, "sp_1", "Ari", 150, "Straight, queen high"), ev("22:36", 46, "sp_1", "Ari", 36, null), ev("22:41", 47, "sp_6", "Maya", 240, "Three kings")] };
+  return { ...l, timeline: [ev("22:30", 45, "sp_7", "Raj", 150, "Straight, queen high"), ev("22:30", 45, "sp_1", "Ari", 150, "Straight, queen high"), ev("22:36", 46, "sp_1", "Ari", 36, null), ev("22:41", 47, "sp_6", "Maya", 240, "Three of a kind, kings")] };
 }
 
 /** P10 live log on: hand #48 so far, and hand #47 for its board. */
@@ -1005,3 +1006,146 @@ export const SCREENS: Record<string, ScreenFixture> = {
   S8Reconnecting: { view: s6(false), preAction: "checkFold", reconnecting: true },
   S6bPreActionsBet: { view: s6(true), preAction: "call" },
 };
+
+// ---------------------------------------------------------------- Layout matrix (e2e/card-layout.spec.ts)
+
+export interface LayoutCase {
+  readonly variant: "NLHE" | "PLO4" | "PIN" | "DBO";
+  readonly seats: number;
+  /**
+   * runout: everyone all in with cards face up and bets still in front of them; result: the showdown, every hand
+   * shown; folded: the hand ended without a showdown and players chose to show one or all of their cards; turn: your
+   * turn, with your own cards and stack; bets: the flop, every seat with a bet out and one of them to act.
+   */
+  readonly state: "runout" | "result" | "folded" | "turn" | "bets";
+  /** bets: the seat to act, and every seat's bet. */
+  readonly acting?: number;
+  readonly bet?: number;
+  /** Two rows of cards: run it twice (result), or a double-board bomb pot. Double Board Omaha always has two. */
+  readonly rows?: 1 | 2;
+  readonly dealer?: number;
+  readonly bounty?: boolean;
+  /** The hands' true names and winners (review frames); otherwise every other seat wins, for the layout check. */
+  readonly real?: boolean;
+  /** The header's words: the small blind (the big blind and the next level follow) and the table's name. */
+  readonly smallBlind?: number;
+  readonly tableName?: string;
+  readonly sittingOut?: boolean;
+  /** Another deal (0 to 51). */
+  readonly deal?: number;
+}
+
+/** Synthetic table for a layout check: every opponent shows cards, with long names and large stacks and bets. */
+export function layoutView(c: LayoutCase): TableView {
+  const base = baseView();
+  // Real Pineapple players hold two cards after the discard; the layout check keeps three (shown before the flop).
+  const hole = c.variant === "NLHE" || (c.variant === "PIN" && c.real && c.state !== "turn") ? 2 : c.variant === "PIN" ? 3 : 4;
+  const deck = [..."AKQJT98765432"].flatMap((r) => [..."shdc"].map((s) => r + s));
+  // The same mixed deal every time (a fixed step through the deck; 52 and 23 share no factor).
+  const mixed = deck.map((_, i) => deck[(i * 23 + (c.deal ?? 7)) % 52]!);
+  deck.splice(0, 52, ...mixed);
+  const boards = [deck.splice(0, 5), deck.splice(0, 5)];
+  const two = c.variant === "DBO" || c.rows === 2;
+  const twice = two && c.variant !== "DBO" && c.state !== "turn";
+  const seatsOf = Array.from({ length: c.seats }, (_, i) => i + 1);
+  const cards = new Map(seatsOf.map((s) => [s, deck.splice(0, Math.min(hole, deck.length))]));
+  // All in is all in: the stack is 0.
+  const stack = (s: number) => c.state === "runout" ? 0 : [436, 10240, 98, 5125, 1500, 24800, 702, 265, 12150][s - 1]!;
+  const win = (s: number) => 1200 + s;
+  const result = c.state === "result" || c.state === "folded";
+  const use = hole === 4 ? "EXACTLY_TWO_PLUS_THREE" : "ANY_FIVE";
+  const on = (b: number) => (boards[b] ?? boards[0]!) as Card[];
+  const best = (s: number, b = 0) => (c.real && c.state !== "turn" ? [...bestFive(use, cards.get(s)! as Card[], on(b))] : [...cards.get(s)!.slice(0, 2), ...boards[0]!.slice(0, 3)]);
+  const value = (s: number, b: number) => (c.real && c.state !== "turn" ? bestHandValue(use, cards.get(s)! as Card[], on(b)) : 0);
+  const nameOf = (s: number, b: number) => (c.real ? describeHand(value(s, b)) : b === 0 ? "Three of a kind, queens" : "Two pair, kings and nines");
+  const top = (b: number) => Math.max(...seatsOf.map((s) => value(s, b)));
+  const winnersOn = (k: number) => (c.state === "folded" ? [1] : c.real ? seatsOf.filter((s) => value(s, k - 1) === top(k - 1)) : seatsOf.filter((s) => s % 2 === k % 2));
+  const rowsOf = two ? [1, 2] : [1];
+  const showdownResult: Result = {
+    endedBy: c.state === "folded" ? "FOLD" : "SHOWDOWN",
+    runs: twice ? 2 : 1,
+    jackpotDrop: 0,
+    mucks: [],
+    pots: [
+      {
+        index: 0,
+        amount: c.real ? 480 : 9600,
+        portions: rowsOf.map((k) => ({
+          run: twice ? k : 1,
+          board: twice ? 1 : k,
+          amount: c.real ? 480 / rowsOf.length : 4800,
+          // Every other seat wins a share: winners and losers side by side.
+          winners: winnersOn(k),
+          shares: winnersOn(k).map((s) => ({ seat: s, amount: c.state === "folded" ? 240 : c.real ? Math.floor(480 / rowsOf.length / winnersOn(k).length) : win(s) })),
+          handName: c.state === "folded" ? null : nameOf(winnersOn(k)[0]!, k - 1),
+        })),
+      },
+    ],
+    reveals: c.state === "folded" ? [] : seatsOf.map((s) => ({ seat: s, cards: cards.get(s)!, handNames: rowsOf.map((k) => nameOf(s, k - 1)), bestCards: rowsOf.map((k) => best(s, k - 1)) })),
+  };
+  const hand: Hand = {
+    variant: c.variant,
+    street: c.state === "turn" ? "PREFLOP" : c.state === "bets" ? "FLOP" : "RIVER",
+    status: result ? "POST_HAND" : c.state === "turn" || c.state === "bets" ? "BETTING" : "RUNOUT",
+    button: c.dealer ?? 2,
+    sbSeat: 1,
+    bbSeat: 2,
+    boards: c.state === "turn" ? [[]] : c.state === "bets" ? (c.variant === "DBO" ? boards : [boards[0]!]).map((b) => b.slice(0, 3)) : two && !twice ? boards : [boards[0]!],
+    currentBet: c.state === "turn" ? 2 : 0,
+    potTotal: c.real ? 480 : 9600,
+    pots: [{ amount: c.real ? 480 : 9600, eligible: seatsOf }],
+    toAct: c.state === "turn" ? 1 : c.state === "bets" ? (c.acting ?? 2) : null,
+    seats: seatsOf.map((s) => {
+      const mine = cards.get(s)!;
+      const shown = c.state === "runout" || (c.state === "result" && s !== 1);
+      const part = c.state === "bets" && s % 3 === 0 && s !== (c.acting ?? 2) ? { folded: true, cardCount: 0 } : c.state === "folded" && s !== 1 ? { folded: true, shownCards: s % 3 === 0 ? mine.slice(0, 1) : mine } : {};
+      return handSeat(s, {
+        stack: stack(s),
+        cardCount: hole,
+        cards: s === 1 || shown ? mine : null,
+        shown: shown && s !== 1,
+        allIn: c.state === "runout",
+        streetContribution: c.state === "runout" || c.state === "bets" ? (c.bet ?? (c.real ? 125 : 12500)) : c.state === "turn" && s === 2 ? 2 : 0,
+        ...part,
+      });
+    }),
+    result: result ? showdownResult : null,
+    secondRun: twice && c.state === "result" ? [boards[1]!] : null,
+    rabbit: null,
+    bombPot: false,
+    bounty: c.bounty && result ? { winner: 1, total: 35 } : null,
+  };
+  const longNames = ["Ari", "riverbend_2410", "Theo", "Samantha Rao", "Priya", "Maximilian W", "Raj", "Leo", "Ollie"];
+  const pair = two && c.state !== "turn";
+  return {
+    ...base,
+    name: c.tableName ?? base.name,
+    config: { ...base.config, variant: c.variant, maxSeats: c.seats, ...(c.smallBlind ? { smallBlind: c.smallBlind, bigBlind: 2 * c.smallBlind } : {}) },
+    ...(c.smallBlind ? { blinds: { ...base.blinds, smallBlind: c.smallBlind, bigBlind: 2 * c.smallBlind, nextLevelAt: NOW + (18 * 60 + 12) * 1000 } } : {}),
+    seats: seatsOf.map((s) => ({ seat: s, player: { ...player(s, { stack: stack(s), ...(c.sittingOut && s === 1 ? { status: "SITTING_OUT" as const } : {}) }), nickname: longNames[s - 1]! } })),
+    hand,
+    turn: c.state === "turn" || c.state === "bets" ? { seat: c.state === "bets" ? (c.acting ?? 2) : 1, deadline: NOW + 18_000, timeBank: false } : null,
+    legal: c.state === "turn" ? SCREENS[c.variant === "NLHE" ? "V1cNLHETurn" : "V1PLOTurn"]!.view.legal : null,
+    nextHandAt: result ? NOW + 4_000 : null,
+    you: { ...base.you, handLabel: c.state === "turn" ? (c.real ? madeHandName(use, cards.get(1)! as Card[], []) : "Pair of aces") : pair ? `Board 1: ${nameOf(1, 0)} · Board 2: ${nameOf(1, 1)}` : nameOf(1, 0), handBest: result || c.state === "turn" || c.state === "bets" ? null : pair ? [best(1), best(1, 1)] : [best(1)] },
+  };
+}
+
+/** /dev/screen/Layout?variant=PLO4&seats=9&state=result&rows=2&dealer=3 */
+export function layoutCase(q: URLSearchParams): LayoutCase {
+  return {
+    variant: (q.get("variant") ?? "NLHE") as LayoutCase["variant"],
+    seats: Number(q.get("seats") ?? 9),
+    state: (q.get("state") ?? "result") as LayoutCase["state"],
+    rows: q.get("rows") === "2" ? 2 : 1,
+    dealer: Number(q.get("dealer") ?? 2),
+    bounty: q.has("bounty"),
+    real: q.has("real"),
+    deal: Number(q.get("deal") ?? 7),
+    ...(q.has("sb") ? { smallBlind: Number(q.get("sb")) } : {}),
+    ...(q.has("name") ? { tableName: q.get("name")! } : {}),
+    sittingOut: q.has("away"),
+    ...(q.has("acting") ? { acting: Number(q.get("acting")) } : {}),
+    ...(q.has("bet") ? { bet: Number(q.get("bet")) } : {}),
+  };
+}
