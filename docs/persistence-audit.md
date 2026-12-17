@@ -541,8 +541,10 @@ develop. If you do want to try your local server against the real database:
 6. Open the run: at the bottom, under **Artifacts**, there is one file named `vegas-<date and time>.dump.age`. That
    is your encrypted backup. From now on it runs every Monday and Thursday, and each backup is kept for 90 days.
 
-**Where backups live:** as workflow artifacts of this private GitHub repository (Actions → a Backup run →
-Artifacts), encrypted on GitHub's runner before they are saved, kept 90 days, never committed to the repo.
+**Where backups live (since the Vegas repository went public):** as workflow artifacts of the private
+**vegas-backup** repository (its Actions → a Backup run → Artifacts), encrypted on GitHub's runner before they are
+saved, kept 90 days, never committed. Its setup: `ops/vegas-backup/SETUP.md`. Steps 4–6 above now happen in that
+repository.
 
 **Optional, to prove a backup restores:** download the artifact (a zip), unzip it, put your age key back in a file
 from your password manager, then:

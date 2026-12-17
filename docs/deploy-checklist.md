@@ -271,7 +271,7 @@ tables and about 7,000 at 4-player tables (verifiable shuffle on).
 3. **Supabase** → Project → **Usage**: database size under 500 MB and egress under 5 GB. Free projects are paused
    after a week of inactivity (how we avoid it: §5); if the dashboard ever shows it paused, press **Restore**.
 4. **UptimeRobot:** no unexplained downtime. Each deploy restarts the server and can show a short blip.
-5. **GitHub** → Actions: the twice-weekly backups ran (`docs/persistence-audit.md`).
+5. **GitHub** → the private **vegas-backup** repository → Actions: the twice-weekly backups ran (`ops/vegas-backup/`).
 6. **P5:** `/api/health`'s `bandwidth.bytes` against Render's Billing figure. They should be close: since 2026-12-17 the
    count includes an estimate of the server's own database traffic (§3); TLS overhead to players isn't in it. If Render's
    is more than about 10% higher, the estimate needs another look. New tables stop at 4 GB, a log line warns at 3 GB. And delete sign-ups that never
@@ -292,7 +292,7 @@ were read from each provider's own page on 2026-12-12; providers change them, so
 | **Gmail** (sign-up and reset emails, P5) | A dedicated Gmail account, App Password, Supabase custom SMTP (`smtp.gmail.com`, 465) | About 500 emails a day, rolling 24 hours ("more than 500 emails sent in a day" locks sending for 1–24 hours). Supabase's email rate limit is set to **20 an hour**, so at most 480 a day | Supabase → Auth → **Rate Limits** hits (users see "Too many tries"); bounce or "limit reached" messages in that Gmail inbox | A domain (a yearly fee) and a transactional sender with a free tier, such as Resend. Breaks the ₹0 rule, so only if the owner changes it |
 | **Render** (game server) | One free web service, Singapore | 750 instance hours a month per workspace; sleeps after 15 minutes without inbound traffic; outbound bandwidth 5 GB a month (shown on the Billing page). **A card is on file, so bandwidth over 5 GB is billed, not stopped**; build minutes have a $0 limit. Over the instance hours, free services are suspended for the rest of the month | Render → **Billing** (monthly routine, §4), and since P5 the server's own guard: a warning at 3 GB, new tables refused at 4 GB (`/api/health` shows the count). §3 budgets about 5,500 to 7,000 player-hours a month, the server's own database traffic included; if a month is on course to pass 5 GB, pause hosting new tables before it does | Starter instance, about $7 a month (no sleeping); extra bandwidth billed per GB |
 | **Vercel** (web app) | Hobby project | 100 GB Fast Data Transfer, 10 GB Fast Origin Transfer, 1,000,000 CDN requests, 1,000,000 function invocations, 100 deployments a day. Over a limit: that feature stops until 30 days have passed. Hobby is for non-commercial use | Vercel → project → **Usage**. A first visit is about 345 KiB, so 100 GB is roughly 300,000 first visits a month | Pro, about $20 a month per member |
-| **GitHub Actions** (CI, backups) | CI in Vegas; backups (to move to a private `vegas-backup` repository) | Public repositories: standard runners are free. Private repositories: $12 of compute a month on GitHub Free (about 2,000 Linux minutes); 500 MB artifact storage. Without a card, usage is blocked once the allowance is used (as happened on 2026-12-10) | Settings → **Billing and plans** → Usage; jobs fail with "recent account payments have failed or your spending limit needs to be increased" | Keep Vegas public (free CI). The backup job uses about 20 minutes a month, far inside the allowance |
+| **GitHub Actions** (CI, backups) | CI in Vegas; backups in the private `vegas-backup` repository | Public repositories: standard runners are free. Private repositories: $12 of compute a month on GitHub Free (about 2,000 Linux minutes); 500 MB artifact storage. Without a card, usage is blocked once the allowance is used (as happened on 2026-12-10) | Settings → **Billing and plans** → Usage; jobs fail with "recent account payments have failed or your spending limit needs to be increased" | Keep Vegas public (free CI). The backup job uses about 20 minutes a month, far inside the allowance |
 | **Cloudflare Turnstile** (CAPTCHA, P5) | One widget for `vegas-web-pi.vercel.app`, Managed mode | Free: unlimited challenges, 20 widgets, 10 hostnames per widget | Nothing to watch in practice; the Turnstile dashboard shows solve rates if sign-ups look odd | Enterprise only; not needed |
 | **UptimeRobot** (monitors, §4) | Two HTTP(s) monitors, every 5 minutes | Free plan: check its current terms at uptimerobot.com before relying on it | Monitors stop or alerts stop arriving | Not needed; alternatives exist |
 
@@ -302,15 +302,14 @@ and doesn't publish what counts as activity. With today's traffic it can happen:
   (`apps/server/src/persist/lease.ts`), so the database is busy all the time.
 - But Render puts the server to sleep after 15 minutes without visitors. After a week with no games and no visits,
   nothing touches the database.
-- The twice-weekly backup connects too (it failed on 2026-12-10, when the Actions allowance ran out, and has run again
-  since 2026-12-14). It is moving to a private repository.
+- The twice-weekly backup connects too; it runs in the private `vegas-backup` repository.
 
 How we avoid it, at ₹0:
 1. **UptimeRobot's game-server monitor (§4, "Once", step 1)** checks `/api/health` every 5 minutes, which keeps the
    Render server awake, and the awake server keeps the database busy. This is the main guard, and it has run since
    2026-12-12.
    It uses about 744 of Render's 750 hours, so keep the game server the only free Render service.
-2. **The backup workflow** (soon in `vegas-backup`, about 20 minutes a month) connects twice a week.
+2. **The backup workflow** (in `vegas-backup`, about 20 minutes a month) connects twice a week.
 3. **The monthly routine (§4):** if Supabase ever shows the project paused, press **Restore**. A paused project keeps
    its data.
 
