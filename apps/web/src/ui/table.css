@@ -312,9 +312,38 @@
 .c-seat--empty:hover .c-avatar--empty {
   border-color: var(--color-text2);
 }
+/* Shown cards stand on the avatar's bottom edge and grow upward, so the name and stack stay where they are. --shift
+   moves the row in from the stage edge (game/seating.ts shownSeat). */
 .c-seat__cards {
+  position: absolute;
+  left: calc(50% + var(--shift, 0px));
+  bottom: 0;
+  transform: translateX(-50%);
   display: flex;
   gap: var(--space-2);
+}
+/* A losing hand shown at a seat is dimmed less than an unused board card: it was shown to be read. */
+.c-seat__cards .c-card.is-unused,
+.c-plate__cards .c-card.is-unused {
+  filter: brightness(0.72) saturate(0.8);
+}
+/* The shadow of a raised card falls behind the name and the stack, not over them. */
+.c-seat--showdown > .c-seat__name,
+.c-seat--showdown > .c-seat__stack,
+.c-seat--showdown > .c-seat__under,
+.c-plate__who,
+.c-plate__chips {
+  position: relative;
+  z-index: 1;
+}
+/* Nothing lies on shown cards: the dealer button and a reaction move beside the name. */
+.c-seat--showdown > .c-seat__dealer {
+  left: -26px;
+  top: 68px;
+}
+.c-seat--showdown > .c-seat__reaction {
+  left: 134px;
+  top: 92px;
 }
 /* Lost at showdown: the cards are drawn as unused (H8: Theo's K♣ Q♦). */
 
@@ -437,18 +466,82 @@
 .c-plate--pending {
   border: var(--border-medium) dashed var(--accent);
 }
+/* Showing cards, the plate grows to 92 x 86: the cards across the top, then the name, then the stack and amount. */
+.c-plate--showdown {
+  width: 92px;
+  height: 86px;
+  justify-content: flex-start;
+  gap: 0;
+  padding-top: 1px;
+}
 .c-plate__cards {
-  position: absolute;
-  left: 50%;
-  /* With the -8 lift of cards that played, they rise 12 above the plate (seat-plate.md). */
-  top: -4px;
-  transform: translateX(-50%);
-  z-index: 1;
+  flex: none;
   display: flex;
   gap: var(--space-1);
 }
-.c-plate--showdown .c-plate__avatar {
-  visibility: hidden;
+.c-plate__cards.is-four {
+  display: grid;
+  grid-template-columns: auto auto;
+}
+/* The ring of a card that played is drawn inside it: the cards stand 2 px apart. */
+.c-plate__cards .c-card.is-used {
+  outline-offset: -2px;
+}
+.c-plate__who {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 88px;
+  height: 14px;
+}
+.c-plate__who .c-plate__name {
+  min-width: 0;
+  max-width: none;
+  font-size: 12px;
+  line-height: 14px;
+}
+.c-plate__who .c-dealer {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  font-size: 9px;
+  box-shadow: none;
+}
+/* An amount too long to stand beside the stack wraps out of sight: the stack already counts it. */
+.c-plate__chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 3px;
+  width: 88px;
+  height: 14px;
+  overflow: hidden;
+}
+.c-plate__chips .c-plate__stack {
+  font-size: 13px;
+  line-height: 14px;
+}
+.c-plate__chips .c-plate__under {
+  position: static;
+  display: flex;
+  transform: none;
+}
+.c-plate__chips .c-pill {
+  height: 14px;
+  padding: 0 5px;
+  font-size: 12px;
+  line-height: 14px;
+}
+.c-plate--showdown .c-plate__reaction {
+  right: 0;
+  top: auto;
+  bottom: 0;
+}
+.c-plate--showdown .c-bubble--phone:not(.c-bubble--text) {
+  width: 28px;
+  height: 28px;
 }
 .c-plate.is-win {
   border-color: var(--accent);
@@ -482,6 +575,16 @@
 .c-pot__amount {
   font: var(--type-num-pot);
   color: var(--color-text1);
+}
+/* Between the side seats, which grow to x 96 when they show cards. */
+.c-pot--phone {
+  max-width: 188px;
+}
+.c-pot--phone .c-pot__label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .c-pot--phone .c-pot__amount {
   font: var(--type-num-pot-phone);

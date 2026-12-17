@@ -67,7 +67,7 @@ const AWARD_CHIPS = 3;
 
 export { betPoint };
 
-export function planCues(prev: TableView | null, next: TableView, positions: ReadonlyMap<number, Point>, speed: number, orientation: Orientation = "landscape"): Plan {
+export function planCues(prev: TableView | null, next: TableView, positions: ReadonlyMap<number, Point>, speed: number, orientation: Orientation = "landscape", labelAt?: ReadonlyMap<number, Point>): Plan {
   const flights: Flight[] = [];
   const labels: FloatLabel[] = [];
   const sounds: { name: SoundName; at: number }[] = [];
@@ -80,6 +80,7 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
   let t = 0;
   let winnerAt = 0;
   const hero = next.you.seat;
+  // labelAt: where words about a seat showing its cards go instead (game/seating.ts shownLabelPositions).
   const seatPos = (s: number) => positions.get(s) ?? POT_POINT;
   const betPos = (s: number) => betPoint(seatPos(s), s === hero, orientation);
   const sameHand = prev?.hand && next.hand && prev.handNumber === next.handNumber;
@@ -145,7 +146,7 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
       }
       case "UNCALLED": {
         flights.push({ kind: "chips", from: betPos(cue.seat), to: seatPos(cue.seat), at: t, duration: T.m, ease: "standard", amount: cue.amount });
-        labels.push({ pos: seatPos(cue.seat), text: `+${cue.amount.toLocaleString("en-US")} back`, at: t + T.m, tone: "return" });
+        labels.push({ pos: labelAt?.get(cue.seat) ?? seatPos(cue.seat), text: `+${cue.amount.toLocaleString("en-US")} back`, at: t + T.m, tone: "return" });
         bets.set(cue.seat, Math.max(0, (bets.get(cue.seat) ?? 0) - cue.amount));
         sounds.push({ name: "chips", at: t });
         t += T.m;

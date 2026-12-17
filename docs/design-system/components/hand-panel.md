@@ -6,6 +6,8 @@ Your hole cards, stack and made-hand label.
 
 - Desktop 2 cards: 104x146 at left 28 top 26, gap 10; info at left 264 width 116-120: stack `num-stack`, optional amount pill row (22), made label 17/21 600, sub 15/19 `text2`
 - Desktop 4 cards: 80x112 at left 28 top 24, gap 6; info below at top 148 (stack 28 mono + pill, then label lines)
+- Desktop 3 cards (Pineapple): 92x129 at left 28 top 24, gap 10; info below at top 163, as with 4 cards
+- Phone 3 cards: 64x90, gap 6; info at left 228
 - Phone 2 cards: 64x90 at left 12 top 12-14, gap 6; info at left 160
 - Phone 4 cards: 54x76, gap 6; info at left 258 width 108; time bank button 72x44 at left 290 top 62
 

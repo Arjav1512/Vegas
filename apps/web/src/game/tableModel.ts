@@ -95,6 +95,16 @@ export function seatModel(view: TableView, seat: number, now: number): SeatModel
   return { ...base, state: "wait", pill: offlinePill };
 }
 
+/** How many cards each other seat shows face up now (seats showing none are left out). */
+export function shownCounts(view: TableView): Map<number, number> {
+  const out = new Map<number, number>();
+  for (const s of view.hand?.seats ?? []) {
+    const m = s.seat === view.you.seat ? null : seatModel(view, s.seat, 0);
+    if (m?.state === "showdown" && m.cards) out.set(s.seat, m.cards.length);
+  }
+  return out;
+}
+
 /** Bets in front of each seat this street. */
 export function bets(view: TableView): { seat: number; amount: number }[] {
   if (!view.hand || view.hand.status === "CLOSED" || view.hand.result) return [];
@@ -127,7 +137,10 @@ export function potModel(view: TableView): PotModel | null {
       return { label: `Pot · ${per} per ${runs > 1 ? "run" : "board"}`, amount: String(r.pots.reduce((a, p) => a + p.amount, 0)), tone: "pot", hand: undefined };
     }
     if (winners.length > 1) {
-      return { label: `Split pot · ${winners.length} ways`, amount: winners.map((w) => won.get(w)).join(" / "), tone: "win", hand: handName };
+      // Two shares fit side by side ("150 / 150"); with more winners the row would run over the seats and the board, so
+      // the pot shows its total and each winner's seat shows its own share.
+      const shares = winners.map((w) => won.get(w) ?? 0);
+      return { label: `Split pot · ${winners.length} ways`, amount: winners.length > 2 ? String(shares.reduce((a, b) => a + b, 0)) : shares.join(" / "), tone: "win", hand: handName };
     }
     const w = winners[0];
     return { label: `${w === view.you.seat ? "You win" : `${n.get(w ?? 0) ?? "Seat " + w} wins`}`, amount: String(w ? won.get(w) : 0), tone: "win", hand: handName };

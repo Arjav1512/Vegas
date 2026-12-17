@@ -28,7 +28,7 @@ A player around the table.
 | empty | button: dashed avatar + accent plus, 'Seat N' + 'Open' (accent 14) |
 | pending | dashed accent avatar + accent clock badge, label 'Requested' accent 14 |
 | wait | between hands, border `lineStrong` |
-| show-down | two mini cards 44x62 (4 cards 30x50) replace the avatar spot, rising 8 when used in the winning hand; states win / show / lose (lose .6) |
+| show-down | shown cards 60x84 (4 cards 52x84), 4 apart, replace the avatar: they stand on its bottom edge and grow upward, so the name and stack stay put; the two top seats (and the heads-up seat) drop 20 to clear the header; the outer seats move their cards in to stay 8 from the stage edge. Rising 8 when used in the winning hand; states win / show / lose. The dealer button moves beside the name. Nothing covers a shown card (`e2e/card-layout.spec.ts`; pilot feedback 2026-12-17) |
 
 ## States
 

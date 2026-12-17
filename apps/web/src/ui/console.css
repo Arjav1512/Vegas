@@ -860,3 +860,18 @@
   grid-column: 1 / -1;
   margin-bottom: var(--space-1);
 }
+
+/* ------------------------------------------------------------------ Three cards (Pineapple) */
+/* Desktop: 92 x 129 cards fill the column (24 + 129 + 10); the stack and the label stand under them. Phone: the info
+   column starts after the third card (12 + 204 + 12). */
+.c-hand--three:not(.c-hand--phone) .c-hand__cards {
+  gap: var(--space-5);
+}
+.c-hand--three:not(.c-hand--phone) .c-hand__info,
+.c-hand--three.c-hand--best:not(.c-hand--phone) .c-hand__badges,
+.c-hand--three.c-hand--best:not(.c-hand--phone) .c-hand__info {
+  top: 163px;
+}
+.c-hand--phone.c-hand--three .c-hand__info {
+  left: calc(24px + 204px * var(--hand-zoom, 1));
+}

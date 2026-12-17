@@ -135,7 +135,7 @@ function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label:
   const share = view.you.seat !== null && jackpotShare(view, view.you.seat).as === "table" ? "Table share" : undefined;
   return (
     <div data-testid="hero-cards" className="t-hand">
-      <HandPanel phone={phone} cards={cards} stack={stack} stackNode={<HeroStack seat={view.you.seat} stack={stack} />} best={live ? bestBadges(label!) : undefined} {...(over ? over : folded && share ? { sub: share } : phoneWon ? { label: phoneWon } : boards || !label ? {} : sub !== undefined ? { label, sub } : kicker && !label.includes(", ") ? { label, sub: kicker } : phone || cards.length > 3 ? { label } : splitHandLabel(label))} boards={phoneWon ? undefined : boards} boardsWon={won2} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
+      <HandPanel phone={phone} cards={cards} stack={stack} stackNode={<HeroStack seat={view.you.seat} stack={stack} />} best={live ? bestBadges(label!) : undefined} {...(over ? over : folded && share ? { sub: share } : phoneWon ? { label: phoneWon } : boards || !label ? {} : sub !== undefined ? { label, sub } : kicker && !label.includes(", ") ? { label, sub: kicker } : phone || cards.length > 2 ? { label } : splitHandLabel(label))} boards={phoneWon ? undefined : boards} boardsWon={won2} folded={folded} cardStates={states} pill={won > 0 ? { text: `+${won}`, variant: "win" } : undefined} />
     </div>
   );
 }

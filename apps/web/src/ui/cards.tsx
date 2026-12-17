@@ -34,6 +34,8 @@ const CARD_SIZES = {
   "you-desktop": { w: 104, h: 146, rank: 38, line: 34, suit: 25, pip: 50, pad: "10px 11px", r: 10 },
   "board-desktop": { w: 84, h: 118, rank: 30, line: 27, suit: 20, pip: 40, pad: "8px 9px", r: 9 },
   "board-double-desktop": { w: 72, h: 100, rank: 26, line: 23, suit: 17, pip: 32, pad: "7px 8px", r: 8 },
+  // Three cards (Pineapple) fill the hand column, with the stack and the hand label under them.
+  "pineapple-you-desktop": { w: 92, h: 129, rank: 34, line: 30, suit: 22, pip: 44, pad: "9px 10px", r: 9 },
   // SPEC-GAP: padding for the PLO desktop card is not given; uses the board-desktop padding.
   "plo-you-desktop": { w: 80, h: 112, rank: 30, line: 27, suit: 20, pip: 38, pad: "8px 9px", r: 9 },
   "you-phone": { w: 64, h: 90, rank: 24, line: 21, suit: 16, pip: 30, pad: "6px 7px", r: 7 },
@@ -43,10 +45,13 @@ const CARD_SIZES = {
 
 /** Mini cards: rank + suit centred, no pip. */
 const MINI_SIZES = {
-  "seat-show-desktop": { w: 44, h: 62, font: 20, r: 6 },
-  "seat-show-4-desktop": { w: 30, h: 50, font: 17, r: 5 },
-  "seat-show-phone": { w: 26, h: 34, font: 14, r: 4 },
-  "seat-show-4-phone": { w: 19, h: 32, font: 13, r: 3 },
+  "seat-show-desktop": { w: 60, h: 84, font: 32, r: 7 },
+  "seat-show-4-desktop": { w: 52, h: 84, font: 32, r: 7 },
+  "seat-show-phone": { w: 43, h: 54, font: 32, r: 5 },
+  "seat-show-3-phone": { w: 28, h: 54, font: 27, r: 5 },
+  // Two by two: rank and suit side by side.
+  "seat-show-4-phone": { w: 43, h: 26, font: 25, r: 4 },
+  "jackpot-desktop": { w: 44, h: 62, font: 20, r: 6 },
   // SPEC-GAP: font sizes and radii for the verify-grid minis are not given; scaled from the seat minis.
   "verify-desktop": { w: 40, h: 54, font: 18, r: 5 },
   "verify-phone": { w: 24, h: 34, font: 13, r: 4 },
@@ -87,7 +92,7 @@ export function PlayingCard({ card, size = "board-desktop", mini, state, lift, l
     const m = MINI_SIZES[mini];
     return (
       <div
-        className={cx("c-card", "c-card--mini", state && `is-${state}`, className)}
+        className={cx("c-card", "c-card--mini", mini === "seat-show-4-phone" && "c-card--side", state && `is-${state}`, className)}
         data-suit={suit}
         data-card={card}
         role="img"

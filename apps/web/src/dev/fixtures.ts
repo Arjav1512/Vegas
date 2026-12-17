@@ -1,5 +1,6 @@
 // Fixed TableView states that reproduce the design reference screens (docs/design-system/reference/*.png), for the
 // dev screen harness (/dev/screen/<Screen>) and the Playwright visual snapshots. Synthetic data only.
+import { bestFive, bestHandValue, describeHand, madeHandName, type Card } from "@vegas/engine";
 import type { GameDraft, Preset } from "../game/settings";
 import { withinResultsWindow, type AccountLedger, type ChatMessage, type LedgerView, type LogLine, type SettlementPayment, type TableView } from "@vegas/protocol";
 
@@ -1003,3 +1004,131 @@ export const SCREENS: Record<string, ScreenFixture> = {
   S8Reconnecting: { view: s6(false), preAction: "checkFold", reconnecting: true },
   S6bPreActionsBet: { view: s6(true), preAction: "call" },
 };
+
+// ---------------------------------------------------------------- Layout matrix (e2e/card-layout.spec.ts)
+
+export interface LayoutCase {
+  readonly variant: "NLHE" | "PLO4" | "PIN" | "DBO";
+  readonly seats: number;
+  /**
+   * runout: everyone all in with cards face up and bets still in front of them; result: the showdown, every hand
+   * shown; folded: the hand ended without a showdown and players chose to show one or all of their cards; turn: your
+   * turn, with your own cards and stack.
+   */
+  readonly state: "runout" | "result" | "folded" | "turn";
+  /** Two rows of cards: run it twice (result), or a double-board bomb pot. Double Board Omaha always has two. */
+  readonly rows?: 1 | 2;
+  readonly dealer?: number;
+  readonly bounty?: boolean;
+  /** The hands' true names and winners (review frames); otherwise every other seat wins, for the layout check. */
+  readonly real?: boolean;
+  /** Another deal (0 to 51). */
+  readonly deal?: number;
+}
+
+/** Synthetic table for a layout check: every opponent shows cards, with long names and large stacks and bets. */
+export function layoutView(c: LayoutCase): TableView {
+  const base = baseView();
+  // Real Pineapple players hold two cards after the discard; the layout check keeps three (shown before the flop).
+  const hole = c.variant === "NLHE" || (c.variant === "PIN" && c.real && c.state !== "turn") ? 2 : c.variant === "PIN" ? 3 : 4;
+  const deck = [..."AKQJT98765432"].flatMap((r) => [..."shdc"].map((s) => r + s));
+  // The same mixed deal every time (a fixed step through the deck; 52 and 23 share no factor).
+  const mixed = deck.map((_, i) => deck[(i * 23 + (c.deal ?? 7)) % 52]!);
+  deck.splice(0, 52, ...mixed);
+  const boards = [deck.splice(0, 5), deck.splice(0, 5)];
+  const two = c.variant === "DBO" || c.rows === 2;
+  const twice = two && c.variant !== "DBO" && c.state !== "turn";
+  const seatsOf = Array.from({ length: c.seats }, (_, i) => i + 1);
+  const cards = new Map(seatsOf.map((s) => [s, deck.splice(0, Math.min(hole, deck.length))]));
+  const stack = (s: number) => [436, 10240, 98, 5125, 1500, 24800, 702, 265, 12150][s - 1]!;
+  const win = (s: number) => 1200 + s;
+  const result = c.state === "result" || c.state === "folded";
+  const use = hole === 4 ? "EXACTLY_TWO_PLUS_THREE" : "ANY_FIVE";
+  const on = (b: number) => (boards[b] ?? boards[0]!) as Card[];
+  const best = (s: number, b = 0) => (c.real && c.state !== "turn" ? [...bestFive(use, cards.get(s)! as Card[], on(b))] : [...cards.get(s)!.slice(0, 2), ...boards[0]!.slice(0, 3)]);
+  const value = (s: number, b: number) => (c.real && c.state !== "turn" ? bestHandValue(use, cards.get(s)! as Card[], on(b)) : 0);
+  const nameOf = (s: number, b: number) => (c.real ? describeHand(value(s, b)) : b === 0 ? "Three of a kind, queens" : "Two pair, kings and nines");
+  const top = (b: number) => Math.max(...seatsOf.map((s) => value(s, b)));
+  const winnersOn = (k: number) => (c.state === "folded" ? [1] : c.real ? seatsOf.filter((s) => value(s, k - 1) === top(k - 1)) : seatsOf.filter((s) => s % 2 === k % 2));
+  const rowsOf = two ? [1, 2] : [1];
+  const showdownResult: Result = {
+    endedBy: c.state === "folded" ? "FOLD" : "SHOWDOWN",
+    runs: twice ? 2 : 1,
+    jackpotDrop: 0,
+    mucks: [],
+    pots: [
+      {
+        index: 0,
+        amount: c.real ? 480 : 9600,
+        portions: rowsOf.map((k) => ({
+          run: twice ? k : 1,
+          board: twice ? 1 : k,
+          amount: c.real ? 480 / rowsOf.length : 4800,
+          // Every other seat wins a share: winners and losers side by side.
+          winners: winnersOn(k),
+          shares: winnersOn(k).map((s) => ({ seat: s, amount: c.state === "folded" ? 240 : c.real ? Math.floor(480 / rowsOf.length / winnersOn(k).length) : win(s) })),
+          handName: c.state === "folded" ? null : nameOf(winnersOn(k)[0]!, k - 1),
+        })),
+      },
+    ],
+    reveals: c.state === "folded" ? [] : seatsOf.map((s) => ({ seat: s, cards: cards.get(s)!, handNames: rowsOf.map((k) => nameOf(s, k - 1)), bestCards: rowsOf.map((k) => best(s, k - 1)) })),
+  };
+  const hand: Hand = {
+    variant: c.variant,
+    street: c.state === "turn" ? "PREFLOP" : "RIVER",
+    status: result ? "POST_HAND" : c.state === "turn" ? "BETTING" : "RUNOUT",
+    button: c.dealer ?? 2,
+    sbSeat: 1,
+    bbSeat: 2,
+    boards: c.state === "turn" ? [[]] : two && !twice ? boards : [boards[0]!],
+    currentBet: c.state === "turn" ? 2 : 0,
+    potTotal: c.real ? 480 : 9600,
+    pots: [{ amount: c.real ? 480 : 9600, eligible: seatsOf }],
+    toAct: c.state === "turn" ? 1 : null,
+    seats: seatsOf.map((s) => {
+      const mine = cards.get(s)!;
+      const shown = c.state === "runout" || (c.state === "result" && s !== 1);
+      const part = c.state === "folded" && s !== 1 ? { folded: true, shownCards: s % 3 === 0 ? mine.slice(0, 1) : mine } : {};
+      return handSeat(s, {
+        stack: stack(s),
+        cardCount: hole,
+        cards: s === 1 || shown ? mine : null,
+        shown: shown && s !== 1,
+        allIn: c.state === "runout",
+        streetContribution: c.state === "runout" ? (c.real ? 125 : 12500) : c.state === "turn" && s === 2 ? 2 : 0,
+        ...part,
+      });
+    }),
+    result: result ? showdownResult : null,
+    secondRun: twice && c.state === "result" ? [boards[1]!] : null,
+    rabbit: null,
+    bombPot: false,
+    bounty: c.bounty && result ? { winner: 1, total: 35 } : null,
+  };
+  const longNames = ["Ari", "riverbend_2410", "Theo", "Samantha Rao", "Priya", "Maximilian W", "Raj", "Leo", "Ollie"];
+  const pair = two && c.state !== "turn";
+  return {
+    ...base,
+    config: { ...base.config, variant: c.variant, maxSeats: c.seats },
+    seats: seatsOf.map((s) => ({ seat: s, player: { ...player(s, { stack: stack(s) }), nickname: longNames[s - 1]! } })),
+    hand,
+    turn: c.state === "turn" ? { seat: 1, deadline: NOW + 18_000, timeBank: false } : null,
+    legal: c.state === "turn" ? SCREENS[c.variant === "NLHE" ? "V1cNLHETurn" : "V1PLOTurn"]!.view.legal : null,
+    nextHandAt: result ? NOW + 4_000 : null,
+    you: { ...base.you, handLabel: c.state === "turn" ? (c.real ? madeHandName(use, cards.get(1)! as Card[], []) : "Pair of aces") : pair ? `Board 1: ${nameOf(1, 0)} · Board 2: ${nameOf(1, 1)}` : nameOf(1, 0), handBest: result || c.state === "turn" ? null : pair ? [best(1), best(1, 1)] : [best(1)] },
+  };
+}
+
+/** /dev/screen/Layout?variant=PLO4&seats=9&state=result&rows=2&dealer=3 */
+export function layoutCase(q: URLSearchParams): LayoutCase {
+  return {
+    variant: (q.get("variant") ?? "NLHE") as LayoutCase["variant"],
+    seats: Number(q.get("seats") ?? 9),
+    state: (q.get("state") ?? "result") as LayoutCase["state"],
+    rows: q.get("rows") === "2" ? 2 : 1,
+    dealer: Number(q.get("dealer") ?? 2),
+    bounty: q.has("bounty"),
+    real: q.has("real"),
+    deal: Number(q.get("deal") ?? 7),
+  };
+}

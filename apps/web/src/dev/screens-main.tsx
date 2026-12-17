@@ -21,8 +21,10 @@ import { REACTION_CHARS, ReactionTray } from "../ui/content";
 import { PlayersPanel } from "../table/counter/PlayersPanel";
 import { StackEditor } from "../table/counter/EditStack";
 import { frameSize, type Frame } from "../game/seating";
+import { effectiveFourColour, getPrefs } from "../lib/prefs";
+import type { ThemeName } from "../styles/tokens";
 import { fitStage } from "../table/counter/useStage";
-import { LEDGER_NOW, NOW, SCREENS, lifetimeFixture, sessionEndedFixture, sessionEndedGuestFixture } from "./fixtures";
+import { LEDGER_NOW, NOW, SCREENS, layoutCase, layoutView, lifetimeFixture, sessionEndedFixture, sessionEndedGuestFixture } from "./fixtures";
 import { LifetimeLedger } from "../ledger/LifetimeLedger";
 import { ChangePasswordDialog } from "../account/ChangePasswordDialog";
 import { SignInDialog } from "../account/SignInDialog";
@@ -46,7 +48,12 @@ const realFit = new URLSearchParams(location.search).has("fit") ? fitStage(inner
 const frame: Frame = realFit ? realFit.frame : new URLSearchParams(location.search).get("frame") === "phone" ? "phone" : "desktop";
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing #root element");
-const fx = SCREENS[name];
+// ?theme=ink and ?motion=normal: the viewer's preferences (the screens default to Jade with motion off).
+const q = new URLSearchParams(location.search);
+for (const [key, name] of [["theme", "theme"], ["motion", "motion"]] as const) if (q.get(key)) document.documentElement.dataset[name] = q.get(key)!;
+if (q.get("theme")) document.documentElement.dataset.deck = effectiveFourColour({ ...getPrefs(), matchDeck: true, theme: q.get("theme") as ThemeName }) ? "four-colour" : "two-colour";
+// Layout: any variant, table size and moment, from the query (e2e/card-layout.spec.ts).
+const fx = name === "Layout" ? { view: layoutView(layoutCase(q)) } as NonNullable<(typeof SCREENS)[string]> : SCREENS[name];
 // Entry pages (E1, E2) render whole, at the frame size.
 const PAGES: Record<string, () => React.ReactElement> = {
   E1Landing: () => <Landing />,

@@ -169,12 +169,12 @@ export function Seat(props: SeatProps) {
     <>
       <span className="c-seat__avatar">
         {state === "showdown" && cards ? (
-          <span className={cx("c-seat__cards", cards.length > 2 && "is-four")}>
+          <span className="c-seat__cards">
             {cards.map((c, i) => (
               <PlayingCard
                 key={i}
                 card={c}
-                mini={cards.length > 2 ? "seat-show-4-desktop" : "seat-show-desktop"}
+                mini={cards.length > 3 ? "seat-show-4-desktop" : "seat-show-desktop"}
                 state={result === "win" && used?.includes(i) ? "lifted" : result === "lose" ? "unused" : undefined}
                 lift={-8}
               />
@@ -263,13 +263,15 @@ export function SeatPlate(props: SeatPlateProps) {
   // SPEC-GAP: no "disconnected" plate state; a dropped player who isn't acting shows the away avatar unchanged (QA-03).
   const offline = props.offline && (state === "in" || state === "wait");
   const avatarVariant: AvatarVariant = offline ? "away" : state === "acting" || state === "in" ? "in" : state === "away" ? "away" : "plain";
+  const shown = state === "showdown" && cards !== undefined;
   const cls = cx("c-plate", `c-plate--${state}`, result && `is-${result}`, selected && "is-selected", className);
   const inner = (
     <>
       {state === "showdown" && cards && (
-        <span className="c-plate__cards">
+        <span className={cx("c-plate__cards", cards.length > 3 && "is-four")}>
           {cards.map((c, i) => (
-            <PlayingCard key={i} card={c} mini={cards.length > 2 ? "seat-show-4-phone" : "seat-show-phone"} state={result === "win" && used?.includes(i) ? "lifted" : result === "lose" ? "unused" : undefined} lift={-8} />
+            // Outlined, not lifted: a lifted card would rise over the one above it (four cards) or the header.
+            <PlayingCard key={i} card={c} mini={cards.length > 3 ? "seat-show-4-phone" : cards.length > 2 ? "seat-show-3-phone" : "seat-show-phone"} state={result === "win" && used?.includes(i) ? "used" : result === "lose" ? "unused" : undefined} />
           ))}
         </span>
       )}
@@ -280,12 +282,34 @@ export function SeatPlate(props: SeatPlateProps) {
         </>
       ) : (
         <>
-          <span className="c-plate__avatar">
-            <Avatar name={name} size={26} variant={state === "showdown" ? "plain" : avatarVariant} phone />
-            {backs && (state === "in" || state === "acting") ? <CardBacks count={backs} phone /> : null}
-          </span>
-          <span className="c-plate__name">{name}</span>
-          {state === "pending" ? <span className="c-plate__note">Requested</span> : <span className="c-plate__stack num">{stackNode ?? stack}</span>}
+          {shown ? null : (
+            <span className="c-plate__avatar">
+              <Avatar name={name} size={26} variant={avatarVariant} phone />
+              {backs && (state === "in" || state === "acting") ? <CardBacks count={backs} phone /> : null}
+            </span>
+          )}
+          {/* Showing cards: the dealer button sits beside the name and the amount beside the stack, off the cards. */}
+          {shown ? (
+            <>
+              <span className="c-plate__who">
+                {dealer && <DealerButton phone />}
+                <span className="c-plate__name">{name}</span>
+              </span>
+              <span className="c-plate__chips">
+                <span className="c-plate__stack num">{stackNode ?? stack}</span>
+                {pill && (
+                  <span className="c-plate__under">
+                    <AmountPill variant={pill.variant} phone>
+                      {pill.text}
+                    </AmountPill>
+                  </span>
+                )}
+              </span>
+            </>
+          ) : (
+            <span className="c-plate__name">{name}</span>
+          )}
+          {shown ? null : state === "pending" ? <span className="c-plate__note">Requested</span> : <span className="c-plate__stack num">{stackNode ?? stack}</span>}
         </>
       )}
       {state === "acting" && !paused && (
@@ -293,14 +317,14 @@ export function SeatPlate(props: SeatPlateProps) {
           <TimerPill seconds={secondsLeft} phone />
         </span>
       )}
-      {pill && state !== "acting" && (
+      {pill && state !== "acting" && !shown && (
         <span className="c-plate__under">
           <AmountPill variant={pill.variant} phone>
             {pill.text}
           </AmountPill>
         </span>
       )}
-      {dealer && <DealerButton phone className="c-plate__dealer" />}
+      {dealer && !shown && <DealerButton phone className="c-plate__dealer" />}
       {reaction && (
         <span className="c-plate__reaction">
           <ReactionBubble reaction={reaction} phone />

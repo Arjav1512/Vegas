@@ -18,6 +18,7 @@ A player's bet in front of them.
 ## Behaviour
 
 - Placed between the seat and the pot; animates per Motion table.
+- Never over a card or another seat: on the phone the side seats' bets hold their outer edge at x 100 (290) and grow inward, the corner seats' at y 202; beside a seat showing its cards (desktop) the bet moves 10 past them.
 
 ## Accessibility
 

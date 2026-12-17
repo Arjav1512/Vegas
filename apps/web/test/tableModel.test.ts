@@ -1,7 +1,7 @@
 // Seat placement and what the Counter table shows (game/seating.ts, game/tableModel.ts), checked against the reference
 // screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
 import { describe, expect, it } from "vitest";
-import { anchorSeat, betCenter, seatSlots, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
+import { anchorSeat, betCenter, betSpot, seatSlots, shownSeat, shownWidth, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
 import { bets, bombIntro, discardProgress, phoneGameLine, jackpotRows, jackpotShare, seatKicker, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shownByOthers, splitHandLabel, toCall, toCome } from "../src/game/tableModel";
 import { sitOutText } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
@@ -36,6 +36,27 @@ describe("seat placement", () => {
   it("places the S6b bet 120 px below a top seat on desktop and 55 px on phone", () => {
     expect(betCenter("desktop", 6)).toEqual({ x: 843, y: 229 });
     expect(betCenter("phone", 6)).toEqual({ x: 242, y: 181 });
+  });
+
+  // Pilot feedback, 2026-12-17 (the whole layout is measured in e2e/card-layout.spec.ts).
+  it("a seat showing cards keeps them on the stage, and its bet clear of them", () => {
+    for (const slot of [2, 3, 4, 5, 6, 7, 8, 9, "T"] as const) {
+      for (const cards of [1, 2, 3, 4]) {
+        const s = shownSeat("desktop", slot, cards);
+        const [left, right] = [s.x + s.shift - shownWidth(cards) / 2, s.x + s.shift + shownWidth(cards) / 2];
+        expect(left).toBeGreaterThanOrEqual(8);
+        expect(right).toBeLessThanOrEqual(1432);
+        const bet = betSpot("desktop", slot, cards);
+        if (bet.anchor === "left") expect(bet.x).toBeGreaterThan(right);
+        if (bet.anchor === "right") expect(bet.x).toBeLessThan(left);
+      }
+    }
+  });
+
+  it("phone bets of the side and corner seats grow inward from the plate, never over the next seat", () => {
+    expect(betSpot("phone", 4)).toEqual({ x: 100, y: 202, anchor: "left" });
+    expect(betSpot("phone", 8)).toEqual({ x: 290, y: 228, anchor: "right" });
+    expect(betSpot("phone", 6)).toEqual({ x: 242, y: 181, anchor: "center" });
   });
 
   it("covers every table size, and anchors watchers on the first open seat", () => {
@@ -96,6 +117,16 @@ describe("after the hand (H1, H2)", () => {
       longLine: "You and Raj both have a queen-high straight. 300 splits two ways, 150 each.",
     });
     expect(heroWon(v)).toBe(150);
+  });
+
+  it("with more than two winners the pot shows its total; each seat shows its own share", () => {
+    const v = SCREENS.H2SplitPot!.view;
+    const hand = v.hand!;
+    const r = hand.result!;
+    const share = (seat: number) => ({ seat, amount: 100 });
+    const three = { ...v, hand: { ...hand, result: { ...r, pots: [{ ...r.pots[0]!, portions: [{ ...r.pots[0]!.portions[0]!, winners: [1, 2, 7], shares: [1, 2, 7].map(share) }] }] } } };
+    expect(potModel(v)!.amount).toBe("150 / 150");
+    expect(potModel(three)).toMatchObject({ label: "Split pot · 3 ways", amount: "300" });
   });
 
   it("hand labels split on desktop; hand phrases read naturally", () => {

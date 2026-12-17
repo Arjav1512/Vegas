@@ -82,8 +82,10 @@ function BestBadge({ tag, rank }: { readonly tag?: string | undefined; readonly 
 }
 
 export function HandPanel({ cards, stack, stackNode, phone, label, sub, boards, boardsWon, runs, pill, folded, cardStates, best, className }: HandPanelProps) {
-  const four = cards.length > 3;
-  const size = phone ? (four ? "plo-you-phone" : "you-phone") : four ? "plo-you-desktop" : "you-desktop";
+  // Three or four cards leave no room beside them on desktop: the stack and the hand label go under the cards.
+  const four = cards.length > 2;
+  const three = cards.length === 3;
+  const size = phone ? (cards.length > 3 ? "plo-you-phone" : "you-phone") : cards.length > 3 ? "plo-you-desktop" : three ? "pineapple-you-desktop" : "you-desktop";
   if (best && best.length > 0 && !folded) {
     const spoken = best.map((b) => `${b.tag ? `Board ${b.tag.slice(1)}: ` : ""}${b.rank}${b.detail ? `, ${b.detail.toLowerCase()}` : ""}`).join(". ");
     const badges = best.map((b, i) =>
@@ -109,7 +111,7 @@ export function HandPanel({ cards, stack, stackNode, phone, label, sub, boards, 
       </span>
     );
     return (
-      <div className={cx("c-hand", "c-hand--best", best.length > 1 && "c-hand--best-multi", phone && "c-hand--phone", four && "c-hand--four", className)}>
+      <div className={cx("c-hand", "c-hand--best", best.length > 1 && "c-hand--best-multi", phone && "c-hand--phone", four && "c-hand--four", three && "c-hand--three", className)}>
         <div className="c-hand__cards" role="group" aria-label={`Your cards: ${cards.join(", ")}`}>
           {cards.map((c, i) => (
             <PlayingCard key={i} card={c} size={size} state={cardStates?.[i]} lift={phone ? -6 : -10} />
@@ -138,7 +140,7 @@ export function HandPanel({ cards, stack, stackNode, phone, label, sub, boards, 
     );
   }
   return (
-    <div className={cx("c-hand", phone && "c-hand--phone", four && "c-hand--four", className)}>
+    <div className={cx("c-hand", phone && "c-hand--phone", four && "c-hand--four", three && "c-hand--three", className)}>
       <div className="c-hand__cards" role="group" aria-label={`Your cards: ${cards.join(", ")}`}>
         {cards.map((c, i) => (
           <PlayingCard key={i} card={c} size={size} state={folded ? "folded" : cardStates?.[i]} lift={phone ? -6 : -10} />

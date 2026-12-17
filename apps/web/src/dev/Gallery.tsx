@@ -828,6 +828,7 @@ const SECTIONS: Section[] = [
         </div>
         <div className="g-row g-row--end" style={{ marginTop: 12 }}>
           <PlayingCard card="Ah" mini="seat-show-phone" />
+          <PlayingCard card="Ah" mini="seat-show-3-phone" />
           <PlayingCard card="Ah" mini="seat-show-4-phone" />
           <PlayingCard card="Qd" mini="board-double-phone" />
           <PlayingCard card="Qd" mini="verify-phone" />

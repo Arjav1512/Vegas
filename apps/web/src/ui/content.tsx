@@ -393,7 +393,7 @@ export function JackpotContent({ amount, rows, countdown, onContinue, phone }: {
           <li key={r.name} className="c-jackpot__row">
             <span className="c-jackpot__cards">
               {r.cards ? (
-                r.cards.map((c) => <PlayingCard key={c} card={c} mini={phone ? "jackpot-phone" : "seat-show-desktop"} />)
+                r.cards.map((c) => <PlayingCard key={c} card={c} mini={phone ? "jackpot-phone" : "jackpot-desktop"} />)
               ) : (
                 <span className="c-jackpot__share-icon">
                   <Icon name="user" size={15} />
