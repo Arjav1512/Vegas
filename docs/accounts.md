@@ -1,12 +1,11 @@
 # Accounts (P3, P5)
 
 How sign-in works in Vegas, what the game server checks, the database changes, and the owner's Supabase settings.
-**P5 (open sign-up, 2026-12-13): §5 to §8.** Sign-up is no longer by invitation: §3 step 1 and step 6 are replaced by
-§6 once P5 is deployed.
-Decisions: RQ-82 (email and password, sign-up closed, the owner creates accounts), RQ-83 (only accounts host),
+**Open sign-up (P5) is live since 2026-12-17: §5 to §8.** Anyone can create an account; §6 replaces §3 steps 1, 2 and 6.
+Decisions: RQ-82 (email and password; during the pilot sign-up was closed), RQ-83 (only accounts host),
 RQ-7 (a guest can move the current session to an account), RQ-85 (deleting an account anonymizes). ADR 0005.
 
-**Status:** built (P3, waiting for the owner's review).
+**Status:** live (P3 since 2026-12-09, P5 since 2026-12-17).
 - Server: token checks, the hosting rule, account seats and linking, and the database migration.
 - Web app: the sign-in screens A1–A5 as approved on 2026-12-07 (`design-system/screens/A1SignIn.md` to
   `A5Saved.md`).
@@ -94,6 +93,9 @@ Expected: **4**, **7**, **7**, **16**, **1**, **false**.
 
 ## 3. Owner: Supabase Auth settings
 
+**Steps 1, 2 and 6 are the pilot's (sign-up closed, no email confirmation) and no longer apply: P5's settings are in
+§6.** Steps 3, 4, 5, 7 and 8 still hold.
+
 Change these once, in the Supabase dashboard for the "Vegas" project. No value from here goes into the chat. Only
 the two public values in step 5 go anywhere: your local `.env`, and later Vercel and Render.
 
@@ -133,7 +135,8 @@ the two public values in step 5 go anywhere: your local `.env`, and later Vercel
    ```sql
    insert into vegas.hosts (account_id, note) values ('<User UID>', '<who it is>');
    ```
-   To stop someone hosting: `delete from vegas.hosts where account_id = '<User UID>';`. Joining tables and the
+   To stop someone hosting: since P5, set `revoked_at` (§7); deleting the row no longer stops a verified account.
+   Joining tables and the
    lifetime ledger don't need it. An account that isn't listed sees "This account can't host tables yet. Ask the
    owner to add it." Deleting the user in Supabase removes them from the list too.
 
@@ -159,8 +162,7 @@ the two public values in step 5 go anywhere: your local `.env`, and later Vercel
   signing in again and turns their seats into pseudonyms, but an access token they already hold keeps working at the
   tables for up to that hour (SEC-10, security audit 2026-12-09). Their seat is then stored as a guest's (SEC-04). To
   remove someone from a table at once, the host removes them there.
-- **Passwords:** players change their own (A6), but there's no "forgot password" email until custom SMTP (Resend)
-  is set up. The owner resets a forgotten password in the dashboard.
+- **Passwords:** players change their own (A6) or reset a forgotten one with an emailed code (A10, since P5).
 - **Names:** accounts have no display name in P3. The nickname is still chosen per table.
 
 ## 5. Open sign-up (P5)
@@ -192,7 +194,10 @@ Decisions: ADR 0005 amendment (2026-12-12), TD-012 (amended), TD-029 (Cloudflare
   (`vegas.bandwidth_usage`); a warning in the log at 3 GB; new tables refused at 4 GB ("Vegas is full right now");
   open tables keep playing. `/api/health` shows `bandwidth`.
 
-## 6. Owner: the P5 settings, in order
+## 6. Owner: the P5 settings, in order (done 2026-12-17)
+
+All nine steps are done; keep them for reference, or to set the project up again. The owner checked on the live site:
+sign-in with CAPTCHA on, Forgot password (the code arrived within seconds), and a full new sign-up.
 
 Nothing here goes into the chat. The order matters: CAPTCHA protection before the web app sends tokens would stop
 every sign-in, and sign-up opens last.
@@ -223,6 +228,8 @@ every sign-in, and sign-up opens last.
    an address of your own; the code arrives from the Vegas Gmail.
 
 ## 7. Owner: SQL for P5 (Supabase SQL editor)
+
+**Done 2026-12-17** (0.078 GB for the period from 2026-12-01). Don't run it again for the same period: it adds.
 
 **Right after the first deploy (step 7): this period's bandwidth so far.** The counter only sees bytes from when it
 starts, so add what Render already counted. Read **Outbound bandwidth** on Render → **Billing** for the current period

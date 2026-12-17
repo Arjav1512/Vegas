@@ -3,7 +3,7 @@
 The running production stack, the read-only checks that verify it, how much traffic it can carry on Render's free
 plan, the owner's routine after launch, and every free-tier limit (§5). How it is set up: `docs/deployment.md`.
 
-## 1. What's live (2026-12-09)
+## 1. What's live (since 2026-12-09; open sign-up since 2026-12-17)
 
 | Piece | URL | Plan |
 |---|---|---|
@@ -11,8 +11,8 @@ plan, the owner's routine after launch, and every free-tier limit (§5). How it 
 | Game server | https://vegas-server-taaa.onrender.com (health: `/api/health`) | Render free web service, Singapore |
 | Database and sign-in | The Supabase project (Singapore) | Supabase free |
 
-- Eight migrations, the last two from PR #22 (`20261211120000_vegas_bigint_chips`, `20261211130000_vegas_hosts`);
-  check them with §2.1 after they apply. Accounts are on (`/api/health` says `"accounts":true`).
+- Nine migrations, the last from P5 (`20261212120000_vegas_open_hosting`); check them with §2.1 after they apply.
+  Accounts are on (`/api/health` says `"accounts":true`), and anyone can sign up (`docs/accounts.md` §5).
 - Render deploys only after CI passes on `main`, and only when server files change (`render.yaml`).
 - **Don't merge server changes while a game is likely on, e.g. evenings (owner, 2026-12-16).** Such a merge restarts
   the server about 10 minutes later, once CI has passed on `main`. The restart cancels the hand in play (stacks go
@@ -54,7 +54,8 @@ is still refused; a non-browser client can set any header it likes anyway.
 ### 2.1 Database check after a migration (read-only)
 
 Run in the Supabase SQL editor after migrations apply (they apply on push to `main`). Only `select`s. Expected with
-all nine migrations (verified on Supabase's Postgres 17.6.1.134 image, 2026-12-13; P5 added `bandwidth_usage`, its
+all nine migrations (verified on Supabase's Postgres 17.6.1.134 image, 2026-12-13, and the counts in production by the
+owner, 2026-12-17; P5 added `bandwidth_usage`, its
 trigger and two functions):
 
 - **Counts:** 12 tables, 12 with RLS, 29 policies, 10 triggers, 5 functions (`bandwidth_only_grows`,
@@ -213,8 +214,7 @@ sees it, about 5 KiB for 9 players before compression (the largest 15 KiB), sent
    never see "Waking up the table server". One always-on service uses about 744 of Render's 750 free instance
    hours a month, so keep it the only free Render service. Bandwidth for the checks is negligible (about 2.6 MB a
    month).
-2. **Supabase:** Authentication → Sign In / Providers → Email → **Minimum password length** = 10 (the same as Change
-   password asks; `docs/accounts.md` §3).
+2. **Supabase sign-up settings** (done, 2026-12-17): `docs/accounts.md` §6, minimum password length 10 included.
 3. If not done yet: the smoke test in `docs/deployment.md` §5 E (two devices, a redeploy mid-hand).
 
 4. **Turning on the verifiable shuffle** (owner's D3), after PR #45 is deployed:
@@ -255,7 +255,6 @@ sees it, about 5 KiB for 9 players before compression (the largest 15 KiB), sent
 6. **P5:** `/api/health`'s `bandwidth.bytes` against Render's Billing figure (the server can't see TLS overhead, so
    Render's is a little higher; new tables stop at 4 GB, a log line warns at 3 GB). And delete sign-ups that never
    entered their code (`docs/accounts.md` §7).
-EOF
 
 ## 5. Free-tier limits (₹0 rule, owner 2026-12-12)
 
@@ -282,15 +281,15 @@ and doesn't publish what counts as activity. With today's traffic it can happen:
   so the database is busy all the time.
 - But Render puts the server to sleep after 15 minutes without visitors. After a week with no games and no visits,
   nothing touches the database.
-- The twice-weekly backup used to connect too, but it hasn't run since 2026-12-10 (the Actions allowance), and it is
-  moving to a private repository.
+- The twice-weekly backup connects too (it failed on 2026-12-10, when the Actions allowance ran out, and has run again
+  since 2026-12-14). It is moving to a private repository.
 
 How we avoid it, at ₹0:
 1. **UptimeRobot's game-server monitor (§4, "Once", step 1)** checks `/api/health` every 5 minutes, which keeps the
    Render server awake, and the awake server keeps the database busy. This is the main guard, and it has run since
    2026-12-12.
    It uses about 744 of Render's 750 hours, so keep the game server the only free Render service.
-2. **The backup workflow,** once it runs again (in `vegas-backup`, about 20 minutes a month), connects twice a week.
+2. **The backup workflow** (soon in `vegas-backup`, about 20 minutes a month) connects twice a week.
 3. **The monthly routine (§4):** if Supabase ever shows the project paused, press **Restore**. A paused project keeps
    its data.
 
