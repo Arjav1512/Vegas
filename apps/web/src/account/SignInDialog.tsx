@@ -14,8 +14,10 @@ const MESSAGES: Record<SignInError, string> = {
   other: "Couldn't sign in. Try again.",
 };
 
-/** `initial`: the dev screens draw A1 after a failed attempt (email, password and the error). */
-/** `captchaToken`: Turnstile's next token (P5), drawn in `captcha`. */
+/**
+ * `initial`: the dev screens draw A1 after a failed attempt (email, password and the error).
+ * `captchaToken`: Turnstile's next token (P5), drawn in `captcha`.
+ */
 export function SignInDialog({ phone, onClose, onSignedIn, onForgot, onCreate, captcha, captchaToken, keyboardInset, initial }: { phone: boolean; onClose: () => void; onSignedIn: () => void; onForgot?: () => void; onCreate?: () => void; captcha?: ReactNode; captchaToken?: () => Promise<string | undefined>; keyboardInset?: number; initial?: { email: string; password: string; error: SignInError } }) {
   const id = useId();
   const emailId = `${id}-email`;

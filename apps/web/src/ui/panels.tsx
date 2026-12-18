@@ -27,9 +27,11 @@ if (typeof document !== "undefined") {
   );
 }
 
-/** Esc closes, focus moves inside and is trapped, and returns to the opener on close (drawer.md, dialog.md, sheet.md). */
-/** `focus`: "field" focuses the first text field (forms: seat request, add chips); "panel" focuses the panel itself
- * (settings, ledger, log), so nothing inside starts with a focus ring. */
+/**
+ * Esc closes, focus moves inside and is trapped, and returns to the opener on close (drawer.md, dialog.md, sheet.md).
+ * `focus`: "field" focuses the first text field (forms: seat request, add chips); "panel" focuses the panel itself
+ * (settings, ledger, log), so nothing inside starts with a focus ring.
+ */
 export function useModal<T extends HTMLElement = HTMLDivElement>(active: boolean, onClose: (() => void) | undefined, focus: "field" | "panel" = "field") {
   const ref = useRef<T>(null);
   // Callers pass a new onClose on every render (each server frame re-renders the table). Reading it through a ref

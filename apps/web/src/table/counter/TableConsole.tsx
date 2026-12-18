@@ -1213,7 +1213,7 @@ function ViewingConsole(p: StateProps) {
       Sit in seat {anchor}
     </Button>
   );
-  // Sign-in prompts are DEFERRED (NEW-FUNCTIONALITY.md): the guest line shows without the sign-in link.
+  // The guest line carries the "Sign in" link where accounts are set up (GuestLine).
   if (phone) {
     return (
       <Shell

@@ -31,16 +31,16 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-/**
- * True when the game server answers its health check with JSON. While a sleeping Render server wakes up, the request
- * hangs or Render answers with its own loading page (HTML, no CORS headers): both count as not awake.
- */
 let accountsOn = false;
 /** The game server only lets signed-in accounts create tables (from its last health check; RQ-83). */
 export function hostNeedsAccount(): boolean {
   return accountsOn;
 }
 
+/**
+ * True when the game server answers its health check with JSON. While a sleeping Render server wakes up, the request
+ * hangs or Render answers with its own loading page (HTML, no CORS headers): both count as not awake.
+ */
 export async function serverAwake(signal?: AbortSignal): Promise<boolean> {
   try {
     const res = await fetch(apiUrl("/api/health"), { cache: "no-store", ...(signal ? { signal } : {}) });
