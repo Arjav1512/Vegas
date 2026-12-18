@@ -113,6 +113,8 @@ game-rules.md §12.2, instead of special-casing each feature.
 - Storage tests need a throwaway Postgres in `TEST_DATABASE_URL` and are skipped without one; CI always runs them.
 - Visual snapshots compare only on Linux, in CI. To regenerate them on a branch: `gh workflow run CI --ref <branch>`,
   then download the `visual-baselines` artifact.
+- Stored events carry `schemaVersion` (all are version 1 today). A change to an event's shape bumps it, and old events
+  must still replay: the first such change adds an upcaster and a fixture of the old shape.
 - Fixtures are synthetic: never real players' cards, seeds or tokens.
 
 ## Conventions
