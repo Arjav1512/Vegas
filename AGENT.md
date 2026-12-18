@@ -35,7 +35,8 @@ Hard gates: `INV-1`…`INV-13` in `docs/security.md` §1. If a task would weaken
 ```bash
 pnpm install        # Node >= 22.12, pnpm 11
 pnpm dev            # server (:8787) + web (:5173), LAN-reachable
-pnpm check          # lint + typecheck + tests (run before every commit)
+pnpm check          # lint + typecheck + tests (run before every commit; about 3½ min)
+pnpm check:fast     # the same without the property tests (about 15 s), while iterating
 pnpm test:coverage  # engine coverage
 ```
 

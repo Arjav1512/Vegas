@@ -9,12 +9,14 @@
   "scripts": {
     "dev": "pnpm --parallel --filter \"./apps/*\" run dev",
     "test": "vitest run",
+    "test:fast": "vitest run --exclude \"**/properties*.test.ts\"",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "lint": "eslint . && node scripts/design-tokens.mjs --check && node scripts/check-colours.mjs",
     "tokens": "node scripts/design-tokens.mjs",
     "typecheck": "pnpm -r --parallel run typecheck",
     "check": "pnpm lint && pnpm typecheck && pnpm test",
+    "check:fast": "pnpm lint && pnpm typecheck && pnpm test:fast",
     "e2e": "pnpm --filter @vegas/web e2e"
   },
   "devDependencies": {
