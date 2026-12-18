@@ -1,7 +1,7 @@
 // P5 · open sign-up end to end (A7-A11, frames approved 2026-12-12), against the fake Supabase Auth, which answers the
 // code endpoints as GoTrue v2.199.0 does (apps/server/test/auth-support.ts). The code a person reads in their inbox is
 // read here from the fake's test endpoint. The same journey against the real local Supabase stack (Mailpit, captcha)
-// is apps/web/e2e-local/signup.local.spec.ts, run by hand before merging.
+// is apps/web/e2e/signup.local.ts (playwright.local-supabase.config.ts), run by hand before merging.
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { ACCOUNTS_WEB_PORT, FAKE_SUPABASE_PORT } from "../playwright.config";

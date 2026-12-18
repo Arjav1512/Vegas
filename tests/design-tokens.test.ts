@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 // @ts-expect-error: plain ES module tooling script without type declarations.
 import { buildCss, buildTs, CSS_OUT, kebab, readTokens, TS_OUT } from "../scripts/design-tokens.mjs";
 // @ts-expect-error: plain ES module tooling script without type declarations.
-import { checkTree, findRawColours, LEGACY_FILES } from "../scripts/check-colours.mjs";
+import { checkTree, findRawColours } from "../scripts/check-colours.mjs";
 
 type Hit = { line: number; text: string; kind: string };
 const find = findRawColours as (text: string, opts?: { css?: boolean }) => Hit[];
@@ -64,8 +64,7 @@ describe("raw colour check", () => {
     expect(find(`/* note */\n.x { color: #fff; }`, { css: true })).toEqual([{ line: 2, text: "#fff", kind: "hex colour" }]);
   });
 
-  it("passes on the web source today (legacy files are listed, and must be emptied before merge)", () => {
+  it("passes on the web source today", () => {
     expect(checkTree()).toEqual([]);
-    expect(Array.isArray(LEGACY_FILES)).toBe(true);
   });
 });

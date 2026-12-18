@@ -14,12 +14,6 @@ const SRC = "apps/web/src";
 /** Generated from tokens.json: the only place raw colours may appear. */
 export const TOKEN_FILES = ["apps/web/src/styles/tokens.css", "apps/web/src/styles/tokens.ts"];
 
-/**
- * Pre-Counter files still being replaced on feat/counter-ui. Each is removed from this list when its
- * screen is rebuilt; the list must be empty before the branch merges.
- */
-export const LEGACY_FILES = [];
-
 const NAMED = [
   "white", "black", "red", "green", "blue", "yellow", "orange", "purple", "pink", "gray", "grey", "silver",
   "gold", "navy", "teal", "maroon", "olive", "lime", "aqua", "fuchsia", "brown", "cyan", "magenta", "beige",
@@ -61,7 +55,7 @@ function walk(dir) {
 }
 
 export function checkTree(root = ROOT) {
-  const skip = new Set([...TOKEN_FILES, ...LEGACY_FILES]);
+  const skip = new Set(TOKEN_FILES);
   const problems = [];
   for (const file of walk(join(root, SRC))) {
     const rel = relative(root, file).split("\\").join("/");
