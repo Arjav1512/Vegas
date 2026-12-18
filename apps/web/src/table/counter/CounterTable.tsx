@@ -5,6 +5,7 @@ import type { TableView } from "@vegas/protocol";
 import { useRef, type CSSProperties, type ReactNode } from "react";
 import { anchorSeat, betSpot, hangsBet, seatSlots, SHOWN, shownSeat, slotCenter, type Frame } from "../../game/seating";
 import { bets, boardModel, bountyModel, gameLabel, potModel, seatModel } from "../../game/tableModel";
+import { formatClock } from "../../lib/clock";
 import { LAYOUT } from "../../styles/tokens";
 import { BetChip, Board } from "../../ui/cards";
 import { Pot, Seat, SeatPlate, TableFelt, type SeatReaction } from "../../ui/table";
@@ -60,8 +61,7 @@ function feltTitle(view: TableView): string {
 }
 
 function clockText(ms: number): string {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  return formatClock(Math.floor(ms / 1000));
 }
 
 function at(x: number, y: number, extra?: CSSProperties): CSSProperties {
