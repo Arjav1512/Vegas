@@ -37,15 +37,6 @@ export function draftProblem(d: GameDraft): string | null {
   return null;
 }
 
-export const VARIANT_NAMES: Record<VariantKind, string> = {
-  NLHE: "No-Limit Hold'em",
-  PLO4: "Pot-Limit Omaha",
-  PIN: "Pineapple",
-  DBO: "Double Board Omaha",
-};
-
-export const VARIANT_SHORT: Record<VariantKind, string> = { NLHE: "NLHE", PLO4: "PLO", PIN: "Pineapple", DBO: "DBO" };
-
 /** The 7-2 game applies to Hold'em and Pineapple only (§15.3). */
 export const BOUNTY_VARIANTS: readonly VariantKind[] = ["NLHE", "PIN"];
 

@@ -2,7 +2,7 @@
 // the time bank. Specs: docs/design-system/components/{console,hand-panel,action-panel,pre-action-toggle,timer}.md.
 // Presentation only: amounts, legality and timing come in as props; choices go out as callbacks.
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { AmountPill, Button, Kbd, Segmented, cx, type ForcedState, type PillVariant } from "./controls";
+import { AmountPill, Button, Segmented, cx, type ForcedState, type PillVariant } from "./controls";
 import { PlayingCard, type CardState } from "./cards";
 import { HandText, handNode } from "./HandText";
 import { Icon } from "./Icon";
@@ -416,16 +416,6 @@ export function ActionButton({ tone, label, hint, phone, onClick, disabled, pres
           {!phone && hint}
         </kbd>
       )}
-    </button>
-  );
-}
-
-/** Run it twice vote buttons (H3): the filled slot button. */
-export function ActionSlot({ variant, label, hint, phone, onClick, disabled }: { variant: "primary" | "secondary"; label: string; hint: string; phone?: boolean | undefined; onClick?: (() => void) | undefined; disabled?: boolean | undefined }) {
-  return (
-    <button type="button" className={cx("c-slot-btn", `c-btn--${variant}`, "c-btn", phone && "c-slot-btn--phone")} onClick={onClick} disabled={disabled} aria-keyshortcuts={hint}>
-      <span className="c-slot-btn__label">{label}</span>
-      {!phone && <Kbd decorative>{hint}</Kbd>}
     </button>
   );
 }

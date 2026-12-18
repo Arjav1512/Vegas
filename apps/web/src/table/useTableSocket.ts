@@ -21,10 +21,6 @@ export type SocketStatus = "connecting" | "open" | "reconnecting" | "denied" | "
 type IntentInput = ClientMessage extends infer M ? (M extends { intentId: string } ? Omit<M, "intentId"> : never) : never;
 type Reply = Extract<ServerMessage, { type: "ACK" | "REJECT" }>;
 
-/**
- * Connects to the table, says HELLO with this tab's guest token, keeps the latest server snapshot, and
- * reconnects with backoff (1, 2, 4 … 30 s). The server is the only source of table state.
- */
 /** A reaction on its way over a seat (P12): one of the eight emoji, or a quick phrase. */
 export interface LiveReaction {
   readonly id: string;
@@ -38,7 +34,11 @@ export interface Notice {
   readonly text: string;
 }
 
-/** `guestToken`: this tab's seat token, or null for a signed-in account opening its seat by its access token. */
+/**
+ * Connects to the table, says HELLO with this tab's guest token, keeps the latest server snapshot, and reconnects
+ * after 1 s, 2 s, then every 3 s (`reconnect.ts`). The server is the only source of table state.
+ * `guestToken`: this tab's seat token, or null for a signed-in account opening its seat by its access token.
+ */
 export function useTableSocket(tableId: string, guestToken: string | null) {
   const [view, setView] = useState<TableView | null>(null);
   // Snapshot deltas (D6): the view and seq the next SNAPSHOT_DIFF applies to.

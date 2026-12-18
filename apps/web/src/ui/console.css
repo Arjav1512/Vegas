@@ -150,10 +150,6 @@
   left: calc(24px + 234px * var(--hand-zoom, 1));
   right: 6px;
 }
-/* Squeezed, the time bank rises beside the hand info: the info stops short of it. */
-.c-turn--phone:has(.c-timebank--phone) .c-hand__info {
-  right: calc(12px + 80px * var(--sq-k, 0));
-}
 .c-hand--phone .c-hand__stack {
   font: var(--type-num-stack-phone);
 }
@@ -360,10 +356,6 @@
 .c-slot-btn--phone {
   height: var(--layout-phone-action-row-height);
   border-radius: var(--radius-button-l);
-}
-.c-turn--phone {
-  position: absolute;
-  inset: 0;
 }
 
 /* ------------------------------------------------------------------ Outlined action button (action-button.md) */

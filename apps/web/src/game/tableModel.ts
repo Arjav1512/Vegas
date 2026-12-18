@@ -436,7 +436,7 @@ export function resultText(view: TableView): ResultText | null {
 }
 
 function lines(view: TableView): string[] {
-  // Kept here so the console can list runs and boards until H4 and V4 are rebuilt.
+  // The console lists runs and boards with the same lines as the hand result.
   return resultLinesFor(view);
 }
 

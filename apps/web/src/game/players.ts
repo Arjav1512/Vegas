@@ -1,14 +1,6 @@
 /** Players tab helpers: status words and what the viewer may do to each participant. Pure; the server decides. */
 import type { ParticipantView, TableView } from "@vegas/protocol";
 
-export const STATUS_LABEL: Record<ParticipantView["status"], string> = {
-  PLAYING: "Playing",
-  AWAY: "Away",
-  BUSTED: "Out of chips",
-  REQUESTED: "Asked for a seat",
-  WATCHING: "Watching",
-};
-
 export interface PlayerActions {
   readonly editStack: boolean;
   readonly cohost: boolean;

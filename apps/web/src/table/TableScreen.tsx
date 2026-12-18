@@ -17,7 +17,7 @@ import { SeatRequest } from "./counter/SeatRequest";
 import { FlightLayer } from "./counter/Flights";
 import type { LiveReaction } from "./useTableSocket";
 import type { SeatReaction } from "../ui/table";
-import { REACTION_CHARS, ReactionTray as NewReactionTray } from "../ui/content";
+import { REACTION_CHARS, ReactionTray } from "../ui/content";
 import { LedgerPanel } from "./LedgerPanel";
 import { SettingsWindow } from "./SettingsWindow";
 import { PlayersPanel } from "./counter/PlayersPanel";
@@ -200,7 +200,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
           ) : reactOpen && view.you.seat !== null ? (
             // P12: the eight Fluent emoji and the quick phrases (NEW).
             <div className={`t-react t-react--${fit.frame}`}>
-              <NewReactionTray
+              <ReactionTray
                 cooling={cooling}
                 onReact={(name) => {
                   const ch = Object.entries(REACTION_CHARS).find(([, n]) => n === name)?.[0];

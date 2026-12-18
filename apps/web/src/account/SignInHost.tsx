@@ -19,12 +19,6 @@ export function requestSignIn(onSignedIn?: () => void): void {
   emit();
 }
 
-/** Opens "Create an account" directly. */
-export function requestSignUp(onSignedIn?: () => void): void {
-  request = { onSignedIn, step: { kind: "email", purpose: "signup", email: "" } };
-  emit();
-}
-
 // A sign-up or reset the browser reloaded in the middle of: pick it up when the app starts.
 if (typeof sessionStorage !== "undefined") {
   const step = savedStep();

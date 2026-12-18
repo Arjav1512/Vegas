@@ -135,11 +135,6 @@
   grid-template-columns: 1fr 1fr;
   gap: var(--space-4);
 }
-.t-stack-center {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-3);
-}
 .t-fill {
   position: relative;
   height: 100%;
@@ -155,14 +150,6 @@
 }
 .t-bank > * {
   pointer-events: auto;
-}
-.t-after-actions {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 96px;
-  display: grid;
-  gap: var(--space-4);
 }
 .t-turn {
   position: absolute;
@@ -214,15 +201,6 @@
 .t-phone-status .c-status {
   position: static;
 }
-.t-phone-next {
-  position: absolute;
-  left: 13px;
-  right: 13px;
-  top: calc(214px - var(--sq, 0px));
-}
-.t-phone-next .c-status {
-  position: static;
-}
 .t-phone-action {
   position: absolute;
   left: 12px;
@@ -267,11 +245,6 @@
   margin-left: -18px;
   border-radius: var(--radius-pill);
   background: var(--color-handle-bar);
-}
-.t-dialog-text {
-  margin: 0;
-  font: var(--type-body);
-  color: var(--color-text2);
 }
 
 .t-app--phone .t-hand {
