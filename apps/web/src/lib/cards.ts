@@ -18,10 +18,6 @@ export function suitSymbol(card: string): string {
   return s ? `${s}\uFE0E` : "?";
 }
 
-export function suitName(card: string): string {
-  return SUIT_NAMES[card[1]!] ?? "unknown";
-}
-
 /** Readable list for screen readers: "Ace of hearts, King of spades". */
 export function cardsLabel(cards: readonly string[]): string {
   return cards.map(cardLabel).join(", ");
