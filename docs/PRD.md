@@ -356,8 +356,8 @@ sequenceDiagram
     Guest->>C: open /join/{token}
     C->>API: GET /invites/{token} (preview)
     C->>API: POST /invites/{token}/join {} (nickname comes with the seat request, RQ-55)
-    API-->>C: guest cookie + tableId
-    C->>T: WS JOIN_TABLE
+    API-->>C: guest token + tableId (kept in localStorage)
+    C->>T: WS HELLO
     T-->>C: TABLE_SNAPSHOT (viewFor NONE)
     Guest->>C: take seat 4, buy in 200
     C->>T: SIT {seat 4}, BUY_IN {200}
@@ -395,8 +395,8 @@ sequenceDiagram
 
 ### 9.3 Reconnect
 1. Client detects a dropped socket → reconnects with backoff (1, 2, 4 … 30 s cap). `[A]`
-2. Sends `RESUME {tableId, lastSeq}` with its account or guest cookie.
-3. Server checks the seat or membership → `TABLE_SNAPSHOT` (current `viewFor`) + `seq`.
+2. Sends `HELLO {tableId}` with its guest token or account access token.
+3. Server checks the seat or membership → `SNAPSHOT` (current `viewFor`) + `seq`.
 4. If it is the player's turn, the timer shows the remaining server time.
 5. If the player was auto-folded or set to sitting out, the snapshot shows it with a notice.
 6. Different device, guest: reclaim request → host approval → seat restored.
@@ -487,6 +487,12 @@ Field-level detail is decided per phase; entities and key fields:
 
 ## 11. API (Proposed) `[A]`
 
+> **This section is the original proposal, not the API as built.** Most of these paths and message names were never
+> built. What exists: the HTTP routes in `apps/server/src/app.ts` (`/api/health`, `/api/tables`, `/api/invites/…`,
+> `/api/tables/{id}/fairness`, and the ledger under `/api/v1/`), and the WebSocket messages, typed and validated in
+> `packages/protocol/src/index.ts` (`HELLO`, `SNAPSHOT`, `SNAPSHOT_DIFF`, …). `docs/feature-inventory.md` §13 lists
+> them with their tests.
+
 Transport: HTTPS JSON API + WebSocket `[C]`. Exact framework: `TD-009`, `TD-010`.
 
 ### 11.1 Conventions
@@ -494,7 +500,7 @@ Transport: HTTPS JSON API + WebSocket `[C]`. Exact framework: `TD-009`, `TD-010`
 - Cursor pagination: `?cursor=&limit=1..100` → `{items, nextCursor}`.
 - Mutating requests accept `Idempotency-Key`.
 - Error envelope: `{ "error": { "code": "INVITE_EXPIRED", "message": "…", "details": {} } }`.
-- Auth: account session cookie or guest cookie; both HTTP-only, secure, same-site.
+- Auth (as built): the guest token or the account's access token, sent in the WebSocket's `HELLO`, in the body or as a Bearer header; no cookies (`docs/security.md` §4.3).
 
 ### 11.2 REST
 
@@ -603,7 +609,7 @@ Frames identify players by alias only (`security.md` §7).
 | # | Case | Expected behaviour | Ref |
 |---|---|---|---|
 | E1 | Player disconnects on their turn | Timer runs; time bank, then check if legal else fold | SEAT-003 |
-| E2 | Guest closes tab, returns on same browser | Cookie restores seat | SEAT-008 |
+| E2 | Guest closes tab, returns on same browser | The token in `localStorage` restores the seat | SEAT-008 |
 | E3 | Guest returns on a new device | Reclaim request; host approves; old token revoked | SEAT-008 |
 | E4 | Duplicate intent (retry) | Same `intentId` → same `ACK`, applied once | §11.3 |
 | E5 | Action arrives after timeout | `REJECT STALE_HAND` or `NOT_YOUR_TURN` | SEAT-003 |

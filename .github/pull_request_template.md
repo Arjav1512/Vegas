@@ -42,7 +42,7 @@ Never paste real cards, seeds, tokens, or user data here.
 - [ ] All client-facing hand state goes through `viewFor`
 - [ ] No hole cards, discards, seeds, deck order, tokens, or secrets in logs, errors, or traces
 - [ ] No hand log, history, or stats reachable for a live session; frames use per-session aliases
-- [ ] No in-hand equity, odds, hand-strength labels, or opponent stats
+- [ ] No in-hand equity, odds, or opponent stats, and no hand-strength label for anyone else's hand (amended INV-8)
 - [ ] New endpoint or WebSocket message has schema validation, a rate limit, and an authorization test
 - [ ] Engine and fairness module still pure; test RNG unreachable in production
 - [ ] Fairness protocol order intact (server commit → client commits → close → reveals)

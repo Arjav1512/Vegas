@@ -1,8 +1,29 @@
 # architecture.md — Vegas
 
-> Logical architecture, v1.0 (2026-12-02). Replaces the v0.1 Excalidraw diagram (archived at tag `archive/old-plan-v0.1`).
-> Technology-neutral: no language, framework, database or vendor is implied. Choices go through `technical-decisions.md`.
-> Diagrams are Mermaid and render on GitHub. Update this file in the same PR as any architectural decision.
+> Logical architecture, v1.0 (2026-12-02), drawn before the stack was chosen. Replaces the v0.1 Excalidraw diagram
+> (archived at tag `archive/old-plan-v0.1`). **§0 is the system as built.** Sections 1–9 are the logical plan; parts
+> that don't exist yet are marked *planned*. Diagrams are Mermaid and render on GitHub. Update this file in the same PR
+> as any architectural decision.
+
+## 0. As Built (December 2026)
+
+Three deployables, chosen in ADRs 0001–0005:
+
+- **Web app** (React and Vite, on Vercel): renders only what the server sends, sends intents over one WebSocket, keeps
+  guest seat tokens in `localStorage`, adds the player's seed to each shuffle when it can, and verifies shuffles after the session.
+- **Game server** (one Node.js process, on Render): the HTTP API and the WebSocket (`apps/server/src/app.ts`), the open
+  tables in memory (`registry.ts`, `table.ts`), the rules engine as a library (`packages/engine`), the shuffle
+  commitments and reveal (`fairness.ts`), and the session ledger and settle-up, computed in the same process from the
+  table's events (`ledger.ts`, `settlement.ts`). It writes to Postgres through a queue (`persist/outbox.ts`); a lease
+  keeps one writer during a deploy (`persist/lease.ts`).
+- **Supabase**: Postgres holds the append-only event log (private card data encrypted), tables, participants, invites
+  and the lifetime ledger; Supabase Auth holds accounts.
+
+Not built: separate projection workers and read models, history, stats, leaderboards and clubs. There is no shared
+fairness library: the server (`apps/server/src/fairness.ts`, Node's crypto), the browser (`apps/web/src/lib/fairness.ts`,
+Web Crypto) and the standalone script (`scripts/verify-shuffle.mjs`) each implement the verification, and the tests
+check the three agree on test vectors and random inputs. Independent implementations let anyone check the server
+without running its code.
 
 ## 1. Components and Trust Boundaries
 
@@ -20,8 +41,8 @@ flowchart LR
         API["API + Identity<br/>accounts · guests · allowlist · invites<br/>authz · sessions · REST"]
         TS["Table Service<br/>tables · seats · timers · time bank<br/>host controls · buy-ins · reconnect<br/>WS fan-out (viewFor per recipient)"]
         ENG["Rules Engine (library)<br/>pure · deterministic · variants<br/>viewFor"]
-        FAIR["Fairness Module (library)<br/>seed commits · key derivation<br/>keyed RNG · reveal bundle"]
-        PROJ["Projection Workers<br/>ledger · settlement · history<br/>stats · leaderboards · jackpot"]
+        FAIR["Fairness Module<br/>seed commits · key derivation<br/>keyed RNG · reveal bundle"]
+        PROJ["Projection Workers (planned)<br/>ledger · settlement · history<br/>stats · leaderboards · jackpot"]
     end
 
     subgraph Stores["Stores (logical)"]
@@ -48,7 +69,7 @@ flowchart LR
 
 **Boundary rules** `[C]`
 - The client is untrusted: it sends intents and seeds; it never decides legality (INV-1).
-- The Rules Engine and Fairness Module are pure libraries with no I/O. Only the Table Service calls them during play. The verifier in the client reuses the same code.
+- The Rules Engine is a pure library with no I/O, and the fairness code does no I/O. Only the Table Service calls them during play. The verifier in the client is a separate implementation of the same protocol, checked against the server's by tests (§0).
 - Every client-bound hand frame is produced by `viewFor` inside the Table Service (INV-3).
 - Data flows one way from the event log to projections. The Table Service never reads a projection during a hand and never waits for one (INV-13).
 - Seeds and private cards live only in the Table Service, the live state store and restricted event fields (`security.md` §3.2, §8.2).
@@ -63,7 +84,7 @@ flowchart LR
 | Table Service | Live tables and sessions, timers, host controls, buy-ins, fairness protocol orchestration, fan-out, recovery | Calling projections or any non-live work in the hand path |
 | Rules Engine | Rules, legal actions, pots, settlement, `viewFor` | I/O, clocks, global randomness |
 | Fairness Module | Commitments, key derivation, keyed RNG, reveal bundle, verification logic | I/O; holding seeds beyond what it is given |
-| Projection Workers | Ledger, settlement, history index, stats, leaderboards, jackpot balance | Writing to the event log; serving data for a live session |
+| Projection Workers (planned; today the game server computes the ledger and settle-up itself) | Ledger, settlement, history index, stats, leaderboards, jackpot balance | Writing to the event log; serving data for a live session |
 
 ## 3. Live Action Round-Trip
 
@@ -136,6 +157,9 @@ flowchart TD
 
 ## 6. Event Log → Projections
 
+*Planned.* Today there are no workers: the game server builds the session ledger and settle-up from each table's
+events in process, and the lifetime ledger is read from Postgres tables written at session end.
+
 ```mermaid
 flowchart LR
     subgraph Log["Durable Event Log"]
@@ -199,6 +223,7 @@ flowchart LR
 
 Details: `game-rules.md` §2.
 
-## 9. What This Diagram Does Not Decide
+## 9. What This Diagram Did Not Decide
 
-Language, frameworks, databases, queue or worker technology, hosting, CDN, and whether components are separate processes or one deployable. See `technical-decisions.md` §4.
+The diagram was drawn without choosing languages, frameworks, databases, hosting or how components are deployed.
+Those choices are now made (ADRs 0001–0005, `technical-decisions.md` §4); §0 shows how the components map onto them.

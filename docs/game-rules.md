@@ -572,7 +572,7 @@ Every transition emits events consumed by the event log (`PRD.md` §10). Visibil
 
 ## 19. Mandatory Test Matrix `[C]`
 
-Every item is a named test. Fixtures are language-neutral data under `tests/fixtures/` (seed or fixed deck, config, seats, inputs, expected events, settlement).
+Every item is a named test. Tests build hands from seeded RNGs and stacked decks (`packages/engine/test-support/`) in TypeScript; there is no separate fixture folder.
 
 ### 19.1 Framework and deck (Phase 1)
 - [ ] Canonical order; seeded Fisher–Yates reproducible; `uniformInt` unbiased (statistical test over seeded draws)

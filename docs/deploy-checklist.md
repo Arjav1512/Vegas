@@ -271,7 +271,8 @@ tables and about 7,000 at 4-player tables (verifiable shuffle on).
 3. **Supabase** → Project → **Usage**: database size under 500 MB and egress under 5 GB. Free projects are paused
    after a week of inactivity (how we avoid it: §5); if the dashboard ever shows it paused, press **Restore**.
 4. **UptimeRobot:** no unexplained downtime. Each deploy restarts the server and can show a short blip.
-5. **GitHub** → Actions: the twice-weekly backups ran (`docs/persistence-audit.md`).
+5. **GitHub** → Actions: the twice-weekly backups ran. Paused until they move to the private `vegas-backup`
+   repository in January 2027; then check its Actions tab.
 6. **P5:** `/api/health`'s `bandwidth.bytes` against Render's Billing figure. They should be close: since 2026-12-17 the
    count includes an estimate of the server's own database traffic (§3); TLS overhead to players isn't in it. If Render's
    is more than about 10% higher, the estimate needs another look. New tables stop at 4 GB, a log line warns at 3 GB. And delete sign-ups that never
@@ -302,15 +303,15 @@ and doesn't publish what counts as activity. With today's traffic it can happen:
   (`apps/server/src/persist/lease.ts`), so the database is busy all the time.
 - But Render puts the server to sleep after 15 minutes without visitors. After a week with no games and no visits,
   nothing touches the database.
-- The twice-weekly backup connects too (it failed on 2026-12-10, when the Actions allowance ran out, and has run again
-  since 2026-12-14). It is moving to a private repository.
+- The twice-weekly backup connected too. It is paused (2026-12-18) until it moves to the private `vegas-backup`
+  repository in January 2027.
 
 How we avoid it, at ₹0:
 1. **UptimeRobot's game-server monitor (§4, "Once", step 1)** checks `/api/health` every 5 minutes, which keeps the
    Render server awake, and the awake server keeps the database busy. This is the main guard, and it has run since
    2026-12-12.
    It uses about 744 of Render's 750 hours, so keep the game server the only free Render service.
-2. **The backup workflow** (soon in `vegas-backup`, about 20 minutes a month) connects twice a week.
+2. **The backup workflow** (in `vegas-backup` from January 2027, about 20 minutes a month) connects twice a week.
 3. **The monthly routine (§4):** if Supabase ever shows the project paused, press **Restore**. A paused project keeps
    its data.
 

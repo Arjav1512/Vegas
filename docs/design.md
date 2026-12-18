@@ -24,7 +24,7 @@ In the code, Counter components live in `apps/web/src/ui/` and the table and pag
 ## 1. Principles
 
 1. **A real table, warm and atmospheric.** Classic casino realism, not flat or minimal (except the opt-in minimal theme). `[C]`
-2. **A fair table.** Only what a player at a real table could see. No HUDs, equity, odds, hand-strength labels or opponent stats during a hand. Hand names appear only after betting is over. `[C]` INV-8
+2. **A fair table.** Only what a player at a real table could see. No HUDs, equity, odds or opponent stats during a hand. Other players' hand names appear only after betting is over; your own made hand may show during the hand when the host setting is on (amended INV-8, RQ-51). `[C]` INV-8
 3. **The server decides.** The UI renders state and actions only from server frames and never computes legality. `[C]` UI-001
 4. **Cards first.** Nothing (theme, texture, animation, chat) may reduce card legibility. `[C]`
 5. **Thumb-friendly.** Every control is reachable and ≥ 44 px on a phone. `[C]`

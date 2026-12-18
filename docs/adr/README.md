@@ -21,7 +21,5 @@ Each significant technical decision for Vegas is recorded here as one Markdown f
 | [0001](0001-language-for-engine-and-backend.md) | Language for the rules engine and backend: TypeScript end-to-end | TD-001, TD-002 | Accepted 2026-12-02 |
 | [0002](0002-monorepo-runtimes-and-interim-storage.md) | Monorepo, runtimes, frameworks, interim in-memory storage, dependency policy | TD-003, TD-008, TD-009, TD-010 (interim TD-005–007) | Accepted 2026-12-02 |
 | [0003](0003-test-tooling-and-purity-guards.md) | Vitest, fast-check, coverage, engine purity and test-only isolation guards | TD-004 | Accepted 2026-12-02 |
-
-Expected next: durable stores (`TD-005`–`TD-007`) before Phase 3 recovery work; fairness crypto (`TD-013`) and restricted-field encryption (`TD-014`) for Phase 2.
 | [0004](0004-gsap-for-table-motion.md) | GSAP for table motion | TD-021 | Accepted |
 | [0005](0005-hosting-database-auth-email.md) | Hosting, database, authentication and email for the pilot | TD-005, TD-006, TD-007, TD-011, TD-012, TD-014, TD-022–TD-024 | Accepted |
