@@ -37,7 +37,7 @@
 | Third-party HUD scrapes the table | Fairness | No hand log during play, per-session aliases, no live history or stats endpoints (§7) |
 | Invite link guessing or reuse | Table access | ≥ 128-bit tokens, hashed, TTL, revocable, rate-limited (§6) |
 | Guest seat hijack | Seat integrity | Guest token bound to the seat; host-approved reclaim (§4.3) |
-| Session theft | Accounts | Secure, HTTP-only cookies; revocation; HTTPS/WSS |
+| Session theft | Accounts | Short-lived access tokens checked on every request (§4.6); sign-out; HTTPS/WSS; a CSP that allows only the app's own scripts |
 | Replayed WebSocket frames or duplicate intents | Integrity | `intentId` de-dup, `seq`, `STALE_HAND` |
 | Another site calling the API or opening a socket in a player's browser (cross-site WebSocket hijacking) | Table access | `ALLOWED_ORIGINS` allowlist on every API request and on the WebSocket upgrade (browsers do not apply CORS to sockets); CORS headers only for allowed origins; Vercel previews are not on the list (decisions D5, D15; `docs/deployment.md`) |
 | Script injection in the web app | Guest tokens, hidden info on screen | Content-Security-Policy on Vercel: scripts and styles from the app only, connections only to the game server, no framing (`vercel.json`) |
@@ -131,10 +131,10 @@ Both can sit at the same table. The host decides whether a table allows guests. 
 - Before P5 the pilot was invitation-only: the owner created every account (RQ-82).
 
 ### 4.3 Guest tokens `[C]` RQ-8
-- Joining as a guest creates a `guestSession` with a ≥ 128-bit random token, stored hashed on the server and in an HTTP-only, secure, same-site cookie scoped to the app.
+- Joining as a guest creates a `guestSession` with a ≥ 128-bit random token, stored hashed on the server and, in the browser, in `localStorage` (see the decision below).
 - The token identifies the guest's seat, buy-ins and ledger rows for that session only.
-- **Reconnect on the same browser:** the cookie restores the seat automatically.
-- **Different device or cleared cookies:** the guest asks to reclaim their seat by nickname; the host (or a co-host) approves. The old token is revoked on approval.
+- **Reconnect on the same browser:** the stored token restores the seat automatically.
+- **Different device or cleared browser storage:** the guest asks to reclaim their seat by nickname; the host (or a co-host) approves. The old token is revoked on approval.
 - Guest tokens expire at the end of the post-session access window (`OQ-3`, default 30 days `[A]`).
 
 > **Decision (owner, 2026-12-09; QA-02):** the guest's seat token lives in the browser's `localStorage`, one per table, instead of an HTTP-only cookie: the game server is on another site from the web app, and Safari blocks cookies set from another site, so the cookie plan can't work. A new tab or reopening the link keeps the seat; a join sends the seat tokens this browser holds, so it never gets a second seat at a table it sits at; the token is cleared when the session ends. Consequences: the token is readable by page scripts (XSS would expose it; the CSP keeps script sources to the app itself), and anyone using the same browser profile gets the seat. Reclaiming a seat on another device with the host's approval is still to come. The server stores only the token's hash.
@@ -155,7 +155,7 @@ Both can sit at the same table. The host decides whether a table allows guests. 
   confirm):** the game server verifies Supabase access tokens locally (signature, issuer, audience, expiry). It
   does not ask Supabase on every check, so a token stays usable until it expires, at most one hour after sign-out.
   Seats still need an invite or an existing seat (INV-7). `docs/accounts.md` §4.
-- WebSocket authenticates on upgrade (account cookie or guest cookie); seat and table access is re-checked on `JOIN_TABLE` and `RESUME`. `[C]`
+- The WebSocket authenticates with its first message, `HELLO`, which carries the guest token or the account's access token; the Origin is checked on upgrade. Seat and table access is checked again on every reconnect. `[C]`
 
 ### 4.7 Authorization matrix `[C]`
 
@@ -341,10 +341,11 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
   schema, INSERT and SELECT only on `vegas.events`, which triggers keep append-only even for the owner); backups
   run as `vegas_backup` (read only). The Data API is disabled and the schema is never exposed; RLS is on for every
   table with policies for these two roles only.
-- **Backups:** encrypted on the GitHub runner with `age` to the owner's public key before they are kept (as 90-day
-  workflow artifacts of the private repository); only the owner's private age key, kept outside GitHub, can
-  decrypt them. They never enter the repository.
-- An automated log-scrubber test fails the build if logs or traces contain card patterns tied to private fields, seeds, tokens or secrets. `[C]`
+- **Backups:** encrypted on the GitHub runner with `age` to the owner's public key before they are kept; only the
+  owner's private age key, kept outside GitHub, can decrypt them. They never enter a repository. Since the Vegas
+  repository became public, its backup workflow is disabled and its artifacts deleted (2026-12-18); backups move to
+  the private `vegas-backup` repository (`ops/vegas-backup/SETUP.md`) in January 2027.
+- An automated test fails the build if the server's logs or console contain a card, a seed, a long hex string or a token, through a whole session with the shuffle on, including an error whose message holds cards and a seed (`apps/server/test/log-scrub.test.ts`). `[C]`
 
 ---
 
@@ -371,7 +372,7 @@ Backups: relational store and event log daily; restore tested quarterly. `[C]`
 - [ ] All client-facing hand state goes through `viewFor`
 - [ ] No hole cards, discards, seeds, deck order, tokens or secrets in logs, errors or traces
 - [ ] No hand log, history or stats reachable for a live session; frames use per-session aliases
-- [ ] No in-hand equity, odds, hand-strength labels or opponent stats
+- [ ] No in-hand equity, odds or opponent stats, and no hand-strength label for anyone else's hand (amended INV-8)
 - [ ] New endpoint or WebSocket message has schema validation, a rate limit and an authorization test
 - [ ] Engine still pure (no I/O, no global RNG); test RNG unreachable in production
 - [ ] Fairness protocol order intact (server commit → client commits → close → reveals)
