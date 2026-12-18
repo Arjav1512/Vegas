@@ -12,6 +12,7 @@ import { useId, type FormEvent, type ReactNode } from "react";
 import { Button, Field } from "../ui/controls";
 import { Dialog, Sheet } from "../ui/panels";
 import { MIN_PASSWORD } from "./auth";
+import { formatClock } from "../lib/clock";
 import "./account.css";
 
 export type EmailPurpose = "signup" | "reset";
@@ -201,7 +202,7 @@ export function CodeStep({
     e.preventDefault();
     if (!busy && ready) onSubmit?.();
   };
-  const wait = `${Math.floor(resendIn / 60)}:${String(resendIn % 60).padStart(2, "0")}`;
+  const wait = formatClock(resendIn);
   return (
     <Shell
       title="Enter the code"
