@@ -8,6 +8,7 @@ import { anchorSeat, type Frame } from "../../game/seating";
 import { bestBadges, bestCards, consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, discardProgress, heroRunHands, jackpotShare, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, sitOutText, toCall, toCome, turnClock } from "../../game/tableModel";
 import { clampAmount } from "../../lib/amount";
 import { copyText } from "../../lib/clipboard";
+import { formatClock } from "../../lib/clock";
 import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor, type PreAction } from "../../lib/preActions";
 import { usePrefs } from "../../lib/prefs";
 import { invitePath } from "../../lib/session";
@@ -71,8 +72,7 @@ function nameOf(view: TableView, seat: number | null | undefined): string {
 }
 
 function mmss(seconds: number): string {
-  const s = Math.max(0, Math.ceil(seconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  return formatClock(Math.ceil(seconds));
 }
 
 type PreState = ReturnType<typeof usePreAction>;
