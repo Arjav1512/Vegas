@@ -1,9 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { clampAmount, formatChips, stepAmount } from "../src/lib/amount";
+import { formatClock } from "../src/lib/clock";
 import { cardLabel, cardsLabel, rankText, suitSymbol } from "../src/lib/cards";
 import { messageFor } from "../src/lib/copy";
 import { towardCenter } from "../src/lib/layout";
 import { matchRoute } from "../src/lib/router";
+
+describe("clock", () => {
+  it("formats whole seconds as m:ss and never goes negative", () => {
+    expect(formatClock(0)).toBe("0:00");
+    expect(formatClock(8)).toBe("0:08");
+    expect(formatClock(75)).toBe("1:15");
+    expect(formatClock(600)).toBe("10:00");
+    expect(formatClock(-5)).toBe("0:00");
+  });
+});
 
 describe("animation geometry", () => {
   it("moves a point part of the way toward the stage centre", () => {
