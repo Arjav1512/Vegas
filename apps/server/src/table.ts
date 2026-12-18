@@ -359,6 +359,13 @@ export class Table {
   private holds = 0;
   private holdWaiters: (() => void)[] = [];
   private deferredBroadcast = false;
+  /**
+   * The table's timers (BUG-1): every one it sets is tracked, dispose() clears them all, and a disposed table sets no
+   * new ones. A retired server's tables belong to the next server; a timer left behind could deal a hand there.
+   */
+  private readonly timers: Timers;
+  private readonly liveTimers = new Set<unknown>();
+  private disposed = false;
 
   constructor(
     readonly id: string,
@@ -369,6 +376,21 @@ export class Table {
     /** Rebuilding a table after a restart (restore()): its events are already in the log. */
     restoring = false,
   ) {
+    this.timers = {
+      setTimeout: (fn, ms) => {
+        if (this.disposed) return null;
+        const handle = deps.timers.setTimeout(() => {
+          this.liveTimers.delete(handle);
+          fn();
+        }, ms);
+        this.liveTimers.add(handle);
+        return handle;
+      },
+      clearTimeout: (handle) => {
+        this.liveTimers.delete(handle);
+        deps.timers.clearTimeout(handle);
+      },
+    };
     this.paymentLimiter = new RateLimiter(PAYMENTS_PER_MINUTE, 60_000, deps.clock);
     this.settings = { ...DEFAULT_SETTINGS, ...settings };
     if (!ENABLED_VARIANTS.includes(this.settings.variant)) this.settings.variant = "NLHE";
@@ -484,7 +506,7 @@ export class Table {
       p.offlineSince = this.deps.clock.now();
       if (p.isHost) this.armHostAway(p);
       // A phone switching networks is back within seconds: only then do others see "disconnected".
-      this.deps.timers.setTimeout(() => this.broadcast(), OFFLINE_GRACE_MS);
+      this.timers.setTimeout(() => this.broadcast(), OFFLINE_GRACE_MS);
     }
     this.armIdleEnd();
     this.broadcast();
@@ -504,7 +526,7 @@ export class Table {
   private armIdleEnd(): void {
     if (this.ended || this.idleTimer !== null) return;
     for (const q of this.participants.values()) if (q.sockets.size > 0) return;
-    this.idleTimer = this.deps.timers.setTimeout(() => {
+    this.idleTimer = this.timers.setTimeout(() => {
       this.idleTimer = null;
       if (this.ended || [...this.participants.values()].some((q) => q.sockets.size > 0)) return;
       this.system("The session ended after 2 hours with nobody at the table. The results are saved.");
@@ -515,7 +537,7 @@ export class Table {
   }
 
   private cancelIdleEnd(): void {
-    if (this.idleTimer !== null) this.deps.timers.clearTimeout(this.idleTimer);
+    if (this.idleTimer !== null) this.timers.clearTimeout(this.idleTimer);
     this.idleTimer = null;
   }
 
@@ -1115,7 +1137,7 @@ export class Table {
   private hostAwayTimer: unknown = null;
 
   private clearHostAwayTimer(): void {
-    if (this.hostAwayTimer !== null) this.deps.timers.clearTimeout(this.hostAwayTimer);
+    if (this.hostAwayTimer !== null) this.timers.clearTimeout(this.hostAwayTimer);
     this.hostAwayTimer = null;
   }
 
@@ -1123,7 +1145,7 @@ export class Table {
   private armHostAway(host: Participant): void {
     this.clearHostAwayTimer();
     if (this.ended) return;
-    this.hostAwayTimer = this.deps.timers.setTimeout(() => {
+    this.hostAwayTimer = this.timers.setTimeout(() => {
       this.hostAwayTimer = null;
       if (!host.isHost || host.sockets.size > 0 || this.ended) return;
       const next = this.successor(host);
@@ -1521,7 +1543,7 @@ export class Table {
     const due = [...round.commits.keys()].some((alias) => !round.reveals.has(alias));
     const left = round.closedAt! + this.revealMs() - this.deps.clock.now();
     if (!due || left <= 0) return false;
-    this.revealWaitTimer = this.deps.timers.setTimeout(() => {
+    this.revealWaitTimer = this.timers.setTimeout(() => {
       this.revealWaitTimer = null;
       this.startHand();
     }, left);
@@ -1551,7 +1573,7 @@ export class Table {
     round.reveals.set(alias, seed);
     // Everyone due has revealed: deal now instead of waiting out the window.
     if (this.revealWaitTimer !== null && [...round.commits.keys()].every((a) => round.reveals.has(a))) {
-      this.deps.timers.clearTimeout(this.revealWaitTimer);
+      this.timers.clearTimeout(this.revealWaitTimer);
       this.revealWaitTimer = null;
       this.startHand();
     }
@@ -1673,7 +1695,7 @@ export class Table {
   private rearmDiscardTimer(): void {
     const handNumber = this.handNumber;
     const ms = Math.max(0, this.discardDeadline! - this.deps.clock.now());
-    this.turnTimer = this.deps.timers.setTimeout(() => {
+    this.turnTimer = this.timers.setTimeout(() => {
       this.turnTimer = null;
       for (;;) {
         if (!this.hand || this.handNumber !== handNumber || this.hand.status !== "DISCARD") return;
@@ -1692,7 +1714,7 @@ export class Table {
    */
   private armRunoutTimer(): void {
     const handNumber = this.handNumber;
-    this.turnTimer = this.deps.timers.setTimeout(() => {
+    this.turnTimer = this.timers.setTimeout(() => {
       this.turnTimer = null;
       if (!this.hand || this.handNumber !== handNumber || this.hand.status !== "RUNOUT") return;
       const r = apply(this.hand, { type: "RUNOUT_NEXT" });
@@ -1704,7 +1726,7 @@ export class Table {
     const ms = RIT_VOTE_SEC * 1000;
     this.ritDeadline = this.deps.clock.now() + ms;
     const handNumber = this.handNumber;
-    this.turnTimer = this.deps.timers.setTimeout(() => {
+    this.turnTimer = this.timers.setTimeout(() => {
       this.turnTimer = null;
       if (!this.hand || this.handNumber !== handNumber || this.hand.status !== "RIT_DECISION") return;
       // No answer counts as no: the first timeout decides on one run.
@@ -1793,7 +1815,7 @@ export class Table {
     if (bank) this.bankStartedAt = this.deps.clock.now();
     this.turnDeadline = this.deps.clock.now() + ms;
     const handNumber = this.handNumber;
-    this.turnTimer = this.deps.timers.setTimeout(() => this.onTimeout(handNumber, seat), ms);
+    this.turnTimer = this.timers.setTimeout(() => this.onTimeout(handNumber, seat), ms);
   }
 
   private autoFold(seat: number): void {
@@ -1825,14 +1847,14 @@ export class Table {
     this.cancelNextHand();
     const ms = this.config.betweenHandsSec * 1000 + extraMs;
     this.nextHandAt = this.deps.clock.now() + ms;
-    this.nextHandTimer = this.deps.timers.setTimeout(() => this.closeAndContinue(), ms);
+    this.nextHandTimer = this.timers.setTimeout(() => this.closeAndContinue(), ms);
     // Players' seeds: commits close inside the countdown, so their reveals are in before the deal.
-    if (this.deps.fairness && ms > this.revealMs()) this.closeCommitsTimer = this.deps.timers.setTimeout(() => this.closeCommits(), ms - this.revealMs());
+    if (this.deps.fairness && ms > this.revealMs()) this.closeCommitsTimer = this.timers.setTimeout(() => this.closeCommits(), ms - this.revealMs());
   }
 
   private cancelNextHand(): void {
-    if (this.nextHandTimer !== null) this.deps.timers.clearTimeout(this.nextHandTimer);
-    if (this.closeCommitsTimer !== null) this.deps.timers.clearTimeout(this.closeCommitsTimer);
+    if (this.nextHandTimer !== null) this.timers.clearTimeout(this.nextHandTimer);
+    if (this.closeCommitsTimer !== null) this.timers.clearTimeout(this.closeCommitsTimer);
     this.closeCommitsTimer = null;
     this.nextHandTimer = null;
     this.nextHandAt = null;
@@ -1900,7 +1922,7 @@ export class Table {
   }
 
   private clearTurnTimer(): void {
-    if (this.turnTimer !== null) this.deps.timers.clearTimeout(this.turnTimer);
+    if (this.turnTimer !== null) this.timers.clearTimeout(this.turnTimer);
     this.turnTimer = null;
     this.turnDeadline = null;
     this.ritDeadline = null;
@@ -1969,7 +1991,7 @@ export class Table {
     const release = () => {
       if (done) return;
       done = true;
-      this.deps.timers.clearTimeout(timer);
+      this.timers.clearTimeout(timer);
       this.holds -= 1;
       if (this.holds > 0) return;
       for (const w of this.holdWaiters.splice(0)) w();
@@ -1978,7 +2000,7 @@ export class Table {
         this.broadcast();
       }
     };
-    const timer = this.deps.timers.setTimeout(() => {
+    const timer = this.timers.setTimeout(() => {
       this.deps.logger(`[vegas] table ${this.id}: the database is slow; carrying on without waiting`);
       release();
     }, STORE_WAIT_MS);
@@ -2298,10 +2320,17 @@ export class Table {
     return ok;
   }
 
-  /** Stops timers (server shutdown, tests). */
+  /** Stops every timer for good (server shutdown or retirement, tests): the table does nothing more. */
   dispose(): void {
-    this.clearTurnTimer();
-    this.cancelNextHand();
+    this.disposed = true;
+    for (const handle of this.liveTimers) this.deps.timers.clearTimeout(handle);
+    this.liveTimers.clear();
+    this.turnTimer = null;
+    this.nextHandTimer = null;
+    this.closeCommitsTimer = null;
+    this.revealWaitTimer = null;
+    this.idleTimer = null;
+    this.hostAwayTimer = null;
   }
 }
 
