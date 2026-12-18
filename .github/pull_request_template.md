@@ -1,12 +1,21 @@
 <!--
 Read CONTRIBUTING.md before opening a pull request.
-One task per pull request. Documentation-only PRs can mark checklist items that don't apply as N/A.
-Never paste real cards, seeds, tokens, or user data here.
+One task per pull request. Never paste real cards, seeds, tokens, or user data here.
+
+Small change (docs, a typo, a test, or a web fix that doesn't touch cards, seeds, tokens or chips)?
+Fill in Summary and the three checks below, and delete everything from "Scope" down.
+Engine, server, protocol or fairness changes: fill in the whole template.
 -->
 
 ## Summary
 
 <!-- What does this change do, and why is it needed? -->
+
+## Small change checks
+
+- [ ] `pnpm check` passes
+- [ ] No hole cards, seeds, tokens, secrets or real user data in the change
+- [ ] Screens look the same, or the PR says what changed and shows it
 
 ## Scope
 

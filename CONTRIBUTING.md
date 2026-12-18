@@ -1,121 +1,101 @@
 # Contributing to Vegas
 
-Vegas is private online poker for home games: guest or account play, four variants, home-game rules, a provably fair shuffle, an honest ledger and a warm casino table. Play money only.
+Vegas is private online poker for home games: guest or account play, four variants, home-game rules, a verifiable
+shuffle, an honest ledger and a warm casino table. Play money only.
 
-Thanks for helping build it. This guide explains how to contribute without breaking the rules the project depends on.
+Thanks for helping. This guide covers where things are, how to make a change, and the few rules the project depends
+on. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-## Project Status
+## Where the project is
 
-- **Phase 0 — Decisions**, with a walking skeleton in progress. The repository is private.
-- **Stack accepted:** TypeScript end-to-end, pnpm monorepo, Node.js + `ws`, React + Vite, Vitest + fast-check, in-memory storage for now ([ADR 0001](docs/adr/0001-language-for-engine-and-backend.md), [0002](docs/adr/0002-monorepo-runtimes-and-interim-storage.md), [0003](docs/adr/0003-test-tooling-and-purity-guards.md)). Anything else needs the owner's approval.
+- **A live pilot** for one friend group since December 2026: all four games, the house rules, persistence in Postgres,
+  accounts, the lifetime ledger, the verifiable shuffle and open sign-up. The README's "Status" section says what is
+  next.
+- **The stack is decided** (TypeScript, pnpm monorepo, Node.js with `ws`, React with Vite, Vitest with fast-check,
+  Playwright, Supabase, Render, Vercel): [`docs/adr/`](docs/adr/). Adding a dependency, database or service needs the
+  owner's approval first.
+- [`docs/STATUS.md`](docs/STATUS.md) is the maintainers' development log, not a guide for contributors.
 
-## Setup and Commands
+## Setup and commands
 
-Requirements: Node.js `>= 22.12` (see `.nvmrc`) and pnpm 11 (`corepack enable` or `npm i -g pnpm@11.18.0`).
+Node.js `>= 22.12` (see `.nvmrc`) and pnpm 11 (`corepack enable`).
 
 ```bash
-pnpm install          # installs exact pinned versions from pnpm-lock.yaml
-pnpm dev              # starts apps/server (:8787) and apps/web (:5173)
-pnpm lint             # ESLint, including the engine purity and test-support guards
+git clone --depth 1 https://github.com/Arjav1512/Vegas.git && cd Vegas   # --depth 1 skips about 130 MiB of history
+pnpm install          # exact pinned versions from pnpm-lock.yaml
+pnpm dev              # game server on :8787, web app on http://localhost:5173
+pnpm lint             # ESLint (engine purity, test-support guards), token and colour checks
 pnpm typecheck        # tsc in every package
-pnpm test             # Vitest (unit, property, integration, lint-guard tests)
-pnpm test:coverage    # engine coverage report
-pnpm check            # lint + typecheck + test; run before every commit
+pnpm test             # every Vitest suite
+pnpm test:coverage    # engine coverage (95% minimum)
+pnpm check            # lint + typecheck + test: run before every commit
+pnpm e2e              # browser tests (Playwright, with the installed Chrome)
 ```
 
-CI (`.github/workflows/ci.yml`) runs `pnpm lint`, `pnpm typecheck` and `pnpm test` on every push and pull request, installing with `--frozen-lockfile`. Actions are pinned to full commit SHAs; update a pin only to a release at least 7 days old.
+Locally, storage is in memory and accounts are off. `.env.example` lists every variable.
 
-Adding a dependency: get the owner's approval first, add it with an exact version (`.npmrc` sets `save-exact`), and respect the 7-day release-age rule in `pnpm-workspace.yaml` (ADR 0002).
+CI (`.github/workflows/ci.yml`) runs lint, typecheck and the tests (with a throwaway Postgres), the browser tests in
+Chrome, a WebKit smoke test and the visual snapshots on every pull request.
 
-## Read These First
+## Where the code lives
 
-| File | What it covers |
+| Folder | What is in it |
 |---|---|
-| `AGENT.md` | Principles, invariants summary, build order, working rules |
-| `docs/PRD.md` | Requirements with IDs, flows, data model, API, edge cases, open and resolved questions |
-| `docs/game-rules.md` | Rules for every variant and home-game rule; mandatory test matrix (§19) |
-| `docs/security.md` | Invariants, identity, provably fair protocol, anti-HUD, PR security checklist |
-| `docs/design.md` | Table design, layouts, states, themes, accessibility |
-| `docs/architecture.md` | Components and data flow |
-| `docs/technical-decisions.md` | Decision register, candidate options, ADR process |
-| `docs/mvp-plan.md` | Phases, tasks, acceptance and exit criteria |
+| `packages/engine/src` | The rules engine: pure, deterministic, no I/O. `hand.ts` is the hand state machine, `variants.ts` the four games as data, `view.ts` the only producer of what a player may see (`viewFor`), `evaluator.ts` hand ranking, `pots.ts` side pots. |
+| `packages/engine/test-support` | The seeded test RNG and fixed decks. Never imported by production code (lint enforces it). |
+| `packages/protocol/src` | What the browser and the server say to each other: message types, table settings and their limits, validators (`index.ts`), snapshot diffs (`diff.ts`), name rules (`names.ts`). |
+| `apps/server/src` | The game server. `main.ts` starts it, `app.ts` holds the HTTP routes and the WebSocket, `registry.ts` the open tables, `table.ts` one table (seats, hands, timers, host controls). `fairness.ts` the verifiable shuffle, `ledger.ts` and `settlement.ts` the ledger, `auth.ts` sign-in tokens. |
+| `apps/server/src/persist` | Postgres storage: the store, the write queue (`outbox.ts`), encryption of private card data (`crypto.ts`), and the write lease that keeps one writer during a deploy (`lease.ts`, `writer.ts`). |
+| `apps/web/src/pages` | Pages outside the table: landing, create table, join, session ended, privacy, terms. |
+| `apps/web/src/table` | The table screen: `TableScreen.tsx`, the WebSocket client (`useTableSocket.ts`), panels and the settings window. `table/counter/` is the table layout from the Counter design system (its codename). |
+| `apps/web/src/ui` | Shared components: cards, controls, panels, the console. |
+| `apps/web/src/game` | Plain functions that turn the server's view into what the screen shows (`tableModel.ts`), plus helpers for the hand log, the ledger and settings. |
+| `apps/web/src/ledger`, `apps/web/src/account` | The lifetime ledger and payments; sign-in and accounts. |
+| `apps/web/src/lib` | Utilities: API calls, the seat memory, preferences, sound, motion, the browser's shuffle verifier. |
+| `apps/web/src/dev` | Development only: the component gallery and the screens the visual snapshots load (`/dev/screen/<name>`). |
+| `apps/web/e2e` | Playwright tests, with the visual snapshot baselines. |
+| `tests/` | Repository checks: lint rules, design tokens, assets, bundle budget, wording. |
+| `scripts/` | Token generation, colour check, bundle scan and budget, the standalone shuffle verifier, capacity tests. |
+| `supabase/` | Database migrations (applied when merged to `main`) and the sign-in email templates. |
+| `ops/vegas-backup` | Files for a separate private repository that will run the database backups. |
+| `docs/` | Requirements, rules, security, design system, decisions, audits. |
 
-If two documents conflict, stop and ask the owner. Do not pick one.
+The ledger appears in several places: `game/ledger.ts` (session ledger helpers), `table/LedgerPanel.tsx` (the panel
+at the table), `ledger/` (lifetime ledger and payments) and `pages/SessionEnded.tsx` (the results page).
 
-## Ground Rules
+## Ground rules
 
-1. **Propose, never choose.** No language, framework, library, database or vendor without a decision marked `Accepted`.
-2. **Server authoritative, pure engine, `viewFor` only.** See `AGENT.md`.
-3. **Fair table.** Never add anything that gives a player information during a hand beyond what a real table shows: no HUD, equity, odds, strength labels, opponent stats, or machine-readable hand log.
-4. **Work phase by phase.** Do not start a phase until the previous phase's exit criteria in `docs/mvp-plan.md` are checked.
-5. **Do not resolve open questions.** `OQ-n` items belong to the owner. Implement behind config and list the question in your pull request.
-6. **One task per pull request.** Keep changes small.
-7. **Stop and ask** if a task seems to require weakening an invariant.
-8. **Play money only.** Never add currency, payments or prizes.
+1. **Server authoritative.** Clients send intents and show only what the server sends them.
+2. **Pure engine.** No network, storage, clock, logging or global randomness in `packages/engine`. Integer chips,
+   raise-to amounts.
+3. **Variants are data.** Never assume two hole cards or one board.
+4. **`viewFor` is the only producer of client-visible hand state.** Hole cards, discards, burns, deck order and seeds
+   never reach another player, a log or an API.
+5. **A fair table.** No HUD, equity, odds, opponent stats or machine-readable hand log during a hand, and no hand-strength
+   label for anyone else's hand. The one exception is the name of *your own* made hand ("Pair of jacks"), shown when
+   the host setting "Show my hand strength" is on (amended INV-8 in `docs/security.md`).
+6. **Play money only.** No currency, payments or prizes.
+7. **Don't decide open questions.** `OQ-n` items belong to the owner; keep them configurable and list them in the pull
+   request.
+8. **Stop and ask** if a change would weaken an invariant (`INV-1` … `INV-13`, `docs/security.md` §1).
 
-## Invariants
+## Making a change
 
-Hard gates; full text and verification in `docs/security.md` §1.
+**Small changes** (docs, a typo, a test, a web fix that doesn't touch cards, seeds, tokens or chips): branch, change,
+run `pnpm check`, open a pull request and fill in the short form at the top of the template.
 
-| ID | Rule |
-|---|---|
-| INV-1 | Server authoritative |
-| INV-2 | Hidden information stays hidden (session-end reveal to participants is the only exception) |
-| INV-3 | `viewFor` is the only producer of client-visible hand state |
-| INV-4 | Append-only event log; history, ledger and stats derived from it |
-| INV-5 | Versioned events; old events replayable |
-| INV-6 | Pure, deterministic engine |
-| INV-7 | Table access needs a valid invite or existing seat or membership |
-| INV-8 | No in-hand assistance |
-| INV-9 | No machine-readable hand log during play |
-| INV-10 | No single party controls the deck |
-| INV-11 | Integer chips, conserved |
-| INV-12 | Play money only |
-| INV-13 | Live play never blocks on non-live work |
+**Engine, server, protocol or fairness changes:** read the relevant docs first (`docs/game-rules.md` for rules,
+`docs/security.md` for anything near hidden information), write a failing test, then the code. Fill in the whole
+template.
 
-## Source Tags and IDs
+**UI changes:** the design system in `docs/design-system/` is the source of truth. Use tokens only; if something isn't
+specified, mark the call site `// SPEC-GAP: <what is missing>`. A change to how a screen looks needs the owner's
+approval of the new snapshots.
 
-| Tag | Meaning | What to do |
-|---|---|---|
-| `[C]` | Confirmed by the owner | Implement as written |
-| `[D]` | Derived from standard rules | Implement; flag any conflict |
-| `[A]` | Assumption | Implement behind config; list it in your PR |
-| `OQ-n` | Open question (`docs/PRD.md` §17) | Do not decide; keep it configurable |
-| `RQ-n` | Resolved question (`docs/PRD.md` §16) | Treat as `[C]` |
+Branch names: `<type>/<short-description>`, with type one of `feat`, `fix`, `docs`, `test`, `refactor`, `chore`,
+`adr`.
 
-Requirement IDs: `<AREA>-<NNN>`, areas `TBL`, `INV`, `SEAT`, `HOST`, `ID`, `ENG`, `HOME`, `FAIR`, `EVT`, `LEDG`, `CLUB`, `JACK`, `HIST`, `STAT`, `CHAT`, `UI`, `NFR`. Reference them in commits and PRs.
-
-## What You Can Work On
-
-**Now (Phase 0):**
-- Review [ADR 0001](docs/adr/0001-language-for-engine-and-backend.md) or draft options for other `Open` decisions.
-- Fix errors, gaps and contradictions in the docs.
-- Raise or clarify open questions.
-- Draft Phase 1 test fixtures as language-neutral data (JSON or YAML) from `docs/game-rules.md` §19.1–19.6: config, variant, modifiers, seats and stacks, button, seed or fixed deck, inputs, expected events, pots and errors.
-- Draft fairness test vectors once `TD-013` is accepted.
-
-**Later:** tasks in `docs/mvp-plan.md`, in phase order.
-
-## Proposing a Technical Decision
-
-1. Open a **Decision proposal** issue, or copy `docs/adr/0000-template.md` to `docs/adr/NNNN-<slug>.md` with status `Proposed`.
-2. Give at least two options with pros and cons; set the decision to `Proposed` in `docs/technical-decisions.md` §4.
-3. The owner selects; the ADR becomes `Accepted`.
-4. Update the register, `AGENT.md`, `docs/architecture.md` (if architectural) and `docs/mvp-plan.md` (if scope changes).
-5. To reverse a decision, write a new ADR and mark the old one `Superseded`.
-
-## Workflow
-
-1. Pick a task from the current phase in `docs/mvp-plan.md`, or open an issue.
-2. Branch from `main`: `<type>/<short-description>`. Types: `feat`, `fix`, `docs`, `test`, `refactor`, `chore`, `adr`. Examples: `docs/clarify-dbo-odd-chip`, `adr/0002-repo-structure`, `feat/1.5-no-limit-betting`.
-3. Plan first: files to touch, tests to add.
-4. Write failing tests, then the minimal code.
-5. Run the full suite.
-6. Open a pull request against `main`; the template fills in automatically.
-
-## Commit Messages
-
-Short imperative summary, then a body that explains **why**. Reference IDs.
+Commits: a short summary, then a body that explains **why**.
 
 ```text
 Split pots into run and board portions before awarding
@@ -123,9 +103,17 @@ Split pots into run and board portions before awarding
 DBO and run-it-twice both divide a pot; doing it in one generic step
 keeps odd-chip order consistent (run 1, then board 1) as required by
 game-rules.md §12.2, instead of special-casing each feature.
-
-Refs: ENG-002, HOME-001, mvp-plan 1.7
 ```
+
+## Testing
+
+- Rule changes come with tests from `docs/game-rules.md` §19, using seeded RNGs or fixed decks.
+- The engine keeps at least 95% branch coverage.
+- Property tests check chip conservation, determinism, replay and that no hidden card leaks.
+- Storage tests need a throwaway Postgres in `TEST_DATABASE_URL` and are skipped without one; CI always runs them.
+- Visual snapshots compare only on Linux, in CI. To regenerate them on a branch: `gh workflow run CI --ref <branch>`,
+  then download the `visual-baselines` artifact.
+- Fixtures are synthetic: never real players' cards, seeds or tokens.
 
 ## Conventions
 
@@ -134,51 +122,51 @@ Refs: ENG-002, HOME-001, mvp-plan 1.7
 | Chips | Integers only |
 | Cards | `Ah`, `Td`; ranks `2–9 T J Q K A`, suits `c d h s` |
 | Bet amounts | Raise-to totals |
-| IDs | Opaque, type-prefixed (`usr_`, `gst_`, `tbl_`, `ses_`, `hand_`, `sp_`, `evt_`) |
+| IDs | Opaque, type-prefixed (`usr_`, `gst_`, `tbl_`, `ses_`, `hand_`, `stl_`, `pay_`) |
 | Time | UTC, ISO-8601 |
-| API | `/api/v1`, JSON, cursor pagination, `{error:{code,message,details}}` |
-| Versions | `schemaVersion`, `engineVersion`, `fairnessVersion`, `projectionVersion`, `statsVersion` |
+| Errors | JSON `{error:{code,message,details}}` |
+| Versions | Events carry `schemaVersion`; hands pin `engineVersion` and `fairnessVersion` |
 
-## Engine and Fairness Guidelines
+## Glossary of codes
 
-- Pure modules: no network, storage, clock, logging or global randomness.
-- Deterministic: same config, modifiers, seats, button, RNG and inputs → identical states and events.
-- Variant-pluggable: read hole-card count from the variant and board count from the hand state; loop over runs and boards.
-- Unbiased Fisher–Yates over the canonical deck; `uniformInt` by rejection sampling.
-- Immutable input; every transition returns a new state plus events.
-- Illegal inputs return a `RuleError` and leave state unchanged.
-- Chip conservation holds after every transition.
-- The fairness protocol order (server commit → client commits → close → reveals) must never change without an ADR.
+Comments and docs use short codes. What they mean:
 
-## Testing
+| Code | Meaning | Where to look |
+|---|---|---|
+| `INV-n` | One of the 13 hard invariants | `docs/security.md` §1 |
+| `RQ-n` | A question the owner has answered: treat it as a requirement | `docs/PRD.md` §16 |
+| `OQ-n` | An open question: don't decide it | `docs/PRD.md` §17 |
+| `[C]`, `[D]`, `[A]` | Confirmed by the owner, derived from standard rules, an assumption | `AGENT.md` |
+| `ENG-005`, `SEAT-004`, `LEDG-005`, … | Requirement IDs (`<AREA>-<NNN>`) | `docs/PRD.md` §8 |
+| `TD-n`, ADR `NNNN` | Technical decisions | `docs/technical-decisions.md`, `docs/adr/` |
+| `SEC-n`, `QA-n` | Findings of the security and QA audits of 2026-12-09 | `docs/audits/` |
+| `P1` … `P5` | Delivery phases: persistence, deployment, accounts, lifetime ledger, open sign-up | `docs/STATUS.md` |
+| `S6`, `H3`, `P5`, `E1`, `A1`, `L1`, `V1`, `VS…` | Screen and frame names in the design system (S table, H after the hand, P panels, E entry, A accounts, L ledger, V variants, VS verify shuffle). `P5` is both a phase and the Players panel. | `docs/design-system/screens/` |
+| `D1` … `D9` | Numbered decisions in one of the owner's review packs. Numbers restart with each pack, so the same `D5` can mean different things (the cross-origin choice in `docs/deployment.md`, the 20-table cap in `docs/capacity-render-free.md`). | the doc that cites it |
+| "Phase n" | A phase of `docs/mvp-plan.md` (0–9), or a step of the shuffle protocol in `docs/verifiable-shuffle.md` | the doc that cites it |
+| "owner, 2026-12-09" | A decision by the project owner on that date | `docs/STATUS.md`, git history |
 
-- Every rule change ships with tests from `docs/game-rules.md` §19.
-- Property tests: conservation, determinism and replay over ≥ 100,000 seeded hands per variant and modifier combination.
-- ≥ 95% branch coverage for the engine.
-- Seeded randomness or fixed decks only.
-- Schema changes need a version bump, an upcaster and a golden fixture.
-- Fixtures are synthetic.
+## Pull requests and issues
 
-Test layers and gates: `docs/PRD.md` §14.
+- Open pull requests against `main` and fill in the template.
+- Issue templates: **Bug report**, **Feature request**, **Rules or docs discrepancy**, **Decision proposal**, **Open
+  question**. Blank issues are off.
+- For game-logic bugs include the variant, table settings, house rules on, seats and stacks, button, and the full
+  action sequence in card notation. Synthetic hands only.
+- To propose a technical decision, open a **Decision proposal** issue or copy `docs/adr/0000-template.md`, with at
+  least two options. The owner decides.
 
-## Pull Requests
+## Security and fairness problems
 
-Fill in the template: phase, task, requirement IDs, open questions touched, assumptions implemented. Work through both checklists. Documentation-only PRs can mark items that don't apply as N/A.
+Don't open an issue for anything that could leak hidden information, bias or predict the shuffle, defeat
+verification, bypass table access, or expose tokens or secrets. Follow [`SECURITY.md`](SECURITY.md).
 
-## Issues
+## AI coding agents
 
-Blank issues are disabled. Templates: **Bug report**, **Rules or docs discrepancy**, **Decision proposal**, **Open question**.
+Agents follow the same rules plus [`AGENT.md`](AGENT.md): read the relevant docs, write tests first, add no
+dependencies, change no invariants, never decide an `OQ-n`.
 
-For game-logic bugs include variant, table config, home-game rules on, seats and stacks, button, seed or fixed deck, and the full input sequence in card notation. Synthetic hands only; never paste real players' cards, seeds or tokens.
+## Licence
 
-## Security and Fairness Issues
-
-Do **not** open an issue for anything that could leak hidden information, bias or predict the shuffle, defeat verification, bypass table access, or expose tokens or secrets. Follow [`SECURITY.md`](SECURITY.md).
-
-## AI Coding Agents
-
-Agents follow the same rules plus `AGENT.md`: read the relevant docs, plan first, write tests first, add no dependencies, change no invariants, never resolve an `OQ-n`.
-
-## License
-
-By contributing, you agree that your contributions are licensed under the project's MIT License. See [`LICENSE`](LICENSE).
+By contributing, you agree that your contributions are licensed under the project's MIT License
+([`LICENSE`](LICENSE)).

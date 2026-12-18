@@ -52,7 +52,7 @@ leave the server except to their owner (`docs/security.md`).
 Node.js 22.12+ and pnpm 11 (`corepack enable`):
 
 ```bash
-git clone https://github.com/Arjav1512/Vegas.git && cd Vegas
+git clone --depth 1 https://github.com/Arjav1512/Vegas.git && cd Vegas   # --depth 1 skips about 130 MiB of history
 pnpm install
 pnpm dev            # game server on :8787, web app on http://localhost:5173
 ```
@@ -69,29 +69,52 @@ and press **Start game**. Phones on the same Wi-Fi can join: the terminal prints
 Locally, storage is in memory and accounts are off unless you set `DATABASE_URL` and `SUPABASE_URL`
 (`.env.example`, `docs/deployment.md`).
 
+## Repository layout
+
+| Folder | What is in it |
+|---|---|
+| `packages/engine` | The rules engine: pure and deterministic, no I/O |
+| `packages/protocol` | Messages, table settings and validators shared by the server and the web app |
+| `apps/server` | The game server (HTTP API and WebSocket), with Postgres storage in `src/persist` |
+| `apps/web` | The React web app, its unit tests (`test/`) and browser tests (`e2e/`) |
+| `tests/` | Repository checks: lint rules, design tokens, assets, bundle budget, wording |
+| `scripts/` | Token generation, colour check, bundle scan and budget, the standalone shuffle verifier |
+| `supabase/` | Database migrations and the sign-in email templates |
+| `ops/vegas-backup` | Files for the separate private repository that will run the database backups |
+| `docs/` | Requirements, rules, security, the design system, decisions and audits |
+
+A longer map of the code is in [`CONTRIBUTING.md`](CONTRIBUTING.md#where-the-code-lives).
+
 ## Documentation
 
 | | |
 |---|---|
-| [`docs/STATUS.md`](docs/STATUS.md) | What's done, in progress and next |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | How to make a change, a map of the code, a glossary of the codes in comments |
 | [`docs/PRD.md`](docs/PRD.md) | Requirements, flows, data model, API |
 | [`docs/game-rules.md`](docs/game-rules.md) | Every variant and house rule, with the test matrix |
 | [`docs/design-system/`](docs/design-system/) | The Counter design system: tokens, components, screens |
 | [`docs/security.md`](docs/security.md) | Invariants, threat model, identity, hidden information |
 | [`docs/audits/`](docs/audits/) | The security and QA audits, with the status of every finding |
 | [`docs/architecture.md`](docs/architecture.md), [`docs/adr/`](docs/adr/) | Components, data flow and decisions |
+| [`docs/STATUS.md`](docs/STATUS.md) | The maintainers' development log: every merged pull request and the owner's chores |
 
 [`AGENT.md`](AGENT.md) and [`CLAUDE.md`](CLAUDE.md) are instructions for AI coding agents working in this repository
 (principles, invariants, working rules); people may find them useful too.
 
 ## Status
 
-A live pilot for one friend group since December 2026: all four games, house rules, persistence, accounts, the
-lifetime ledger, the verifiable shuffle and open sign-up. Details in [`docs/STATUS.md`](docs/STATUS.md).
+- **Live pilot** for one friend group since 9 December 2026.
+- **Works today:** all four games and the house rules, host controls, guests and accounts with open sign-up, the
+  session and lifetime ledgers with settle-up, and the verifiable shuffle.
+- **Next:** the next batch of feedback from the pilot, then the next phase of [`docs/mvp-plan.md`](docs/mvp-plan.md)
+  that the owner picks. Database backups move to a private repository in January 2027.
+- **Limits of the free hosting:** the game server sleeps after 15 idle minutes and takes about a minute to wake; a
+  deploy cancels the hand in play; at most 20 tables are open at once.
 
 ## Contributing and security
 
-Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first. Report security or fairness problems privately, as
+Read [`CONTRIBUTING.md`](CONTRIBUTING.md) first. Everyone taking part follows the
+[Code of Conduct](CODE_OF_CONDUCT.md). Report security or fairness problems privately, as
 [`SECURITY.md`](SECURITY.md) explains; never in a public issue.
 
 ## Licence
