@@ -4,12 +4,12 @@ import type { TableView } from "@vegas/protocol";
 import { useState } from "react";
 import type { Frame } from "../../game/seating";
 import { jackpotRows } from "../../game/tableModel";
+import { formatClock } from "../../lib/clock";
 import { JackpotContent } from "../../ui/content";
 import { Dialog } from "../../ui/panels";
 
 function mmss(ms: number): string {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  return formatClock(Math.ceil(ms / 1000));
 }
 
 export function Jackpot({ view, frame, now }: { readonly view: TableView; readonly frame: Frame; readonly now: number }) {
