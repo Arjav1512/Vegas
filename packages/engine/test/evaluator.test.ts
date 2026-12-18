@@ -188,7 +188,8 @@ describe("madeHandName (own hand label, amended INV-8: made hand only, never dra
         const name = madeHandName(omaha ? "EXACTLY_TWO_PLUS_THREE" : "ANY_FIVE", hole, board);
         expect(name ?? "").not.toMatch(relative);
       }),
-      { numRuns: 500 },
+      // Seeded like the other property tests here, so every run checks the same hands and coverage doesn't drift.
+      { numRuns: 500, seed: 42 },
     );
   });
 });
