@@ -565,6 +565,26 @@ request templates, CODEOWNERS and CI are in place. The gaps:
 
 Low-risk changes, or things a first-time visitor sees. Suggested as four small pull requests.
 
+**Status** (added 2026-12-18, after the fixes; the findings above are unchanged):
+
+| ID | Status |
+|---|---|
+| CON-1, CON-5, CON-6, CON-7 | Fixed in PR #54 |
+| CON-2 | Fixed in PR #54: Contributor Covenant 2.1, contact vegas.homegame@gmail.com |
+| DOC-2 | Fixed in PR #54 by the owner's choice: `STATUS.md` stays, labelled as the maintainers' development log; the README has a public Status section |
+| STR-6 (map), READ-3 (glossary), READ-2 (`.editorconfig`), DEP-2 (clone tip) | Fixed in PR #54 |
+| DOC-1 (note), DOC-3, DOC-5, DOC-6, DOC-7, DOC-8, DOC-9, STR-3 (text) | Fixed in PR #55 |
+| DOC-4 | Fixed in PR #55: the log check now exists (`apps/server/test/log-scrub.test.ts`); the upcaster rule says the first schema change adds one |
+| DUP-4 (text) | Fixed in PR #57 |
+| DEAD-1, DEAD-4 | Fixed in PR #56 |
+| DEAD-2 | **Moved to list B:** each removal deletes that code's own tests (which needs the owner's approval), and because the code is fully covered, removing it lowers the coverage percentage |
+| DEAD-6 | PR #60, waiting for the owner's approval (it changes a test) |
+| READ-4, READ-5 | Fixed in PRs #56 (web) and #57 (server, engine, protocol); one comment in a test file is in PR #60 |
+| BUG-1 | Fixed in PR #58, at the cause: every table timer is tracked, and a disposed table clears them all and sets no new ones (`apps/server/test/retire.test.ts`) |
+| TEST-1 | Fixed in PR #59: `pnpm check:fast` (about 15 s); `pnpm check` and CI unchanged |
+| TEST-3 | Fixed in PR #59: the README explains the 24 storage tests and gives the Docker commands |
+| CON-3, CON-4 | Labels and first issues proposed to the owner, not yet created |
+
 **A1 · Entry documents**
 - CON-1 (`CONTRIBUTING.md`), CON-2 (code of conduct), CON-5 (small-change path), CON-6 (folder list), CON-7
   (`.env.example`)
@@ -605,3 +625,8 @@ In suggested order:
 12. **STR-6** and **DEP-2** (moves), **DEP-1**, **AI-2**, **DOC-1** (full API page), **READ-3** (comments, gradually).
 
 Left as good first issues: STR-4, DUP-2, AI-4, TEST-4, TEST-5, READ-6.
+
+Added 2026-12-18: **DEAD-2** (moved from list A, see its status), and a race in the existing
+`apps/server/test/fairness-seeds.test.ts`. Its seed commitments get no reply, so the test can start a hand before the
+server has a commitment; the new `retire.test.ts` waits for a `PING`/`PONG` round trip instead. Changing the existing
+test needs the owner's approval.

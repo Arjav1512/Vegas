@@ -5,7 +5,7 @@
 > "Status" section; to contribute, see `CONTRIBUTING.md`.
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-17: open sign-up (P5, PR #32) and the first batch of pilot feedback (PR #51) are live.
+**Last updated:** 2026-12-18: the code audit's list A is merged (PRs #54–#59); #60 waits for the owner.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -157,7 +157,22 @@ The owner's working agreement (2026-12-08):
   - Hand names in short ("Pair of A", "Two Pair (A, 8)"; foundations §8.3); screen readers keep the full words.
   - "Larger cards" removed from Preferences: it never did anything, and no larger step fits a full table.
 
+- **Code audit, list A (2026-12-17 audit, fixed 2026-12-18; owner's brief of 2026-12-18):** report and status per
+  finding in `docs/audits/code-audit-2026-12-17.md`; every feature with its tests in `docs/feature-inventory.md`,
+  checked again after the merges.
+  - #54 entry documents (CONTRIBUTING rewritten, Code of Conduct, README status and layout, `.editorconfig`); #55 docs
+    that contradicted the code, plus a test that no card, seed or token reaches the logs; #56 and #57 unused web code
+    and wrong comments; #58 BUG-1 (a retired server dealt hands: every table timer is now tracked and cleared);
+    #59 `pnpm check:fast` and the storage tests explained.
+  - Coverage (all packages, unit and server tests with Postgres): statements 60.26% → 60.35%, branches
+    48.49% → 48.53%. The web folder's statements fell 0.02 points: three deleted dead constants were counted as
+    covered because their files load. The engine's branch count moves by one between identical runs: an unseeded
+    property test in `evaluator.test.ts`.
+  - After each server merge (#57, #58, #59) production answered `/api/health` and a WebSocket `PING`.
+
 ## In progress
+- **Waiting for the owner (code audit):** #60 (DEAD-6, changes a test); the GitHub labels and first issues
+  (CON-3, CON-4), proposed but not created; list B in the audit report.
 - **Fixing both audits (2026-12-09 brief):** all six groups are merged (PRs #20–#22, #24–#26; QA-12 in #28), and
   SEC-13 closed with P5's settings (2026-12-17). The status of each finding is in the audit reports (`docs/audits/`).
 - **Owner-away session (2026-12-14; brief: tasks 1–6):**
