@@ -2,6 +2,7 @@
 // Specs: docs/design-system/components/{table,avatar,seat,seat-plate,pot,timer}.md and foundations §3.3-3.4.
 import type { CSSProperties, ReactNode } from "react";
 import { cx } from "./controls";
+import { formatClock } from "../lib/clock";
 import { AmountPill, type PillVariant } from "./controls";
 import { BetChip, CardBacks, DealerButton, PlayingCard } from "./cards";
 import { HandText } from "./HandText";
@@ -69,8 +70,7 @@ export function Avatar({ name = "", size = 36, variant = "plain", phone, childre
 
 /** M:SS, as every timer shows its value in text. */
 export function clock(seconds: number): string {
-  const s = Math.max(0, Math.ceil(seconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  return formatClock(Math.ceil(seconds));
 }
 
 const WARN_AT = 5;
