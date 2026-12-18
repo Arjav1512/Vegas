@@ -1,4 +1,4 @@
-/** Fixed-window rate limiter keyed by caller (security.md §7). In memory, like the rest of the skeleton. */
+/** Fixed-window rate limiter keyed by caller (security.md §7). In memory: the counts start again when the server restarts. */
 import type { Clock } from "./clock";
 
 export class RateLimiter {

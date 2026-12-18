@@ -222,8 +222,10 @@ export interface RecordPaymentRequest {
 
 export type ActionKind = "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN";
 
-/** The fixed reaction set (design.md §4.13). Anything else is rejected. */
-/** The table reactions (PRD RQ-71): the Fluent emoji set of the Counter design, in tray order. */
+/**
+ * The table reactions (PRD RQ-71; design.md §4.13): the Fluent emoji set of the Counter design, in tray order.
+ * Anything else is rejected.
+ */
 export const REACTIONS = ["👍", "😂", "😮", "😭", "🔥", "👏", "🙏", "🤡"] as const;
 export type Reaction = (typeof REACTIONS)[number];
 /** Quick phrases in the reactions tray (P12, NEW): a fixed list, never free text. */

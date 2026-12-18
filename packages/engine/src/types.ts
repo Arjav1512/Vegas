@@ -102,8 +102,10 @@ export interface DomainEvent {
   readonly payload: Readonly<Record<string, unknown>>;
 }
 
-/** BETTING: a seat must act. RIT_DECISION: waiting for run-it-twice votes. DISCARD: waiting for discards. */
-/** RUNOUT: betting is closed and the rest of the board is dealt one street per RUNOUT_NEXT (the server paces it). */
+/**
+ * BETTING: a seat must act. RIT_DECISION: waiting for run-it-twice votes. DISCARD: waiting for discards.
+ * RUNOUT: betting is closed and the rest of the board is dealt one street per RUNOUT_NEXT (the server paces it).
+ */
 export type HandStatus = "BETTING" | "RIT_DECISION" | "DISCARD" | "RUNOUT" | "POST_HAND" | "CLOSED";
 export type ActionLabel = "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN";
 

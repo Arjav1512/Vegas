@@ -1,4 +1,7 @@
-/** Deal order (game-rules.md §4.3–4.4). The single source of truth for which deck position goes where. */
+/**
+ * Deal order (game-rules.md §4.3–4.4): which deck position goes where, as the shuffle verifiers and tests compute it.
+ * hand.ts deals by counting through the deck itself; tests check the two agree for the four variants.
+ */
 import type { BoardStreet, VariantSpec } from "./variants";
 
 export interface DealLayout {

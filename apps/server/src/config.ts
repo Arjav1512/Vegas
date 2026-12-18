@@ -26,13 +26,13 @@ export interface Config {
    * signing keys, and only signed-in accounts can create tables (RQ-83). Unset (local development): guests host.
    */
   readonly supabaseUrl: string | null;
-  /** End-to-end test server only: per-IP limit per minute for creating tables and following invites. */
   /** The day of the month Render's billing period starts (UTC), for the bandwidth guard; null = unset (the 1st). */
   readonly bandwidthPeriodStartDay: number | null;
   /** The most tables open at once on this server (P5; 20 since the owner's D5, 2026-12-15). */
   readonly maxOpenTables: number;
-  /** Verifiable shuffle (docs/verifiable-shuffle.md): FAIRNESS=on. Off by default until its screens are approved. */
+  /** Verifiable shuffle (docs/verifiable-shuffle.md): FAIRNESS=on. Off by default; on in production since 2026-12-15. */
   readonly fairness: boolean;
+  /** End-to-end test server only: per-IP limit per minute for creating tables and following invites. */
   readonly e2eRateLimit: number | null;
   /** End-to-end test server only: seconds between hands. */
   readonly e2eBetweenHandsSec: number | null;

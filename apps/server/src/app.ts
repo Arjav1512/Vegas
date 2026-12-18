@@ -107,7 +107,7 @@ const READY_WAIT_MS = 25_000;
 const HELLO_TIMEOUT_MS = 10_000;
 const HEARTBEAT_MS = 30_000;
 const WS_MESSAGES_PER_SECOND = 20;
-/** Abuse limits (SEC-02, SEC-09; security audit 2026-12-09). */
+// Abuse limits (SEC-02, SEC-09; security audit 2026-12-09).
 /** Messages per second from one participant, across all their connections. */
 const PARTICIPANT_MESSAGES_PER_SECOND = 20;
 /**
