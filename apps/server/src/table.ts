@@ -122,26 +122,27 @@ export interface TableDeps {
   /**
    * Verifiable shuffle (docs/verifiable-shuffle.md), off unless FAIRNESS=on: each hand's deck comes from a server
    * seed committed to before the deal. `seed`: 32 bytes from the platform CSPRNG (a fixed source in tests).
+   * `revealMs` (tests only): the players' reveal window, FAIRNESS_REVEAL_MS by default.
    */
-  /** Verifiable shuffle: the server seed source, and (tests) the players' reveal window (default FAIRNESS_REVEAL_MS). */
   readonly fairness?: { readonly seed: () => Buffer; readonly revealMs?: number } | undefined;
 }
 
-/**
- * Events that move chips or end things (decision D2): the table waits for the database to store them before it
- * announces the change, for at most STORE_WAIT_MS. Every other event is queued and never waited for.
- */
 /** Settle up after the session ends (P4): stored before they are acknowledged, and a LEDGER frame follows. */
 const SETTLEMENT_EVENTS = ["SETTLEMENT_PLANNED", "SETTLEMENT_PAYMENT_RECORDED", "SETTLEMENT_PAYMENT_REVERSED"];
 /** Payment actions per player per minute (P4). */
 const PAYMENTS_PER_MINUTE = 30;
+/**
+ * Events that move chips or end things (decision D2): the table waits for the database to store them before it
+ * announces the change, for at most STORE_WAIT_MS. Every other event is queued and never waited for.
+ */
 const CHIP_EVENTS = new Set(["SEAT_TAKEN", "SEATS_SHUFFLED", "REBUY", "STACK_ADJUSTED", "HAND_CLOSED", "HAND_ENDED", "HAND_VOIDED", "JACKPOT_PAID", "JACKPOT_RETURNED", "SEAT_LEFT", "SESSION_ENDED", "SETTLEMENT_MARKED", ...SETTLEMENT_EVENTS]);
 export const STORE_WAIT_MS = 5000;
 const SNAPSHOT_VERSION = 1;
 
-/** A participant as stored in a snapshot: everything but connections and rate-limit state. */
-/** Fields added later are optional: a snapshot stored by an older server lacks them (restore() fills them in). */
-/** Fields added later are optional: a snapshot stored by an older server lacks them (restore() fills them in). */
+/**
+ * A participant as stored in a snapshot: everything but connections and rate-limit state. Fields added later are
+ * optional: a snapshot stored by an older server lacks them (restore() fills them in).
+ */
 type ParticipantState = Omit<Participant, "sockets" | "intents" | "chatTokens" | "chatRefilledAt" | "lastReactionAt" | "lastRequestEndAt" | "offlineSince" | "cohostSince" | "seatedSince" | "pendingRebuys"> &
   Partial<Pick<Participant, "cohostSince" | "seatedSince" | "pendingRebuys">>;
 
@@ -1003,7 +1004,6 @@ export class Table {
     return this.grantChips(target, amount, by.nickname || "The host");
   }
 
-  /** Adds chips now between hands, or queues them for the end of the hand the player is in. */
   /**
    * Chip maximums (owner, 2026-12-09; SEC-04): a stack stays at or under LIMITS.stack.max, and a player's buy-ins and
    * rebuys in one session at or under LIMITS.sessionChips.max. Null when `amount` more chips fit.
@@ -1022,6 +1022,7 @@ export class Table {
     return this.inLiveHand(p) && ds !== null ? this.hand!.seats.find((s) => s.seat === ds)!.stack : p.stack;
   }
 
+  /** Adds chips now between hands, or queues them for the end of the hand the player is in. */
   private grantChips(p: Participant, amount: number, approvedBy?: string): Outcome {
     const limit = this.chipLimit(p, amount, this.liveStack(p));
     if (limit) return limit;
@@ -1078,7 +1079,6 @@ export class Table {
 
   // ------------------------------------------------------------ co-hosts, removal, chat, settings
 
-  /** Host only (RQ-47): co-hosts get every host power except ending the session and appointing co-hosts. */
   /** The host hands the table to another signed-in participant (HOST-008). The old host stays as a player. */
   private transferHost(by: Participant, alias: string): Outcome {
     if (!by.isHost) return no("NOT_HOST", "Only the host can hand over the table.");
@@ -1134,6 +1134,7 @@ export class Table {
     }, HOST_AWAY_MS);
   }
 
+  /** Host only (RQ-47): co-hosts get every host power except ending the session and appointing co-hosts. */
   private setCohost(by: Participant, alias: string, on: boolean): Outcome {
     if (!by.isHost) return no("NOT_HOST", "Only the host can make co-hosts.");
     const target = this.participants.get(alias);

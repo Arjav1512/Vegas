@@ -1,5 +1,5 @@
 /**
- * In-memory registry of tables, invites and guest sessions (ADR 0002 interim storage).
+ * The open tables, invites and guest sessions, in memory; with a database, persist/ stores them durably (ADR 0005).
  * Stores only SHA-256 hashes of invite and guest tokens (security.md §6, §4.3).
  */
 import type { CreateTableRequest, ErrorCode, InvitePreview } from "@vegas/protocol";

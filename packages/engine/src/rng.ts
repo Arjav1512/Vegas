@@ -1,7 +1,7 @@
 /**
  * Randomness interface. The engine holds NO implementation (ADR 0003): production injects a CSPRNG
- * (apps/server), tests inject a seeded RNG (packages/engine/test-support), and Phase 2 will inject the
- * provably fair keyed generator (security.md §5).
+ * (apps/server), or with FAIRNESS=on the verifiable shuffle's keyed generator (apps/server/src/fairness.ts,
+ * security.md §5); tests inject a seeded RNG (packages/engine/test-support).
  */
 export interface Rng {
   /** A uniformly distributed integer in [0, 2^32). */

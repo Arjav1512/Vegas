@@ -1,7 +1,8 @@
 /**
  * Durable storage behind the live tables (ADR 0005, TD-005/006/007). Live play stays in memory; each table's changes
  * are written through an ordered outbox (outbox.ts) as batches, one transaction each, and loaded back at startup.
- * PostgresStore (postgres.ts) is production; MemoryStore stands in for tests, including restart tests.
+ * PostgresStore (postgres.ts) is production; MemoryStore runs `pnpm dev` without a database (main.ts) and stands in
+ * for the database in tests, including restart tests.
  */
 import { RESULTS_WINDOW_MS, withinResultsWindow, type AccountLedger, type AccountSettlement, type LedgerSession, type SettlementPayment } from "@vegas/protocol";
 import { SCHEMA_VERSION, type StoredEvent } from "../eventlog";
@@ -237,7 +238,10 @@ interface MemoryTable {
   payments: Map<string, PaymentRow>;
 }
 
-/** In-memory Store for tests. `failNext` makes the next writes fail, to exercise the outbox's retries. */
+/**
+ * In-memory Store: local development without a database (main.ts), and tests. `failNext` makes the next writes fail,
+ * to exercise the outbox's retries.
+ */
 export class MemoryStore implements Store {
   readonly tables = new Map<string, MemoryTable>();
   failNext = 0;

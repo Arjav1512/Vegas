@@ -1,7 +1,7 @@
 /**
  * Production randomness: the platform CSPRNG behind the engine's Rng interface (security.md §4, ADR 0003).
  * Lives in the server, not the engine, so the engine purity rule can ban crypto with no exceptions.
- * Phase 2 replaces this with the provably fair keyed generator (security.md §5).
+ * With FAIRNESS=on, the table uses the verifiable shuffle's keyed generator instead (fairness.ts, security.md §5).
  */
 import { randomBytes } from "node:crypto";
 import type { Rng } from "@vegas/engine";
