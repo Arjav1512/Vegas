@@ -24,14 +24,28 @@ function seeds() {
 }
 const seedFor = (who: string, hand: number) => createHash("sha256").update(`${who} ${hand}`).digest();
 
-/** A player's browser: commits to its seed for the open round. */
-function commit(c: TestClient, tableId: string, hand: number) {
+/**
+ * Seed messages get no reply, and sync() waits only for snapshots, so a test could go on (START, the clock, a check
+ * that something was refused) before the server had read them. The server handles one socket's messages in order:
+ * the PONG to a PING sent after them proves it has.
+ */
+let pings = 0;
+async function received(c: TestClient): Promise<void> {
+  const t = ++pings;
+  c.sendRaw({ type: "PING", t });
+  await c.until(() => c.frames.some((f) => f.type === "PONG" && f.t === t), "the server read the seed message");
+}
+
+/** A player's browser: commits to its seed for the open round. Resolves once the server has the message. */
+async function commit(c: TestClient, tableId: string, hand: number) {
   const seed = seedFor(c.name, hand);
   c.sendRaw({ type: "SEED_COMMIT", hand, commit: clientCommit(tableId, hand, c.latest!.you.alias, seed).toString("hex") });
+  await received(c);
   return seed;
 }
-function reveal(c: TestClient, hand: number, seed = seedFor(c.name, hand)) {
+async function reveal(c: TestClient, hand: number, seed = seedFor(c.name, hand)) {
   c.sendRaw({ type: "SEED_REVEAL", hand, seed: seed.toString("hex") });
+  await received(c);
 }
 
 async function table() {
@@ -66,8 +80,8 @@ describe("players' seeds (shuffle phase 2)", () => {
     // The round for hand 1 is open before anything: the server's commitment, commits not yet closed.
     expect(ben.latest!.fairnessNext).toMatchObject({ hand: 1, reveal: false, commits: [] });
     const serverCommit1 = ben.latest!.fairnessNext!.serverCommit;
-    const hostSeed = commit(host, t.tableId, 1);
-    const benSeed = commit(ben, t.tableId, 1);
+    const hostSeed = await commit(host, t.tableId, 1);
+    const benSeed = await commit(ben, t.tableId, 1);
     await sync([host, ben]);
 
     // START closes the commits and waits for the seeds: none is dealt yet.
@@ -75,8 +89,8 @@ describe("players' seeds (shuffle phase 2)", () => {
     await allUntil([host, ben], (v: TableView) => v.fairnessNext?.reveal === true, "commits closed");
     expect(ben.latest!.fairnessNext!.commits.map((c) => c.seat)).toEqual([1, 2]);
     expect(ben.latest!.hand).toBeNull();
-    reveal(host, 1);
-    reveal(ben, 1);
+    await reveal(host, 1);
+    await reveal(ben, 1);
     // The last seed in: the deal goes ahead at once, without waiting out the window.
     await allUntil([host, ben], (v) => v.handNumber === 1 && v.hand !== null, "hand 1");
 
@@ -101,12 +115,12 @@ describe("players' seeds (shuffle phase 2)", () => {
 
   it("a seat that committed but never reveals: the deal waits the window at most, then goes on, seed missing", async () => {
     const { t, host, ben } = await table();
-    commit(host, t.tableId, 1);
-    commit(ben, t.tableId, 1);
+    await commit(host, t.tableId, 1);
+    await commit(ben, t.tableId, 1);
     await sync([host, ben]);
     await host.intent({ type: "START" });
     await allUntil([host, ben], (v: TableView) => v.fairnessNext?.reveal === true, "commits closed");
-    reveal(host, 1);
+    await reveal(host, 1);
     await sync([host, ben]);
     await srv.time.advance(1_999);
     await sync([host, ben]);
@@ -114,7 +128,7 @@ describe("players' seeds (shuffle phase 2)", () => {
     await srv.time.advance(1);
     await allUntil([host, ben], (v) => v.handNumber === 1 && v.hand !== null, "hand 1 after the window");
     // A late seed changes nothing: the hand is dealt.
-    reveal(ben, 1);
+    await reveal(ben, 1);
     const r = await endSession(host, ben);
     expect(r.hands[0]!.clientSeeds.map((c) => c.seat)).toEqual([1]);
     expect(r.hands[0]!.missing).toEqual([2]);
@@ -125,8 +139,8 @@ describe("players' seeds (shuffle phase 2)", () => {
     const { t, host, ben, benToken } = await table();
     await host.intent({ type: "START" }); // nobody committed for hand 1: dealt at once, server seed only
     await allUntil([host, ben], (v) => v.handNumber === 1 && v.hand !== null, "hand 1");
-    commit(host, t.tableId, 2);
-    const benSeed = commit(ben, t.tableId, 2);
+    await commit(host, t.tableId, 2);
+    const benSeed = await commit(ben, t.tableId, 2);
     await sync([host, ben]);
     while (host.latest!.hand?.status === "BETTING") await passive([host, ben], "fold");
     await allUntil([host, ben], (v) => v.nextHandAt !== null, "countdown");
@@ -135,13 +149,13 @@ describe("players' seeds (shuffle phase 2)", () => {
     const at = host.latest!.nextHandAt!;
     await srv.time.advance(at - 2_000 - srv.time.now());
     await allUntil([host], (v: TableView) => v.fairnessNext?.hand === 2 && v.fairnessNext.reveal, "commits closed in the countdown");
-    reveal(host, 2);
+    await reveal(host, 2);
     // Back before the deal: he sees the round closed and sends his seed.
     const back = await TestClient.connect(srv.port, t.tableId, benToken);
     back.name = "Ben";
     open.push(back);
     expect(back.latest!.fairnessNext).toMatchObject({ hand: 2, reveal: true });
-    reveal(back, 2, benSeed);
+    await reveal(back, 2, benSeed);
     await sync([host, back]);
     await srv.time.advance(at - srv.time.now());
     // Dealt on time: no wait at the deal.
@@ -157,16 +171,17 @@ describe("players' seeds (shuffle phase 2)", () => {
     const { t, host, ben } = await table();
     const wes = await TestClient.connect(srv.port, t.tableId, await joinTable(srv.base, t.inviteToken, "Wes"));
     open.push(wes);
-    commit(wes, t.tableId, 1); // not seated
-    commit(host, t.tableId, 1);
+    await commit(wes, t.tableId, 1); // not seated
+    await commit(host, t.tableId, 1);
     // A second, different commit from the host doesn't replace the first.
     host.sendRaw({ type: "SEED_COMMIT", hand: 1, commit: "ab".repeat(32) });
+    await received(host);
     await sync([host, ben]);
     await host.intent({ type: "START" });
     await allUntil([host, ben], (v: TableView) => v.fairnessNext?.reveal === true, "closed");
-    commit(ben, t.tableId, 1); // after the close
+    await commit(ben, t.tableId, 1); // after the close
     expect(host.latest!.fairnessNext!.commits.map((c) => c.seat)).toEqual([1]);
-    reveal(host, 1, seedFor("someone else", 1)); // doesn't match the commit
+    await reveal(host, 1, seedFor("someone else", 1)); // doesn't match the commit
     await sync([host, ben]);
     await srv.time.advance(2_000);
     await allUntil([host, ben], (v) => v.hand !== null, "hand 1");
@@ -187,7 +202,7 @@ describe("players' seeds (shuffle phase 2)", () => {
     await sit(ben, 2, 100, host);
     await host.intent({ type: "START" });
     await allUntil([host, ben], (v) => v.handNumber === 1 && v.hand !== null, "hand 1");
-    commit(ben, t.tableId, 2);
+    await commit(ben, t.tableId, 2);
     await sync([host, ben]);
     const before = ben.latest!.fairnessNext!;
     expect(before.hand).toBe(2);
