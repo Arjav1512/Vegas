@@ -195,13 +195,13 @@ P3SettingsPlayers.
 | X-1 | Reconnect with the same view; two tabs share a seat | server `table`; web `reconnect` |
 | X-2 | Idle session ends after 2 hours with nobody connected | server `idle` |
 | X-3 | Restart recovery (hand voided, stacks and ledger restored, paused) | server `restart`, `persist-postgres` |
-| X-4 | Deploy handover: one writer, lease, a retiring server closes sockets | server `deploy`, `persist-postgres` |
+| X-4 | Deploy handover: one writer, lease, a retiring server closes sockets and deals no more hands | server `deploy`, `persist-postgres`, `retire` (added 2026-12-18, BUG-1) |
 | X-5 | Event log append-only, payloads encrypted | server `units`, `persist-crypto`, `persist-outbox`, `persist-postgres` |
 | X-6 | Rate limits, connection caps, chip maximums | server `limits`, `chip-limits`, `api`, `settlements` |
 | X-7 | Allowed origins, client IP behind Render | server `deploy` |
 | X-8 | WebSocket compression without cards | server `compression`, `wire` |
 | X-9 | Bandwidth guard (new tables refused near the limit) | server `bandwidth`, `persist-postgres` |
-| X-10 | Hidden information never leaks (views, logs, cues) | engine `view`, `properties*`; server `secrecy`, `cues`, `livelog`, `accounts` (tokens in logs) |
+| X-10 | Hidden information never leaks (views, logs, cues) | engine `view`, `properties*`; server `secrecy`, `cues`, `livelog`, `accounts` (tokens in logs), `log-scrub` (added 2026-12-18: no card, seed or token in any log line) |
 | X-11 | Production config checks | server `config` |
 | X-12 | No secrets in the web bundle; bundle size budget | `scan-bundle`, `bundle-budget` (and CI steps) |
 
@@ -252,3 +252,33 @@ Server messages (`WELCOME`, `SNAPSHOT`, `SNAPSHOT_DIFF`, `ACK`, `SEAT_TOKEN`, `I
 - U-7, the Turnstile captcha (only the local-Supabase test, not in CI).
 - S-10, `jackpotMinDealtIn` changed in settings (the engine rule is tested).
 - The keyboard "?" shortcut sheet exists but no key opens it (audit DEAD-3); nothing to check until the owner decides.
+
+## Checked after the clean-up (2026-12-18)
+
+List A was merged in PRs #54 to #59. Code that changed since the audit (`git diff 91087e7 fb14a78 -- apps packages`):
+
+- **Behaviour:** `apps/server/src/table.ts` only (BUG-1: a retired server's tables hold no timers and set none).
+- **Removed, never used:** six web exports (DEAD-1) and five CSS rules no markup used (DEAD-4).
+- **Renamed:** the `ReactionTray` import in `TableScreen.tsx` (no `New…` alias).
+- **Scripts:** `test:fast` and `check:fast` in the root `package.json`; `pnpm test` and CI are unchanged.
+- **Everything else:** comments only. A filter of the diffs for changed lines that aren't comments found none.
+
+Evidence that every item above still works:
+
+1. **Automated tests, on `main` after the merges** (CI at `fb14a78`, run 50220664009): Vitest
+   92 of 92 files and 782 of 782 tests passed, none skipped (the 24 Postgres tests included); Playwright in Chrome
+   523 of 523 passed, including the 189 visual snapshots, so nothing on screen changed. The WebKit smoke tests passed
+   on every pull request. All 97 test files named in this inventory exist and are in those runs, except
+   `signup.local.ts`, which needs a local Supabase and was never in CI.
+2. **The items no test covers,** checked by hand on the local dev servers at `9f47ba0` (the web app as merged):
+   - W-10: with the game server stopped, `/new` showed "Waking up the table server. This can take up to a
+     minute."; once the server started, the Create table form appeared.
+   - P-7 and P-3: at a two-player table with headless Chrome as one player, the tab title became "Your turn · Turn
+     check" when the action reached it, and the page had synthesised 24 Web Audio sounds (the deal and the chime)
+     after a click unlocked audio.
+   - S-10: `UPDATE_SETTINGS` changed `jackpotMinDealtIn` from 4 to 5; 99 was refused.
+   - U-7: the Turnstile code is unchanged since the audit (`git diff` of the account files is empty); it can't be
+     run without the site key.
+   - The "?" shortcut sheet is unchanged (DEAD-3 waits for the owner).
+3. **Production after each server merge** (#57, #58, #59): `GET /api/health` answered `ok: true`, and a WebSocket
+   from the web app's origin opened and answered `PING` with `PONG`.
