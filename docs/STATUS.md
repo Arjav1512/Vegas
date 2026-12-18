@@ -5,7 +5,7 @@
 > "Status" section; to contribute, see `CONTRIBUTING.md`.
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-18: the code audit's list A is merged (PRs #54–#59); #60 waits for the owner.
+**Last updated:** 2026-12-18: the code audit's list A is merged (PRs #54–#60); two flaky-prone tests fixed (#69).
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -169,10 +169,15 @@ The owner's working agreement (2026-12-08):
     covered because their files load. The engine's branch count moves by one between identical runs: an unseeded
     property test in `evaluator.test.ts`.
   - After each server merge (#57, #58, #59) production answered `/api/health` and a WebSocket `PING`.
+  - Owner's answers (2026-12-18): #60 approved and merged (DEAD-6); labels `adr`, `open-question`, `engine`,
+    `server`, `web`, `protocol` and seven "good first issue" issues created (#62–#68); #69 fixes the seed-message race
+    in `fairness-seeds.test.ts` and seeds the random hands in `evaluator.test.ts` (both approved as test changes).
+  - The Render health-check exclusion (approved 2026-12-17) goes into the next server PR, with no deploy of its own.
 
 ## In progress
-- **Waiting for the owner (code audit):** #60 (DEAD-6, changes a test); the GitHub labels and first issues
-  (CON-3, CON-4), proposed but not created; list B in the audit report.
+- **Code audit, list B** (`docs/audits/code-audit-2026-12-17.md`): not started; the owner picks what comes next.
+  Unseeded randomness remains in `apps/server/test/fairness.test.ts`, `settlement.test.ts` and
+  `apps/web/test/fairness.test.ts` (changing them needs the owner's approval).
 - **Fixing both audits (2026-12-09 brief):** all six groups are merged (PRs #20–#22, #24–#26; QA-12 in #28), and
   SEC-13 closed with P5's settings (2026-12-17). The status of each finding is in the audit reports (`docs/audits/`).
 - **Owner-away session (2026-12-14; brief: tasks 1–6):**
