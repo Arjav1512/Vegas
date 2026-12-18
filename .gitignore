@@ -1,6 +1,5 @@
 # Vegas .gitignore
-# Stack-neutral until TD-001 (language) is Accepted in docs/technical-decisions.md.
-# Add language- and tool-specific entries in the same PR that introduces the tooling.
+# Add tool-specific entries in the same PR that introduces the tool.
 
 # --- Secrets and local configuration (never commit) ---
 .env

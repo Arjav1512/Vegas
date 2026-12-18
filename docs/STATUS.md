@@ -1,4 +1,8 @@
-# Status
+# Status: the maintainers' development log
+
+> **This is the maintainers' development log**, kept for the owner and for AI sessions resuming without chat history:
+> how we work, every merged pull request, the owner's chores. For the project's public status, see the README's
+> "Status" section; to contribute, see `CONTRIBUTING.md`.
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
 **Last updated:** 2026-12-17: open sign-up (P5, PR #32) and the first batch of pilot feedback (PR #51) are live.
