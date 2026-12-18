@@ -1,6 +1,7 @@
 # Capacity on Render's free instance (measured 2026-12-14)
 
-**Question:** Render's free web service has 0.1 CPU and 512 MB; P5 allows 25 open tables. Does the game server hold?
+**Question:** Render's free web service has 0.1 CPU and 512 MB; P5 planned 25 open tables (the cap is now 20, see
+below). Does the game server hold?
 
 **Answer:** yes for CPU and memory, with some headroom; the median action stays under 10 ms at 25 full tables, but
 the slowest 1% of actions reaches about 1 s from 10 tables up. **Bandwidth, not CPU, is the binding limit:** 25 full

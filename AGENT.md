@@ -24,7 +24,7 @@ Out of scope: real money, public lobbies, bots, native apps, AI coaching or anal
 3. **Variant-pluggable engine.** Hole cards, discards, boards, board structure and betting structure are data (`docs/game-rules.md` §2). Never hard-code NLHE assumptions such as "2 hole cards" or "1 board".
 4. **`viewFor` is the only producer of client-visible hand state.** Hole cards, discards, burns, deck order and seeds never leak to other clients, logs or APIs.
 5. **Append-only, versioned event log.** History, replays, the ledger and stats are projections of it.
-6. **Fair table.** No HUD, equity, odds, hand-strength labels or opponent stats during a hand. No machine-readable hand log during play.
+6. **Fair table.** No HUD, equity, odds or opponent stats during a hand, and no hand-strength label for anyone else's hand: a player may see the name of their own made hand when the host setting allows it (amended INV-8, `docs/security.md` §1). No machine-readable hand log during play.
 7. **No single party controls the deck.** Server commit → client seed commits → reveals → keyed shuffle. Seeds are revealed at session end to participants only.
 8. **Play money only.** No currency anywhere.
 
@@ -62,11 +62,11 @@ Read the documents relevant to your task before making changes. If two documents
 
 ## Conventions
 
-Integer chips · cards `Ah`, `Td` · raise-to amounts · opaque type-prefixed IDs (`usr_`, `gst_`, `tbl_`, `ses_`, `hand_`, `sp_`, `evt_`) · UTC ISO-8601 · `/api/v1` JSON with `{error:{code,message,details}}` · every event has `schemaVersion`; every hand pins `engineVersion` and `fairnessVersion`.
+Integer chips · cards `Ah`, `Td` · raise-to amounts · opaque type-prefixed IDs (`usr_`, `gst_`, `tbl_`, `ses_`, `hand_`, `sp_`, `evt_`) · UTC ISO-8601 · JSON under `/api/` (the ledger under `/api/v1/`) with `{error:{code,message,details}}` · every event has `schemaVersion`; every hand pins `engineVersion` and `fairnessVersion`.
 
 ## Build Order
 
-Follow `docs/mvp-plan.md`: 0 Decisions → 1 Engine core + NLHE → 2 Event log + fairness → 3 Live NLHE (alpha) → 4 Full UI (beta) → 5 PLO4, Pineapple, DBO → 6 Home-game rules (**MVP**) → 7 Accounts → 8 History and stats → 9 Clubs and jackpot. Do not start a phase until the previous phase's exit criteria are met.
+Phases 0–6 of `docs/mvp-plan.md` (the MVP) are built, and accounts (Phase 7) came early as P3. Since the pilot went live, work has been organised as delivery phases P1–P5 in `docs/STATUS.md`: persistence, deployment, accounts, the lifetime ledger, open sign-up. The owner picks the next phase; still to come from the plan: 8 History, replayer and stats; 9 Clubs and leaderboards (Phase 9's high hand, session jackpot, presets and themes are built).
 
 ## UI Rules (Counter design system)
 
@@ -86,7 +86,7 @@ Follow `docs/mvp-plan.md`: 0 Decisions → 1 Engine core + NLHE → 2 Event log 
 - Every rule change ships with tests from `docs/game-rules.md` §19. Use seeded RNGs or fixed decks.
 - Keep the engine and fairness module pure. The engine holds no RNG implementation: the CSPRNG lives in `apps/server`, the seeded test RNG in `packages/engine/test-support` (never exported, never imported by production code; lint and tests enforce this).
 - No dependency or infrastructure without an `Accepted` TD.
-- Schema change → version bump + upcaster + fixture.
+- Schema change → version bump; the first change to a stored event's shape also adds an upcaster and a fixture (none exists yet: every event is version 1).
 - Never log or expose hole cards, discards, seeds, deck order, tokens or secrets.
 - Fixtures are synthetic; never commit real user data or secrets.
 - Update the docs (and `docs/architecture.md`) when a decision changes them.

@@ -246,14 +246,13 @@ Not verified here, because it needs your accounts:
   `true-client-ip`, for both kinds of request (2026-12-16). The last `X-Forwarded-For` entry is **not** the client:
   it's a machine inside Render.
 
-## 7. Not available: GitHub secret scanning
+## 7. GitHub secret scanning
 
-GitHub's secret scanning and push protection aren't available for a private repository on a personal account
-without the paid GitHub Secret Protection: the repository's API says "Secret scanning is disabled on this
-repository". What protects secrets instead:
+The repository is public since 2026-12-13, so GitHub's secret scanning and push protection are free, and both are on
+(checked 2026-12-18 through the repository's API). They add to what already protects secrets:
 - `.env` is git-ignored, and `.env.example` holds names only;
 - the bundle scan fails Vercel's build and CI if the web app contains secret material;
 - secrets live only in the Render, Vercel and GitHub Actions dashboards.
 
-If you later move the repository to an organisation with GitHub Team, turn it on under **Settings** → **Advanced
-Security**.
+Backups don't run here any more: the backup workflow is disabled and its artifacts deleted (2026-12-18). They move to
+the private `vegas-backup` repository in January 2027 (`ops/vegas-backup/SETUP.md`).

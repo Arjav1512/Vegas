@@ -29,7 +29,7 @@
 | L-08 | Append-only, versioned event log; history, replays, ledger and stats are derived from it | Owner brief |
 | L-09 | Invite tokens ≥ 128-bit, hashed, expiring, revocable | Owner brief |
 | L-10 | Provably fair: per-hand server commit, client seed commit-then-reveal, keyed shuffle, session-end reveal to participants | Owner brief, RQ-2–RQ-4 |
-| L-11 | No in-hand HUD, equity, odds, strength labels or opponent stats; no machine-readable hand log during play | Owner brief |
+| L-11 | No in-hand HUD, equity, odds or opponent stats, and no strength label for anyone else's hand (your own made hand only, amended INV-8); no machine-readable hand log during play | Owner brief, RQ-51 |
 | L-12 | Guests and accounts at the same table; account sign-up through a `SignupPolicy` (allowlist now, open later) | Owner brief, RQ-1 |
 | L-13 | Transport: HTTPS API + WebSocket | Architecture v1.0 |
 | L-14 | One-way flow from event log to projections; live play never waits on them | Architecture v1.0 |
@@ -93,7 +93,7 @@ Product rule decisions that were open in v0.1 are now resolved (`PRD.md` §16). 
 Options are inputs to the owner's decision. Agents MUST NOT implement any of them until `Accepted`.
 
 ### TD-001 / TD-002 Language
-Full memo: [ADR 0001](adr/0001-language-for-engine-and-backend.md) (`Proposed`).
+Full memo: [ADR 0001](adr/0001-language-for-engine-and-backend.md) (`Accepted` 2026-12-02).
 
 | Option | Pros | Cons |
 |---|---|---|

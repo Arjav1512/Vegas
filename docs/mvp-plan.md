@@ -1,5 +1,11 @@
 # mvp-plan.md — Vegas
 
+> **Historical plan (2026-12-02).** Phases 0–6 (the MVP) are built, accounts (Phase 7) came early, and parts of Phase 9
+> (high hand, session jackpot, presets, themes) too. Since the pilot went live (2026-12-09) work has been organised as
+> delivery phases P1–P5 in `docs/STATUS.md` (persistence, deployment, accounts, lifetime ledger, open sign-up), which
+> don't map one to one onto the phases below. The remaining phases (8 history and stats, 9 clubs and leaderboards) are
+> still the candidates for what comes next; the owner picks.
+
 > Execution plan. Read with `AGENT.md`, `PRD.md`, `game-rules.md`, `security.md`, `design.md`, `architecture.md`, `technical-decisions.md`.
 > Goal of the order `[C]`: get NLHE playable with friends as early as possible, then add variants, home-game rules, accounts and records.
 
