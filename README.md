@@ -63,11 +63,24 @@ and press **Start game**. Phones on the same Wi-Fi can join: the terminal prints
 | Command | What it does |
 |---|---|
 | `pnpm dev` | Server and web app, reloading on save |
-| `pnpm check` | Lint, typecheck and every test (what CI runs) |
+| `pnpm check:fast` | Lint, typecheck and the tests without the long property tests: about 15 seconds |
+| `pnpm check` | Lint, typecheck and every test, the property tests included: about 3½ minutes |
 | `pnpm e2e` | Browser tests (Playwright, with the installed Chrome) |
 
 Locally, storage is in memory and accounts are off unless you set `DATABASE_URL` and `SUPABASE_URL`
 (`.env.example`, `docs/deployment.md`).
+
+CI runs `pnpm check` on every pull request, with the 24 storage tests against a throwaway Postgres. Without one they
+are skipped (Vitest lists them as skipped). To run them too, with Docker:
+
+```bash
+docker run --rm -d --name vegas-test-pg -e POSTGRES_PASSWORD=test -e POSTGRES_DB=vegas_test -p 127.0.0.1:5432:5432 postgres:17-alpine
+TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:5432/vegas_test pnpm test
+docker stop vegas-test-pg
+```
+
+If port 5432 is taken, use another in both lines (`-p 127.0.0.1:55432:5432` and `@127.0.0.1:55432`). Never point
+`TEST_DATABASE_URL` at a real database: the tests drop and rebuild the `vegas` schema.
 
 ## Repository layout
 

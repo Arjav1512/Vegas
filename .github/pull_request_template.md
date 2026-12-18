@@ -13,7 +13,7 @@ Engine, server, protocol or fairness changes: fill in the whole template.
 
 ## Small change checks
 
-- [ ] `pnpm check` passes
+- [ ] `pnpm check:fast` passes
 - [ ] No hole cards, seeds, tokens, secrets or real user data in the change
 - [ ] Screens look the same, or the PR says what changed and shows it
 

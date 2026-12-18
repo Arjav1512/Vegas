@@ -26,9 +26,11 @@ pnpm install          # exact pinned versions from pnpm-lock.yaml
 pnpm dev              # game server on :8787, web app on http://localhost:5173
 pnpm lint             # ESLint (engine purity, test-support guards), token and colour checks
 pnpm typecheck        # tsc in every package
-pnpm test             # every Vitest suite
+pnpm test             # every Vitest suite (about 3½ minutes: the property tests take most of it)
+pnpm test:fast        # the same without the property tests (seconds)
 pnpm test:coverage    # engine coverage (95% minimum)
-pnpm check            # lint + typecheck + test: run before every commit
+pnpm check:fast       # lint + typecheck + test:fast: run before every commit
+pnpm check            # lint + typecheck + test: before pushing engine changes (CI runs it on every pull request)
 pnpm e2e              # browser tests (Playwright, with the installed Chrome)
 ```
 
@@ -82,7 +84,7 @@ at the table), `ledger/` (lifetime ledger and payments) and `pages/SessionEnded.
 ## Making a change
 
 **Small changes** (docs, a typo, a test, a web fix that doesn't touch cards, seeds, tokens or chips): branch, change,
-run `pnpm check`, open a pull request and fill in the short form at the top of the template.
+run `pnpm check:fast`, open a pull request and fill in the short form at the top of the template.
 
 **Engine, server, protocol or fairness changes:** read the relevant docs first (`docs/game-rules.md` for rules,
 `docs/security.md` for anything near hidden information), write a failing test, then the code. Fill in the whole
@@ -110,7 +112,10 @@ game-rules.md §12.2, instead of special-casing each feature.
 - Rule changes come with tests from `docs/game-rules.md` §19, using seeded RNGs or fixed decks.
 - The engine keeps at least 95% branch coverage.
 - Property tests check chip conservation, determinism, replay and that no hidden card leaks.
-- Storage tests need a throwaway Postgres in `TEST_DATABASE_URL` and are skipped without one; CI always runs them.
+- The 24 storage tests need a throwaway Postgres in `TEST_DATABASE_URL` and are skipped without one; CI always runs
+  them. The README's "Quick start" has the Docker command.
+- The property tests (`packages/engine/test/properties*.test.ts`) run hundreds of thousands of seeded hands and take
+  about three minutes. `pnpm test:fast` leaves them out; `pnpm test` and CI run them.
 - Visual snapshots compare only on Linux, in CI. To regenerate them on a branch: `gh workflow run CI --ref <branch>`,
   then download the `visual-baselines` artifact.
 - Stored events carry `schemaVersion` (all are version 1 today). A change to an event's shape bumps it, and old events
