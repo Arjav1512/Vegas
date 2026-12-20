@@ -210,15 +210,8 @@ const draw = (fx: Fixture | undefined, key: string) => reactRoot.render(
         onResume={noop}
         reactions={fx.reactions ? new Map(fx.reactions.seats.map(([seat, ch]) => [seat, { emoji: REACTION_CHARS[ch]!, label: ch }])) : undefined}
         overlay={fx.reactions?.tray ? <div className={`t-react t-react--${frame}`}><ReactionTray onReact={noop} onPhrase={noop} /></div> : fx.seatRequest ? <SeatRequest view={fx.view} seat={fx.seatRequest} frame={frame} onClose={noop} send={send} /> : undefined}
-        header={{ send, unread: 0, open: null, onPanel: noop, onAddChips: noop, onReactions: noop, reactionsOpen: fx.reactions?.tray ?? false, onEndSession: noop, requestsCollapsed: fx.approvalCollapsed ?? false, onRequests: noop, initialMenuOpen: fx.menu, toast: fx.toasts && frame === "phone" ? <PhoneToast toasts={fx.toasts} onDismiss={noop} /> : undefined, since: NOW - (2 * 60 + 14) * 60_000 }}
+        header={{ send, unread: 0, open: null, onPanel: noop, onAddChips: noop, onReactions: noop, reactionsOpen: fx.reactions?.tray ?? false, onEndSession: noop, requestsCollapsed: fx.approvalCollapsed ?? false, onRequests: noop, initialMenuOpen: fx.menu, toast: fx.toasts && frame === "phone" ? <PhoneToast toasts={fx.toasts} onDismiss={noop} /> : undefined, announce: fx.banner ? <ActionBanner player={fx.view.seats.find((s) => s.player?.nickname === fx.banner!.name)?.seat} name={fx.banner.name} text={fx.banner.text} phone={frame === "phone"} /> : undefined, since: NOW - (2 * 60 + 14) * 60_000 }}
         notices={fx.toasts && frame === "desktop" ? <ToastStack toasts={fx.toasts} onDismiss={noop} /> : fx.view.requests.length + fx.view.chipRequests.length > 0 ? <HostApproval view={fx.view} frame={frame} send={send} collapsed={fx.approvalCollapsed ?? false} onCollapse={noop} /> : <HighHand view={fx.view} frame={frame} />}
-        effects={
-          fx.banner ? (
-            <div className={`t-banner t-banner--${frame}`}>
-              <ActionBanner player={fx.view.seats.find((s) => s.player?.nickname === fx.banner!.name)?.seat} name={fx.banner.name} text={fx.banner.text} phone={frame === "phone"} />
-            </div>
-          ) : undefined
-        }
         console={{ send, pending: false, onAct: noop, onSit: noop, onAddChips: noop, onChat: noop, onSettings: noop, initialPreAction: fx.preAction, initialRaise: fx.raise }}
       />
       {fx.roster && <PlayersPanel view={fx.view} send={send} frame={frame} onClose={noop} initialMenu={fx.roster.menu} />}

@@ -12,7 +12,7 @@ A player around the table.
 - Optional below: timer pill (acting) or amount pill, margin-top 4-6
 - **Last action** (owner, 2026-12-20): what the player last did stays in the label pill until the street ends: Check, Call, Bet, Raise ("All in" and "Disconnected" come first). The acting player shows their timer instead.
 - **Lit** (pacing, foundations §6.1): while the table rests on what a player just did, their avatar keeps the acting border, without ring or timer.
-- Dealer button 24 at left 24 top 36 (`dealerButton`, 600 12, ring 3px `bg`)
+- Dealer button 24 at left 18 top −18 (`dealerButton`, 600 12, ring 3px `bg`): above the avatar's left shoulder, outside its timer ring; it never covers the avatar (pilot feedback, 2026-12-21)
 
 ## Sizes
 

@@ -173,6 +173,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
           // Only while a toast is showing: the header gives its whole slot to any toast it is handed, so an element
           // that renders nothing would leave phones without the header (and its Menu).
           toast: fit.frame === "phone" && toasts.toasts.length > 0 ? <PhoneToast toasts={toasts.toasts} onDismiss={toasts.dismiss} /> : undefined,
+          announce: banner ? <ActionBanner key={banner.key} player={banner.player} name={banner.name} text={banner.text} phone={fit.frame === "phone"} /> : undefined,
         }}
         notices={
           <>
@@ -186,11 +187,6 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
         effects={
           <>
             {plan && <FlightLayer planKey={planKey} kind="card" flights={plan.flights} labels={plan.labels} phone={fit.frame === "phone"} />}
-            {banner && (
-              <div key={banner.key} className={`t-banner t-banner--${fit.frame}`}>
-                <ActionBanner player={banner.player} name={banner.name} text={banner.text} phone={fit.frame === "phone"} />
-              </div>
-            )}
           </>
         }
         reactions={seatReactions(reactions)}
