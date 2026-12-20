@@ -26,7 +26,8 @@ test("an all-in: every street is seen, and the winner is named only after the la
   for (const p of players)
     await p.page.evaluate(() => {
       const w = window as unknown as { __pace: { early: string[]; flashed: string[]; named: boolean; stood: Record<number, number>; rested: boolean }; __done?: boolean };
-      const seen = (w.__pace = { early: [], flashed: [], named: false, stood: {}, rested: false });
+      w.__pace = { early: [], flashed: [], named: false, stood: {}, rested: false };
+      const seen = w.__pace;
       let last = performance.now();
       let until = Infinity;
       const down = new Set<string>();
