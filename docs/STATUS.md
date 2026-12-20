@@ -5,7 +5,7 @@
 > "Status" section; to contribute, see `CONTRIBUTING.md`.
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-18: the code audit's list A is merged (PRs #54–#60); two flaky-prone tests fixed (#69).
+**Last updated:** 2026-12-20: pilot feedback batch 2 is with the owner (draft #71; review pack sent).
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -175,6 +175,14 @@ The owner's working agreement (2026-12-08):
   - The Render health-check exclusion (approved 2026-12-17) goes into the next server PR, with no deploy of its own.
 
 ## In progress
+- **Pilot feedback, batch 2 (2026-12-20):** the pacing study is done (kept local, not in the repository), and one review
+  pack with eight numbered decisions is with the owner.
+  - Draft #71: "10" instead of "T", and your own bet drawn on the table. Tests green; the snapshot baselines wait for the
+    owner's approval. It changes `packages/engine` (display text), so merging redeploys the server: daytime, announced.
+  - Waiting for answers: the look of bets, the last action at the seat, the new timings with a host pace setting, "Reveal
+    all-in" by default, and one of three design directions. Built afterwards in small PRs, tokens first.
+  - Found on the way, to fix with the timings: after an all-in the winner is named before the last cards turn up, and a
+    player's clock runs while the board is still being dealt.
 - **Code audit, list B** (`docs/audits/code-audit-2026-12-17.md`): not started; the owner picks what comes next.
   Unseeded randomness remains in `apps/server/test/fairness.test.ts`, `settlement.test.ts` and
   `apps/web/test/fairness.test.ts` (changing them needs the owner's approval).
