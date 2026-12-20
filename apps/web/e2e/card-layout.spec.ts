@@ -193,10 +193,21 @@ async function strayBets(page: Page): Promise<string[]> {
     const scale = stage.getBoundingClientRect().width / stage.offsetWidth;
     const bets = Array.from(document.querySelectorAll("[data-bet-seat]")).map((el) => ({ seat: el.getAttribute("data-bet-seat")!, r: rect(el.querySelector(".c-bet") ?? el) }));
     const out: string[] = [];
+    // Your own seat is the console: your bet counts like everyone's (pilot feedback, 2026-12-20: it was never drawn).
+    const you = document.querySelector(".c-console");
+    if (you) seats.set("1", [rect(you)]);
     if (bets.length !== seats.size) out.push(`${bets.length} bets for ${seats.size} seats`);
+    if (!bets.some((b) => b.seat === "1")) out.push("your own bet is not on the table");
+    // Every bet is really visible: on top at its centre and whole on the screen.
+    for (const b of bets) {
+      const el = document.elementFromPoint((b.r.l + b.r.r) / 2, (b.r.t + b.r.b) / 2);
+      const own = document.querySelector(`[data-bet-seat="${b.seat}"]`);
+      if (own && el && !own.contains(el) && !el.contains(own)) out.push(`seat ${b.seat}'s bet is under ${el.className || el.tagName}`);
+      if (b.r.l < 0 || b.r.r > innerWidth || b.r.t < 0 || b.r.b > innerHeight) out.push(`seat ${b.seat}'s bet runs off the screen`);
+    }
     const others: [string, R][] = [
       ...Array.from(document.querySelectorAll(".c-seat__name, .c-seat__stack, .c-plate__name, .c-plate__stack, .c-pot__label, .c-pot__amount, .c-board__overline, .c-board__tag")).map((el): [string, R] => [el.textContent ?? "", textRect(el)]),
-      ...Array.from(document.querySelectorAll(".c-timer-pill, .c-pill, .c-dealer, [data-testid^=seat-] .c-card, [data-testid=board] .c-card, [data-testid=board] .c-slot, .c-back")).map((el): [string, R] => [el.className, rect(el)]),
+      ...Array.from(document.querySelectorAll(".c-timer-pill, .c-pill, .c-dealer, [data-testid=hero-cards] .c-card, .c-hand__stack, [data-testid^=seat-] .c-card, [data-testid=board] .c-card, [data-testid=board] .c-slot, .c-back")).map((el): [string, R] => [el.className, rect(el)]),
     ];
     for (const bet of bets) {
       const near = [...seats].map(([seat, parts]) => ({ seat, d: Math.min(...parts.map((p) => apart(bet.r, p))) }));
@@ -231,6 +242,50 @@ for (const size of SCREENS) {
       }
     }
     expect(failures).toEqual([]);
+  });
+}
+
+// Ten is "10" on every card (owner, 2026-12-20), at the widest rank in the smallest cards: a deal after a deal puts the
+// four tens in every seat and size. `overlaps` reports a rank or suit wider than its card, or lying on each other.
+for (const size of SCREENS) {
+  test(`${size.name}: "10" fits every card, at every size`, async ({ page }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    const failures: string[] = [];
+    const drawn = new Set<string>();
+    for (const variant of VARIANTS) {
+      for (const state of ["result", "turn"]) {
+        for (let deal = 0; deal < 52; deal += 4) {
+          const q = query({ variant, seats: 9, state, deal });
+          await show(page, q);
+          const found = await page.evaluate(() => {
+            const out: string[] = [];
+            const sizes: string[] = [];
+            for (const card of Array.from(document.querySelectorAll('.c-card[data-card^="T"]'))) {
+              const rank = card.querySelector(".c-card__rank")!;
+              if (rank.textContent !== "10") out.push(`${card.getAttribute("data-card")} reads ${rank.textContent}`);
+              const where = `${card.className} at ${card.closest("[data-testid]")?.getAttribute("data-testid")}`;
+              sizes.push(card.className.replace(/ is-\w+/g, "") + (card as HTMLElement).style.getPropertyValue("--w"));
+              // The edge's own line and 1 px of card stay clear on both sides.
+              const c = card.getBoundingClientRect();
+              const scale = c.width / (card as HTMLElement).offsetWidth;
+              const range = document.createRange();
+              range.selectNodeContents(rank);
+              const r = range.getBoundingClientRect();
+              if (r.left < c.left + 1.5 * scale || r.right > c.right - 1.5 * scale) out.push(`10 is ${r.width.toFixed(1)} wide on a ${c.width.toFixed(1)} card: ${where}`);
+              for (const suit of Array.from(card.querySelectorAll(".c-card__suit, .c-card__pip"))) {
+                const s = suit.getBoundingClientRect();
+                if (s.width && Math.min(r.right, s.right) - Math.max(r.left, s.left) > 0.75 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 0.2 * r.height) out.push(`10 lies on its suit: ${where}`);
+              }
+            }
+            return { out, sizes };
+          });
+          found.sizes.forEach((s) => drawn.add(s));
+          failures.push(...found.out.map((p) => `${q}: ${p}`));
+        }
+      }
+    }
+    expect([...new Set(failures)]).toEqual([]);
+    expect(drawn.size, "card sizes a ten was drawn at").toBeGreaterThanOrEqual(6);
   });
 }
 

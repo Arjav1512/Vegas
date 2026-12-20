@@ -1,10 +1,11 @@
 // Seat placement and what the Counter table shows (game/seating.ts, game/tableModel.ts), checked against the reference
 // screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
 import { describe, expect, it } from "vitest";
-import { anchorSeat, betSpot, seatSlots, shownSeat, shownWidth, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
+import { anchorSeat, betPositions, betSpot, frameSize, ownBetSpot, seatSlots, shownSeat, shownWidth, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
 import { bets, bombIntro, discardProgress, phoneGameLine, jackpotRows, jackpotShare, seatKicker, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shownByOthers, toCall, toCome } from "../src/game/tableModel";
 import { sitOutText } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
+import { LAYOUT } from "../src/styles/tokens";
 
 const s6 = SCREENS.S6PreActions!.view;
 const s6b = SCREENS.S6bPreActionsBet!.view;
@@ -57,6 +58,22 @@ describe("seat placement", () => {
     expect(betSpot("phone", 8)).toEqual({ x: 290, y: 228, anchor: "right" });
     expect(betSpot("phone", 4)).toEqual({ x: 50, y: 168, anchor: "center" });
     expect(betSpot("phone", 4, 2)).toMatchObject({ anchor: "plate" });
+  });
+
+  it("your own bet has a place on the table, in front of your console, and your chips fly there", () => {
+    for (const frame of ["desktop", "phone"] as const) {
+      const { h } = frameSize(frame);
+      const edge = LAYOUT[frame].console.top;
+      for (const rows of [1, 2] as const) {
+        const own = ownBetSpot(frame, rows);
+        expect(own.y).toBeGreaterThan(0.5 * h);
+        expect(own.y).toBeLessThan(edge);
+        for (let n = 2; n <= 9; n++) {
+          const spot = betPositions(frame, n, 3, new Map(), rows).bets.get(3);
+          expect(spot!.y, `${frame}, ${n} seats`).toBeCloseTo((own.y / h) * 100, 5);
+        }
+      }
+    }
   });
 
   it("covers every table size, and anchors watchers on the first open seat", () => {

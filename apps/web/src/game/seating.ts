@@ -118,6 +118,16 @@ export function betSpot(frame: Frame, slot: SlotKey, shown = 0, backs = true): B
   return { x: s.x + s.shift + (isRight(slot) ? -1 : 1) * (shownWidth(shown) / 2 + 10), y: c.y + (slot === 2 || slot === 9 ? -20 : 20), anchor };
 }
 
+/**
+ * Where your own bet goes: on the felt in front of your console, in the middle, where nobody else's bet can be (pilot
+ * feedback, 2026-12-20). With two rows of cards (`rows`) the phone's felt is full to its front edge, so the bet hangs on
+ * that edge, like a corner seat's on its plate.
+ */
+export function ownBetSpot(frame: Frame, rows: number): BetSpot & { readonly hangs: boolean } {
+  if (frame === "desktop") return { x: LAYOUT.desktop.pot.centerX, y: 574, anchor: "center", hangs: false };
+  return rows > 1 ? { x: LAYOUT.phone.pot.centerX, y: 481, anchor: "center", hangs: true } : { x: LAYOUT.phone.pot.centerX, y: 457, anchor: "center", hangs: false };
+}
+
 /** The phone's corner seats: their bet hangs from their own plate, so the plate's timer and label sit on its top edge. */
 export function hangsBet(frame: Frame, slot: SlotKey): boolean {
   return frame === "phone" && (slot === 4 || slot === 7);
@@ -151,12 +161,14 @@ export function consoleCenter(frame: Frame): StagePoint {
  * Where chips bet by a seat land, and where words about a seat showing its cards float ("+50 back"), in % of the
  * stage: the bet pill's own place, and the felt beside the cards.
  */
-export function betPositions(frame: Frame, maxSeats: number, anchor: number, shown: ReadonlyMap<number, number>): { bets: Map<number, StagePoint>; labels: Map<number, StagePoint> } {
+export function betPositions(frame: Frame, maxSeats: number, anchor: number, shown: ReadonlyMap<number, number>, rows = 1): { bets: Map<number, StagePoint>; labels: Map<number, StagePoint> } {
   const { w, h } = frameSize(frame);
   const pct = (x: number, y: number) => ({ x: (x / w) * 100, y: (y / h) * 100 });
   const phone = frame === "phone";
   const bets = new Map<number, StagePoint>();
   const labels = new Map<number, StagePoint>();
+  const own = ownBetSpot(frame, rows);
+  bets.set(anchor, pct(own.x, own.y));
   for (const [seat, slot] of seatSlots(maxSeats, anchor)) {
     const cards = shown.get(seat) ?? 0;
     const b = betSpot(frame, slot, cards);
