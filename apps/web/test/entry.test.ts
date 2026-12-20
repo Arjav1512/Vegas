@@ -15,4 +15,11 @@ describe("entry pages (E1, E2)", () => {
     expect(ruleSettings(new Set(["runItTwice", "bounty", "bombPots"]), 2, true)).toEqual({ runItTwice: true, rabbitHunt: false, bounty72: 4, bombPotEvery: 10, jackpot: false, highHand: false, blindLevels: true });
     expect(ruleSettings(new Set(), 2, false)).toMatchObject({ bounty72: 0, bombPotEvery: 0, blindLevels: false });
   });
+  it("leaves out the house rules the chosen game doesn't play (2026-12-21)", () => {
+    const on = new Set(["runItTwice", "bounty"] as const);
+    expect(ruleSettings(on, 2, false, {}, "NLHE")).toMatchObject({ runItTwice: true, bounty72: 4 });
+    expect(ruleSettings(on, 2, false, {}, "PLO4")).toMatchObject({ runItTwice: true, bounty72: 0 });
+    expect(ruleSettings(on, 2, false, {}, "PIN")).toMatchObject({ runItTwice: true, bounty72: 0 });
+    expect(ruleSettings(on, 2, false, {}, "DBO")).toMatchObject({ runItTwice: false, bounty72: 0 });
+  });
 });

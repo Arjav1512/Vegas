@@ -1,6 +1,6 @@
 // security.md §7 — every REST body and WebSocket frame is schema-checked; unknown fields rejected.
 import { describe, expect, it } from "vitest";
-import { cleanName, parseClientMessage, parseCreateTable, parseJoin, parseRecordPayment, PROTOCOL_VERSION } from "../src/index";
+import { cleanName, parseClientMessage, parseCreateTable, parseJoin, parseRecordPayment, playsBounty, playsRunItTwice, PROTOCOL_VERSION, unplayedRule, VARIANT_KINDS, withPlayedRules } from "../src/index";
 
 const goodTable = { tableName: "Friday game", hostNickname: "Ana", smallBlind: 1, bigBlind: 2, maxSeats: 6, minBuyIn: 80, actionTimeoutSec: 30 };
 
@@ -149,5 +149,19 @@ describe("parseClientMessage", () => {
   it("rejects invalid JSON and oversized frames", () => {
     expect(parseClientMessage("{not json").ok).toBe(false);
     expect(parseClientMessage(JSON.stringify({ type: "PING", t: 1, pad: "x".repeat(5000) })).ok).toBe(false);
+  });
+});
+
+describe("house rules by game (owner, 2026-12-21)", () => {
+  it("run it twice in every game but Double Board Omaha; the 7-2 bounty only in No-Limit Hold'em", () => {
+    expect(VARIANT_KINDS.filter(playsRunItTwice)).toEqual(["NLHE", "PLO4", "PIN"]);
+    expect(VARIANT_KINDS.filter(playsBounty)).toEqual(["NLHE"]);
+  });
+  it("names the rule a game doesn't play, and turns it off", () => {
+    expect(unplayedRule({ variant: "DBO", runItTwice: true, bounty72: 0 })).toBe("Run it twice isn't played in Double Board Omaha.");
+    expect(unplayedRule({ variant: "PIN", runItTwice: true, bounty72: 5 })).toBe("The 7-2 bounty is played only in No-Limit Hold'em.");
+    expect(unplayedRule({ variant: "NLHE", runItTwice: true, bounty72: 5 })).toBeNull();
+    expect(withPlayedRules({ variant: "DBO", runItTwice: true, bounty72: 5, rabbitHunt: true })).toEqual({ variant: "DBO", runItTwice: false, bounty72: 0, rabbitHunt: true });
+    expect(withPlayedRules({ variant: "PLO4", runItTwice: true, bounty72: 5 })).toEqual({ variant: "PLO4", runItTwice: true, bounty72: 0 });
   });
 });
