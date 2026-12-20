@@ -7,6 +7,7 @@
 ## Behaviour and states
 
 - Two boards with each board's winner; pot 'POT · 180 PER BOARD'. Your hand per board; cards that played on board 2 lifted.
+- The console's result line ends 'Each board uses its own best two of your four cards.' (watchers: 'of each player's four cards'): a player thought the hole cards split 2/2 between the boards (pilot feedback, 2026-12-21). Not in the reference frames.
 
 ## Base layout
 

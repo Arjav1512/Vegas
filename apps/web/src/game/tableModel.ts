@@ -384,6 +384,16 @@ export interface ResultText {
  * result line; other cases not drawn (you win, everyone folded) follow the same shape.
  */
 export function resultText(view: TableView): ResultText | null {
+  const out = resultWords(view);
+  const hand = view.hand;
+  // Pilot feedback (2026-12-21): a player thought the four hole cards split 2/2 between the boards (game-rules §14.4).
+  if (!out || hand?.variant !== "DBO" || hand.result?.endedBy !== "SHOWDOWN") return out;
+  const dealt = view.you.seat !== null && hand.seats.some((s) => s.seat === view.you.seat);
+  const rule = `Each board uses its own best two of ${dealt ? "your" : "each player's"} four cards.`;
+  return { ...out, line: `${out.line} ${rule}`, ...(out.longLine ? { longLine: `${out.longLine} ${rule}` } : {}) };
+}
+
+function resultWords(view: TableView): ResultText | null {
   const hand = view.hand;
   const r = hand?.result;
   if (!hand || !r) return null;
