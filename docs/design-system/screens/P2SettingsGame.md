@@ -7,6 +7,7 @@
 ## Behaviour and states
 
 - Presets (already built: saved in the host's browser), variant, blinds, rising blinds, action timer, time bank, house rules. Changed rows get an accent dot; footer '● N changes · Reset · Update on next hand' ('Reset', not 'Discard', so it never reads like the Pineapple discard; Taste finding 14).
+- **Pace** (owner, 2026-12-20; not in the reference): a segmented control under the action timer and time bank, across both columns: Relaxed / **Normal** / Fast, with the line "How long the table rests after each action, card and shown hand. Never taken from the action timer." Applies from the next hand (foundations §6.1).
 
 ## Base layout
 

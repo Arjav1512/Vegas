@@ -1,7 +1,7 @@
 // Game settings · Game tab (docs/design-system/screens/P2SettingsGame.md): presets saved in this browser, the game,
 // blinds, rising blinds, timing and house rules. Edits go into the shared draft (useGameDraft); changed rows carry the
 // accent dot; the drawer footer saves with "Update on next hand". Read-only for players who do not manage the table.
-import { LIMITS } from "@vegas/protocol";
+import { LIMITS, PACES, type Pace } from "@vegas/protocol";
 import type { BadBeatQualifierKind, TableView, VariantKind } from "@vegas/protocol";
 import { useState } from "react";
 import { BOUNTY_VARIANTS, loadPresets, savePresets, withPreset, type GameDraft, type Preset } from "../game/settings";
@@ -13,6 +13,8 @@ import type { useTableSocket } from "./useTableSocket";
 type Send = ReturnType<typeof useTableSocket>["send"];
 
 const VARIANT_TABS: Record<VariantKind, string> = { NLHE: "NLH", PLO4: "PLO", PIN: "Pineapple", DBO: "DB PLO" };
+
+const PACE_LABEL: Record<Pace, string> = { RELAXED: "Relaxed", NORMAL: "Normal", FAST: "Fast" };
 
 const QUALIFIER_TEXT: Record<BadBeatQualifierKind, string> = {
   ACES_FULL: "Aces full or better must lose",
@@ -93,6 +95,15 @@ export function GameTab({ view, send, game }: { view: TableView; send: Send; gam
             Time bank
           </span>
           <Segmented label="Time bank" mono disabled={ro} value={String(d.timeBankSec)} options={choices([0, 30, 60], d.timeBankSec, (n) => (n === 0 ? "Off" : `${n}s`))} onChange={(v) => edit({ timeBankSec: Number(v) })} />
+        </div>
+        {/* SPEC-GAP: Pace is not drawn in P2 (owner, 2026-12-20): the same control, across both columns. */}
+        <div className="t-settings__pace">
+          <span className="t-settings__label">
+            {dot("pace") && <span className="c-row__dot" aria-label="Changed" role="img" />}
+            Pace
+          </span>
+          <Segmented label="Pace" disabled={ro} value={d.pace ?? "NORMAL"} options={PACES.map((p) => ({ value: p, label: PACE_LABEL[p] }))} onChange={(v) => edit({ pace: v })} />
+          <p className="t-settings__note">How long the table rests after each action, card and shown hand. Never taken from the action timer.</p>
         </div>
       </div>
 

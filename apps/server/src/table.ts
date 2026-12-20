@@ -57,7 +57,8 @@ export interface TableConfig {
 export type { TableSettings };
 
 /**
- * Defaults (game-rules.md §3, §15, §16): home-game rules off `[A]`, except show cards (on: harmless and expected).
+ * Defaults (game-rules.md §3, §15, §16): home-game rules off `[A]`, except show cards (on: harmless and expected) and
+ * revealing hands at an all-in (owner, 2026-12-20).
  * Time bank 60 s, +5 s every 10 hands (RQ-31). Jackpot values follow OQ-6's interim defaults.
  */
 export const DEFAULT_SETTINGS: TableSettings = {
@@ -81,7 +82,8 @@ export const DEFAULT_SETTINGS: TableSettings = {
   runItTwice: false,
   rabbitHunt: false,
   showCards: true,
-  revealAllIn: false,
+  revealAllIn: true,
+  pace: "NORMAL",
   bounty72: 0,
   bombPotEvery: 0,
   bombPotBB: 5,
@@ -1624,7 +1626,9 @@ export class Table {
 
   /** This table's pace, or null when a test turned pacing off. */
   private get pace(): { readonly name: Pace; readonly times: PaceTimes } | null {
-    return this.deps.pacing === false ? null : { name: "NORMAL", times: PACE_TIMES.NORMAL };
+    if (this.deps.pacing === false) return null;
+    const name = this.settings.pace ?? "NORMAL";
+    return { name, times: PACE_TIMES[name] };
   }
 
   /** How long the table rests on a held moment, from now (game-rules.md §10.4). 0: it goes on at once. */
@@ -2407,6 +2411,7 @@ const LABEL: Record<keyof TableSettings, string> = {
   actionTimeoutSec: "the decision time",
   timeBankSec: "the time bank",
   timeBankRefillHands: "the time bank refill",
+  pace: "the pace",
   dealToAway: "dealing to away players",
   runItTwice: "run it twice",
   rabbitHunt: "rabbit hunting",
@@ -2434,6 +2439,7 @@ function settingText<K extends keyof TableSettings>(k: K, v: TableSettings[K]): 
   if (typeof v === "boolean") return `turned ${LABEL[k]} ${onOff(v)}`;
   if (k === "bounty72" || k === "bombPotEvery") return v === 0 ? `turned ${LABEL[k]} off` : k === "bounty72" ? `set the 7-2 bounty to ${v}` : `set a bomb pot every ${v} hands`;
   if (k === "badBeatQualifier") return `set the bad beat qualifier to ${QUALIFIER_TEXT[v as keyof typeof QUALIFIER_TEXT]}`;
+  if (k === "pace") return `set the pace to ${String(v).charAt(0)}${String(v).slice(1).toLowerCase()}`;
   const unit = k === "actionTimeoutSec" || k === "timeBankSec" ? " s" : k === "blindLevelMinutes" ? " minutes" : k === "bombPotBB" || k === "jackpotDropBB" || k === "jackpotCapBB" ? " BB" : k === "timeBankRefillHands" ? " hands" : "";
   return `set ${LABEL[k]} to ${String(v)}${unit}`;
 }
