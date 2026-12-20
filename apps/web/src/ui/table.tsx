@@ -156,8 +156,8 @@ function seatLabel(p: SeatProps): string {
   else if (p.state === "away") parts.push("away");
   else if (p.state === "pending") parts.push("requested");
   else if (p.state === "showdown") parts.push(p.result === "win" ? "winner" : p.result === "lose" ? "lost" : "shown");
-  else if (p.state === "in") parts.push("in hand");
-  if (p.offline && p.state !== "pending") parts.push("disconnected");
+  else if (p.state === "in") parts.push("in hand", ...(p.pill?.variant === "label" ? [p.pill.text.toLowerCase()] : []));
+  if (p.offline && p.state !== "pending" && !parts.includes("disconnected")) parts.push("disconnected");
   if (p.dealer) parts.push("dealer");
   return parts.join(", ");
 }

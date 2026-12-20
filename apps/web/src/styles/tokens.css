@@ -62,8 +62,8 @@
   --color-slot-border: rgba(255,255,255,0.14);
   --color-chip: #e9e7e1;
   --color-chip-ring: #15171a;
-  --color-bet-pill-bg: rgba(0,0,0,0.28);
-  --color-bet-pill-bg-phone: rgba(0,0,0,0.30);
+  --color-bet-pill-bg: #0a0b0d;
+  --color-bet-pill-bg-phone: #0a0b0d;
   --color-dealer-button: #ededef;
   --color-dealer-button-ink: #0a0b0d;
   --color-rail-gradient: linear-gradient(180deg, #2c3137 0%, #181b1f 32%, #101215 100%);
@@ -294,6 +294,10 @@
   --type-num-seat-tracking: 0;
   --type-num-seat-phone: 600 14px/17px var(--font-mono);
   --type-num-seat-phone-tracking: 0;
+  --type-num-bet: 700 22px/28px var(--font-mono);
+  --type-num-bet-tracking: -0.02em;
+  --type-num-bet-phone: 700 18px/20px var(--font-mono);
+  --type-num-bet-phone-tracking: -0.05em;
   --type-num-s: 500 13px/18px var(--font-mono);
   --type-num-s-tracking: 0;
   --type-kbd: 500 12px/18px var(--font-mono);
@@ -678,6 +682,14 @@
 .type-num-seat-phone {
   font: var(--type-num-seat-phone);
   letter-spacing: var(--type-num-seat-phone-tracking);
+}
+.type-num-bet {
+  font: var(--type-num-bet);
+  letter-spacing: var(--type-num-bet-tracking);
+}
+.type-num-bet-phone {
+  font: var(--type-num-bet-phone);
+  letter-spacing: var(--type-num-bet-phone-tracking);
 }
 .type-num-s {
   font: var(--type-num-s);

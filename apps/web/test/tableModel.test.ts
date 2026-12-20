@@ -34,6 +34,13 @@ describe("seat placement", () => {
     expect([sam.x - 40, sam.y - 36]).toEqual([10, 274]);
   });
 
+  // Larger bets (option B, owner 2026-12-20): the seats beside the top ones give each other room.
+  it("bets beside each other on desktop stand clear of one another", () => {
+    const pill = 34;
+    expect(betSpot("desktop", 3).y - betSpot("desktop", 4).y).toBeGreaterThan(pill);
+    expect(betSpot("desktop", 8).y - betSpot("desktop", 7).y).toBeGreaterThan(pill);
+  });
+
   it("places the S6b bet 120 px below a top seat on desktop and 58 px on phone", () => {
     expect(betSpot("desktop", 6)).toEqual({ x: 843, y: 229, anchor: "center" });
     expect(betSpot("phone", 6)).toEqual({ x: 242, y: 184, anchor: "center" });
@@ -107,6 +114,28 @@ describe("table model on S6", () => {
     expect(facingLine(s6b)).toBe("Maya bet 20.");
     expect(orderLine(s6b)).toBe("Then you.");
     expect(toCall(s6b)).toBe(20);
+  });
+});
+
+describe("the last action at a seat (owner, 2026-12-20)", () => {
+  const v = SCREENS.B2Bets!.view;
+  const label = (seat: number, over: Partial<(typeof v)["hand"] & object> = {}) => seatModel({ ...v, hand: { ...v.hand!, ...over } }, seat, NOW).pill;
+
+  it("stays written until the street ends; a check too; the acting player shows their timer instead", () => {
+    expect(label(6)).toEqual({ text: "Raise", variant: "label" });
+    expect(label(2)).toEqual({ text: "Call", variant: "label" });
+    expect(seatModel(v, 8, NOW)).toMatchObject({ state: "acting", pill: undefined });
+    const seats = (lastAction: string | null) => ({ seats: v.hand!.seats.map((s) => (s.seat === 6 ? { ...s, lastAction } : s)) });
+    expect(label(6, seats("CHECK"))).toEqual({ text: "Check", variant: "label" });
+    expect(label(6, seats("BET"))).toEqual({ text: "Bet", variant: "label" });
+    expect(label(6, seats(null))).toBeUndefined(); // the next street
+  });
+
+  it("all in, a fold and a dropped connection keep their own words", () => {
+    const seats = { seats: v.hand!.seats.map((s) => (s.seat === 6 ? { ...s, lastAction: "ALL_IN", allIn: true } : s)) };
+    expect(label(6, seats)).toEqual({ text: "All in", variant: "label" });
+    expect(label(3)).toBeUndefined();
+    expect(seatModel({ ...v, seats: v.seats.map((s) => (s.seat === 6 ? { ...s, player: { ...s.player!, connected: false } } : s)) }, 6, NOW).pill).toEqual({ text: "Disconnected", variant: "label" });
   });
 });
 

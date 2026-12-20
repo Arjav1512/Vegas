@@ -110,10 +110,10 @@ export function betSpot(frame: Frame, slot: SlotKey, shown = 0, backs = true): B
     return isLeft(slot) ? { x: PHONE_BET_EDGE, y: c.y + 10, anchor: "left" } : { x: LAYOUT.frame.phone[0] - PHONE_BET_EDGE, y: c.y + 10, anchor: "right" };
   }
   if (isTop(slot)) return { x: c.x, y: c.y + 120 + (shown ? SHOWN.desktop.topDrop : 0), anchor: "center" };
-  if (slot === 4 || slot === 7) return { x: c.x, y: c.y + 113, anchor: "center" };
+  if (slot === 4 || slot === 7) return { x: c.x, y: c.y + 115, anchor: "center" };
   const anchor = isRight(slot) ? "right" : "left";
   // Past the card backs on the left half (a folded seat has none); past the dealer button on the right half.
-  if (shown === 0) return { x: c.x + (isRight(slot) ? -46 : backs ? 57 : 42), y: c.y + 10, anchor };
+  if (shown === 0) return { x: c.x + (isRight(slot) ? -46 : backs ? 57 : 42), y: c.y + (slot === 3 || slot === 8 ? 16 : 10), anchor };
   const s = shownSeat(frame, slot, shown);
   return { x: s.x + s.shift + (isRight(slot) ? -1 : 1) * (shownWidth(shown) / 2 + 10), y: c.y + (slot === 2 || slot === 9 ? -20 : 20), anchor };
 }
@@ -128,7 +128,15 @@ export function ownBetSpot(frame: Frame, rows: number): BetSpot & { readonly han
   return rows > 1 ? { x: LAYOUT.phone.pot.centerX, y: 481, anchor: "center", hangs: true } : { x: LAYOUT.phone.pot.centerX, y: 457, anchor: "center", hangs: false };
 }
 
-/** The phone's corner seats: their bet hangs from their own plate, so the plate's timer and label sit on its top edge. */
+/**
+ * Phone: the plate's timer and label sit on its top edge at the sides (a corner seat's bet hangs from the bottom edge, and
+ * the lowest seats stand right above the board); on the bottom edge at the top seats, whose top is under the header.
+ */
+export function pillOnTop(frame: Frame, slot: SlotKey): boolean {
+  return frame === "phone" && !isTop(slot);
+}
+
+/** The phone's corner seats: their bet hangs from their own plate. */
 export function hangsBet(frame: Frame, slot: SlotKey): boolean {
   return frame === "phone" && (slot === 4 || slot === 7);
 }

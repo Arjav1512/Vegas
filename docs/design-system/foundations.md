@@ -73,7 +73,7 @@ All values are tokens in `tokens.json`. Token paths are given in `code`.
 | `color.slotBorder` | `rgba(255,255,255,0.14)` | Empty board slot (1px dashed) |
 | `color.chip` | `#e9e7e1` | Bet chip disc |
 | `color.chipRing` | `#15171a` | Bet chip dashed ring |
-| `color.betPillBg` | `rgba(0,0,0,0.28)` | Bet amount pill on felt |
+| `color.betPillBg` | `#0a0b0d` | Bet amount pill on felt: solid (owner, 2026-12-20; it was 28% black) |
 | `color.dealerButton` | `#ededef` | Dealer button |
 | `color.railGradient` | `linear-gradient(180deg, #2c3137 0%, #181b1f 32%, #101215 100%)` | Table rail |
 | `color.frontEdgeGradient` | `linear-gradient(180deg, #353b42, #15181b)` | Raised front-edge bar |
@@ -144,6 +144,8 @@ Families: `font.family.sans` = Geist, `font.family.mono` = Geist Mono (SIL OFL 1
 | `num-l` | mono | 20 / 24 | 500 | 0 | Stat tiles |
 | `num-seat` | mono | 15 / 18 | 500 | 0 | Desktop seat stack, table numbers |
 | `num-seat-phone` | mono | 14 / 17 | 600 | 0 | Phone plate stack |
+| `num-bet` | mono | 22 / 28 | 700 | -0.02em | Bet pill desktop |
+| `num-bet-phone` | mono | 18 / 20 | 700 | -0.05em | Bet pill phone (17 / 18 where it hangs from an edge) |
 | `num-s` | mono | 13 / 18 | 500 | 0 | Timer pill, times, hashes |
 | `kbd` | mono | 12 / 18 | 500 | 0 | Key hints (border 1px currentColor, radius 4, padding 0 6, opacity .7) |
 | `card-rank-xl` | sans | 38 / 34 | 600 | -0.02em | Your cards desktop 104x146 (suit 25, pip 50) |
