@@ -70,14 +70,18 @@ All values are tokens in `tokens.json`. Token paths are given in `code`.
 | `color.suitDiamond4` | `#1f5fd1` | Diamonds, four-colour deck |
 | `color.suitClub4` | `#127a42` | Clubs, four-colour deck |
 | `color.suitRedOnDark` | `#ff7a8a` | Red suit glyph in text on dark (logs) |
-| `color.slotBorder` | `rgba(255,255,255,0.14)` | Empty board slot (1px dashed) |
+| `color.slotBorder` | `rgba(255,255,255,0.22)` | Empty board slot (1px dashed) |
 | `color.chip` | `#e9e7e1` | Bet chip disc |
 | `color.chipRing` | `#15171a` | Bet chip dashed ring |
 | `color.betPillBg` | `#0a0b0d` | Bet amount pill on felt: solid (owner, 2026-12-20; it was 28% black) |
 | `color.dealerButton` | `#ededef` | Dealer button |
-| `color.railGradient` | `linear-gradient(180deg, #2c3137 0%, #181b1f 32%, #101215 100%)` | Table rail |
-| `color.frontEdgeGradient` | `linear-gradient(180deg, #353b42, #15181b)` | Raised front-edge bar |
-| `color.feltInnerLine` | `rgba(255,255,255,0.055)` | Inner felt arc line |
+| `color.railGradient` | `linear-gradient(180deg, #4a515a 0%, #262b31 26%, #16191d 100%)` | Table rail |
+| `color.frontEdgeGradient` | `linear-gradient(180deg, #656d78, #23272d)` | Raised front-edge bar |
+| `color.feltInnerLine` | `rgba(255,255,255,0.13)` | Inner felt arc line |
+| `color.consoleGradient` | `linear-gradient(180deg, #171b20, #0f1114)` | Console fill (it was flat `surface1`) |
+| `color.seatNameBg` | `rgba(9,11,13,0.72)` | Desktop: the plate under a seat's name and stack, so the rail never runs under the text |
+| `color.textSeatFolded` | `#b9bec6` | A folded player's name and stack on that plate |
+| `color.player1` to `color.player9` (`...Ring`) | per seat, in `tokens.json` | A colour per player, by seat number: avatar fill and border. White initials (`color.playerInitials`) read at 5:1 on each |
 
 ### 1.3 Themes
 
@@ -85,7 +89,7 @@ A theme bundles felt, accent and deck. `data-theme` on the root switches every `
 
 | Token | jade | oxblood | ink | carbon |
 |---|---|---|---|---|
-| `theme.*.felt` | `#15392f / #0e2a22 / #0a1f19` | `#4a1a22 / #34111a / #240b11` | `#1a345e / #122544 / #0b1830` | `#202227 / #17181c / #111215` |
+| `theme.*.felt` | `#1a6a50 / #125039 / #0a3024` | `#812a38 / #621d2a / #3a0f18` | `#27559c / #1b3f78 / #0f2549` | `#4a4f59 / #363a42 / #202329` |
 | `theme.*.accent` | `#5ee3a1` | `#e8b45c` | `#8ab4ff` | `#ededef` |
 | `theme.*.onAccent` | `#04130c` | `#1a1206` | `#061226` | `#0a0b0d` |
 | `theme.*.accentHover` | `#7ae9b3` | `#eec27a` | `#a3c4ff` | `#ffffff` |
@@ -98,10 +102,14 @@ A theme bundles felt, accent and deck. `data-theme` on the root switches every `
 | `theme.*.focusRing` | `#5ee3a1` | `#e8b45c` | `#8ab4ff` | `#ededef` |
 | `theme.*.cardBack` | `#123b30` | `#5a1a24` | `#13284a` | `#1b1d21` |
 | `theme.*.cardBackBorder` | `#3f8a70` | `#b0606b` | `#5e84c4` | `#6b727c` |
-| `theme.*.potLabel` | `#9fbfb2` | `#d2a9ae` | `#a8bcdc` | `#a9adb4` |
+| `theme.*.potLabel` | `#cfe9dd` | `#f6d3d6` | `#d3e2fb` | `#dfe2e7` |
+| `theme.*.winLabel` | `#a5efca` | `#e9b763` | `#bdd5ff` | `#ededef` |
+| `theme.*.seatGlow` | `rgba(94,227,161,0.42)` | `rgba(232,180,92,0.42)` | `rgba(138,180,255,0.42)` | `rgba(237,237,239,0.42)` |
+| `theme.*.plateActing` | `#203c31` | `#3b3223` | `#283244` | `#3c3e41` |
+| `theme.*.roomGradient` | the room behind the table: a tint of the theme fading into `bg` at 78% | | | |
 | `theme.*.deck` | `two-colour` | `two-colour` | `four-colour` | `four-colour` |
 
-Felt is a radial gradient: desktop `radial-gradient(ellipse 70% 95% at 50% 100%, felt[0] 0%, felt[1] 55%, felt[2] 100%)`; phone uses `ellipse 80% 90%`. Accent marks: primary buttons, selected pre-actions, acting seat ring and timer, winner outline, lifted winning cards, links in-focus ring. In Oxblood the accent is amber like `warning`: warning states always carry the clock icon and text, so meaning never depends on hue.
+**Table light (direction 1 of pilot feedback batch 2, owner-approved 2026-12-20):** the felt is lit where the cards lie. Desktop `radial-gradient(ellipse 56% 78% at 50% 66%, felt[0] 0%, felt[1] 52%, felt[2] 100%)`; phone `ellipse 74% 62% at 50% 58%`, felt[1] at 56%. The theme's accent draws a thin line round the felt and inside the metal rail. The acting seat glows (`seatGlow`), and every text on the table keeps 4.5:1 in every theme (`apps/web/e2e/contrast.spec.ts`, measured on the pixels). Accent marks: primary buttons, selected pre-actions, acting seat ring and timer, winner outline, lifted winning cards, links in-focus ring. In Oxblood the accent is amber like `warning`: warning states always carry the clock icon and text, so meaning never depends on hue.
 
 Carbon card-back border is `#6b727c` (the themes board in round 2 showed `#5c626b`, which fails 3:1 against the felt; the token is the corrected value).
 
@@ -379,6 +387,9 @@ Table moments are planned from each server snapshot (`lib/cuePlan.ts`) and playe
 | Your hole cards | deal reaches you | translateY 24→0, opacity 0→1 | 260 | enter | 60 ms between your cards | Opacity 120 ms |
 | Board flop / turn / river | street dealt | drops 16 px into its slot (260 deal, enter), then turns face up: narrows to its edge over a card back and widens face up | 260 deal + 300 flip | enter / standard | flop 90 ms per card | Opacity 120 ms |
 | Bet chip to bet spot | bet/call/raise | translate seat → bet pill position, pill amount counts up | 200 m | standard | - | Pill appears |
+| Bet lands | chips reach the bet spot | the pill settles from 108% (116% for a raise or an all in); an all in sends three chips, 40 ms apart | 200 m | standard | as the chips land | None |
+| Seat lit | a turn starts, or the table rests on an action | the glow behind the seat fades in | 200 m | standard | - | Instant |
+| Winner named | result | the pot's amount glows once, then keeps a quiet glow | 480 xl | standard | - | Glow without the pulse |
 | Gather to pot | street ends | bet pills translate to pot centre, pot number counts up | 320 l | standard | 40 ms per seat | Pot updates |
 | Chips to winner | pot awarded | 3 chips translate pot → winner stack along a straight line; the stack counts up over the flight and the +amount pill appears as they land | 420 chips | standard | 40 ms per chip; split pots run in parallel | Stack + pill update |
 | Winning cards lift | showdown result | translateY 0→-12 (board/console), -8 (seat), outline 2px accent | 200 m | standard | after result label, 0 | Outline only |

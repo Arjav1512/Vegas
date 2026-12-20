@@ -5,6 +5,7 @@ Player identity (initials).
 ## Anatomy
 
 - Circle, bg `avatarBg`, border `lineStrong` (1.5-2px), initials Geist 600 `avatarText` at ~1/3 size
+- **A player's own colour** (owner, 2026-12-20): wherever the seat is known (seats, plates, your console, players list, action banner, chat), fill `color.player<seat>`, border `color.player<seat>Ring`, initials `playerInitials`. The colour follows the seat number, so everyone sees the same one; it is never the only sign (initials and name stay). Guests without a seat keep the grey avatar
 
 ## Sizes
 
@@ -22,7 +23,7 @@ Player identity (initials).
 | Variant | Spec |
 |---|---|
 | in hand | border `seatBorderIn` |
-| acting / you | border `theme.accent` |
+| acting / you | border `theme.accent` over the player's colour |
 | folded | border `lineStrong`, whole seat opacity .38 |
 | away | dashed border, opacity .55, warning clock badge 22 (desktop) / 16 (phone) |
 | pending | 2px dashed accent + accent clock badge |

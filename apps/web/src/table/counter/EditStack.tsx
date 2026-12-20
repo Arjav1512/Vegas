@@ -51,7 +51,7 @@ export function StackEditor({ player, send, frame, onClose, initial }: { view?: 
       }}
     >
       <div className="t-editstack__who">
-        <Avatar name={player.nickname} size={40} />
+        <Avatar name={player.nickname} size={40} player={player.seat} />
         <span>
           <span className="t-editstack__name">{displayName(player)}</span>
           <span className="t-editstack__current">

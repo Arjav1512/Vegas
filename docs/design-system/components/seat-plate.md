@@ -20,7 +20,7 @@ Compact seat for 9-handed portrait.
 | Variant | Spec |
 |---|---|
 | in | avatar border #6b727c, plate border `seatBorderInPhone` |
-| acting | plate border accent + `shadow.plateActing`, pill accent mono 600 12/18 padding 0 7 |
+| acting | plate fill `theme.plateActing`, border accent + `shadow.plateActing` (3px accent and a glow), pill accent mono 600 12/18 padding 0 7 |
 | folded | content opacity .42 except the name and stack, which stay at full opacity in `text3` (Taste finding 3, owner-approved 2026-12-06) |
 | away | dashed plate, avatar .55, warning badge 16 |
 | empty | button: dashed 1.5px `lineDashed`, bg rgba(10,11,13,.7), plus 20 accent + 'Seat N' |

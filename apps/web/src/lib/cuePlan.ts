@@ -51,6 +51,8 @@ export interface Plan {
   readonly revealed: number[];
   /** #3 When the street's bets are gathered into the pot, with the pot shown before and after (it counts up). */
   readonly collect: { readonly at: number; readonly duration: number; readonly from: number; readonly to: number } | null;
+  /** #10 Bets landing on the felt: the pill settles, harder for a raise or an all in. */
+  readonly lands: readonly { readonly seat: number; readonly at: number; readonly strong: boolean }[];
   /** #4 Pot shares landing on seats. */
   readonly awards: Award[];
   /** Animation speed Off (or reduced motion in the system): items run their reduced variants. */
@@ -75,6 +77,7 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
   const seatCardDelays: Record<number, number> = {};
   const folds: number[] = [];
   const awards: Award[] = [];
+  const lands: { seat: number; at: number; strong: boolean }[] = [];
   const revealed: number[] = [];
   let collect: Plan["collect"] = null;
   let t = 0;
@@ -138,7 +141,10 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
         else {
           const added = cue.action === "CALL" ? (cue.amount ?? 0) : (cue.amount ?? 0) - (bets.get(cue.seat) ?? 0);
           bets.set(cue.seat, cue.action === "CALL" ? (bets.get(cue.seat) ?? 0) + (cue.amount ?? 0) : (cue.amount ?? 0));
-          if (added > 0) flights.push({ kind: "chips", from: seatPos(cue.seat), to: betPos(cue.seat), at: t, duration: T.m, ease: "standard", amount: added });
+          // One chip for a bet, three for an all in: the whole stack goes in.
+          const chips = cue.allIn ? AWARD_CHIPS : 1;
+          for (let c = 0; added > 0 && c < chips; c++) flights.push({ kind: "chips", from: seatPos(cue.seat), to: betPos(cue.seat), at: t + c * ST.chip, duration: T.m, ease: "standard", ...(c === 0 ? { amount: added } : {}) });
+          if (added > 0) lands.push({ seat: cue.seat, at: t + T.m + (chips - 1) * ST.chip, strong: cue.allIn || cue.action === "RAISE" });
           sounds.push({ name: cue.allIn ? "allIn" : cue.action === "RAISE" ? "raise" : "chips", at: t });
         }
         t += T.m;
@@ -219,6 +225,7 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
     folds,
     revealed,
     collect: collect ? { ...collect, at: scale(collect.at), duration: scale(collect.duration) } : null,
+    lands: k === 0 ? [] : lands.map((l) => ({ ...l, at: scale(l.at) })),
     awards: awards.map((a) => ({ ...a, at: scale(a.at), duration: scale(a.duration) })),
     reduced: k === 0,
     total: scale(t),

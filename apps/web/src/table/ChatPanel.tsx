@@ -64,7 +64,7 @@ export function ChatPanel({ view, messages, send, frame, docked, unread, onClose
           <EmptyState icon="chat" title="No messages yet" body="Chat is not saved: it is deleted when the session ends." />
         </li>
       )}
-      {messages.map((m) => (m.system ? <SystemLine key={m.id}>{m.text}</SystemLine> : <ChatBubble key={m.id} name={m.nickname} text={m.text} time={hhmm(m.at)} mine={m.alias === view.you.alias} />))}
+      {messages.map((m) => (m.system ? <SystemLine key={m.id}>{m.text}</SystemLine> : <ChatBubble key={m.id} player={view.seats.find((s) => s.player?.alias === m.alias)?.seat} name={m.nickname} text={m.text} time={hhmm(m.at)} mine={m.alias === view.you.alias} />))}
       <li ref={end} aria-hidden="true" />
     </ol>
   );

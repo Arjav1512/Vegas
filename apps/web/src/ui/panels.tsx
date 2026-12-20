@@ -478,10 +478,10 @@ export function ReconnectingBanner({ phone, onRetry }: { readonly phone?: boolea
   );
 }
 
-export function ActionBanner({ name, text, phone }: { readonly name: string; readonly text: string; readonly phone?: boolean | undefined }) {
+export function ActionBanner({ name, text, phone, player }: { readonly name: string; readonly player?: number | undefined; readonly text: string; readonly phone?: boolean | undefined }) {
   return (
     <div className={cx("c-action-banner", phone && "c-action-banner--phone")} role="status">
-      <Avatar name={name} size={phone ? 22 : 24} />
+      <Avatar name={name} size={phone ? 22 : 24} player={player} />
       <span className="c-action-banner__text">
         {name} {text}
       </span>

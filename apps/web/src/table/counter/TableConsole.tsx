@@ -170,7 +170,7 @@ function ConsoleContent(p: StateProps & { mode: ReturnType<typeof consoleMode> }
       ) : (
         <Shell p={p}
           cols={{
-            left: <YouBlock avatar={<Avatar name={view.you.nickname} size={72} variant="away" />} who="You" stack={stackOf(view)} note="Sitting out" tone="warning" />,
+            left: <YouBlock avatar={<Avatar player={view.you.seat} name={view.you.nickname} size={72} variant="away" />} who="You" stack={stackOf(view)} note="Sitting out" tone="warning" />,
             mid: <ConsoleStatus kicker="Away" title="You're sitting out" line={sitOutText(view.you.sitOutReason, false)} />,
             right: (
               <div className="t-col-pad t-col-pad--act">
@@ -185,7 +185,7 @@ function ConsoleContent(p: StateProps & { mode: ReturnType<typeof consoleMode> }
       return (
         <Simple
           {...p}
-          left={<YouBlock avatar={<Avatar name={view.you.nickname} size={72} variant="you" />} who="You" stack={0} seat={`Seat ${view.you.seat}`} />}
+          left={<YouBlock avatar={<Avatar player={view.you.seat} name={view.you.nickname} size={72} variant="you" />} who="You" stack={0} seat={`Seat ${view.you.seat}`} />}
           title="Out of chips"
           line={view.config.allowRebuys ? "Add chips to keep playing." : "The host has turned off adding chips."}
           action={
@@ -294,7 +294,7 @@ function SittingOutPhone(p: TableConsoleProps) {
   return (
     <>
       <div className="t-phone-top">
-        <YouBlock avatar={<Avatar name={p.view.you.nickname} size={48} variant="away" badge={false} />} who="You" stack={stackOf(p.view)} note="Sitting out" tone="warning" inline />
+        <YouBlock avatar={<Avatar player={p.view.you.seat} name={p.view.you.nickname} size={48} variant="away" badge={false} />} who="You" stack={stackOf(p.view)} note="Sitting out" tone="warning" inline />
       </div>
       <div className="t-phone-status t-phone-status--away">
         <ConsoleStatus title="You're sitting out" line={sitOutText(p.view.you.sitOutReason, true)} />
@@ -1035,7 +1035,7 @@ function BetweenConsole(p: StateProps) {
   return (
     <Simple
       {...p}
-      left={<YouBlock avatar={<Avatar name={view.you.nickname} size={p.frame === "phone" ? 48 : 72} variant="you" />} who="You" stack={stackOf(view)} seat={`Seat ${view.you.seat}`} />}
+      left={<YouBlock avatar={<Avatar player={view.you.seat} name={view.you.nickname} size={p.frame === "phone" ? 48 : 72} variant="you" />} who="You" stack={stackOf(view)} seat={`Seat ${view.you.seat}`} />}
       kicker="Between hands"
       title={left !== null ? `Next hand in ${mmss(left)}` : waiting ? "Waiting for more players with chips" : view.paused ? "Game paused" : "Waiting"}
       line={pendingChips}
@@ -1085,7 +1085,7 @@ function WaitingRoomConsole(p: StateProps) {
   const seated = view.seats.filter((s) => s.player).length;
   const host = view.seats.find((s) => s.player?.isHost)?.player?.nickname;
   const role = view.you.canManage ? `You · ${view.you.isHost ? "host" : "co-host"}` : "You";
-  const you = <YouBlock avatar={<Avatar name={view.you.nickname} size={phone ? 48 : 72} variant="you" />} who={role} stack={stackOf(view)} seat={phone ? undefined : `Seat ${view.you.seat}`} />;
+  const you = <YouBlock avatar={<Avatar player={view.you.seat} name={view.you.nickname} size={phone ? 48 : 72} variant="you" />} who={role} stack={stackOf(view)} seat={phone ? undefined : `Seat ${view.you.seat}`} />;
   const foot = `${seated} seated · needs 2 to start`;
   if (view.you.canManage) {
     const start = (
@@ -1199,7 +1199,7 @@ function ViewingConsole(p: StateProps) {
     return (
       <Simple
         {...p}
-        left={<YouBlock avatar={<Avatar name={view.you.nickname} size={phone ? 48 : 72} variant="pending" />} who={`Seat ${view.you.request.seat}`} note="Requested" tone="accent" />}
+        left={<YouBlock avatar={<Avatar player={view.you.seat} name={view.you.nickname} size={phone ? 48 : 72} variant="pending" />} who={`Seat ${view.you.request.seat}`} note="Requested" tone="accent" />}
         title="Waiting for the host"
         line={`You asked for seat ${view.you.request.seat} with ${view.you.request.stack}. The host approves every seat.`}
         action={

@@ -101,12 +101,23 @@
 .c-avatar__initials {
   font: 600 var(--font) / 1 var(--font-sans);
 }
+/* A colour per player (avatar.md): told apart at a glance, never by colour alone (initials and the name are there). */
+.c-avatar--player {
+  background: var(--player);
+  color: var(--color-player-initials);
+}
 .c-avatar--in {
   border-color: var(--color-seat-border-in);
 }
 .c-avatar--phone.c-avatar--in {
   border-color: var(--color-seat-border-in);
 }
+.c-avatar--player,
+.c-avatar--player.c-avatar--in {
+  border-color: var(--player-ring);
+}
+.c-avatar--player.c-avatar--acting,
+.c-avatar--player.c-avatar--you,
 .c-avatar--acting,
 .c-avatar--you {
   border-color: var(--accent);
@@ -245,8 +256,18 @@
   width: 56px;
   height: 56px;
 }
+/* The plate hugs the name and stack; its padding is taken back so nothing under or over it moves. */
+.c-seat__plate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  margin: var(--space-2) 0 -2px;
+  padding: 2px var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-seat-name-bg);
+}
 .c-seat__name {
-  margin-top: var(--space-3);
   font: var(--type-seat-name);
   max-width: 100%;
   overflow: hidden;
@@ -255,6 +276,24 @@
 }
 .c-seat__stack {
   font: var(--type-num-seat);
+}
+/* Lit: the acting seat glows, and stays lit while the table rests on what the player did (pacing). */
+.c-seat.is-lit {
+  isolation: isolate;
+}
+.c-seat.is-lit > .c-seat__avatar::after {
+  content: "";
+  position: absolute;
+  inset: -34px;
+  z-index: -1;
+  border-radius: var(--radius-pill);
+  background: radial-gradient(circle, var(--seat-glow) 0, transparent 68%);
+  animation: c-light var(--t-m) var(--ease-standard);
+}
+@keyframes c-light {
+  from {
+    opacity: 0;
+  }
 }
 .c-seat__note {
   font: 500 14px/18px var(--font-sans);
@@ -277,13 +316,17 @@
 }
 /* Folded: the seat dims to .38; the dealer button stays readable (S6: Ollie folded, dealer button bright). */
 /* H8: the "−5" bounty pill under a folded seat stays bright. */
-.c-seat--folded > :not(.c-seat__dealer):not(.c-seat__under):not(.c-seat__reaction):not(.c-seat__name):not(.c-seat__stack) {
+.c-seat--folded > :not(.c-seat__dealer):not(.c-seat__under):not(.c-seat__reaction):not(.c-seat__plate) {
   opacity: 0.38;
 }
-/* Folded: the name and stack stay readable in text3 (6.1:1; Taste finding 3); the avatar and cards dim. */
-.c-seat--folded > .c-seat__name,
-.c-seat--folded > .c-seat__stack {
-  color: var(--color-text3);
+.c-seat--folded .c-avatar--player,
+.c-plate--folded .c-avatar--player {
+  filter: saturate(0.35);
+}
+/* Folded: the name and stack stay readable on their plate (Taste finding 3); the avatar and cards dim. */
+.c-seat--folded .c-seat__name,
+.c-seat--folded .c-seat__stack {
+  color: var(--color-text-seat-folded);
 }
 .c-seat--away .c-seat__name,
 .c-seat--away .c-seat__stack {
@@ -328,8 +371,7 @@
   filter: brightness(0.72) saturate(0.8);
 }
 /* The shadow of a raised card falls behind the name and the stack, not over them. */
-.c-seat--showdown > .c-seat__name,
-.c-seat--showdown > .c-seat__stack,
+.c-seat--showdown > .c-seat__plate,
 .c-seat--showdown > .c-seat__under,
 .c-plate__who,
 .c-plate__chips {
@@ -445,6 +487,7 @@
 }
 .c-plate--acting {
   border-color: var(--accent);
+  background: var(--plate-acting);
   box-shadow: var(--shadow-plate-acting);
 }
 /* A folded player's reaction stays bright (P12). */
@@ -589,8 +632,22 @@
   text-transform: uppercase;
   color: var(--pot-label);
 }
+/* The accent, lightened where the brighter felt needs it to stay readable. */
 .c-pot--win .c-pot__label {
-  color: var(--accent);
+  color: var(--win-label);
+}
+/* The pot glows once as the winner is named, then keeps a quiet glow. */
+.c-pot--win .c-pot__amount {
+  text-shadow: var(--shadow-win-text);
+  animation: c-win calc(var(--duration-xl) * var(--motion-speed)) var(--ease-standard);
+}
+@keyframes c-win {
+  from {
+    text-shadow: none;
+  }
+  40% {
+    text-shadow: var(--shadow-win-text), var(--shadow-win-text);
+  }
 }
 .c-pot--prize .c-pot__label {
   color: var(--color-prize);

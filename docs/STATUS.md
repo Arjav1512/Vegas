@@ -5,7 +5,7 @@
 > "Status" section; to contribute, see `CONTRIBUTING.md`.
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-20: pilot feedback batch 2 is with the owner (draft #71; review pack sent).
+**Last updated:** 2026-12-20: pilot feedback batch 2 is built (#71 to #75); the final look is with the owner.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -175,14 +175,18 @@ The owner's working agreement (2026-12-08):
   - The Render health-check exclusion (approved 2026-12-17) goes into the next server PR, with no deploy of its own.
 
 ## In progress
-- **Pilot feedback, batch 2 (2026-12-20):** the pacing study is done (kept local, not in the repository), and one review
-  pack with eight numbered decisions is with the owner.
-  - Draft #71: "10" instead of "T", and your own bet drawn on the table. Tests green; the snapshot baselines wait for the
-    owner's approval. It changes `packages/engine` (display text), so merging redeploys the server: daytime, announced.
-  - Waiting for answers: the look of bets, the last action at the seat, the new timings with a host pace setting, "Reveal
-    all-in" by default, and one of three design directions. Built afterwards in small PRs, tokens first.
-  - Found on the way, to fix with the timings: after an all-in the winner is named before the last cards turn up, and a
-    player's clock runs while the board is still being dealt.
+- **Pilot feedback, batch 2 (2026-12-20):** the owner's answers: 10 and own bet approved, bets option B, last action at the
+  seat, the timings, a host pace setting, "Reveal all-in" on by default, design direction 1 (Table light). Built as a stack;
+  merge in this order, each in the daytime with no game on, the server ones announced first:
+  1. #71 "10" instead of "T", your own bet on the table. Server redeploys (display text in `packages/engine`).
+  2. #72 pacing from the server (game-rules §10.4, foundations §6.1), engine 0.5.0; fixes the winner named before the last
+     cards and the clock that ran during the deal; leaves Render's health checks out of the bandwidth count. **Server.**
+  3. #73 the Pace setting; hands turn up at an all-in by default on new tables. **Server.**
+  4. #74 bets as a chip stack with large digits; the last action at each seat. Web only.
+  5. #75 Table light: tokens, then components; `contrast.spec.ts`. Web only.
+  - #73 to #75 fail only the visual snapshots: the baselines are updated once, after the owner approves the final look.
+  - Pacing costs bandwidth: 0.76 MiB per player-hour instead of 0.51 (`docs/deploy-checklist.md` §3).
+  - After the merges: new README pictures and social preview image, if the owner wants them.
 - **Code audit, list B** (`docs/audits/code-audit-2026-12-17.md`): not started; the owner picks what comes next.
   Unseeded randomness remains in `apps/server/test/fairness.test.ts`, `settlement.test.ts` and
   `apps/web/test/fairness.test.ts` (changing them needs the owner's approval).

@@ -72,12 +72,12 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
 
   const yourTurn = Boolean(view?.legal);
   // P10b action banner (NEW): the last action in each snapshot, for 2 s; the next action replaces it. Always on.
-  const [actionBanner, setActionBanner] = useState<{ key: number; name: string; text: string } | null>(null);
+  const [actionBanner, setActionBanner] = useState<{ key: number; name: string; text: string; player: number } | null>(null);
   useEffect(() => {
     if (!view) return;
     const a = lastAction(view, view.cues);
     if (!a) return;
-    setActionBanner((b) => ({ key: (b?.key ?? 0) + 1, name: a.name, text: a.text }));
+    setActionBanner((b) => ({ key: (b?.key ?? 0) + 1, name: a.name, text: a.text, player: a.seat }));
     const id = setTimeout(() => setActionBanner(null), 2000);
     return () => clearTimeout(id);
   }, [view]);
@@ -188,7 +188,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
             {plan && <FlightLayer planKey={planKey} kind="card" flights={plan.flights} labels={plan.labels} phone={fit.frame === "phone"} />}
             {banner && (
               <div key={banner.key} className={`t-banner t-banner--${fit.frame}`}>
-                <ActionBanner name={banner.name} text={banner.text} phone={fit.frame === "phone"} />
+                <ActionBanner player={banner.player} name={banner.name} text={banner.text} phone={fit.frame === "phone"} />
               </div>
             )}
           </>

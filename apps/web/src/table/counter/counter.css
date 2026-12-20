@@ -4,7 +4,7 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: var(--color-bg);
+  background: var(--room-gradient);
   color: var(--color-text1);
   font: var(--type-body);
   font-feature-settings: var(--font-feature-settings);

@@ -39,19 +39,22 @@ export interface AvatarProps {
   readonly size?: number | undefined;
   readonly variant?: AvatarVariant | undefined;
   readonly phone?: boolean | undefined;
+  /** The player's seat (1 to 9): their own colour, the same for everyone at the table (owner, 2026-12-20). */
+  readonly player?: number | null | undefined;
   readonly children?: ReactNode;
   readonly className?: string | undefined;
   /** The clock badge on away and pending avatars; E4 phone draws the dashed avatar without it. */
   readonly badge?: boolean | undefined;
 }
 
-export function Avatar({ name = "", size = 36, variant = "plain", phone, children, className, badge = true }: AvatarProps) {
+export function Avatar({ name = "", size = 36, variant = "plain", phone, children, className, badge = true, player }: AvatarProps) {
   const border = size >= 56 ? 2 : 1.5;
+  const coloured = Boolean(player) && variant !== "empty" && variant !== "pending";
   const font = size >= 72 ? 20 : size >= 56 ? 16 : size <= 26 ? 11 : Math.round(size / 3);
   return (
     <span
-      className={cx("c-avatar", `c-avatar--${variant}`, phone && "c-avatar--phone", className)}
-      style={{ "--size": `${size}px`, "--bw": `${border}px`, "--font": `${font}px` } as CSSProperties}
+      className={cx("c-avatar", `c-avatar--${variant}`, coloured && "c-avatar--player", phone && "c-avatar--phone", className)}
+      style={{ "--size": `${size}px`, "--bw": `${border}px`, "--font": `${font}px`, ...(coloured ? { "--player": `var(--color-player${player})`, "--player-ring": `var(--color-player${player}-ring)` } : {}) } as CSSProperties}
       aria-hidden="true"
     >
       {variant === "empty" ? <Icon name="plus" size={phone ? 20 : 22} stroke={2} /> : <span className="c-avatar__initials">{initials(name)}</span>}
@@ -187,20 +190,24 @@ export function Seat(props: SeatProps) {
           <>
             {/* Paused: timers are frozen and not shown (timer.md). */}
             {state === "acting" && !paused && <TimerRing seconds={secondsLeft} total={totalSeconds} paused={paused} />}
-            <Avatar name={name} size={56} variant={avatarVariant} />
+            <Avatar name={name} size={56} variant={avatarVariant} player={seatNumber} />
             {backs && (state === "in" || state === "acting") ? <CardBacks count={backs} /> : null}
           </>
         )}
       </span>
       {state === "empty" ? (
         <>
-          <span className="c-seat__name">Seat {seatNumber}</span>{" "}
-          <span className="c-seat__note">Open</span>
+          <span className="c-seat__plate">
+            <span className="c-seat__name">Seat {seatNumber}</span> <span className="c-seat__note">Open</span>
+          </span>
         </>
       ) : (
         <>
-          <span className="c-seat__name">{name}</span>
-          {state === "pending" ? <span className="c-seat__note">Requested</span> : <span className="c-seat__stack num">{stackNode ?? stack}</span>}
+          {/* A small dark plate, like the phone's, so the rail never runs under the text. */}
+          <span className="c-seat__plate">
+            <span className="c-seat__name">{name}</span>
+            {state === "pending" ? <span className="c-seat__note">Requested</span> : <span className="c-seat__stack num">{stackNode ?? stack}</span>}
+          </span>
         </>
       )}
       {state === "acting" && !paused && (
@@ -221,7 +228,7 @@ export function Seat(props: SeatProps) {
       )}
     </>
   );
-  const cls = cx("c-seat", `c-seat--${state}`, result && `is-${result}`, selected && "is-selected", className);
+  const cls = cx("c-seat", `c-seat--${state}`, avatarVariant === "acting" && "is-lit", result && `is-${result}`, selected && "is-selected", className);
   if (state === "empty") {
     return (
       <button type="button" className={cls} style={style} aria-label={label} onClick={onClick}>
@@ -291,7 +298,7 @@ export function SeatPlate(props: SeatPlateProps) {
         <>
           {shown ? null : (
             <span className="c-plate__avatar">
-              <Avatar name={name} size={26} variant={avatarVariant} phone />
+              <Avatar name={name} size={26} variant={avatarVariant} player={seatNumber} phone />
               {backs && (state === "in" || state === "acting") ? <CardBacks count={backs} phone /> : null}
             </span>
           )}

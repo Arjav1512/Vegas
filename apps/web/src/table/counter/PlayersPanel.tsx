@@ -76,7 +76,7 @@ export function PlayersPanel({ view, send, frame, onClose, initialMenu }: { view
           ];
           return (
             <li key={p.alias} className="t-roster__row">
-              <Avatar name={p.nickname} size={36} variant={you ? "you" : "plain"} />
+              <Avatar name={p.nickname} size={36} variant={you ? "you" : "plain"} player={p.seat} />
               <span className="t-roster__name">
                 {you ? "You" : displayName(p)}
                 {p.isHost && <Tag variant="accent">Host</Tag>}
