@@ -5,7 +5,7 @@
 > "Status" section; to contribute, see `CONTRIBUTING.md`.
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-20: pilot feedback batch 2 is built (#71 to #75); the final look is with the owner.
+**Last updated:** 2026-12-21: pilot feedback batch 2 is merged and live (#71 to #75); the owner tests it in a real game.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -172,21 +172,22 @@ The owner's working agreement (2026-12-08):
   - Owner's answers (2026-12-18): #60 approved and merged (DEAD-6); labels `adr`, `open-question`, `engine`,
     `server`, `web`, `protocol` and seven "good first issue" issues created (#62–#68); #69 fixes the seed-message race
     in `fairness-seeds.test.ts` and seeds the random hands in `evaluator.test.ts` (both approved as test changes).
-  - The Render health-check exclusion (approved 2026-12-17) goes into the next server PR, with no deploy of its own.
+  - The Render health-check exclusion (approved 2026-12-17) went in with #72.
+- **Pilot feedback, batch 2 (merged 2026-12-21):** the owner's answers: 10 and own bet approved, bets option B, last action at
+  the seat, the timings, a host pace setting, "Reveal all-in" on by default, design direction 1 (Table light), the final look.
+  1. #71 "10" instead of "T", your own bet on the table.
+  2. #72 pacing from the server (game-rules §10.4, foundations §6.1), engine 0.5.0; fixes the winner named before the last
+     cards and the clock that ran during the deal; leaves Render's health checks out of the bandwidth count.
+  3. #73 the Pace setting; hands turn up at an all-in by default on new tables.
+  4. #74 bets as a chip stack with large digits; the last action at each seat.
+  5. #75 Table light: tokens, then components; `contrast.spec.ts` measures the text contrast in all four themes.
+  6. README pictures and the social preview image in the new look.
+  - After each of the three server restarts, health, the live connection and the landing page (desktop and phone) were
+    checked in production. **No hand has been played in production yet on this version:** the owner's next real
+    game tests it, including an all-in run-out.
+  - Pacing costs bandwidth: 0.76 MiB per player-hour instead of 0.51 (`docs/deploy-checklist.md` §3).
 
 ## In progress
-- **Pilot feedback, batch 2 (2026-12-20):** the owner's answers: 10 and own bet approved, bets option B, last action at the
-  seat, the timings, a host pace setting, "Reveal all-in" on by default, design direction 1 (Table light). Built as a stack;
-  merge in this order, each in the daytime with no game on, the server ones announced first:
-  1. #71 "10" instead of "T", your own bet on the table. Server redeploys (display text in `packages/engine`).
-  2. #72 pacing from the server (game-rules §10.4, foundations §6.1), engine 0.5.0; fixes the winner named before the last
-     cards and the clock that ran during the deal; leaves Render's health checks out of the bandwidth count. **Server.**
-  3. #73 the Pace setting; hands turn up at an all-in by default on new tables. **Server.**
-  4. #74 bets as a chip stack with large digits; the last action at each seat. Web only.
-  5. #75 Table light: tokens, then components; `contrast.spec.ts`. Web only.
-  - #73 to #75 fail only the visual snapshots: the baselines are updated once, after the owner approves the final look.
-  - Pacing costs bandwidth: 0.76 MiB per player-hour instead of 0.51 (`docs/deploy-checklist.md` §3).
-  - After the merges: new README pictures and social preview image, if the owner wants them.
 - **Code audit, list B** (`docs/audits/code-audit-2026-12-17.md`): not started; the owner picks what comes next.
   Unseeded randomness remains in `apps/server/test/fairness.test.ts`, `settlement.test.ts` and
   `apps/web/test/fairness.test.ts` (changing them needs the owner's approval).
@@ -224,11 +225,14 @@ The owner's working agreement (2026-12-08):
   - set up `vegas-backup` (`ops/vegas-backup/SETUP.md`); after its first green run, merge #35;
   - the monthly routine (`docs/deploy-checklist.md` §4), now also Render's bandwidth against `/api/health` and deleting
     sign-ups that never entered their code;
-  - upload `docs/images/social-preview.png` (GitHub → Settings → Social preview) and turn on push protection (D9).
+  - upload the new `docs/images/social-preview.png` (GitHub → Settings → General → Social preview; changed 2026-12-21) and
+    turn on push protection (D9).
 
 ## Next step
-1. The next batch of pilot feedback from the owner.
-2. Then, by `docs/mvp-plan.md`, the next phase the owner picks.
+1. The owner's real game on the new version (an all-in run-out: the winner named only after the last card; clocks start
+   after the deal). Fix what it shows.
+2. The next batch of pilot feedback from the owner.
+3. Then, by `docs/mvp-plan.md`, the next phase the owner picks.
 
 ## Later (planned, not started)
 - **Lazy-load GSAP** (owner's D8, 2026-12-15: later).
