@@ -25,7 +25,7 @@ import { frameSize, type Frame } from "../game/seating";
 import { effectiveFourColour, getPrefs } from "../lib/prefs";
 import type { ThemeName } from "../styles/tokens";
 import { fitStage } from "../table/counter/useStage";
-import { LEDGER_NOW, NOW, SCREENS, layoutCase, layoutView, lifetimeFixture, sessionEndedFixture, sessionEndedGuestFixture } from "./fixtures";
+import { LEDGER_NOW, NOW, SCREENS, layoutFixture, lifetimeFixture, sessionEndedFixture, sessionEndedGuestFixture } from "./fixtures";
 import { LifetimeLedger } from "../ledger/LifetimeLedger";
 import { ChangePasswordDialog } from "../account/ChangePasswordDialog";
 import { SignInDialog } from "../account/SignInDialog";
@@ -59,7 +59,7 @@ for (const [key, name] of [["theme", "theme"], ["motion", "motion"]] as const) i
 if (q.get("theme")) document.documentElement.dataset.deck = effectiveFourColour({ ...getPrefs(), matchDeck: true, theme: q.get("theme") as ThemeName }) ? "four-colour" : "two-colour";
 // Layout: any variant, table size and moment, from the query (e2e/card-layout.spec.ts).
 type Fixture = NonNullable<(typeof SCREENS)[string]>;
-const fx: Fixture | undefined = name === "Layout" ? { view: layoutView(layoutCase(q)) } : SCREENS[name];
+const fx: Fixture | undefined = name === "Layout" ? layoutFixture(q) : SCREENS[name];
 // Entry pages (E1, E2) render whole, at the frame size.
 const PAGES: Record<string, () => React.ReactElement> = {
   E1Landing: () => <Landing />,
@@ -244,4 +244,4 @@ const draw = (fx: Fixture | undefined, key: string) => reactRoot.render(
 draw(fx, "first");
 // Layout: the layout checks look at over a thousand tables; each is drawn afresh in the same page (a new key mounts
 // everything again), because loading the page for each one took a CI runner more than ten minutes.
-if (name === "Layout") (window as unknown as { drawLayout: (query: string) => void }).drawLayout = (query) => flushSync(() => draw({ view: layoutView(layoutCase(new URLSearchParams(query))) }, query));
+if (name === "Layout") (window as unknown as { drawLayout: (query: string) => void }).drawLayout = (query) => flushSync(() => draw(layoutFixture(new URLSearchParams(query)), query));
