@@ -48,6 +48,8 @@ export interface AppDeps {
   readonly limits?: { readonly createPerMinute?: number; readonly joinPerMinute?: number; readonly socketsPerIp?: number };
   /** Seconds between hands (default 5). Only the end-to-end test server sets it, for slow CI machines. */
   readonly betweenHandsSec?: number;
+  /** Tests only: false plays hands without their pauses (TableDeps.pacing). */
+  readonly pacing?: boolean;
   /** Durable storage (ADR 0005); without it everything lives in memory. */
   readonly store?: Store;
   /** P5: the most tables open at once (MAX_OPEN_TABLES, default 20: owner's D5, docs/capacity-render-free.md). */
@@ -212,7 +214,7 @@ export function createApp(deps: AppDeps): App {
   const timers = deps.timers ?? realTimers;
   const logger = deps.logger ?? (() => {});
   const outbox = deps.store ? new Outbox(deps.store, { logger, ...(deps.retryDelayMs ? { retryDelayMs: deps.retryDelayMs } : {}) }) : null;
-  const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger, ...(outbox ? { durable: outbox } : {}), ...(deps.fairness ? { fairness: deps.fairness } : {}) }, deps.betweenHandsSec);
+  const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger, ...(outbox ? { durable: outbox } : {}), ...(deps.fairness ? { fairness: deps.fairness } : {}), ...(deps.pacing === undefined ? {} : { pacing: deps.pacing }) }, deps.betweenHandsSec);
   const putBack = (tables: readonly LoadedTable[]) => {
     if (tables.length > 0) logger(`[vegas] restored ${registry.restore(tables)} table(s) from the database`);
   };

@@ -61,10 +61,12 @@ const frameHeader = (n: number) => (n < 126 ? 2 : n < 65_536 ? 4 : 10);
 const MODE = process.env.BW_MODE ?? "local";
 const EDGE = MODE === "edge" || MODE === "edge-d7";
 const APP_COMPRESS = MODE === "edge-d7";
+/** Hands with their pauses, as in production (BW_PACING=off: without, to see what the pauses cost). */
+const PACING = process.env.BW_PACING !== "off";
 
 async function main() {
   console.log(`mode: ${MODE}`);
-  const srv = await startServer(seededRng(9), EDGE ? { deps: { wsDeflate: false } } : undefined);
+  const srv = await startServer(seededRng(9), { deps: { pacing: PACING, ...(EDGE ? { wsDeflate: false } : {}) } });
   const t = await createTable(srv.base, { maxSeats: 9, minBuyIn: 40 });
   const tokens = [t.hostToken];
   for (let i = 1; i < PLAYERS; i++) tokens.push(await joinTable(srv.base, t.inviteToken, `P${i + 1}`));
@@ -102,7 +104,7 @@ async function main() {
       const status = host.latest!.hand?.status;
       if (!status || status === "POST_HAND") break;
       if (host.latest!.hand!.toAct === null) {
-        srv.time.advance(1500); // an all-in runout: the server deals each street after a pause
+        srv.time.advance(srv.time.untilNext()); // the table rests: on an action, a street of an all-in, the showdown
         continue;
       }
       const a = await actorReady(clients);
