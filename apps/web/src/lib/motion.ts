@@ -160,6 +160,12 @@ export function settle(el: Element): gsap.core.Tween | null {
   return gsap.fromTo(el, { scale: 0.96, opacity: 0 }, { scale: 1, opacity: 1, duration: seconds(D.s), ease: ease("standard"), clearProps: "transform,opacity" });
 }
 
+/** #10 A bet lands: its pill settles from slightly larger (`m`, standard), more for a raise or an all in; reduced: still. */
+export function land(el: Element, delayMs: number, strong: boolean): gsap.core.Tween | null {
+  if (reducedMotion()) return null;
+  return gsap.fromTo(el, { scale: strong ? 1.16 : 1.08 }, { scale: 1, duration: seconds(D.m), delay: delayMs / 1000, ease: ease("standard"), immediateRender: false, clearProps: "transform" });
+}
+
 /** #7 Your cards when you fold: slide down 24 px and fade (`m`, exit), then settle back, dimmed by their state. */
 export function foldAway(cards: readonly Element[]): gsap.core.Timeline | null {
   if (reducedMotion()) return null;

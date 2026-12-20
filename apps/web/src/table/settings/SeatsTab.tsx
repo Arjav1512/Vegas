@@ -50,7 +50,7 @@ export function SeatsTab({ view, send, game }: { view: TableView; send: Send; ga
       <SectionHeader>Co-hosts</SectionHeader>
       {cohosts.map((p) => (
         <div key={p.alias} className="t-cohost">
-          <Avatar name={p.nickname} size={36} />
+          <Avatar name={p.nickname} size={36} player={p.seat} />
           <span className="t-cohost__name">{p.nickname}</span>
           {host && (
             <Button variant="ghost" size="s" onClick={() => void send({ type: "SET_COHOST", alias: p.alias, on: false })}>
@@ -75,7 +75,7 @@ export function SeatsTab({ view, send, game }: { view: TableView; send: Send; ga
                   setPicking(false);
                 }}
               >
-                <Avatar name={p.nickname} size={36} />
+                <Avatar name={p.nickname} size={36} player={p.seat} />
                 <span className="t-cohost__name">{p.nickname}</span>
                 <span className="t-cohost__action">Make co-host</span>
               </button>

@@ -278,10 +278,10 @@ export function FinishedHandCard({ hand, time, result, board }: { readonly hand:
 
 // ---------------------------------------------------------------- Chat
 
-export function ChatBubble({ name, text, time, mine }: { readonly name: string; readonly text: ReactNode; readonly time: string; readonly mine?: boolean | undefined }) {
+export function ChatBubble({ name, text, time, mine, player }: { readonly name: string; readonly player?: number | null | undefined; readonly text: ReactNode; readonly time: string; readonly mine?: boolean | undefined }) {
   return (
     <li className={cx("c-msg", mine && "is-mine")}>
-      {!mine && <Avatar name={name} size={28} />}
+      {!mine && <Avatar name={name} size={28} player={player} />}
       <div className="c-msg__bubble">
         {!mine && <span className="c-msg__name">{name}</span>}
         <span className="c-msg__text">{text}</span>

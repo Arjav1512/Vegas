@@ -5,7 +5,7 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { gsap } from "gsap";
 import { MOTION } from "../../styles/tokens";
-import { appearAt, crossFadeIn, dealAndFlip, finish, flipUp, foldAway, glideFrom, riseIn, settle } from "../../lib/motion";
+import { appearAt, crossFadeIn, dealAndFlip, finish, flipUp, foldAway, glideFrom, land, riseIn, settle } from "../../lib/motion";
 import { useMotionPlan } from "../motionPlan";
 
 type Anim = Parameters<typeof finish>[0][number];
@@ -87,6 +87,12 @@ export function useTableMotion(stage: RefObject<HTMLElement | null>, heroSeat: n
     const actions = root.querySelector<HTMLElement>(".c-console .c-actions");
     if (actions && waiting.current) anims.push(crossFadeIn(actions));
     waiting.current = root.querySelector(".c-console .c-pre__group") !== null;
+
+    // #10 A bet settles on the felt as its chips land.
+    for (const l of plan.lands) {
+      const pill = root.querySelector<HTMLElement>(`[data-bet-seat="${l.seat}"] .c-bet`);
+      if (pill) anims.push(land(pill, l.at, l.strong));
+    }
 
     // #4 Each winner's +amount pill appears as the award chips land (the stack counts up meanwhile).
     for (const award of plan.awards) {

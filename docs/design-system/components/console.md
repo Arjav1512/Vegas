@@ -4,7 +4,7 @@ Your seat: cards, stack, status and actions.
 
 ## Anatomy
 
-- Desktop: left 120 top 628, 1200x248, radius 20, bg `surface1`, border 1px `line`, `shadow.console`; three columns: left 28-364 (hand), mid 420-780 (status / raise), right 836-1172 (actions); dividers 1x192 `lineDivider` at x 392 and 808, top 28
+- Desktop: left 120 top 628, 1200x248, radius 20, bg `consoleGradient`, border 1px `lineStrong`, `shadow.console`; three columns: left 28-364 (hand), mid 420-780 (status / raise), right 836-1172 (actions); dividers 1x192 `lineDivider` at x 392 and 808, top 28
 - Phone: left 8 top 490, 374x330, radius 20; hand top 12-14, status from 112-120, action row top 264 (h56), rule line top 226
 - Turn timer bar (your turn): top 0, height 3, accent, width = remaining fraction
 

@@ -6,6 +6,7 @@ A player around the table.
 
 - Box 128 wide at (centre.x − 64, centre.y − 28), column centred
 - Avatar 56 (see Avatar) with card backs
+- Name and stack stand on a small plate: `seatNameBg`, radius 10, padding 2 8, hugging the text (owner, 2026-12-20)
 - Name: `seat-name` 14/18 500 `text1`, margin-top 6
 - Stack: `num-seat` mono 15/18 500
 - Optional below: timer pill (acting) or amount pill, margin-top 4-6
@@ -24,8 +25,8 @@ A player around the table.
 | Variant | Spec |
 |---|---|
 | in | avatar border `seatBorderIn`, stack `text1` |
-| acting | 72px timer ring around avatar (r33 stroke 3: track `lineStrong`, progress accent, round cap, starts at 12 o'clock), pill mono 13 accent fill 'M:SS' |
-| folded | seat opacity .38 except the name and stack, which stay at full opacity in `text3` (6.1:1; Taste finding 3, owner-approved 2026-12-06), no label |
+| acting | 72px timer ring around avatar (r33 stroke 3: track `lineStrong`, progress accent, round cap, starts at 12 o'clock), pill mono 13 accent fill 'M:SS'; a glow of `theme.seatGlow` behind the avatar, 34 past it |
+| folded | seat opacity .38 except the name and stack, which stay at full opacity in `textSeatFolded` on their plate (Taste finding 3, owner-approved 2026-12-06), no label |
 | away | dashed avatar .55, warning clock badge 22 at left 82 top −4, name/stack .55 |
 | empty | button: dashed avatar + accent plus, 'Seat N' + 'Open' (accent 14) |
 | pending | dashed accent avatar + accent clock badge, label 'Requested' accent 14 |

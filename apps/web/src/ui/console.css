@@ -4,8 +4,8 @@
   position: relative;
   overflow: hidden;
   border-radius: var(--layout-desktop-console-radius);
-  background: var(--color-surface1);
-  border: var(--border-hairline) solid var(--color-line);
+  background: var(--color-console-gradient);
+  border: var(--border-hairline) solid var(--color-line-strong);
   box-shadow: var(--shadow-console);
   z-index: var(--z-console);
 }

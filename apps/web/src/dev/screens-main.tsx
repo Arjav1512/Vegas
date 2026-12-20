@@ -215,7 +215,7 @@ const draw = (fx: Fixture | undefined, key: string) => reactRoot.render(
         effects={
           fx.banner ? (
             <div className={`t-banner t-banner--${frame}`}>
-              <ActionBanner name={fx.banner.name} text={fx.banner.text} phone={frame === "phone"} />
+              <ActionBanner player={fx.view.seats.find((s) => s.player?.nickname === fx.banner!.name)?.seat} name={fx.banner.name} text={fx.banner.text} phone={frame === "phone"} />
             </div>
           ) : undefined
         }

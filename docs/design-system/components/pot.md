@@ -7,7 +7,7 @@ Pot amount, and the result after a hand.
 - Centred at `layout.*.pot`
 - Overline 12/16 600 tracking .14em, `theme.potLabel` ('POT', 'ALL IN', 'BOMB POT', 'POT · 356 PER RUN')
 - Amount mono 500 34/38 (phone 30/34)
-- Result variant: overline in accent (win) / prize (prize) / potLabel; amount; hand name Geist 500 16 (phone 14)
+- Result variant: overline in `theme.winLabel` (win) / prize (prize) / potLabel; amount; hand name Geist 500 16 (phone 14)
 
 ## Sizes
 

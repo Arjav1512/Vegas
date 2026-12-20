@@ -79,6 +79,18 @@ describe("planCues", () => {
     expect(p.folds).toEqual([]);
   });
 
+  it("a bet settles as its chips land, a raise harder; an all in pushes three chips (owner, 2026-12-20)", () => {
+    const act = (action: "CALL" | "RAISE", allIn: boolean) => planCues(view({ bets: { 1: 1, 2: 2 } }), view({ bets: { 1: 6, 2: 2 }, cues: [{ kind: "ACTION", seat: 1, action, amount: 6, allIn, timeout: false }] }), positions, 1);
+    expect(act("CALL", false).lands).toEqual([{ seat: 1, at: 200, strong: false }]);
+    expect(act("RAISE", false).lands).toEqual([{ seat: 1, at: 200, strong: true }]);
+    const all = act("RAISE", true);
+    expect(all.lands).toEqual([{ seat: 1, at: 280, strong: true }]); // with the last chip
+    expect(all.flights.map((f) => [f.at, f.duration])).toEqual([[0, 200], [40, 200], [80, 200]]);
+    expect(all.total).toBe(act("CALL", false).total); // the server's times don't change
+    const check = planCues(view({}), view({ cues: [{ kind: "ACTION", seat: 2, action: "CHECK", amount: null, allIn: false, timeout: false }] }), positions, 1);
+    expect(check.lands).toEqual([]);
+  });
+
   it("marks folding seats so their cards can animate away", () => {
     const p = planCues(view({}), view({ cues: [{ kind: "ACTION", seat: 2, action: "FOLD", amount: null, allIn: false, timeout: false }] }), positions, 1);
     expect(p.folds).toEqual([2]);
