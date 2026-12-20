@@ -126,6 +126,8 @@ export interface SeatProps {
   readonly seatNumber?: number | undefined;
   /** Opponent card backs while in the hand (2, 3 Pineapple, 4 Omaha). */
   readonly backs?: number | undefined;
+  /** The table rests on what this player just did: lit like an acting seat, without a clock (pacing). */
+  readonly lit?: boolean | undefined;
   readonly secondsLeft?: number | undefined;
   readonly totalSeconds?: number | undefined;
   readonly paused?: boolean | undefined;
@@ -165,7 +167,7 @@ export function Seat(props: SeatProps) {
   const label = seatLabel(props);
   // SPEC-GAP: no "disconnected" seat state; a dropped player who isn't acting shows the away avatar unchanged (QA-03).
   const offline = props.offline && (state === "in" || state === "wait");
-  const avatarVariant: AvatarVariant = offline ? "away" : state === "acting" ? (paused ? "in" : "acting") : state === "in" ? "in" : state === "away" ? "away" : state === "pending" ? "pending" : state === "empty" ? "empty" : state === "wait" ? "wait" : "plain";
+  const avatarVariant: AvatarVariant = offline ? "away" : state === "acting" ? (paused ? "in" : "acting") : state === "in" ? (props.lit ? "acting" : "in") : state === "away" ? "away" : state === "pending" ? "pending" : state === "empty" ? "empty" : state === "wait" ? "wait" : "plain";
   const body = (
     <>
       <span className="c-seat__avatar">
@@ -269,7 +271,7 @@ export function SeatPlate(props: SeatPlateProps) {
   const offline = props.offline && (state === "in" || state === "wait");
   const avatarVariant: AvatarVariant = offline ? "away" : state === "acting" || state === "in" ? "in" : state === "away" ? "away" : "plain";
   const shown = state === "showdown" && cards !== undefined;
-  const cls = cx("c-plate", `c-plate--${state}`, result && `is-${result}`, selected && "is-selected", pillOnTop && "has-pill-on-top", className);
+  const cls = cx("c-plate", `c-plate--${state}`, state === "in" && props.lit && "c-plate--acting", result && `is-${result}`, selected && "is-selected", pillOnTop && "has-pill-on-top", className);
   const inner = (
     <>
       {state === "showdown" && cards && (

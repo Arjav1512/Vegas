@@ -445,7 +445,7 @@ Theme-aware, text alternatives for every chart, values labelled directly, no col
 - Timings are planned from the server's per-snapshot cues (`security.md` §7) by a pure, tested planner (`apps/web/src/lib/cuePlan.ts`). Normal speed: deal 85 ms per card, chips 360 ms, sweep 440 ms, board 160 ms per card, award 640 ms. "Fast" uses 55% of these.
 - **Off** (personal setting; the default when the system asks for reduced motion): nothing moves; cards and chips appear in place; reactions appear and fade without travelling. Sounds still play.
 - A hidden tab gets no animations or sounds; on return the player sees the current state at once.
-- The server lengthens the pause before the next hand by the time a runout or showdown needs to play out.
+- The server paces the hand (foundations §6.1): a rest after every action, street and shown hand, and the winner named only after the last card and hand are up.
 
 ### 10.2 Sound `[C]`
 All sounds are synthesised at runtime with the Web Audio API: no audio files, so nothing to license (§12). On by default at 70% volume (RQ-58). Recorded CC0 sounds replace these after owner approval (RQ-57, `docs/asset-licenses.md`). Mute and volume in personal settings.

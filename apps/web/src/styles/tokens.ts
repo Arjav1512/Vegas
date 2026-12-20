@@ -664,7 +664,7 @@ export const TOKENS = {
       "reactionHold": 2600,
       "bannerHold": 2000,
       "rittPause": 800,
-      "runoutPause": 1000
+      "runoutPause": 2500
     },
     "easing": {
       "standard": "cubic-bezier(0.2, 0, 0, 1)",
@@ -1015,7 +1015,7 @@ export const TOKENS = {
     },
     "motion": {
       "duration": {
-        "runoutPause": "the pause before each street of an all-in runout (flop, turn, river), driven by the server (RUNOUT_PAUSE_MS); added on the owner's decision of 2026-12-05, pending designer confirmation"
+        "runoutPause": "from one street of an all-in runout to the next at the Normal pace, driven by the server (RUNOUT_PAUSE_MS, packages/protocol/src/pace.ts); 1000 until the owner set the paces on 2026-12-20 (foundations 6.1)"
       }
     },
     "layout": {

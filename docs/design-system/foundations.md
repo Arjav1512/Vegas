@@ -357,7 +357,7 @@ Borders: `border.hairline` 1px (default), `border.medium` 1.5px (selected pre-ac
 | `motion.duration.reactionHold` | 2600 |
 | `motion.duration.bannerHold` | 2000 |
 | `motion.duration.rittPause` | 800 |
-| `motion.duration.runoutPause` | 1000 (derived, pending designer confirmation) |
+| `motion.duration.runoutPause` | 2500 (owner, 2026-12-20; §6.1) |
 
 | Easing token | Curve |
 |---|---|
@@ -369,7 +369,7 @@ Borders: `border.hairline` 1px (default), `border.medium` 1.5px (selected pre-ac
 
 Animation speed preference multiplies every duration: Off = reduced-motion behaviour, Normal x1, Fast x0.6. `prefers-reduced-motion: reduce` forces Off. Timers are information, not decoration: their progress always updates.
 
-Table moments are planned from each server snapshot (`lib/cuePlan.ts`) and played by `lib/motion.ts` (GSAP with the token curves, ADR 0004): the board deal and flip, the hole-card deal, bets and the gather with the pot counting up, chips to the winner with the stack counting up, the showdown order, your hand improving, folds, your turn and the dealer button (owner-approved animations 1-9, 2026-12-06). Nothing waits on an animation: buttons are live from the first frame and the server's timers never pause (a Playwright test acts mid-animation).
+Table moments are planned from each server snapshot (`lib/cuePlan.ts`) and played by `lib/motion.ts` (GSAP with the token curves, ADR 0004): the board deal and flip, the hole-card deal, bets and the gather with the pot counting up, chips to the winner with the stack counting up, the showdown order, your hand improving, folds, your turn and the dealer button (owner-approved animations 1-9, 2026-12-06). Nothing waits on an animation: buttons are live from the first frame (a Playwright test acts mid-animation). What gives players time to follow the hand is the pace (§6.1), not the animations.
 
 | Animation | Trigger | Property | Duration (ms) | Easing | Delay / stagger | Reduced motion |
 |---|---|---|---|---|---|---|
@@ -399,11 +399,29 @@ Table moments are planned from each server snapshot (`lib/cuePlan.ts`) and playe
 | Reaction bubble | reaction received | scale 0.6→1 + opacity; hold; fade | 320 l | spring | hold 2600 | Opacity, no scale |
 | Seat request pending | request open | dashed ring opacity 1→0.5→1 | 1600 loop | standard | - | Static |
 | Reconnecting spinner | disconnected | rotate 360 | 900 loop | linear | - | Static icon |
-| All-in runout | betting closed, streets to come | the server deals one street at a time (flop together, then turn, then river), each with the board deal and flip; everyone sees each street at the same moment | 260 deal + 300 flip | standard | runoutPause 1000 before each street | Instant reveal with a short fade |
-| Run it twice second board | after run 1 dealt | run 2 board deals with flip | 300 flip | standard | runoutPause 1000 before each street of run 2 | Opacity |
+| All-in runout | betting closed, streets to come | the server deals one street at a time (flop together, then turn, then river), each with the board deal and flip; everyone sees each street at the same moment | 260 deal + 300 flip | standard | §6.1 | Instant reveal with a short fade |
+| Run it twice second board | after run 1 dealt | run 2 board deals with flip | 300 flip | standard | §6.1, as run 1 | Opacity |
 | Rabbit cards | rabbit hunt | flip at 0.55 opacity with dashed outline | 300 flip | standard | 90 ms between | Opacity |
 | Prize moment (jackpot / high hand) | trigger | dialog scale 0.9→1 + gold glow ring 0→6px | 480 xl | spring | - | Opacity 200 |
 | Reconnect / paused card | state change | opacity + scale 0.96→1; scrim | 200 | enter | - | Opacity |
+
+### 6.1 Pace (owner, 2026-12-20)
+
+How long the table rests on each moment, kept by the server and the same for everyone (`PACE_TIMES`,
+`packages/protocol/src/pace.ts`). A player's clock starts only after the rest, and after the cards are face up. Reduced
+motion and the personal animation speed never shorten these times: they are for understanding, not decoration.
+
+| Moment | Relaxed | Normal | Fast |
+|---|---|---|---|
+| After a fold / check / call | 0.75 / 0.9 / 1.2 s | 0.5 / 0.6 / 0.8 s | 0.3 / 0.35 / 0.5 s |
+| After a bet, a raise or any all in | 1.5 s | 1.0 s | 0.6 s |
+| All in: the bets in, before the first street; then street to street | 2.5 / 3.5 s | 1.5 / 2.5 s | 1.0 / 1.5 s |
+| The runout's last card face up, before the hands or the winner | 2.0 s | 1.5 s | 0.9 s |
+| Between two shown hands; after the last one, before the winner | 0.7 / 0.9 s | 0.5 / 0.6 s | 0.3 / 0.4 s |
+| The winner named, before the next deal: showdown / everyone folded | 7 / 5.5 s | 5 / 4 s | 3.5 / 2.5 s |
+
+During the rest after an action, the player who acted stays lit (the acting ring or plate, without a timer) and the
+console says what they did ("Maya raises to 60"). Bets stay out until the rest is over, then they are gathered.
 
 ## 7. Accessibility
 

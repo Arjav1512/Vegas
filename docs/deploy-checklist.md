@@ -40,7 +40,7 @@ checks only read. Last run 2026-12-09: **all pass**.
 
 | # | Check | How | Result |
 |---|---|---|---|
-| 1 | Health | `curl -i https://vegas-server-taaa.onrender.com/api/health`, and `curl -I` (HEAD) | 200, `{"ok":true,"engineVersion":"0.4.1","protocolVersion":1,"accounts":true}` (0.4.0 before the build with the audit fixes); HEAD: 200, the same headers, no body (from PR #16; it answered 404 before) |
+| 1 | Health | `curl -i https://vegas-server-taaa.onrender.com/api/health`, and `curl -I` (HEAD) | 200, `{"ok":true,"engineVersion":"0.5.0","protocolVersion":1,"accounts":true}` (0.4.0 before the build with the audit fixes); HEAD: 200, the same headers, no body (from PR #16; it answered 404 before) |
 | 2 | Security headers | `curl -I https://vegas-web-pi.vercel.app/` | CSP, HSTS, `X-Frame-Options: DENY`, `nosniff`, `no-referrer`, COOP, Permissions-Policy all present |
 | 3 | CSP `connect-src` | The header allows `*.onrender.com` and `*.supabase.co`; the page's meta policy narrows it to `https://vegas-server-taaa.onrender.com`, `wss://vegas-server-taaa.onrender.com` and the one Supabase project, and browsers enforce both | In Chrome, `fetch` to another `*.onrender.com` app and to another Supabase project were both blocked as CSP violations; the real server answered |
 | 4 | CORS, allowed origin | `curl -X OPTIONS …/api/v1/me/ledger -H "Origin: https://vegas-web-pi.vercel.app" -H "Access-Control-Request-Method: GET"` | 204 with `access-control-allow-origin` set to that origin |
@@ -142,10 +142,15 @@ messages).
 | | Per player-hour | Joining | Player-hours in 5 GB |
 |---|---|---|---|
 | Deltas only, as production without D7 (`edge`) | 1.16 MiB (1,189 KiB) | 29 KiB | about 4,400 |
-| **Deltas + D7 (`edge-d7`)** | **0.51 MiB (522 KiB), −56%** | 12 KiB | **about 10,000** |
+| **Deltas + D7 (`edge-d7`)** | **0.51 MiB (522 KiB), −56%** (before pacing, below) | 12 KiB | **about 10,000** |
 | For comparison, WebSocket compression negotiated (`local`) | 0.53 MiB (543 KiB) | 10 KiB | about 9,600 |
 
-842 of the host's 1,431 messages came compressed; none of them mentioned a card. From the start of this work (whole
+**With pacing (2026-12-20)** every action sends two messages (what happened, then whose turn it is), the second about 200
+bytes. Same script and hands, `edge-d7`: **0.76 MiB (779 KiB) per player-hour**, +49%, so about 6,500 player-hours in
+5 GB of player traffic, or about 4,500 at full tables with the server's own traffic and the verifiable shuffle. That is
+for 60 hands an hour; paced hands take longer, so an hour holds fewer. `BW_PACING=off` measures without the pauses.
+
+In the 2026-12-15 run, 842 of the host's 1,431 messages came compressed; none of them mentioned a card. From the start of this work (whole
 snapshots, uncompressed, 6.95 MiB per player-hour) production now sends about 13 times less.
 
 The figures below are from before deltas (2026-12-09), kept for the record.
@@ -200,8 +205,8 @@ part, the guard's 4 GB would have been 5.5 GB (full tables) to 6.7 GB (4 players
 (owner, 2026-12-17). UptimeRobot's come through the public edge and count.
 
 **The guard now adds an estimate** from these figures (`OWN_TRAFFIC` in `apps/server/src/bandwidth.ts`): per lease renewal,
-per count stored, per hand and per player dealt in. With it, Render's free 5 GB is about 5,500 player-hours a month at full
-tables and about 7,000 at 4-player tables (verifiable shuffle on).
+per count stored, per hand and per player dealt in. With it, Render's free 5 GB was about 5,500 player-hours a month at full
+tables and about 7,000 at 4-player tables (verifiable shuffle on); with pacing (above) about 4,500 at full tables.
 
 ### Compression options (decided)
 

@@ -15,6 +15,8 @@ export type PillVariant = "win" | "prize" | "neutral" | "label";
 export interface SeatModel {
   readonly seat: number;
   readonly state: SeatState;
+  /** Their turn, or the table is resting on what they just did (pacing): the seat is lit either way. */
+  readonly lit: boolean;
   readonly name: string;
   readonly stack: number;
   readonly backs: number;
@@ -44,12 +46,16 @@ export function winnings(view: TableView): Map<number, number> {
   return out;
 }
 
-/** Seconds left on the acting seat's clock, and the clock's full length (time bank when it is running). */
+/**
+ * Seconds left on the acting seat's clock, and the clock's full length (time bank when it is running). The server starts
+ * the clock once the cards are dealt, so until then it stands at the full time.
+ */
 export function turnClock(view: TableView, now: number): { seconds: number; total: number } | null {
   if (!view.turn) return null;
   const seconds = Math.max(0, (view.turn.deadline - now) / 1000);
-  const total = view.turn.timeBank ? Math.max(seconds, view.config.timeBankSec) : view.config.actionTimeoutSec;
-  return { seconds, total };
+  if (view.turn.timeBank) return { seconds, total: Math.max(seconds, view.config.timeBankSec) };
+  const total = view.config.actionTimeoutSec;
+  return { seconds: Math.min(total, seconds), total };
 }
 
 export function seatModel(view: TableView, seat: number, now: number): SeatModel {
@@ -58,7 +64,7 @@ export function seatModel(view: TableView, seat: number, now: number): SeatModel
   const hs = handSeat(view, seat);
   const hand = view.hand;
   const pending = !p && (view.requests.some((r) => r.seat === seat) || view.you.request?.seat === seat);
-  const base = { seat, name: p?.nickname ?? (pending ? (view.requests.find((r) => r.seat === seat)?.nickname ?? view.you.nickname) : ""), stack: p?.stack ?? 0, backs: 0, secondsLeft: 0, totalSeconds: view.config.actionTimeoutSec, dealer: Boolean(hand && hand.status !== "CLOSED" && hand.button === seat), cards: undefined, result: undefined, used: [], pill: undefined, offline: Boolean(p && !p.connected && seat !== view.you.seat) } as const;
+  const base = { seat, lit: false, name: p?.nickname ?? (pending ? (view.requests.find((r) => r.seat === seat)?.nickname ?? view.you.nickname) : ""), stack: p?.stack ?? 0, backs: 0, secondsLeft: 0, totalSeconds: view.config.actionTimeoutSec, dealer: Boolean(hand && hand.status !== "CLOSED" && hand.button === seat), cards: undefined, result: undefined, used: [], pill: undefined, offline: Boolean(p && !p.connected && seat !== view.you.seat) } as const;
   if (!p) return { ...base, state: pending ? "pending" : "empty" };
   const win = winningCards(view);
   const won = totalWon(view, seat);
@@ -70,7 +76,7 @@ export function seatModel(view: TableView, seat: number, now: number): SeatModel
     if (visible && (hand.result || hs.shown || hs.shownCards.length > 0) && seat !== view.you.seat) {
       const result: SeatModel["result"] = win.winners.has(seat) ? "win" : win.losers.has(seat) ? "lose" : "show";
       const used = visible.map((c, i) => (win.cards.has(c) ? i : -1)).filter((i) => i >= 0);
-      const pill = won > 0 ? { text: `+${won}`, variant: "win" as const } : pays ? pays : hs.allIn && !hand.result ? { text: "All in", variant: "label" as const } : result === "show" ? { text: "Shown", variant: "label" as const } : undefined;
+      const pill = won > 0 ? { text: `+${won}`, variant: "win" as const } : pays ? pays : hs.allIn && !hand.result ? { text: "All in", variant: "label" as const } : result === "show" && hand.status !== "SHOWDOWN" ? { text: "Shown", variant: "label" as const } : undefined;
       return { ...base, state: "showdown", cards: visible, result, used, pill };
     }
     if (hs.folded) return { ...base, state: "folded", pill: pays ?? (base.offline ? { text: "Disconnected", variant: "label" } : undefined) };
@@ -84,6 +90,7 @@ export function seatModel(view: TableView, seat: number, now: number): SeatModel
     pill ??= base.offline ? { text: "Disconnected", variant: "label" } : undefined;
     return {
       ...base,
+      lit: acting || (!view.turn && hand.acted === seat),
       state: acting ? "acting" : p.status === "SITTING_OUT" ? "away" : "in",
       backs: hs.cardCount,
       secondsLeft: clock?.seconds ?? 0,
@@ -202,7 +209,7 @@ export function sitOutText(reason: TableView["you"]["sitOutReason"], phone: bool
   return why ? `${why} ${safe}` : safe;
 }
 
-export type ConsoleMode = "viewing" | "full" | "waiting-room" | "turn" | "pre-actions" | "folded" | "after-hand" | "between" | "sitting-out" | "busted" | "all-in" | "rit-vote" | "discard";
+export type ConsoleMode = "viewing" | "full" | "waiting-room" | "turn" | "pre-actions" | "folded" | "after-hand" | "between" | "sitting-out" | "busted" | "all-in" | "showdown" | "rit-vote" | "discard";
 
 export function consoleMode(view: TableView): ConsoleMode {
   const mine = view.seats.find((s) => s.seat === view.you.seat)?.player;
@@ -218,6 +225,7 @@ export function consoleMode(view: TableView): ConsoleMode {
   if (view.discard && hand && hs && !hs.folded) return "discard";
   if (hand && hand.status !== "CLOSED" && hs) {
     if (hs.folded) return "folded";
+    if (hand.status === "SHOWDOWN") return "showdown";
     if (hs.allIn) return "all-in";
     if (hand.status === "BETTING") return "pre-actions";
     return "all-in";
@@ -256,6 +264,27 @@ export function facingLine(view: TableView): string {
   const who = names(view).get(top.seat) ?? `Seat ${top.seat}`;
   const verb = top.lastAction === "RAISE" ? "raised to" : top.lastAction === "ALL_IN" ? "is all in for" : "bet";
   return `${who} ${verb} ${top.streetContribution}.`;
+}
+
+/** "Maya raises to 60": what the table is resting on before the turn passes (pacing); empty otherwise. */
+export function restLine(view: TableView): string {
+  const hand = view.hand;
+  if (!hand || view.turn || hand.acted === undefined || hand.acted === null) return "";
+  const s = handSeat(view, hand.acted);
+  if (!s?.lastAction) return "";
+  const you = s.seat === view.you.seat;
+  const who = you ? "You" : (names(view).get(s.seat) ?? `Seat ${s.seat}`);
+  const does = (verb: string) => `${who} ${you ? verb : `${verb}s`}`;
+  switch (s.lastAction) {
+    case "BET":
+      return `${does("bet")} ${s.streetContribution}`;
+    case "RAISE":
+      return `${does("raise")} to ${s.streetContribution}`;
+    case "ALL_IN":
+      return `${who} ${you ? "are" : "is"} all in for ${s.streetContribution}`;
+    default:
+      return does(s.lastAction.toLowerCase());
+  }
 }
 
 /** Amount you need to call right now (0 when you can check). */
