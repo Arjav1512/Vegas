@@ -172,7 +172,7 @@ The owner's working agreement (2026-12-08):
   - Owner's answers (2026-12-18): #60 approved and merged (DEAD-6); labels `adr`, `open-question`, `engine`,
     `server`, `web`, `protocol` and seven "good first issue" issues created (#62–#68); #69 fixes the seed-message race
     in `fairness-seeds.test.ts` and seeds the random hands in `evaluator.test.ts` (both approved as test changes).
-  - The Render health-check exclusion (approved 2026-12-17) goes into the next server PR, with no deploy of its own.
+  - The Render health-check exclusion (approved 2026-12-17) went in with #72.
 - **Pilot feedback, batch 2 (merged 2026-12-21):** the owner's answers: 10 and own bet approved, bets option B, last action at
   the seat, the timings, a host pace setting, "Reveal all-in" on by default, design direction 1 (Table light), the final look.
   1. #71 "10" instead of "T", your own bet on the table.
@@ -183,8 +183,8 @@ The owner's working agreement (2026-12-08):
   5. #75 Table light: tokens, then components; `contrast.spec.ts` measures the text contrast in all four themes.
   6. README pictures and the social preview image in the new look.
   - After each of the three server restarts, health, the live connection and the landing page (desktop and phone) were
-    checked in production. **No hand has been played in production yet on this version:** the owner plays a real game on
-    2026-12-21, including an all-in run-out.
+    checked in production. **No hand has been played in production yet on this version:** the owner's next real
+    game tests it, including an all-in run-out.
   - Pacing costs bandwidth: 0.76 MiB per player-hour instead of 0.51 (`docs/deploy-checklist.md` §3).
 
 ## In progress
