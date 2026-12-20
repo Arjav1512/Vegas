@@ -61,6 +61,11 @@ export const MATCHED: ReadonlyArray<readonly [screen: string, frame: "desktop" |
   ["P1Menu", "phone"],
   ["P2SettingsGame", "desktop"],
   ["P2SettingsGame", "phone"],
+  // The house rules each game plays (owner, 2026-12-21): Double Board Omaha, then Pineapple, picked.
+  ["P2SettingsGameDBO", "desktop"],
+  ["P2SettingsGameDBO", "phone"],
+  ["P2SettingsGamePIN", "desktop"],
+  ["P2SettingsGamePIN", "phone"],
   ["P3SettingsPlayers", "desktop"],
   ["P3SettingsPlayers", "phone"],
   ["P4SettingsPrefs", "desktop"],
