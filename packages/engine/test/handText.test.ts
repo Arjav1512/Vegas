@@ -10,7 +10,9 @@ describe("short hand names", () => {
     ["Ac Ad 9h 7s 4c 3d 2h", "Pair of A"],
     ["Ac Ad 8h 8s 4c 3d 2h", "Two Pair (A, 8)"],
     ["Qc Qd Qh 8s 4c 3d 2h", "Three of a Kind (Q)"],
-    ["Tc 9d 8h 7s 6c 2d 2h", "Straight (T)"],
+    ["Tc 9d 8h 7s 6c 2d 2h", "Straight (10)"],
+    ["Tc Td 9h 7s 4c 3d 2h", "Pair of 10"],
+    ["Tc Td Th 4s 4c 3d 2h", "Full House (10, 4)"],
     ["Ah Kh 9h 7h 4h 2c Qc", "Flush (A)"],
     ["Kc Kd Kh 5s 5d 2c 3h", "Full House (K, 5)"],
     ["9c 9d 9h 9s 5d 2c 3h", "Four of a Kind (9)"],
@@ -43,7 +45,8 @@ describe("short hand names", () => {
               const v = evaluateHand([deck[a]!, deck[b]!, deck[c]!, deck[d]!, deck[e]!]);
               if (seen.has(v)) continue;
               seen.add(v);
-              expect(shortHandText(describeHand(v))).toMatch(/^(High Card \(.\)|Pair of [2-9TJQKA]|Two Pair \(., .\)|Three of a Kind \(.\)|Straight \(.\)|Flush \(.\)|Full House \(., .\)|Four of a Kind \(.\)|Straight Flush \(.\)|Royal Flush)$/);
+              // Every rank as on the cards, ten as "10", never "T" (owner, 2026-12-20).
+              expect(shortHandText(describeHand(v)).replace(/\b(10|[2-9JQKA])(?![a-z])/g, "R")).toMatch(/^(High Card \(R\)|Pair of R|Two Pair \(R, R\)|Three of a Kind \(R\)|Straight \(R\)|Flush \(R\)|Full House \(R, R\)|Four of a Kind \(R\)|Straight Flush \(R\)|Royal Flush)$/);
             }
     expect(seen.size).toBeGreaterThan(1000);
   });
@@ -54,8 +57,8 @@ describe("short hand names", () => {
     expect(shortHandText("You and Raj both have a queen-high straight. 300 splits two ways, 150 each.")).toBe("You and Raj both have a Straight (Q). 300 splits two ways, 150 each.");
     expect(shortHandText("Board 1 goes to Maya with an ace-high flush. Board 2 goes to you with a pair of eights.")).toBe("Board 1 goes to Maya with a Flush (A). Board 2 goes to you with a Pair of 8.");
     expect(shortHandText("Board 1: Pair of eights · Board 2: —")).toBe("Board 1: Pair of 8 · Board 2: —");
-    expect(shortHandText("Ana shows A♠ A♦ (Three of a kind, aces / Full house, aces full of tens)")).toBe("Ana shows A♠ A♦ (Three of a Kind (A) / Full House (A, T))");
-    expect(shortHandText("Ben wins 40 from side pot 1 with two pair, tens and twos")).toBe("Ben wins 40 from side pot 1 with Two Pair (T, 2)");
+    expect(shortHandText("Ana shows A♠ A♦ (Three of a kind, aces / Full house, aces full of tens)")).toBe("Ana shows A♠ A♦ (Three of a Kind (A) / Full House (A, 10))");
+    expect(shortHandText("Ben wins 40 from side pot 1 with two pair, tens and twos")).toBe("Ben wins 40 from side pot 1 with Two Pair (10, 2)");
     expect(shortHandText("Everyone folded on the turn. Sit in seat four.")).toBe("Everyone folded on the turn. Sit in seat four.");
   });
 });

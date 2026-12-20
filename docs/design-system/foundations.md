@@ -511,7 +511,7 @@ Inactive (by design, exempt as inactive UI): folded seats at opacity 0.38, unuse
 
 ### 8.3 Hand names (owner, table approved 2026-12-17)
 Wherever a made hand is drawn (your own hand, the showdown, the hand log and live log, the high hand, the jackpot, chat
-notices, the ledger timeline), its name is short and its ranks are written as on the cards, ten as T:
+notices, the ledger timeline), its name is short and its ranks are written as on the cards, ten as 10 (owner, 2026-12-20; it was T):
 
 | Hand | Drawn | Spoken (accessible name) |
 |---|---|---|
@@ -519,7 +519,7 @@ notices, the ledger timeline), its name is short and its ranks are written as on
 | Pair | Pair of A | Pair of aces |
 | Two pair (the higher first) | Two Pair (A, 8) | Two pair, aces and eights |
 | Three of a kind | Three of a Kind (Q) | Three of a kind, queens |
-| Straight (its top card; A-2-3-4-5 is **Straight (5)**) | Straight (T) | Straight, ten high |
+| Straight (its top card; A-2-3-4-5 is **Straight (5)**) | Straight (10) | Straight, ten high |
 | Flush | Flush (A) | Flush, ace high |
 | Full house (the three first) | Full House (K, 5) | Full house, kings full of fives |
 | Four of a kind | Four of a Kind (9) | Four of a kind, nines |

@@ -3,11 +3,11 @@
 import type { ReactNode } from "react";
 import { shortHandText } from "@vegas/engine";
 
-const BRACKETS = / \([2-9TJQKA](, [2-9TJQKA])?\)/g;
+const RANK = "(?:10|[2-9JQKA])";
+const BRACKETS = new RegExp(` \\(${RANK}(?:, ${RANK})?\\)`, "g");
 
 export function HandText({ text }: { readonly text: string }) {
-  // The ten is a T on the cards; the live log's lines write "10♠".
-  const short = shortHandText(text).replace(/\b10(?=[♠♥♦♣])/g, "T");
+  const short = shortHandText(text);
   if (short === text) return <>{text}</>;
   return (
     <>
