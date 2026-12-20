@@ -354,7 +354,7 @@ export interface TableSettings {
   readonly showCards: boolean;
   /** Reveal every live hand as soon as no more betting is possible. */
   readonly revealAllIn: boolean;
-  /** 7-2 bounty in chips; 0 = off (NLHE and Pineapple only). */
+  /** 7-2 bounty in chips; 0 = off (No-Limit Hold'em only: playsBounty). */
   readonly bounty72: number;
   /** A bomb pot every N hands; 0 = only when triggered. */
   readonly bombPotEvery: number;
@@ -375,6 +375,29 @@ export interface TableSettings {
 }
 
 export type SettingsPatch = Partial<TableSettings>;
+
+/**
+ * The house rules each game plays (owner, 2026-12-21; game-rules.md §15.1, §15.3): run it twice in every game but Double
+ * Board Omaha, the 7-2 bounty only in No-Limit Hold'em. The settings window hides the others, and the server refuses them.
+ */
+export function playsRunItTwice(variant: VariantKind): boolean {
+  return variant !== "DBO";
+}
+export function playsBounty(variant: VariantKind): boolean {
+  return variant === "NLHE";
+}
+
+/** Why the server refuses these settings, or null: a house rule switched on in a game that doesn't play it. */
+export function unplayedRule(s: Pick<TableSettings, "variant" | "runItTwice" | "bounty72">): string | null {
+  if (s.runItTwice && !playsRunItTwice(s.variant)) return "Run it twice isn't played in Double Board Omaha.";
+  if (s.bounty72 > 0 && !playsBounty(s.variant)) return "The 7-2 bounty is played only in No-Limit Hold'em.";
+  return null;
+}
+
+/** The same settings with the house rules their game doesn't play turned off. */
+export function withPlayedRules<T extends Pick<TableSettings, "variant" | "runItTwice" | "bounty72">>(s: T): T {
+  return { ...s, ...(playsRunItTwice(s.variant) ? {} : { runItTwice: false }), ...(playsBounty(s.variant) ? {} : { bounty72: 0 }) };
+}
 
 type Rule = { readonly kind: "bool" } | { readonly kind: "int"; readonly min: number; readonly max: number } | { readonly kind: "enum"; readonly values: readonly string[] };
 const bool = { kind: "bool" } as const;

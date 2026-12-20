@@ -29,9 +29,9 @@ How to read the test column:
 
 | # | Rule | Tests |
 |---|---|---|
-| H-1 | Run it twice (live vote, 10 s, unanimous yes) | engine `home`, `robustness`; server `rules`; `rules.spec`; web `tableModel`; visual: H3RunItTwiceVote, H4RunItTwiceResult |
+| H-1 | Run it twice (live vote, 10 s, unanimous yes); not in Double Board Omaha (owner, 2026-12-21) | engine `home`, `robustness`; server `rules`, `house-rules`; `rules.spec`; web `tableModel`; visual: H3RunItTwiceVote, H4RunItTwiceResult |
 | H-2 | Bomb pots: called by the host, automatic every N hands, amount in BB, double board | engine `home`; server `rules`; `rules.spec`; visual: H7BombPot |
-| H-3 | 7-2 bounty (NLHE and Pineapple only) | engine `home`, `variants`, `showdown-order`, `robustness`; server `rules`, `variants`; visual: H8Bounty |
+| H-3 | 7-2 bounty (NLHE only, owner 2026-12-21; Pineapple before) | engine `home`, `variants`, `showdown-order`, `robustness`; server `rules`, `variants`, `house-rules`; visual: H8Bounty |
 | H-4 | Rabbit hunt | engine `home`; server `rules`; `rules.spec`; visual: H5RabbitHunt |
 | H-5 | Show cards after the hand | engine `home`; server `rules`; `rules.spec`; visual: H6ShowCards |
 | H-6 | Reveal all hands at all-in | engine `home`; server `rules` |

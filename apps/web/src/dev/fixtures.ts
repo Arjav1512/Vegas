@@ -954,6 +954,9 @@ export const SCREENS: Record<string, ScreenFixture> = {
       { name: "Action", settings: { variant: "NLHE", smallBlind: 2, bigBlind: 5, bombPotEvery: 5 } },
     ],
   },
+  // Review frames (2026-12-21): the house rules each game plays, with Double Board Omaha or Pineapple picked.
+  P2SettingsGameDBO: { view: { ...s6(false), config: { ...s6(false).config, runItTwice: true, rabbitHunt: true } }, preAction: "checkFold", settings: "game", edits: { variant: "DBO" } },
+  P2SettingsGamePIN: { view: { ...s6(false), config: { ...s6(false).config, runItTwice: true, rabbitHunt: true } }, preAction: "checkFold", settings: "game", edits: { variant: "PIN" } },
   // P3: the Players tab: auto-approve off, add chips with approval, Maya co-host, one change (minimum buy-in).
   P3SettingsPlayers: {
     view: { ...s6(false), config: { ...s6(false).config, approveAddedChips: true, minBuyIn: 80 }, players: roster([6]) },

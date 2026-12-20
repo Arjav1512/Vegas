@@ -12,6 +12,7 @@ import {
   parseCreateTable,
   parseJoin,
   parseRecordPayment,
+  unplayedRule,
   type AccountLedger,
   type CreateTableResponse,
   type ErrorBody,
@@ -372,6 +373,8 @@ export function createApp(deps: AppDeps): App {
         if (!body.ok) return sendError(res, body.status, body.code, body.message);
         const parsed = parseCreateTable(body.body);
         if (!parsed.ok) return sendError(res, 400, "VALIDATION", parsed.message);
+        const unplayed = unplayedRule({ variant: parsed.value.variant ?? "NLHE", runItTwice: parsed.value.settings?.runItTwice ?? false, bounty72: parsed.value.settings?.bounty72 ?? 0 });
+        if (unplayed) return sendError(res, 400, "VALIDATION", unplayed);
         // Only signed-in accounts host (RQ-83) when accounts are on.
         const who = await account(req);
         if (!who.ok) return sendError(res, 401, "UNAUTHENTICATED", "Your sign-in has expired. Sign in again.");

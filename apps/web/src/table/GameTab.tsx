@@ -1,10 +1,10 @@
 // Game settings · Game tab (docs/design-system/screens/P2SettingsGame.md): presets saved in this browser, the game,
 // blinds, rising blinds, timing and house rules. Edits go into the shared draft (useGameDraft); changed rows carry the
 // accent dot; the drawer footer saves with "Update on next hand". Read-only for players who do not manage the table.
-import { LIMITS, PACES, type Pace } from "@vegas/protocol";
+import { LIMITS, PACES, playsBounty, playsRunItTwice, type Pace } from "@vegas/protocol";
 import type { BadBeatQualifierKind, TableView, VariantKind } from "@vegas/protocol";
 import { useState } from "react";
-import { BOUNTY_VARIANTS, loadPresets, savePresets, withPreset, type GameDraft, type Preset } from "../game/settings";
+import { loadPresets, savePresets, withPreset, type GameDraft, type Preset } from "../game/settings";
 import { Button, Chip, Field, Row, SectionHeader, Segmented, Switch, type SegmentOption } from "../ui/controls";
 import { NumberField } from "./settings/NumberField";
 import type { GameDraftState } from "./settings/useGameDraft";
@@ -32,7 +32,6 @@ export function GameTab({ view, send, game }: { view: TableView; send: Send; gam
   const ro = !view.you.canManage || view.ended;
   const { draft: d, edit, changed } = game;
   const dot = (k: keyof GameDraft) => changed.has(k);
-  const bountyOk = BOUNTY_VARIANTS.includes(d.variant);
   const [lastBounty, setLastBounty] = useState(d.bounty72 || 5);
   return (
     <div className="t-settings">
@@ -108,19 +107,25 @@ export function GameTab({ view, send, game }: { view: TableView; send: Send; gam
       </div>
 
       <SectionHeader>House rules</SectionHeader>
-      <Row label="Run it twice" sub="All-in players vote, 10 seconds" changed={dot("runItTwice")} control={<Switch label="Run it twice" checked={d.runItTwice} disabled={ro} onChange={(v) => edit({ runItTwice: v })} />} />
+      {(!playsRunItTwice(d.variant) || !playsBounty(d.variant)) && (
+        <p className="t-settings__note">
+          {[!playsRunItTwice(d.variant) && "Run it twice isn't played in Double Board Omaha.", !playsBounty(d.variant) && "The 7-2 bounty is played only in No-Limit Hold'em."].filter(Boolean).join(" ")}
+        </p>
+      )}
+      {/* Only the rules this game plays (owner, 2026-12-21; game-rules.md §15.1, §15.3). */}
+      {playsRunItTwice(d.variant) && <Row label="Run it twice" sub="All-in players vote, 10 seconds" changed={dot("runItTwice")} control={<Switch label="Run it twice" checked={d.runItTwice} disabled={ro} onChange={(v) => edit({ runItTwice: v })} />} />}
       <Row label="Rabbit hunt" changed={dot("rabbitHunt")} control={<Switch label="Rabbit hunt" checked={d.rabbitHunt} disabled={ro} onChange={(v) => edit({ rabbitHunt: v })} />} />
+      {playsBounty(d.variant) && (
       <Row
         label="7-2 bounty"
-        sub={bountyOk ? undefined : "Hold'em and Pineapple only"}
         changed={dot("bounty72")}
         control={
           <span className="t-settings__pair">
-            {d.bounty72 > 0 && <NumberField label="Bounty per player" value={d.bounty72} min={1} max={LIMITS.blind.max} suffix="each" width={72} disabled={ro || !bountyOk} onChange={(v) => edit({ bounty72: v })} />}
+            {d.bounty72 > 0 && <NumberField label="Bounty per player" value={d.bounty72} min={1} max={LIMITS.blind.max} suffix="each" width={72} disabled={ro} onChange={(v) => edit({ bounty72: v })} />}
             <Switch
               label="7-2 bounty"
               checked={d.bounty72 > 0}
-              disabled={ro || !bountyOk}
+              disabled={ro}
               onChange={(v) => {
                 if (!v) setLastBounty(d.bounty72);
                 edit({ bounty72: v ? lastBounty : 0 });
@@ -129,6 +134,7 @@ export function GameTab({ view, send, game }: { view: TableView; send: Send; gam
           </span>
         }
       />
+      )}
       <Row
         label="Bomb pots"
         sub={d.bombPotEvery > 0 ? `Every ${d.bombPotEvery} hands${d.bombPotDoubleBoard ? " · double board" : ""}` : "Only when called"}

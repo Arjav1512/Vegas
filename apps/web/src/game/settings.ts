@@ -2,7 +2,7 @@
  * Settings window logic: the draft the host edits, what changed, the same cross-field checks the server makes, and
  * presets saved in the host's browser (RQ-54). Pure, except the small localStorage wrapper at the end.
  */
-import { IMMEDIATE_SETTINGS, SETTINGS_KEYS, type SettingsPatch, type TableSettings, type TableView, type VariantKind } from "@vegas/protocol";
+import { IMMEDIATE_SETTINGS, SETTINGS_KEYS, type SettingsPatch, type TableSettings, type TableView } from "@vegas/protocol";
 
 /** Game settings: edited as a draft and saved with "Update on next hand". */
 export const GAME_KEYS = SETTINGS_KEYS.filter((k) => !IMMEDIATE_SETTINGS.includes(k));
@@ -37,8 +37,6 @@ export function draftProblem(d: GameDraft): string | null {
   return null;
 }
 
-/** The 7-2 game applies to Hold'em and Pineapple only (§15.3). */
-export const BOUNTY_VARIANTS: readonly VariantKind[] = ["NLHE", "PIN"];
 
 // ---------------------------------------------------------------- presets (host's browser)
 
