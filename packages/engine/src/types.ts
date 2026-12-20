@@ -64,7 +64,28 @@ export type HandInput =
   | { readonly type: "SHOW_CARDS"; readonly seat: number; readonly cards: readonly Card[] }
   | { readonly type: "RABBIT_HUNT"; readonly seat: number }
   /** Deals the next street of a runout (status RUNOUT); the river goes straight on to the showdown. */
-  | { readonly type: "RUNOUT_NEXT" };
+  | { readonly type: "RUNOUT_NEXT" }
+  /** Goes on from a held moment (`HandState.held`, paced play §10.4). */
+  | { readonly type: "CONTINUE" };
+
+/** Options of `apply`. */
+export interface ApplyOptions {
+  /**
+   * Paced play (§10.4): every moment players need to follow ends the step, and CONTINUE goes on from it: an action
+   * before the turn passes or the street ends, the last card of a runout before the hands are shown, and the shown
+   * hands before the pots are awarded. The caller decides how long each lasts. The events and the result are the same.
+   */
+  readonly paced?: boolean;
+}
+
+/** What a paced hand is holding on. */
+export type Held =
+  /** This seat just acted: its bet or check stands, and nobody is to act yet. */
+  | { readonly kind: "ACTION"; readonly seat: number }
+  /** The last card of a runout is face up; the hands come next. */
+  | { readonly kind: "BOARD" }
+  /** The hands are shown (status SHOWDOWN); who wins comes next. */
+  | { readonly kind: "SHOWDOWN"; readonly reveals: readonly Reveal[]; readonly mucks: readonly number[] };
 
 export type RuleErrorCode =
   | "NOT_YOUR_TURN"
@@ -105,8 +126,9 @@ export interface DomainEvent {
 /**
  * BETTING: a seat must act. RIT_DECISION: waiting for run-it-twice votes. DISCARD: waiting for discards.
  * RUNOUT: betting is closed and the rest of the board is dealt one street per RUNOUT_NEXT (the server paces it).
+ * SHOWDOWN (paced play only): the hands are shown, the pots are not awarded yet.
  */
-export type HandStatus = "BETTING" | "RIT_DECISION" | "DISCARD" | "RUNOUT" | "POST_HAND" | "CLOSED";
+export type HandStatus = "BETTING" | "RIT_DECISION" | "DISCARD" | "RUNOUT" | "SHOWDOWN" | "POST_HAND" | "CLOSED";
 export type ActionLabel = "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL_IN";
 
 export interface SeatState {
@@ -213,6 +235,8 @@ export interface HandState {
   runout: { runs: 1 | 2; run: 1 | 2; closedOn: Street; shared: Card[][]; run2Street: Street } | null;
   uncalled: { seat: number; amount: number }[];
   result: HandResult | null;
+  /** Paced play: what the hand waits on until CONTINUE; null otherwise. */
+  held: Held | null;
 }
 
 export interface LegalActions {
