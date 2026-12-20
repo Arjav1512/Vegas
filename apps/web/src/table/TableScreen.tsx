@@ -1,5 +1,5 @@
 import { REACTION_COOLDOWN_MS, type QuickPhrase, type Reaction, type TableView } from "@vegas/protocol";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { planCues, type Plan } from "../lib/cuePlan";
 import { getPrefs, usePrefs } from "../lib/prefs";
 import { motionSpeed } from "../lib/motion";
@@ -279,7 +279,8 @@ export type Panel = "ledger" | "chat" | "log" | "players" | "game" | "prefs" | "
 function usePlan(view: TableView | null, positions: ReadonlyMap<number, { x: number; y: number }>, speed: number, orientation: "landscape" | "portrait", spots: ReturnType<typeof betPositions> | undefined): { plan: Plan | null; planKey: number } {
   const prev = useRef<TableView | null>(null);
   const [state, setState] = useState<{ plan: Plan | null; planKey: number }>({ plan: null, planKey: 0 });
-  useEffect(() => {
+  // Before the browser paints: a card about to be dealt must not show face up for a frame first.
+  useLayoutEffect(() => {
     if (!view) return;
     const before = prev.current;
     prev.current = view;

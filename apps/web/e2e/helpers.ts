@@ -115,10 +115,15 @@ export async function insideWindow(page: Page, locator: Locator): Promise<boolea
 /** Checks or calls with whoever is to act until the current hand ends (showdown, or no one left to act). */
 export async function checkDown(players: readonly Player[], maxActions = 12): Promise<void> {
   const hand = await handNumber(players[0]!);
+  const result = players[0]!.page.getByTestId("result");
   for (let i = 0; i < maxActions; i++) {
     let p: Player;
     try {
-      p = await actor(players, 10_000);
+      // The next turn or the result, whichever comes: the hands are shown for a moment before the result (pacing), and
+      // waiting only for a turn would wait through it into the next hand.
+      const next = await Promise.race([actor(players, 10_000), result.waitFor({ state: "visible", timeout: 10_000 }).then(() => null)]);
+      if (!next) return;
+      p = next;
     } catch {
       return;
     }
@@ -128,7 +133,7 @@ export async function checkDown(players: readonly Player[], maxActions = 12): Pr
     await panel.getByRole("button", { name: /^(Check|Call)/ }).click();
     // The same player may act again on the next street (heads-up), so the panel can reappear at once.
     await panel.waitFor({ state: "hidden", timeout: 1500 }).catch(() => undefined);
-    if (await players[0]!.page.getByTestId("result").isVisible()) return;
+    if (await result.isVisible()) return;
   }
 }
 

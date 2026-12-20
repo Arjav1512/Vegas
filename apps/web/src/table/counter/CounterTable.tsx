@@ -139,6 +139,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
             stack: m.stack,
             seatNumber: seat,
             backs: m.backs,
+            lit: m.lit,
             secondsLeft: m.secondsLeft,
             totalSeconds: m.totalSeconds,
             paused,

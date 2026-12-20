@@ -46,7 +46,14 @@ export function cuesFrom(events: readonly DomainEvent[]): Cue[] {
         collect();
         out.push({ kind: "REVEAL", seat: p.seat as number });
         break;
+      case "RUNOUT_STARTED":
+      case "RIT_OFFERED":
+      case "DISCARD_STARTED":
+        // Betting is over and no card comes yet: the bets go into the pot now.
+        collect();
+        break;
       case "HANDS_REVEALED":
+        collect();
         for (const r of (p.reveals as { seat: number }[]) ?? []) out.push({ kind: "REVEAL", seat: r.seat });
         break;
       case "CARDS_SHOWN":

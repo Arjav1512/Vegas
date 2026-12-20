@@ -60,6 +60,8 @@ export interface HandView {
   /** Chips collected from completed streets, split into main and side pots. */
   readonly pots: PotView[];
   readonly toAct: number | null;
+  /** Paced play: the seat whose action the hand is holding on. */
+  readonly acted: number | null;
   readonly seats: SeatView[];
   readonly result: ResultView | null;
   /** Run 2 of an agreed run it twice (shared cards plus the second runout), per board. */
@@ -89,6 +91,7 @@ export function viewFor(state: HandState, viewer: number | null): HandView {
     potTotal: state.seats.reduce((a, x) => a + x.totalContribution, 0),
     pots: state.result ? state.result.pots.map((p) => ({ amount: p.amount, eligible: [...p.eligible] })) : collected,
     toAct: state.toAct,
+    acted: state.held?.kind === "ACTION" ? state.held.seat : null,
     seats: state.seats.map((x) => ({
       seat: x.seat,
       stack: x.stack,

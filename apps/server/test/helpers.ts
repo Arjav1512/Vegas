@@ -26,6 +26,10 @@ export class ManualTime implements Clock, Timers {
   clearTimeout(handle: unknown): void {
     this.tasks = this.tasks.filter((x) => x.id !== handle);
   }
+  /** How long until the next timer fires (pace.test.ts goes from moment to moment, to the millisecond). */
+  untilNext(): number {
+    return Math.min(...this.tasks.map((x) => x.at)) - this.t;
+  }
   /** Timers waiting to fire (tests wait for one to be set before advancing, instead of sleeping). */
   pending(): number {
     return this.tasks.length;
@@ -76,7 +80,8 @@ export async function startServer(
 ): Promise<TestServer> {
   const time = opts.time ?? new ManualTime();
   const log = new InMemoryEventLog();
-  const app = createApp({ rng, clock: time, timers: time, log, retryDelayMs: () => 1, ...opts.deps, ...(opts.store ? { store: opts.store } : {}), ...(opts.restore ? { restore: opts.restore } : {}) });
+  // Hands play without their pauses, step by step; pace.test.ts tests the pauses (deps: { pacing: true }).
+  const app = createApp({ rng, clock: time, timers: time, log, retryDelayMs: () => 1, pacing: false, ...opts.deps, ...(opts.store ? { store: opts.store } : {}), ...(opts.restore ? { restore: opts.restore } : {}) });
   await new Promise<void>((r) => app.server.listen(0, "127.0.0.1", r));
   const port = (app.server.address() as AddressInfo).port;
   running.add(app);

@@ -9,6 +9,7 @@ import { buildPots, splitAmount, type Pot } from "./pots";
 import { shuffle, type Rng } from "./rng";
 import type {
   ActionType,
+  ApplyOptions,
   AppliedModifiers,
   AwardedPot,
   DomainEvent,
@@ -28,7 +29,7 @@ import type {
 } from "./types";
 import { ENABLED_VARIANTS, STREET_ORDER, VARIANTS, type Street } from "./variants";
 
-export const ENGINE_VERSION = "0.4.1";
+export const ENGINE_VERSION = "0.5.0";
 
 const isPosInt = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0;
 const isNonNegInt = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0;
@@ -178,6 +179,7 @@ export function newHand(config: TableConfig, modifiers: HandModifiers, seatsIn: 
     runout: null,
     uncalled: [],
     result: null,
+    held: null,
   };
 
   const events: DomainEvent[] = [
@@ -227,10 +229,10 @@ export function newHand(config: TableConfig, modifiers: HandModifiers, seatsIn: 
     if (variant.discard) startDiscard(s, events);
     else {
       dealStreet(s, events, "FLOP");
-      progress(s, events, buttonSeat);
+      progress(s, events, buttonSeat, false);
     }
   } else {
-    progress(s, events, bbSeat);
+    progress(s, events, bbSeat, false);
   }
   return { ok: true, state: s, events };
 }
@@ -297,10 +299,11 @@ export function isSettled(state: HandState): boolean {
 
 const ACTIONS: readonly ActionType[] = ["FOLD", "CHECK", "CALL", "BET", "RAISE", "ALL_IN"];
 
-export function apply(state: HandState, input: HandInput): Transition {
+export function apply(state: HandState, input: HandInput, options: ApplyOptions = {}): Transition {
+  const paced = options.paced === true;
   switch (input?.type) {
     case "ACTION":
-      return applyAction(state, input);
+      return applyAction(state, input, paced);
     case "TIMEOUT":
       if (state.status === "RIT_DECISION") return applyVote(state, input.seat, false, true);
       if (state.status === "DISCARD") {
@@ -308,7 +311,7 @@ export function apply(state: HandState, input: HandInput): Transition {
         const st = seatOf(state, input.seat);
         return applyDiscard(state, input.seat, st ? st.holeCards[st.holeCards.length - 1]! : ("" as Card), true);
       }
-      return applyAction(state, input);
+      return applyAction(state, input, paced);
     case "RIT_VOTE":
       return applyVote(state, input.seat, input.vote, false);
     case "SHOW_CARDS":
@@ -325,13 +328,15 @@ export function apply(state: HandState, input: HandInput): Transition {
     case "DISCARD":
       return applyDiscard(state, input.seat, input.card, false);
     case "RUNOUT_NEXT":
-      return applyRunoutNext(state);
+      return applyRunoutNext(state, paced);
+    case "CONTINUE":
+      return applyContinue(state, paced);
     default:
       return ruleError("ILLEGAL_ACTION", "unknown input");
   }
 }
 
-function applyAction(state: HandState, input: Extract<HandInput, { type: "ACTION" | "TIMEOUT" }>): Transition {
+function applyAction(state: HandState, input: Extract<HandInput, { type: "ACTION" | "TIMEOUT" }>, paced: boolean): Transition {
   if (state.status !== "BETTING") return ruleError(isSettled(state) ? "HAND_COMPLETE" : "NOT_OFFERED", "no betting action is expected now");
   const before = seatOf(state, input.seat);
   if (!before) return ruleError("UNKNOWN_SEAT", `seat ${input.seat} is not in this hand`);
@@ -407,12 +412,28 @@ function applyAction(state: HandState, input: Extract<HandInput, { type: "ACTION
   else if (action === "CALL") payload.amount = legal.callAmount;
   events.push(pub("ACTION_TAKEN", payload));
 
-  progress(s, events, st.seat);
+  if (paced) {
+    s.toAct = null;
+    s.held = { kind: "ACTION", seat: st.seat };
+  } else progress(s, events, st.seat, false);
+  return { ok: true, state: s, events };
+}
+
+/** Paced play (§10.4): goes on from the held moment. */
+function applyContinue(state: HandState, paced: boolean): Transition {
+  const held = state.held;
+  if (!held) return ruleError(isSettled(state) ? "HAND_COMPLETE" : "NOT_OFFERED", "nothing is held");
+  const s = cloneState(state);
+  s.held = null;
+  const events: DomainEvent[] = [];
+  if (held.kind === "ACTION") progress(s, events, held.seat, paced);
+  else if (held.kind === "BOARD") showdown(s, events, paced);
+  else awardShowdown(s, events, held.reveals, held.mucks);
   return { ok: true, state: s, events };
 }
 
 /** Moves the hand forward until a seat must act, a decision is needed, or the hand settles. Mutates `s`. */
-function progress(s: HandState, events: DomainEvent[], after: number): void {
+function progress(s: HandState, events: DomainEvent[], after: number, paced: boolean): void {
   let from = after;
   for (;;) {
     const live = s.seats.filter((x) => !x.folded);
@@ -439,7 +460,7 @@ function progress(s: HandState, events: DomainEvent[], after: number): void {
     s.currentBet = 0;
     s.lastFullRaiseSize = s.config.bigBlind;
     if (s.street === "RIVER") {
-      showdown(s, events);
+      showdown(s, events, paced);
       return;
     }
     // Pineapple (§9): after preflop betting, every live seat discards before the flop.
@@ -502,7 +523,7 @@ function applyDiscard(state: HandState, seat: number, card: Card, byTimeout: boo
     s.status = "BETTING";
     if (live.filter((x) => !x.allIn).length >= 2) {
       dealStreet(s, events, "FLOP");
-      progress(s, events, s.button);
+      progress(s, events, s.button, false);
     } else {
       noMoreBetting(s, events);
     }
@@ -555,7 +576,7 @@ function dealStreet(s: HandState, events: DomainEvent[], street: Street, run = 1
  */
 function runout(s: HandState, events: DomainEvent[], runs: 1 | 2): void {
   if (s.street === "RIVER") {
-    showdown(s, events);
+    showdown(s, events, false);
     return;
   }
   s.status = "RUNOUT";
@@ -564,8 +585,8 @@ function runout(s: HandState, events: DomainEvent[], runs: 1 | 2): void {
   events.push(pub("RUNOUT_STARTED", { runs, from: s.street }));
 }
 
-function applyRunoutNext(state: HandState): Transition {
-  if (state.status !== "RUNOUT" || !state.runout) return ruleError(isSettled(state) ? "HAND_COMPLETE" : "NOT_OFFERED", "there is no runout to deal");
+function applyRunoutNext(state: HandState, paced: boolean): Transition {
+  if (state.status !== "RUNOUT" || !state.runout || state.held) return ruleError(isSettled(state) ? "HAND_COMPLETE" : "NOT_OFFERED", "there is no runout to deal");
   const s = cloneState(state);
   const r = s.runout!;
   const events: DomainEvent[] = [];
@@ -578,11 +599,9 @@ function applyRunoutNext(state: HandState): Transition {
     dealStreet(s, events, r.run2Street, 2, s.secondRun);
   }
   const done = r.runs === 1 ? s.street === "RIVER" : r.run2Street === "RIVER";
-  if (done) {
-    s.status = "BETTING";
-    s.runout = null;
-    showdown(s, events);
-  }
+  // The last card stays up for a moment before anyone's hand, or the winner, is known.
+  if (done && paced) s.held = { kind: "BOARD" };
+  else if (done) showdown(s, events, false);
   return { ok: true, state: s, events };
 }
 
@@ -691,13 +710,21 @@ function portionBoard(s: HandState, run: number, board: number): Card[] {
   return (run === 0 ? s.boards : s.secondRun!)[board]!;
 }
 
-function showdown(s: HandState, events: DomainEvent[]): void {
-  const live = s.seats.filter((x) => !x.folded);
-  const runs = s.secondRun ? 2 : 1;
+/** Each live hand's value on every run and board (indexed run x boards + board). */
+function liveValues(s: HandState): Map<number, number[]> {
   const B = s.boardsCount;
-  const portionsCount = runs * B;
-  const valuesOf = (st: SeatState) => Array.from({ length: portionsCount }, (_, p) => bestHandValue(s.handUse, st.holeCards, portionBoard(s, Math.floor(p / B), p % B)));
-  const values = new Map<number, number[]>(live.map((x) => [x.seat, valuesOf(x)]));
+  const portions = (s.secondRun ? 2 : 1) * B;
+  return new Map(s.seats.filter((x) => !x.folded).map((x) => [x.seat, Array.from({ length: portions }, (_, p) => bestHandValue(s.handUse, x.holeCards, portionBoard(s, Math.floor(p / B), p % B)))]));
+}
+
+/** Shows (or mucks) the live hands in order (§11.3), then awards the pots: in the same step, or after CONTINUE. */
+function showdown(s: HandState, events: DomainEvent[], paced: boolean): void {
+  s.status = "BETTING";
+  s.runout = null;
+  const live = s.seats.filter((x) => !x.folded);
+  const B = s.boardsCount;
+  const portionsCount = (s.secondRun ? 2 : 1) * B;
+  const values = liveValues(s);
   const pots = potsFromContributions(s);
 
   const firstSeat = s.showdownAggressor !== null && live.some((x) => x.seat === s.showdownAggressor) ? s.showdownAggressor : clockwiseAfter(s, s.button).find((x) => !x.folded)!.seat;
@@ -726,7 +753,18 @@ function showdown(s: HandState, events: DomainEvent[]): void {
       events.push(pub("SHOWDOWN_MUCK", { seat: st.seat }));
     }
   }
+  if (paced) {
+    s.status = "SHOWDOWN";
+    s.held = { kind: "SHOWDOWN", reveals, mucks };
+  } else awardShowdown(s, events, reveals, mucks);
+}
 
+/** Who wins each pot (§12), once the hands are shown. */
+function awardShowdown(s: HandState, events: DomainEvent[], reveals: readonly Reveal[], mucks: readonly number[]): void {
+  const runs = s.secondRun ? 2 : 1;
+  const B = s.boardsCount;
+  const values = liveValues(s);
+  const pots = potsFromContributions(s);
   const drop = takeJackpotDrop(s, events, pots);
   const awarded: AwardedPot[] = [];
   for (let i = pots.length - 1; i >= 0; i--) {
@@ -746,7 +784,7 @@ function showdown(s: HandState, events: DomainEvent[]): void {
     }
     awarded.unshift({ index: i, amount: pot.amount, eligible: pot.eligible, portions });
   }
-  settle(s, events, { endedBy: "SHOWDOWN", pots: awarded, reveals, mucks, runs, jackpotDrop: drop });
+  settle(s, events, { endedBy: "SHOWDOWN", pots: awarded, reveals: [...reveals], mucks: [...mucks], runs, jackpotDrop: drop });
 }
 
 /**

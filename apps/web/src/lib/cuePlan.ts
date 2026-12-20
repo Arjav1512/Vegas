@@ -4,7 +4,7 @@
  * and then scaled by the personal animation speed (design.md §10). Every duration, stagger and curve is a motion
  * token (foundations §6); lib/motion.ts plays the plan (ADR 0004).
  */
-import type { TableView } from "@vegas/protocol";
+import { PACE_TIMES, type TableView } from "@vegas/protocol";
 import { MOTION } from "../styles/tokens";
 import { betPoint, dealerPoint, type Orientation, type Point } from "./layout";
 import type { SoundName } from "./sound";
@@ -181,7 +181,8 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
         break;
       }
       case "REVEAL":
-        // #5 Shown cards turn face up (flip).
+        // #5 Shown cards turn face up (flip), one hand after the other with the pace's pause between them.
+        if (revealed.length > 0) t += PACE_TIMES.NORMAL.betweenHands;
         seatCardDelays[cue.seat] = t;
         revealed.push(cue.seat);
         sounds.push({ name: "flip", at: t });

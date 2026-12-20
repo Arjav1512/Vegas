@@ -5,7 +5,7 @@ import { usePushToast } from "../toasts";
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { anchorSeat, type Frame } from "../../game/seating";
-import { bestBadges, bestCards, consoleMode, facingLine, heroCards, heroWon, orderLine, potModel, presetLabel, bombIntro, discardProgress, heroRunHands, jackpotShare, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, sitOutText, toCall, toCome, turnClock } from "../../game/tableModel";
+import { bestBadges, bestCards, consoleMode, facingLine, heroCards, heroWon, orderLine, restLine, potModel, presetLabel, bombIntro, discardProgress, heroRunHands, jackpotShare, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, sitOutText, toCall, toCome, turnClock } from "../../game/tableModel";
 import { clampAmount } from "../../lib/amount";
 import { copyText } from "../../lib/clipboard";
 import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor, type PreAction } from "../../lib/preActions";
@@ -149,6 +149,9 @@ function ConsoleContent(p: StateProps & { mode: ReturnType<typeof consoleMode> }
       return <TurnConsole {...p} />;
     case "pre-actions":
       return <PreActionConsole {...p} />;
+    case "showdown":
+      // SPEC-GAP: the moment between the hands and the result is not drawn; the waiting status with its own kicker.
+      return <WaitingConsole {...p} kicker="Showdown" />;
     case "folded":
     case "all-in":
       // A runout (betting closed) also lands here: the player who covered the all-in is waiting, not all in.
@@ -333,7 +336,8 @@ function statusFor(view: TableView, now: number, phone: boolean) {
   const actor = nameOf(view, view.turn?.seat);
   const actorOffline = view.seats.find((x) => x.seat === view.turn?.seat)?.player?.connected === false;
   const pot = potModel(view);
-  const words = [facingLine(view), orderLine(view)].filter(Boolean).join(" ");
+  const rest = restLine(view);
+  const words = rest ? "" : [facingLine(view), orderLine(view)].filter(Boolean).join(" ");
   const line = (
     <>
       {words}
@@ -346,8 +350,8 @@ function statusFor(view: TableView, now: number, phone: boolean) {
   );
   return {
     kicker: phone ? undefined : "Waiting",
-    // QA-03: say why the clock is running down when the actor's connection dropped.
-    title: actor ? (actorOffline ? `Waiting for ${actor} (disconnected)` : `${actor} is deciding`) : "Waiting",
+    // QA-03: say why the clock is running down when the actor's connection dropped. Between turns: what just happened.
+    title: actor ? (actorOffline ? `Waiting for ${actor} (disconnected)` : `${actor} is deciding`) : rest || "Waiting",
     time: clock ? mmss(clock.seconds) : undefined,
     progress: clock ? clock.seconds / clock.total : undefined,
     line: words || (!phone && pot) ? line : undefined,
@@ -400,7 +404,7 @@ function WaitingConsole(p: StateProps & { kicker: string }) {
   const phone = frame === "phone";
   const s = statusFor(view, now, phone);
   // SPEC-GAP: folded / all-in while others act is not drawn; the waiting status is shown with its own kicker.
-  const status = <ConsoleStatus compact={phone} kicker={p.kicker} title={view.turn ? s.title : p.kicker === "All in" ? "You're all in" : "Waiting for the hand to finish"} time={s.time} progress={s.progress} line={s.line} />;
+  const status = <ConsoleStatus compact={phone} kicker={p.kicker} title={view.turn || restLine(view) ? s.title : p.kicker === "All in" ? "You're all in" : "Waiting for the hand to finish"} time={s.time} progress={s.progress} line={s.line} />;
   if (phone)
     return (
       <Shell p={p}

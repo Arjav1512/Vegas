@@ -36,7 +36,7 @@ import {
   type RuleErrorCode,
 } from "@vegas/engine";
 import type { ChatMessage, Cue, ErrorCode, FairnessCommitView, FairnessNextView, FairnessReveal, IntentMessage, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, SitOutReason, TableView, TableSettings } from "@vegas/protocol";
-import { IMMEDIATE_SETTINGS, LIMITS, PROTOCOL_VERSION, nameSkeleton, REACTION_COOLDOWN_MS, RUNOUT_PAUSE_MS } from "@vegas/protocol";
+import { IMMEDIATE_SETTINGS, cuesMs, LIMITS, PACE_TIMES, PROTOCOL_VERSION, nameSkeleton, REACTION_COOLDOWN_MS, RUNOUT_PAUSE_MS, type Pace, type PaceTimes } from "@vegas/protocol";
 import { blindsAtLevel, levelAt, type Blinds } from "./blinds";
 import { cuesFrom, postHandExtraMs } from "./cues";
 import type { Clock, Timers } from "./clock";
@@ -125,6 +125,8 @@ export interface TableDeps {
    * `revealMs` (tests only): the players' reveal window, FAIRNESS_REVEAL_MS by default.
    */
   readonly fairness?: { readonly seed: () => Buffer; readonly revealMs?: number } | undefined;
+  /** Tests only: false plays every hand without its pauses (protocol pace.ts), so a rule can be tested step by step. */
+  readonly pacing?: boolean | undefined;
 }
 
 /** Settle up after the session ends (P4): stored before they are acknowledged, and a LEDGER frame follows. */
@@ -253,6 +255,9 @@ const REACTION_GRACE_MS = 300;
 const LEDGER_EVENTS = new Set(["SEAT_TAKEN", "SEATS_SHUFFLED", "REBUY", "STACK_ADJUSTED", "HAND_CLOSED", "JACKPOT_DROP", "JACKPOT_PAID", "JACKPOT_RETURNED", "SEAT_LEFT", "SESSION_ENDED", "SEAT_REQUESTED", "BOUNTY_PAID", "BLINDS_UP", "HIGH_HAND_SET", "SETTLEMENT_MARKED", ...SETTLEMENT_EVENTS]);
 export const TIMEOUTS_BEFORE_SIT_OUT = 2;
 export const TIME_BANK_TOPUP_SEC = 5;
+
+/** One engine step. Every hand is paced (game-rules.md §10.4): the engine holds on each moment, the table times it. */
+const step = (state: HandState, input: HandInput) => apply(state, input, { paced: true });
 
 type Outcome = { ok: true } | { ok: false; code: ErrorCode; message: string };
 const ok: Outcome = { ok: true };
@@ -840,7 +845,7 @@ export class Table {
     const seat = this.dealtSeat(p);
     if (seat === null) return no("NOT_SEATED", "You were not dealt in.");
     const input: HandInput = amount === undefined ? { type: "ACTION", seat, action } : { type: "ACTION", seat, action, amount };
-    const r = apply(this.hand, input);
+    const r = step(this.hand, input);
     if (!r.ok) return no(ENGINE_TO_WIRE[r.error.code], r.error.message);
     if (this.turnUsesBank && this.hand.toAct === seat) this.spendBank(p);
     p.consecutiveTimeouts = 0;
@@ -1315,7 +1320,7 @@ export class Table {
     if (handNumber !== this.handNumber) return no("STALE_HAND", "That was for a previous hand.");
     const seat = this.dealtSeat(p);
     if (seat === null) return no("NOT_SEATED", "You were not dealt in.");
-    const r = apply(this.hand, make(seat));
+    const r = step(this.hand, make(seat));
     if (!r.ok) return no(ENGINE_TO_WIRE[r.error.code], r.error.message);
     this.commit(r.state, r.events);
     return ok;
@@ -1617,15 +1622,49 @@ export class Table {
     return `${this.id}:hand:${this.handNumber}`;
   }
 
+  /** This table's pace, or null when a test turned pacing off. */
+  private get pace(): { readonly name: Pace; readonly times: PaceTimes } | null {
+    return this.deps.pacing === false ? null : { name: "NORMAL", times: PACE_TIMES.NORMAL };
+  }
+
+  /** How long the table rests on a held moment, from now (game-rules.md §10.4). 0: it goes on at once. */
+  private restMs(state: HandState, cues: readonly Cue[], playing: number): number {
+    const t = this.pace?.times;
+    if (!t || !state.held) return 0;
+    if (state.held.kind === "BOARD") return playing + t.lastCard;
+    // Hands that were already face up (revealed at the all-in) have nothing new to show: the result follows at once.
+    if (state.held.kind === "SHOWDOWN") return cues.some((c) => c.kind === "REVEAL") ? playing + t.result : 0;
+    const a = cues.findLast((c) => c.kind === "ACTION");
+    if (!a) return 0;
+    return a.allIn || a.action === "BET" || a.action === "RAISE" ? t.raise : a.action === "CALL" ? t.call : a.action === "CHECK" ? t.check : t.fold;
+  }
+
   /** Persists engine events (append before ACK, NFR-005), installs the new state and re-arms timers. */
   private commit(state: HandState, events: readonly DomainEvent[]): void {
+    const before = this.hand;
     this.record(this.handStream(), events);
     this.appendLog(state, events);
     this.hand = state;
     if (state.status !== "DISCARD") this.discardDeadline = null;
-    const cues = cuesFrom(events);
+    const cues = cuesFrom(events).filter((c) => c.kind !== "REVEAL" || !before?.seats.find((s) => s.seat === c.seat)?.shown);
     this.pendingCues.push(...cues);
     this.clearTurnTimer();
+    // What the browsers are about to play (chips, cards): no clock runs until it is over.
+    const playing = this.pace ? cuesMs(cues, before?.seats.filter((s) => s.streetContribution > 0).length ?? 0, this.pace.name) : 0;
+    if (state.held) {
+      const rest = this.restMs(state, cues, playing);
+      const goOn = () => {
+        const r = step(state, { type: "CONTINUE" });
+        if (r.ok) this.commit(r.state, r.events);
+      };
+      if (rest === 0) return goOn();
+      this.turnTimer = this.timers.setTimeout(() => {
+        this.turnTimer = null;
+        if (this.hand === state) goOn();
+      }, rest);
+      this.broadcast();
+      return;
+    }
     if (state.status === "BETTING" && state.toAct !== null) {
       const seat = state.toAct;
       const actor = this.participantAt(seat);
@@ -1635,44 +1674,44 @@ export class Table {
       }
       // Dealt in while away (RQ-56): check or fold at once.
       if (actor && this.isAway(actor)) {
-        const t = apply(state, { type: "TIMEOUT", seat });
+        const t = step(state, { type: "TIMEOUT", seat });
         if (t.ok) {
           this.commit(t.state, t.events);
           return;
         }
       }
-      this.armTimer(seat, this.settings.actionTimeoutSec * 1000, false);
+      this.armTimer(seat, playing + this.settings.actionTimeoutSec * 1000, false);
     } else if (state.status === "RIT_DECISION") {
       // Away or leaving players answer no at once; everyone else has RIT_VOTE_SEC (no answer = no).
       for (const pend of pendingInputs(state)) {
         if (this.isAway(this.participantAt(pend.seat))) {
-          const t = apply(state, { type: "TIMEOUT", seat: pend.seat });
+          const t = step(state, { type: "TIMEOUT", seat: pend.seat });
           if (t.ok) {
             this.commit(t.state, t.events);
             return;
           }
         }
       }
-      this.armRitTimer();
+      this.armRitTimer(playing);
     } else if (state.status === "DISCARD") {
       // Away or leaving players discard at once (the third card dealt); everyone else has the decision time.
       for (const pend of pendingInputs(state)) {
         if (this.isAway(this.participantAt(pend.seat))) {
-          const t = apply(state, { type: "TIMEOUT", seat: pend.seat });
+          const t = step(state, { type: "TIMEOUT", seat: pend.seat });
           if (t.ok) {
             this.commit(t.state, t.events);
             return;
           }
         }
       }
-      if (this.discardDeadline === null || events.some((e) => e.type === "DISCARD_STARTED")) this.armDiscardTimer();
+      if (this.discardDeadline === null || events.some((e) => e.type === "DISCARD_STARTED")) this.armDiscardTimer(playing);
       else this.rearmDiscardTimer();
     } else if (state.status === "RUNOUT") {
-      this.armRunoutTimer();
+      this.armRunoutTimer(events.some((e) => e.type === "RUNOUT_STARTED"), playing);
     } else if (state.status === "POST_HAND") {
       if (events.some((e) => e.type === "HAND_SETTLED")) this.afterSettle(state);
       // Always show the result; a pending pause or end applies when the hand closes.
-      if (this.nextHandTimer === null) this.scheduleNextHand(postHandExtraMs(cues));
+      if (this.nextHandTimer === null) this.scheduleNextHand(this.afterHandMs(state, cues));
     }
     this.broadcast();
   }
@@ -1688,8 +1727,8 @@ export class Table {
   }
 
   /** One shared deadline for the simultaneous discards; whoever has not discarded by then discards the third card dealt. */
-  private armDiscardTimer(): void {
-    this.discardDeadline = this.deps.clock.now() + this.settings.actionTimeoutSec * 1000;
+  private armDiscardTimer(playing: number): void {
+    this.discardDeadline = this.deps.clock.now() + playing + this.settings.actionTimeoutSec * 1000;
     this.rearmDiscardTimer();
   }
 
@@ -1702,29 +1741,38 @@ export class Table {
         if (!this.hand || this.handNumber !== handNumber || this.hand.status !== "DISCARD") return;
         const pend = pendingInputs(this.hand)[0];
         if (!pend) return;
-        const r = apply(this.hand, { type: "TIMEOUT", seat: pend.seat });
+        const r = step(this.hand, { type: "TIMEOUT", seat: pend.seat });
         if (!r.ok) return;
         this.commit(r.state, r.events);
       }
     }, ms);
   }
 
+  /** What the pause after a hand adds to betweenHandsSec: the pace's own pause (its values are for the default 5 s). */
+  private afterHandMs(state: HandState, cues: readonly Cue[]): number {
+    const t = this.pace?.times;
+    if (!t) return postHandExtraMs(cues);
+    return (state.result?.endedBy === "FOLD" ? t.nextFold : t.next) - PACE_TIMES.NORMAL.next;
+  }
+
   /**
-   * Betting is closed: the next street comes after RUNOUT_PAUSE_MS, the same moment for everyone. The engine holds
-   * no undealt card in any view, and the next hand, run it twice and the rabbit hunt wait for the runout's end.
+   * Betting is closed: the next street comes after a pause, the same moment for everyone. The engine holds no undealt
+   * card in any view, and the next hand, run it twice and the rabbit hunt wait for the runout's end.
    */
-  private armRunoutTimer(): void {
+  private armRunoutTimer(first: boolean, playing: number): void {
     const handNumber = this.handNumber;
+    const t = this.pace?.times;
+    const ms = t ? (first ? playing + t.firstStreet : t.street) : RUNOUT_PAUSE_MS;
     this.turnTimer = this.timers.setTimeout(() => {
       this.turnTimer = null;
       if (!this.hand || this.handNumber !== handNumber || this.hand.status !== "RUNOUT") return;
-      const r = apply(this.hand, { type: "RUNOUT_NEXT" });
+      const r = step(this.hand, { type: "RUNOUT_NEXT" });
       if (r.ok) this.commit(r.state, r.events);
-    }, RUNOUT_PAUSE_MS);
+    }, ms);
   }
 
-  private armRitTimer(): void {
-    const ms = RIT_VOTE_SEC * 1000;
+  private armRitTimer(playing: number): void {
+    const ms = playing + RIT_VOTE_SEC * 1000;
     this.ritDeadline = this.deps.clock.now() + ms;
     const handNumber = this.handNumber;
     this.turnTimer = this.timers.setTimeout(() => {
@@ -1733,7 +1781,7 @@ export class Table {
       // No answer counts as no: the first timeout decides on one run.
       const pend = pendingInputs(this.hand)[0];
       if (!pend) return;
-      const r = apply(this.hand, { type: "TIMEOUT", seat: pend.seat });
+      const r = step(this.hand, { type: "TIMEOUT", seat: pend.seat });
       if (r.ok) this.commit(r.state, r.events);
     }, ms);
   }
@@ -1821,7 +1869,7 @@ export class Table {
 
   private autoFold(seat: number): void {
     if (!this.hand) return;
-    const r = apply(this.hand, { type: "ACTION", seat, action: "FOLD" });
+    const r = step(this.hand, { type: "ACTION", seat, action: "FOLD" });
     if (r.ok) this.commit(r.state, r.events);
   }
 
@@ -1840,7 +1888,7 @@ export class Table {
       p.consecutiveTimeouts += 1;
       if (p.consecutiveTimeouts >= TIMEOUTS_BEFORE_SIT_OUT) Object.assign(p, { sitOutAfterHand: true, sitOutReason: "timeouts" });
     }
-    const r = apply(this.hand, { type: "TIMEOUT", seat });
+    const r = step(this.hand, { type: "TIMEOUT", seat });
     if (r.ok) this.commit(r.state, r.events);
   }
 
@@ -1866,7 +1914,7 @@ export class Table {
     this.nextHandAt = null;
     if (this.hand && this.hand.status === "POST_HAND") {
       const dealt = new Set(this.hand.seats.map((s) => s.seat));
-      const r = apply(this.hand, { type: "CLOSE_HAND" });
+      const r = step(this.hand, { type: "CLOSE_HAND" });
       if (r.ok) {
         this.record(this.handStream(), r.events);
         // Marks where the hand closed in the session stream, so the ledger can be rebuilt in order (LEDG-007).
@@ -2228,6 +2276,7 @@ export class Table {
             potTotal: handView.potTotal,
             pots: handView.pots,
             toAct: handView.toAct,
+            acted: handView.acted,
             seats: handView.seats,
             result: handView.result,
             secondRun: handView.secondRun,

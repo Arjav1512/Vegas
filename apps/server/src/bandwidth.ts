@@ -8,7 +8,7 @@
  * The server can't see TLS and connection overhead, which Render also counts, hence the margin below 5 GB. Decimal GB.
  * The period follows Render's billing period, which starts on a configured day of the month (UTC).
  */
-import type { Server } from "node:http";
+import type { Server, ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import type { Clock, Timers } from "./clock";
 import type { Store } from "./persist/store";
@@ -85,6 +85,19 @@ export class BandwidthMeter {
     void this.flush();
   }
 
+  /** Leaves one answer out of the count: Render's own health checks, which it doesn't bill (owner, 2026-12-17). */
+  leaveOut(res: ServerResponse): void {
+    const s = res.socket;
+    if (!s) return;
+    const from = s.bytesWritten;
+    res.once("finish", () => {
+      const sent = s.bytesWritten - from;
+      const seen = this.sockets.get(s);
+      if (seen === undefined) this.pending -= sent;
+      else this.sockets.set(s, seen + sent);
+    });
+  }
+
   private schedule(): void {
     this.timer = this.opts.timers.setTimeout(() => {
       void this.flush().finally(() => {
@@ -113,8 +126,9 @@ export class BandwidthMeter {
       this.total = 0;
       this.warned = false;
     }
-    const add = this.pending;
-    this.pending = 0;
+    // The stored total only grows: an answer left out after its bytes were counted waits for the next flush.
+    const add = Math.max(0, this.pending);
+    this.pending -= add;
     try {
       this.total = this.opts.store ? await this.opts.store.addBandwidth(this.period, add) : this.total + add;
     } catch {

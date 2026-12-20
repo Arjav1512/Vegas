@@ -497,8 +497,11 @@ export interface HandResultView {
 export interface HandPublicView {
   readonly variant: string;
   readonly street: "PREFLOP" | "FLOP" | "TURN" | "RIVER";
-  /** RUNOUT: betting is closed and the server deals the rest of the board one street every RUNOUT_PAUSE_MS. */
-  readonly status: "BETTING" | "RIT_DECISION" | "DISCARD" | "RUNOUT" | "POST_HAND" | "CLOSED";
+  /**
+   * RUNOUT: betting is closed and the server deals the rest of the board one street at a time (pace.ts).
+   * SHOWDOWN: the hands are shown; who wins is sent with the next snapshot, never before.
+   */
+  readonly status: "BETTING" | "RIT_DECISION" | "DISCARD" | "RUNOUT" | "SHOWDOWN" | "POST_HAND" | "CLOSED";
   readonly button: number;
   readonly sbSeat: number;
   readonly bbSeat: number;
@@ -507,6 +510,8 @@ export interface HandPublicView {
   readonly potTotal: number;
   readonly pots: readonly { readonly amount: number; readonly eligible: readonly number[] }[];
   readonly toAct: number | null;
+  /** The seat that just acted, while the table rests on its action before the turn passes. Older servers don't send it. */
+  readonly acted?: number | null;
   readonly seats: readonly HandSeatView[];
   readonly result: HandResultView | null;
   /** Run 2 after an agreed run it twice: shared cards plus the second runout, per board. */
@@ -549,11 +554,7 @@ export interface LegalView {
   readonly presets: readonly { readonly label: string; readonly amount: number }[];
 }
 
-/**
- * The pause before each street of an all-in runout (flop, turn, river), so every player sees each card at the same
- * moment, like a dealer. Matches the runoutPause motion token (docs/design-system/tokens.json).
- */
-export const RUNOUT_PAUSE_MS = 1000;
+export { cuesMs, MOTION_MS, PACES, PACE_TIMES, RUNOUT_PAUSE_MS, type Pace, type PaceTimes } from "./pace";
 
 export type SitOutReason = "self" | "host" | "timeouts";
 

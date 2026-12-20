@@ -316,7 +316,7 @@ A round ends when either:
 ### 10.1 Runout `[D]`
 If at most one seat can still act (all others are all-in or folded) and bets are matched, the remaining board cards are dealt with no further betting: `… → RUNOUT → SHOWDOWN`.
 
-**Paced (owner, 2026-12-05; engine 0.4.0):** the hand enters status `RUNOUT` (after the run-it-twice decision, if one is offered) and the engine deals one street per `RUNOUT_NEXT` input: the flop (all three cards together), then the turn, then the river, and after an agreed run it twice the same for run 2 from the shared cards. The river goes straight to the showdown. The Table service sends `RUNOUT_NEXT` every `RUNOUT_PAUSE_MS` (1000 ms, the `runoutPause` motion token), so every player sees each street at the same moment. Undealt cards exist in no state or view until their street is dealt (INV-2), and the cards come off the deck in the same order as dealing the runout at once, so outcomes and the fairness proof are unchanged. Nothing else is accepted during `RUNOUT`; the next hand, the rabbit hunt and showing cards wait for the showdown.
+**Paced (owner, 2026-12-05; engine 0.4.0):** the hand enters status `RUNOUT` (after the run-it-twice decision, if one is offered) and the engine deals one street per `RUNOUT_NEXT` input: the flop (all three cards together), then the turn, then the river, and after an agreed run it twice the same for run 2 from the shared cards. The Table service sends `RUNOUT_NEXT` on a timer (§10.4), so every player sees each street at the same moment; the showdown follows the last card as its own step. Undealt cards exist in no state or view until their street is dealt (INV-2), and the cards come off the deck in the same order as dealing the runout at once, so outcomes and the fairness proof are unchanged. Nothing else is accepted during `RUNOUT`; the next hand, the rabbit hunt and showing cards wait for the showdown.
 
 ### 10.2 Run-it-twice decision `[C]` RQ-18
 Offered when **all** of these hold:
@@ -326,6 +326,20 @@ Offered when **all** of these hold:
 - enough undealt cards remain for a second runout (§4.4).
 
 Then the hand enters `RIT_DECISION`. Every non-folded seat is asked `RIT_VOTE {yes|no}`. Timeout (10 s `[C]`) counts as `no`. Only if every vote is `yes`, `runs = 2`; otherwise `runs = 1`. **Amended 2026-12-04 (RQ-45):** each vote is public as it arrives (`RIT_VOTED`), and the first `no` (or timeout) decides on one run at once, without waiting for the other votes. The Table service answers `no` at once for away or leaving players.
+
+### 10.4 Paced play `[C]` (owner, 2026-12-20; engine 0.5.0)
+Players must be able to follow what just happened. With `apply(state, input, { paced: true })` the engine ends a step on each moment worth seeing and keeps it in `state.held`; the input `CONTINUE` goes on. The Table service always plays paced and decides how long each moment lasts (`packages/protocol/src/pace.ts`, the same for every player):
+
+| Held on | What stands | `CONTINUE` then |
+|---|---|---|
+| `ACTION` (an action or a timeout) | The bet or check is on the table; `toAct` is null and nobody can act | Passes the turn, ends the street (uncalled chips, gather, next cards), awards the pot after the last fold, or starts the runout |
+| `BOARD` | The last card of a runout is face up; no hand is shown yet | Shows the hands |
+| `SHOWDOWN` (status `SHOWDOWN`) | The hands are shown or mucked; no result exists, in any state, view, log line or event | Awards the pots and settles |
+
+- **The winner is never known before the cards:** the result is not computed into the state until the hands are shown, so no client can be sent it early.
+- **Decision time is never spent on a pause:** a player's clock (and the run-it-twice and discard deadlines) starts after the pause and after the time the browsers need to deal the new cards (`cuesMs`). They may act as soon as it is their turn. The action timer, time bank and sit-out rules are unchanged.
+- The events, their order and the result are the same paced or not (a property test plays random hands of every variant both ways).
+- Away and leaving players are passed one at a time, each with its own pause.
 
 ---
 
@@ -472,7 +486,7 @@ Implemented 2026-12-04 (engine 0.2.0). Extra modifier: `revealAllIn` ("reveal ha
 - Shown cards become public (`CARDS_SHOWN`) and appear in history and replays.
 
 ### 15.6 Post-hand window
-After settlement, the hand enters `POST_HAND` for `betweenHandsSec`. Show cards, rabbit hunt and bounty claims happen here. The Table service then sends `CLOSE_HAND`, which emits `HAND_CLOSED` with final stacks. Projections (ledger, history, stats) read `HAND_CLOSED`.
+After settlement, the hand enters `POST_HAND` for `betweenHandsSec` (the table's pace lengthens or shortens it, §10.4; counted from the moment the winner is named). Show cards, rabbit hunt and bounty claims happen here. The Table service then sends `CLOSE_HAND`, which emits `HAND_CLOSED` with final stacks. Projections (ledger, history, stats) read `HAND_CLOSED`.
 
 ---
 
