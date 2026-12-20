@@ -15,7 +15,7 @@ import { Button, Field, IconButton, Kbd, cx } from "../../ui/controls";
 import { ActionButton, Console, ConsoleFootnote, ConsoleStatus, HandPanel, PreActions, RaiseSizing, TimeBankButton, TurnActions, YouBlock, type ActionPanelProps } from "../../ui/console";
 import { Avatar, VoteRing } from "../../ui/table";
 import { PlayingCard, SuitGlyph } from "../../ui/cards";
-import { cardLabel } from "../../lib/cards";
+import { cardLabel, rankText } from "../../lib/cards";
 import { HandText } from "../../ui/HandText";
 import { Icon } from "../../ui/Icon";
 import type { useTableSocket } from "../useTableSocket";
@@ -620,7 +620,7 @@ function AfterHandConsole(p: StateProps) {
         {hidden.map((c) => (
           // "A♥" on both layouts (owner, 2026-12-08): "Show A♥" overflows the phone row at 390 px. The accessible name keeps "Show".
           <Button key={c} size="l" aria-label={`Show ${cardLabel(c)}`} onClick={() => show([c])}>
-            {c[0]} <SuitGlyph suit={c[1]!} className={`t-show__suit t-show__suit--${c[1]}`} />
+            {rankText(c)} <SuitGlyph suit={c[1]!} className={`t-show__suit t-show__suit--${c[1]}`} />
           </Button>
         ))}
         {hidden.length > 1 && (
@@ -947,7 +947,7 @@ function DiscardConsole(p: StateProps) {
   );
   const label = picked ? (
     <>
-      Discard {picked[0]}
+      Discard {rankText(picked)}
       <SuitGlyph suit={picked[1]!} className={`t-show__suit t-show__suit--${picked[1]}`} />
     </>
   ) : (
@@ -955,7 +955,7 @@ function DiscardConsole(p: StateProps) {
   );
   // SPEC-GAP: after you discard and others are still choosing is not drawn: the button is replaced by the status.
   const button = pending ? (
-    <ActionButton tone="strong" phone={phone} label={<span className="t-discard__label">{label}</span>} hint="D" onClick={discard} disabled={!picked} ariaLabel={picked ? `Discard ${picked[0]}, ${cardLabel(picked).toLowerCase()}` : "Discard"} className="t-discard__go" />
+    <ActionButton tone="strong" phone={phone} label={<span className="t-discard__label">{label}</span>} hint="D" onClick={discard} disabled={!picked} ariaLabel={picked ? `Discard ${rankText(picked)}, ${cardLabel(picked).toLowerCase()}` : "Discard"} className="t-discard__go" />
   ) : null;
   const title = pending ? "Discard one card" : "Waiting for the others to discard";
   if (phone) {

@@ -577,7 +577,7 @@ function ploShowdown(): TableView {
 }
 
 /** V3: Pineapple, before the flop: everyone discards at once; you, Priya and Leo are still choosing (12 s left). */
-function pineappleDiscard(): TableView {
+function pineappleDiscard(mine: readonly string[] = ["As", "Qs", "7c"]): TableView {
   const base = s6(false);
   const inHand = [1, 2, 3, 5, 6, 8, 9];
   const hand: Hand = {
@@ -590,7 +590,7 @@ function pineappleDiscard(): TableView {
     potTotal: 60,
     pots: [{ amount: 60, eligible: inHand }],
     toAct: null,
-    seats: [1, 2, 3, 5, 6, 7, 8, 9].map((x) => handSeat(x, { folded: !inHand.includes(x), cardCount: 3, cards: x === 1 ? ["As", "Qs", "7c"] : null })),
+    seats: [1, 2, 3, 5, 6, 7, 8, 9].map((x) => handSeat(x, { folded: !inHand.includes(x), cardCount: 3, cards: x === 1 ? [...mine] : null })),
   };
   return {
     ...base,
@@ -903,6 +903,8 @@ export const SCREENS: Record<string, ScreenFixture> = {
   V1cNLHETurn: { view: nlheTurn(), raise: 70 },
   V2PLOShowdown: { view: ploShowdown() },
   V3PineappleDiscard: { view: pineappleDiscard() },
+  // Text checks only: a ten is "10" on buttons too (owner, 2026-12-20).
+  V3DiscardTen: { view: pineappleDiscard(["As", "Qs", "Tc"]) },
   V4DoubleBoardOmaha: { view: doubleBoard() },
   // P1: the host's menu with one seat request waiting (the request card sits under the menu).
   // P2: Game settings with three unsaved changes (action timer, 7-2 bounty, bomb pots).

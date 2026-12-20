@@ -7,7 +7,7 @@ import { play } from "../lib/sound";
 import { cardsLabel } from "../lib/cards";
 import type { Point } from "../lib/layout";
 import { anchorSeat, betPositions, stagePercentPositions } from "../game/seating";
-import { shownCounts } from "../game/tableModel";
+import { boardModel, shownCounts } from "../game/tableModel";
 import { CounterTable } from "./counter/CounterTable";
 import { MotionPlanContext } from "./motionPlan";
 import { useStage } from "./counter/useStage";
@@ -55,7 +55,7 @@ export function TableScreen({ tableId, guestToken }: { tableId: string; guestTok
     [view?.config.maxSeats, anchor, fit.frame, hero?.x, hero?.y],
   );
   // Chips fly to and from the bet pills themselves; words about a seat that shows its cards float beside them.
-  const spots = useMemo(() => (view ? betPositions(fit.frame, view.config.maxSeats, anchor, shownCounts(view)) : undefined), [view, fit.frame, anchor]);
+  const spots = useMemo(() => (view ? betPositions(fit.frame, view.config.maxSeats, anchor, shownCounts(view), boardModel(view).length) : undefined), [view, fit.frame, anchor]);
   const { plan, planKey } = usePlan(view, positions, prefs.animation === "off" ? 0 : motionSpeed(), fit.frame === "phone" ? "portrait" : "landscape", spots);
   const motionPlan = useMemo(() => (plan ? { plan, key: planKey } : null), [plan, planKey]);
   const [sitSeat, setSitSeat] = useState<number | null>(null);

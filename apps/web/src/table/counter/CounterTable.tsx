@@ -3,10 +3,11 @@
 // comes from the TableView and the models in game/, and every action goes out through the callbacks.
 import type { TableView } from "@vegas/protocol";
 import { useRef, type CSSProperties, type ReactNode } from "react";
-import { anchorSeat, betSpot, hangsBet, seatSlots, SHOWN, shownSeat, slotCenter, type Frame } from "../../game/seating";
+import { anchorSeat, betSpot, hangsBet, ownBetSpot, seatSlots, SHOWN, shownSeat, slotCenter, type Frame } from "../../game/seating";
 import { bets, boardModel, bountyModel, gameLabel, potModel, seatModel } from "../../game/tableModel";
 import { LAYOUT } from "../../styles/tokens";
 import { BetChip, Board } from "../../ui/cards";
+import { cx } from "../../ui/controls";
 import { Pot, Seat, SeatPlate, TableFelt, type SeatReaction } from "../../ui/table";
 import { BountyPill } from "../../ui/content";
 import { Jackpot } from "./Jackpot";
@@ -114,20 +115,18 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
             <Board phone={phone} rows={rows.map((r) => ({ cards: r.cards, states: r.states, label: r.label, tag: r.tag, winner: r.winner }))} rabbit={Boolean(view.hand?.rabbit)} />
           </div>
         )}
-        {bets(view)
-          .filter((b) => b.seat !== anchor)
-          .map((b) => {
-            const slot = slots.get(b.seat);
-            if (!slot) return null;
-            const m = seatModel(view, b.seat, now);
-            const c = betSpot(frame, slot, m.cards?.length, m.backs > 0);
-            if (c.anchor === "plate") return null; // drawn in the seat's own plate, below
-            return (
-              <div key={b.seat} data-testid={`bet-${b.seat}`} data-bet-seat={b.seat} className={hangsBet(frame, slot) ? "t-bet t-bet--hangs" : "t-bet"} style={at(c.x, c.y, { transform: `translate(${c.anchor === "left" ? "0" : c.anchor === "right" ? "-100%" : "-50%"}, -50%)` })}>
-                <BetChip amount={b.amount} phone={phone} />
-              </div>
-            );
-          })}
+        {bets(view).map((b) => {
+          const slot = slots.get(b.seat);
+          const m = slot ? seatModel(view, b.seat, now) : null;
+          // Your own seat is the console: your bet lies on the felt in front of it.
+          const c = slot && m ? { ...betSpot(frame, slot, m.cards?.length, m.backs > 0), hangs: hangsBet(frame, slot) } : b.seat === anchor ? ownBetSpot(frame, rows.length) : null;
+          if (!c || c.anchor === "plate") return null; // "plate": drawn in the seat's own plate, below
+          return (
+            <div key={b.seat} data-testid={`bet-${b.seat}`} data-bet-seat={b.seat} className={cx("t-bet", c.hangs && "t-bet--hangs", !slot && "t-bet--own")} style={at(c.x, c.y, { transform: `translate(${c.anchor === "left" ? "0" : c.anchor === "right" ? "-100%" : "-50%"}, -50%)` })}>
+              <BetChip amount={b.amount} phone={phone} />
+            </div>
+          );
+        })}
         {[...slots].map(([seat, slot]) => {
           const m = seatModel(view, seat, now);
           const shown = m.state === "showdown" && m.cards ? shownSeat(frame, slot, m.cards.length) : null;

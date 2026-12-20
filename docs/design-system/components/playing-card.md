@@ -5,7 +5,7 @@ Face-up card for board and your hand.
 ## Anatomy
 
 - Face `linear-gradient(180deg, cardFaceTop, cardFaceBottom)`, border 1px `cardFaceBorder`, `shadow.card`, column flex space-between
-- Index top-left: rank (600, tracking −0.02em) over suit
+- Index top-left: rank (600, tracking −0.02em) over suit. Ten is drawn "10", never "T" (owner, 2026-12-20): two proportional digits, tracking −0.06em (−0.1em on the 28 px and the side-by-side phone cards), at the same size as every other rank. Card codes, the shuffle proof and its script, and the PokerStars-format export keep "T", the standard notation
 - Pip bottom-right (suit, large)
 
 ## Sizes

@@ -3,6 +3,7 @@
 // Presentation only: amounts, legality and timing come in as props; choices go out as callbacks.
 import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AmountPill, Button, Segmented, cx, type ForcedState, type PillVariant } from "./controls";
+import { cardsLabel } from "../lib/cards";
 import { PlayingCard, type CardState } from "./cards";
 import { HandText, handNode } from "./HandText";
 import { Icon } from "./Icon";
@@ -106,7 +107,7 @@ export function HandPanel({ cards, stack, stackNode, phone, label, sub, boards, 
     );
     return (
       <div className={cx("c-hand", "c-hand--best", best.length > 1 && "c-hand--best-multi", phone && "c-hand--phone", four && "c-hand--four", three && "c-hand--three", className)}>
-        <div className="c-hand__cards" role="group" aria-label={`Your cards: ${cards.join(", ")}`}>
+        <div className="c-hand__cards" role="group" aria-label={`Your cards: ${cardsLabel(cards)}`}>
           {cards.map((c, i) => (
             <PlayingCard key={i} card={c} size={size} state={cardStates?.[i]} lift={phone ? -6 : -10} />
           ))}
@@ -134,7 +135,7 @@ export function HandPanel({ cards, stack, stackNode, phone, label, sub, boards, 
   }
   return (
     <div className={cx("c-hand", phone && "c-hand--phone", four && "c-hand--four", three && "c-hand--three", className)}>
-      <div className="c-hand__cards" role="group" aria-label={`Your cards: ${cards.join(", ")}`}>
+      <div className="c-hand__cards" role="group" aria-label={`Your cards: ${cardsLabel(cards)}`}>
         {cards.map((c, i) => (
           <PlayingCard key={i} card={c} size={size} state={folded ? "folded" : cardStates?.[i]} lift={phone ? -6 : -10} />
         ))}

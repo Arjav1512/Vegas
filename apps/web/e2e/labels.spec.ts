@@ -112,6 +112,7 @@ export const CHECKS: readonly Check[] = [
   { screen: "V1PLOTurn", labels: ["Fold", "Call 20", "Raise 70", "Min 40", "½ pot 70", "¾ pot 95", "Pot 120"], desktop: ["Time bank +30s"], phone: ["+30s"], names: { desktop: ["Use time bank, +30s"], phone: ["Use time bank, +30s"] } },
   { screen: "V1bPLOAllIn", labels: ["½ pot 70", "¾ pot 95", "All-in 96"] },
   { screen: "V3PineappleDiscard", labels: ["Discard one card", "Discard 7"] },
+  { screen: "V3DiscardTen", labels: ["Discard 10"], absent: ["Discard T"], names: { desktop: ["Discard 10, ten of clubs"], phone: ["Discard 10, ten of clubs"] } },
   // ---------------------------------------------------------------- panels and dialogs
   { screen: "P1Menu", labels: ["Sit out next hand", "End session", "Verify shuffle", "Coming later"], absent: ["Verifiable when the session ends"] },
   { screen: "P2SettingsGame", labels: ["Players", "Game", "Preferences", "Update on next hand", "Reset"] },
@@ -148,7 +149,7 @@ export const CHECKS: readonly Check[] = [
   { screen: "L5ReversePayment", labels: ["Reverse this payment?", "The 60 chips Raj recorded on Nov 29 stop counting toward what you owe Raj. The entry stays in the history, with your reversal under it.", "Cancel", "Reverse payment"] },
 ];
 
-/** Hand names in short, with the ranks as on the cards (the table approved 2026-12-17; foundations §8.3). Ten is T. */
+/** Hand names in short, with the ranks as on the cards (the table approved 2026-12-17; foundations §8.3). Ten is 10 (owner, 2026-12-20). */
 const HAND_NAMES: readonly Check[] = [
   { screen: "S6PreActions", labels: ["Pair of K"] },
   { screen: "H1Showdown", labels: ["Flush (A)", "Pair of K", "A kicker", "Flush (A) beats your Pair of K."] },
@@ -217,7 +218,7 @@ test.describe("hand names for screen readers", () => {
         return out;
       });
       for (const w of words) expect(heard).toContain(w);
-      expect(heard.filter((t) => /Pair of [2-9TJQKA]\b|\([2-9TJQKA](, [2-9TJQKA])?\)|\b[2-9TJQKA] kicker/.test(t))).toEqual([]);
+      expect(heard.filter((t) => /Pair of (10|[2-9TJQKA])\b|\((10|[2-9TJQKA])(, (10|[2-9TJQKA]))?\)|\b(10|[2-9TJQKA]) kicker/.test(t))).toEqual([]);
     });
   }
   test("your hand during play is announced in full", async ({ page }) => {

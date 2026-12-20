@@ -75,6 +75,10 @@ test("action panel: amounts, key hints, pre-actions, raise sizing and keyboard",
   // The bet sits in front of the bettor; the pot in the middle holds the chips already in.
   await expect(first.page.getByTestId(/^bet-\d+$/)).toHaveCount(1);
   await expect(first.page.getByTestId(/^bet-\d+$/)).toContainText("4");
+  // ...on the bettor's own screen too (pilot feedback, 2026-12-20: their own bet was never shown).
+  await expect(flopActor.page.getByTestId(/^bet-\d+$/)).toHaveCount(1);
+  await expect(flopActor.page.getByTestId(/^bet-\d+$/)).toContainText("4");
+  await expect(flopActor.page.getByTestId(/^bet-\d+$/)).toBeInViewport({ ratio: 1 });
   await expect(first.page.getByTestId("pot")).toContainText("4");
 
   await ana.context.close();

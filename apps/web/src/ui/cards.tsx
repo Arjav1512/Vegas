@@ -93,7 +93,7 @@ export function PlayingCard({ card, size = "board-desktop", mini, state, lift, l
     const m = MINI_SIZES[mini];
     return (
       <div
-        className={cx("c-card", "c-card--mini", mini === "seat-show-4-phone" && "c-card--side", state && `is-${state}`, className)}
+        className={cx("c-card", "c-card--mini", mini === "seat-show-4-phone" && "c-card--side", mini === "seat-show-3-phone" && "c-card--slim", state && `is-${state}`, className)}
         data-suit={suit}
         data-card={card}
         role="img"

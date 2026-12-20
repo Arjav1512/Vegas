@@ -16,7 +16,8 @@ describe("card text alternatives (design.md §9)", () => {
     expect(cardLabel("Ah")).toBe("Ace of hearts");
     expect(cardLabel("Td")).toBe("Ten of diamonds");
     expect(cardsLabel(["Ks", "2c"])).toBe("King of spades, Two of clubs");
-    expect(rankText("Tc")).toBe("T"); // the design prints ten as T; cardLabel says "Ten of clubs"
+    expect(rankText("Tc")).toBe("10"); // as on a real card (owner, 2026-12-20); cardLabel says "Ten of clubs"
+    expect(rankText("Ah")).toBe("A");
     expect([suitSymbol("Ac"), suitSymbol("Ad"), suitSymbol("Ah"), suitSymbol("As")]).toEqual(["♣\uFE0E", "♦\uFE0E", "♥\uFE0E", "♠\uFE0E"]);
   });
 });

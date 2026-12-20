@@ -95,6 +95,10 @@
 .t-bet {
   z-index: var(--z-bet);
 }
+/* Your own bet is placed to the pixel: on the phone's double board it fills the gap between the cards and your console. */
+.t-bet--own {
+  display: flex;
+}
 /* A phone corner seat's bet hangs from its plate, under the stack and clear of the next plate. */
 .t-bet--hangs .c-bet {
   padding-top: 1px;

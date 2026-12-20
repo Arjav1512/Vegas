@@ -2,6 +2,7 @@
 // Pure: no React, no DOM, no clocks (callers pass `now`). The screen components render these models.
 import type { TableView } from "@vegas/protocol";
 import { winningCards } from "../lib/cuePlan";
+import { rankText } from "../lib/cards";
 import { resultLines as resultLinesFor } from "./hand";
 import { kickerText } from "../lib/kicker";
 
@@ -693,7 +694,7 @@ export function shownByOthers(view: TableView): string {
 }
 
 function cardText(c: string): string {
-  return `${c[0]}${({ s: "♠", h: "♥", d: "♦", c: "♣" } as Record<string, string>)[c[1]!] ?? ""}`;
+  return `${rankText(c)}${({ s: "♠", h: "♥", d: "♦", c: "♣" } as Record<string, string>)[c[1]!] ?? ""}`;
 }
 
 /** H7: a bomb pot's flop before anyone has bet: everyone's ante ("Everyone's in for 10") and whether there are two boards. */

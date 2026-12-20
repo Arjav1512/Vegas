@@ -41,6 +41,16 @@
   font: 600 var(--rank) / var(--rank-line) var(--font-sans);
   letter-spacing: -0.02em;
 }
+/* Ten is "10" (owner, 2026-12-20): two proportional digits drawn close, so it keeps the size of every other rank. */
+.c-card[data-card^="T"] .c-card__rank {
+  font-feature-settings: "tnum" 0;
+  letter-spacing: -0.06em;
+}
+/* The narrowest cards (three or four shown at a phone seat). */
+.c-card--slim[data-card^="T"] .c-card__rank,
+.c-card--side[data-card^="T"] .c-card__rank {
+  letter-spacing: -0.1em;
+}
 .c-suit {
   display: block;
   flex: none;
