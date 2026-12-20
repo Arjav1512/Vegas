@@ -112,6 +112,7 @@ export const CHECKS: readonly Check[] = [
   { screen: "V1PLOTurn", labels: ["Fold", "Call 20", "Raise 70", "Min 40", "½ pot 70", "¾ pot 95", "Pot 120"], desktop: ["Time bank +30s"], phone: ["+30s"], names: { desktop: ["Use time bank, +30s"], phone: ["Use time bank, +30s"] } },
   { screen: "V1bPLOAllIn", labels: ["½ pot 70", "¾ pot 95", "All-in 96"] },
   { screen: "V3PineappleDiscard", labels: ["Discard one card", "Discard 7"] },
+  { screen: "V3DiscardTen", labels: ["Discard 10"], absent: ["Discard T"], names: { desktop: ["Discard 10, ten of clubs"], phone: ["Discard 10, ten of clubs"] } },
   // ---------------------------------------------------------------- panels and dialogs
   { screen: "P1Menu", labels: ["Sit out next hand", "End session", "Verify shuffle", "Coming later"], absent: ["Verifiable when the session ends"] },
   { screen: "P2SettingsGame", labels: ["Players", "Game", "Preferences", "Update on next hand", "Reset"] },
