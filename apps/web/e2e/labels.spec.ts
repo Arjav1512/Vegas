@@ -115,7 +115,7 @@ export const CHECKS: readonly Check[] = [
   { screen: "V3DiscardTen", labels: ["Discard 10"], absent: ["Discard T"], names: { desktop: ["Discard 10, ten of clubs"], phone: ["Discard 10, ten of clubs"] } },
   // ---------------------------------------------------------------- panels and dialogs
   { screen: "P1Menu", labels: ["Sit out next hand", "End session", "Verify shuffle", "Coming later"], absent: ["Verifiable when the session ends"] },
-  { screen: "P2SettingsGame", labels: ["Players", "Game", "Preferences", "Update on next hand", "Reset"] },
+  { screen: "P2SettingsGame", labels: ["Players", "Game", "Preferences", "Update on next hand", "Reset", "Pace", "Relaxed", "Normal", "Fast", "How long the table rests after each action, card and shown hand. Never taken from the action timer."] },
   { screen: "P3SettingsPlayers", labels: ["Players", "Game", "Preferences", "Update on next hand", "Reset"] },
   { screen: "P4SettingsPrefs", labels: ["Players", "Game", "Preferences"] },
   { screen: "P5Players", labels: ["Players", "Kabir · seat 4"] },

@@ -255,6 +255,47 @@ describe("the winner is never named before every card is shown", () => {
   });
 });
 
+describe("the host's pace", () => {
+  it.each(["RELAXED", "NORMAL", "FAST"] as const)("%s: its own times, from the next hand, the same for everyone", async (pace) => {
+    const { host, all } = await table([100, 100]);
+    expect(host.latest!.config.pace).toBe("NORMAL");
+    if (pace !== "NORMAL") expect(await host.intent({ type: "UPDATE_SETTINGS", settings: { pace } })).toMatchObject({ type: "ACK" });
+    // This hand keeps the pace it began with.
+    await (await actorReady(all)).act("FOLD");
+    await sync(open);
+    expect(await rest()).toBe(PACE_TIMES.NORMAL.fold);
+    while (view().handNumber === 1) await rest();
+    expect(view().config.pace).toBe(pace);
+    await (await actorReady(all)).act("FOLD");
+    await sync(open);
+    expect(await rest()).toBe(PACE_TIMES[pace].fold);
+    expect(view().nextHandAt! - srv.time.now()).toBe(PACE_TIMES[pace].nextFold);
+    if (pace !== "NORMAL") expect(JSON.stringify(host.frames)).toContain(`set the pace to ${pace.charAt(0)}${pace.slice(1).toLowerCase()}`);
+  });
+
+  it("only the host changes it, and only to a pace that exists", async () => {
+    const { host, all } = await table([100, 100]);
+    expect(await all[1]!.intent({ type: "UPDATE_SETTINGS", settings: { pace: "FAST" } })).toMatchObject({ type: "REJECT", code: "NOT_HOST" });
+    const before = host.frames.length;
+    host.sendRaw({ type: "UPDATE_SETTINGS", intentId: "bad-pace", settings: { pace: "INSTANT" } });
+    await host.until(() => host.frames.slice(before).some((f) => f.type === "ERROR" || f.type === "REJECT"), "refused");
+    expect(host.latest!.pendingSettings).toBeNull();
+    expect(host.latest!.config.pace).toBe("NORMAL");
+  });
+
+  it("new tables turn up every live hand at an all-in unless the host turns it off (owner, 2026-12-20)", async () => {
+    const { host, all } = await table([100, 100]);
+    expect(host.latest!.config.revealAllIn).toBe(true);
+    for (const action of ["ALL_IN", "CALL"] as const) {
+      await (await actorReady(all)).act(action);
+      await sync(open);
+      await rest();
+    }
+    expect(view().hand!.status).toBe("RUNOUT");
+    for (const c of open) expect(c.latest!.hand!.seats.every((s) => s.cards !== null)).toBe(true);
+  });
+});
+
 describe("between hands", () => {
   it("5 s after the winner is named, 4 s when everyone folded", async () => {
     const { all } = await table([100, 100]);

@@ -252,6 +252,7 @@ export type Cue =
 
 export { applyDiff, diffJson, type DiffOp, type DiffPath } from "./diff";
 import type { DiffOp } from "./diff";
+import { PACES, type Pace } from "./pace";
 
 export type ClientMessage =
   /**
@@ -344,6 +345,8 @@ export interface TableSettings {
   /** Time bank length and cap; +5 s every `timeBankRefillHands` hands (SEAT-004). */
   readonly timeBankSec: number;
   readonly timeBankRefillHands: number;
+  /** How long the table rests on each moment (pace.ts; owner, 2026-12-20). Older servers don't send it: NORMAL. */
+  readonly pace?: Pace;
   /** Away players are dealt in, post blinds and check or fold at once (RQ-56). */
   readonly dealToAway: boolean;
   readonly runItTwice: boolean;
@@ -395,6 +398,7 @@ export const SETTING_RULES: Readonly<Record<keyof TableSettings, Rule>> = {
   actionTimeoutSec: int(10, 120),
   timeBankSec: int(0, 300),
   timeBankRefillHands: int(1, 100),
+  pace: { kind: "enum", values: PACES },
   dealToAway: bool,
   runItTwice: bool,
   rabbitHunt: bool,

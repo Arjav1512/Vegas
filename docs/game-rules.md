@@ -106,6 +106,7 @@ Some properties change per hand, not per variant. They are passed to `newHand` a
 | `actionTimeoutSec` | int | 10–120 | 30 | `[A]` |
 | `timeBankSec` | int | 0–300 | 60 per session, +5 every 10 hands | `[C]` RQ-31 |
 | `betweenHandsSec` | int | 3–15 | 5 | `[A]` |
+| `pace` | enum | `RELAXED`, `NORMAL`, `FAST` (§10.4) | `NORMAL` | `[C]` owner, 2026-12-20 |
 | `runItTwice` | bool | — | off | `[A]` |
 | `rabbitHunt` | bool | — | off | `[A]` |
 | `bounty72` | int or off | ≥ 0 | off | `[A]` |
@@ -449,7 +450,7 @@ PLO4 with two boards. One betting round per street; both boards dealt before bet
 
 All are table settings controlled by the host, recorded in `HAND_STARTED`, and off by default `[A]`, except show cards, which is on by default `[A]` (2026-12-04: harmless, and expected at a home game). They change from the next hand ("Update on next hand", §3).
 
-Implemented 2026-12-04 (engine 0.2.0). Extra modifier: `revealAllIn` ("reveal hands when no more action is possible", host setting, default off): when betting closes with at most one seat able to act, every live hand is revealed at once (`HANDS_REVEALED`), before the run-it-twice decision and the runout. Without it, hands are revealed at showdown as in §11.3.
+Implemented 2026-12-04 (engine 0.2.0). Extra modifier: `revealAllIn` ("reveal hands when no more action is possible", host setting, default on for new tables since 2026-12-20, owner; it was off): when betting closes with at most one seat able to act, every live hand is revealed at once (`HANDS_REVEALED`), before the run-it-twice decision and the runout. Without it, hands are revealed at showdown as in §11.3.
 
 ### 15.1 Run it twice `[C]` RQ-18
 - Offered per §10.2. Maximum two runs.

@@ -844,6 +844,12 @@ p.t-felt-note {
 .c-sheet .t-settings__timing {
   grid-template-columns: 1fr;
 }
+.t-settings__timing > .t-settings__pace {
+  grid-column: 1 / -1;
+}
+.t-settings__pace > .t-settings__note {
+  margin: 0;
+}
 .t-settings__note {
   margin: var(--space-4) 0 0;
   font: var(--type-body-s);

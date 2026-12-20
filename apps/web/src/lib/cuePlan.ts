@@ -182,7 +182,7 @@ export function planCues(prev: TableView | null, next: TableView, positions: Rea
       }
       case "REVEAL":
         // #5 Shown cards turn face up (flip), one hand after the other with the pace's pause between them.
-        if (revealed.length > 0) t += PACE_TIMES.NORMAL.betweenHands;
+        if (revealed.length > 0) t += PACE_TIMES[next.config.pace ?? "NORMAL"].betweenHands;
         seatCardDelays[cue.seat] = t;
         revealed.push(cue.seat);
         sounds.push({ name: "flip", at: t });
