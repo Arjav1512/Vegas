@@ -196,6 +196,9 @@ over TLS 1.3 on its own network, from the kernel's byte counter (TCP/IP headers 
 For comparison, the same play sends 0.66, 0.52, 0.41 and 0.29 MB per player-hour to the players. Without the server's own
 part, the guard's 4 GB would have been 5.5 GB (full tables) to 6.7 GB (4 players) on Render's bill.
 
+**Left out:** answers to Render's own health checks (no edge headers), about 6 KB a minute, which it doesn't seem to bill
+(owner, 2026-12-17). UptimeRobot's come through the public edge and count.
+
 **The guard now adds an estimate** from these figures (`OWN_TRAFFIC` in `apps/server/src/bandwidth.ts`): per lease renewal,
 per count stored, per hand and per player dealt in. With it, Render's free 5 GB is about 5,500 player-hours a month at full
 tables and about 7,000 at 4-player tables (verifiable shuffle on).

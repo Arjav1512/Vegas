@@ -44,6 +44,20 @@ describe("the bandwidth guard", () => {
     expect(health.bandwidth.refusing).toBe(false);
   });
 
+  it("leaves out answers to Render's own health checks, which it doesn't bill; a monitor's through the edge counts", async () => {
+    const store = new MemoryStore();
+    const srv = await startServer(undefined, { store, deps: { bandwidthPeriodStartDay: 1, trustProxy: 1, clientIpHeader: "cf-connecting-ip" } });
+    servers.push(srv);
+    const period = periodStart(srv.time.now(), 1);
+    const edge = { "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "203.0.113.7" };
+    for (let i = 0; i < 20; i++) await (await fetch(`${srv.base}/api/health`)).text(); // from inside Render: no edge headers
+    await (await fetch(`${srv.base}/api/health`, { headers: edge })).text();
+    srv.time.advance(61_000);
+    await waitFor(() => (store.bandwidth.get(period) ?? 0) > 0, "the monitor's check counted");
+    expect(store.bandwidth.get(period)).toBeGreaterThan(200);
+    expect(store.bandwidth.get(period)).toBeLessThan(900); // one answer, not twenty-one
+  });
+
   it("counts the store's estimate of the server's own traffic once, and keeps it when the database can't be reached", async () => {
     const store = new MemoryStore() as MemoryStore & { takeOwnTraffic(): number };
     let own = 1_000_000;
