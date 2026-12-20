@@ -304,10 +304,25 @@ export function ChipGlyph({ size = 20 }: { readonly size?: number }) {
   );
 }
 
+/** Three chips stacked, seen from the side, in the theme's colour (bet-chip.md, option B; owner, 2026-12-20). */
+function ChipStack() {
+  return (
+    <svg className="c-chip-stack" viewBox="0 0 26 24" aria-hidden="true" focusable="false">
+      {[15, 9, 3].map((y) => (
+        <g key={y}>
+          <path d={`M2 ${y + 2.5}v3.5c0 1.9 4.9 3 11 3s11-1.1 11-3V${y + 2.5}z`} className="c-chip-stack__side" />
+          <path d={`M7.5 ${y + 5}v3.3M13 ${y + 5.4}v3.4M18.5 ${y + 5}v3.3`} className="c-chip-stack__notch" />
+          <ellipse cx="13" cy={y + 2} rx="11" ry="2.9" className="c-chip-stack__top" />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 export function BetChip({ amount, phone, className, style }: { readonly amount: ReactNode; readonly phone?: boolean | undefined; readonly className?: string | undefined; readonly style?: CSSProperties | undefined }) {
   return (
     <span className={cx("c-bet", phone && "c-bet--phone", className)} style={style}>
-      <ChipGlyph size={phone ? 16 : 20} />
+      <ChipStack />
       <span className="c-bet__amount num">{amount}</span>
     </span>
   );

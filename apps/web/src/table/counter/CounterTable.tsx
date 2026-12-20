@@ -3,7 +3,7 @@
 // comes from the TableView and the models in game/, and every action goes out through the callbacks.
 import type { TableView } from "@vegas/protocol";
 import { useRef, type CSSProperties, type ReactNode } from "react";
-import { anchorSeat, betSpot, hangsBet, ownBetSpot, seatSlots, SHOWN, shownSeat, slotCenter, type Frame } from "../../game/seating";
+import { anchorSeat, betSpot, hangsBet, ownBetSpot, pillOnTop, seatSlots, SHOWN, shownSeat, slotCenter, type Frame } from "../../game/seating";
 import { bets, boardModel, bountyModel, gameLabel, potModel, seatModel } from "../../game/tableModel";
 import { LAYOUT } from "../../styles/tokens";
 import { BetChip, Board } from "../../ui/cards";
@@ -163,7 +163,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
           } as const;
           return phone ? (
             <div key={seat} data-testid={`seat-${seat}`} className="t-seat" style={at(c.x - plate.width / 2, c.y - plate.height / 2)}>
-              <SeatPlate {...common} pillOnTop={hangsBet(frame, slot)} bet={hangsBet(frame, slot) && shown ? bets(view).find((b) => b.seat === seat)?.amount : undefined} />
+              <SeatPlate {...common} pillOnTop={pillOnTop(frame, slot)} bet={hangsBet(frame, slot) && shown ? bets(view).find((b) => b.seat === seat)?.amount : undefined} />
             </div>
           ) : (
             <div key={seat} data-testid={`seat-${seat}`} className="t-seat" style={at(c.x + LAYOUT.desktop.seatBox.offsetX, c.y + LAYOUT.desktop.seatBox.offsetY, shown?.shift ? ({ "--shift": `${shown.shift}px` } as CSSProperties) : undefined)}>

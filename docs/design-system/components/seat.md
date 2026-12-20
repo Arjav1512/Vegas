@@ -9,6 +9,8 @@ A player around the table.
 - Name: `seat-name` 14/18 500 `text1`, margin-top 6
 - Stack: `num-seat` mono 15/18 500
 - Optional below: timer pill (acting) or amount pill, margin-top 4-6
+- **Last action** (owner, 2026-12-20): what the player last did stays in the label pill until the street ends: Check, Call, Bet, Raise ("All in" and "Disconnected" come first). The acting player shows their timer instead.
+- **Lit** (pacing, foundations §6.1): while the table rests on what a player just did, their avatar keeps the acting border, without ring or timer.
 - Dealer button 24 at left 24 top 36 (`dealerButton`, 600 12, ring 3px `bg`)
 
 ## Sizes
@@ -45,7 +47,7 @@ A player around the table.
 
 ## Accessibility
 
-- `aria-label` '{name}, {stack}, {state}'.
+- `aria-label` '{name}, {stack}, {state}', with the last action: 'Maya, 176, in hand, raise'.
 
 ## Used in
 

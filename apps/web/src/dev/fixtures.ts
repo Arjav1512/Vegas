@@ -871,7 +871,42 @@ function s3(requests: number): TableView {
 
 const VS_FAIR = { fairnessVersion: 1, hand: 31, serverCommit: "d7bd2c437e3136b7d322b9626b0a3ed261332614191da37b394fa05903c5f04b", deckCommit: "422d696fa66424e9da9fc9fd8c7b0b941a8ca67131c46a8c95b457f464992472" };
 
+/** Batch 2: you bet 60, Nina called, Maya raised to 180, Leo is deciding (bets, last actions, tens). */
+function b2Action(): TableView {
+  const base = baseView();
+  const put: Record<number, readonly [number, string]> = { 1: [60, "BET"], 2: [60, "CALL"], 6: [180, "RAISE"] };
+  const folded = [3, 5, 7, 9];
+  const stacks: Record<number, number> = { 1: 376, 2: 128, 6: 176 };
+  const seats = [1, 2, 3, 5, 6, 7, 8, 9].map((s) =>
+    handSeat(s, { folded: folded.includes(s), cards: s === 1 ? ["Kc", "Th"] : null, stack: stacks[s] ?? NAMES[s]!.stack, ...(put[s] ? { streetContribution: put[s]![0], lastAction: put[s]![1] } : {}) }),
+  );
+  const hand: Hand = { variant: "NLHE", street: "FLOP", status: "BETTING", button: 9, sbSeat: 1, bbSeat: 2, boards: [["Kh", "Ts", "4d"]], currentBet: 180, potTotal: 426, pots: [{ amount: 126, eligible: [1, 2, 6, 8] }], toAct: 8, seats, result: null, secondRun: null, rabbit: null, bombPot: false, bounty: null };
+  return {
+    ...base,
+    you: { ...base.you, handLabel: "Two pair, kings and tens", handBest: [["Kh", "Kc", "Ts", "Th", "4d"]] },
+    seats: base.seats.map((s) => (s.seat === 4 ? { ...s, player: player(4, { status: "SITTING_OUT", inHand: false }) } : { ...s, player: player(s.seat, { stack: stacks[s.seat] ?? NAMES[s.seat]!.stack }) })),
+    hand,
+    turn: { seat: 8, deadline: NOW + 18_000, timeBank: false },
+  };
+}
+
 export const SCREENS: Record<string, ScreenFixture> = {
+  B2Bets: { view: b2Action(), preAction: "call" },
+  // The table resting on Maya's raise, before Leo's turn (pacing).
+  B2Rest: { view: { ...b2Action(), turn: null, hand: { ...b2Action().hand!, toAct: null, acted: 6 } } },
+  B2Win: {
+    view: showdown({
+      board: ["Kh", "Ts", "4d", "Td", "2c"],
+      shown: [
+        { seat: 6, cards: ["As", "Ks"], hand: "Two pair, kings and tens", best: ["Kh", "Ks", "Ts", "Td", "As"] },
+        { seat: 1, cards: ["Kc", "Th"], hand: "Full house, tens full of kings", best: ["Th", "Ts", "Td", "Kh", "Kc"] },
+      ],
+      winners: [{ seat: 1, amount: 838 }],
+      handName: "Full house, tens full of kings",
+      stacks: { 1: 1074, 6: 0 },
+      heroLabel: "Full house, tens full of kings",
+    }),
+  },
   S1Viewing: { view: s1() },
   S2SeatRequest: { view: { ...s1(), you: { ...s1().you, nickname: "Kabir" } }, seatRequest: 4 },
   S3HostApproval: { view: s3(2), preAction: "checkFold" },
@@ -1107,6 +1142,8 @@ export function layoutView(c: LayoutCase): TableView {
         cards: s === 1 || shown ? mine : null,
         shown: shown && s !== 1,
         allIn: c.state === "runout",
+        // Every label a seat can carry after acting, beside every bet.
+        lastAction: c.state === "bets" && s !== (c.acting ?? 2) ? (["CALL", "RAISE", "BET"] as const)[s % 3]! : null,
         streetContribution: c.state === "runout" || c.state === "bets" ? (c.bet ?? (c.real ? 125 : 12500)) : c.state === "turn" && s === 2 ? 2 : 0,
         ...part,
       });
@@ -1129,7 +1166,7 @@ export function layoutView(c: LayoutCase): TableView {
     turn: c.state === "turn" || c.state === "bets" ? { seat: c.state === "bets" ? (c.acting ?? 2) : 1, deadline: NOW + 18_000, timeBank: false } : null,
     legal: c.state === "turn" ? SCREENS[c.variant === "NLHE" ? "V1cNLHETurn" : "V1PLOTurn"]!.view.legal : null,
     nextHandAt: result ? NOW + 4_000 : null,
-    you: { ...base.you, handLabel: c.state === "turn" ? (c.real ? madeHandName(use, cards.get(1)! as Card[], []) : "Pair of aces") : pair ? `Board 1: ${nameOf(1, 0)} · Board 2: ${nameOf(1, 1)}` : nameOf(1, 0), handBest: result || c.state === "turn" || c.state === "bets" ? null : pair ? [best(1), best(1, 1)] : [best(1)] },
+    you: { ...base.you, handLabel: c.state === "turn" ? (c.real ? madeHandName(use, cards.get(1)! as Card[], []) : "Pair of aces") : pair ? `Board 1: ${nameOf(1, 0)} · Board 2: ${nameOf(1, 1)}` : nameOf(1, 0), handBest: result || c.state === "turn" ? null : c.state === "bets" ? [best(1)] : pair ? [best(1), best(1, 1)] : [best(1)] },
   };
 }
 

@@ -96,14 +96,24 @@
   z-index: var(--z-bet);
 }
 /* Your own bet is placed to the pixel: on the phone's double board it fills the gap between the cards and your console. */
-.t-bet--own {
+.t-bet--own,
+.t-app--desktop .t-bet {
   display: flex;
 }
 /* A phone corner seat's bet hangs from its plate, under the stack and clear of the next plate. */
 .t-bet--hangs .c-bet {
   padding-top: 1px;
   padding-bottom: 1px;
-  box-shadow: 0 0 0 1px var(--color-seat-plate-border);
+}
+.t-bet--hangs .c-bet__amount {
+  font-size: 17px;
+  line-height: 18px;
+}
+/* Your bet on a phone's double board: exactly the 18 px between the cards and the console. */
+.t-bet--own.t-bet--hangs .c-bet {
+  padding-top: 0;
+  padding-bottom: 0;
+  box-shadow: inset 0 0 0 var(--border-medium) var(--accent-border-50);
 }
 .t-pot,
 .t-board {

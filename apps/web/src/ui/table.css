@@ -536,16 +536,18 @@
 .c-plate__chips [data-bet-seat] {
   display: flex;
 }
+/* One line with the stack: the pill keeps its small size, without its outline. */
 .c-plate__chips .c-bet {
   height: 14px;
   padding: 0 5px 0 1px;
-  gap: 3px;
+  gap: 2px;
+  box-shadow: none;
 }
-.c-plate__chips .c-bet__amount {
+.c-plate__chips .c-bet .c-bet__amount {
   font-size: 12px;
   line-height: 14px;
 }
-.c-plate__chips .c-chip-glyph {
+.c-plate__chips .c-bet .c-chip-stack {
   width: 13px;
   height: 13px;
 }

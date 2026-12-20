@@ -10,6 +10,8 @@ type Hand = NonNullable<TableView["hand"]>;
 type HandSeat = Hand["seats"][number];
 
 export type SeatState = "in" | "acting" | "folded" | "away" | "empty" | "pending" | "wait" | "showdown";
+/** The server clears a seat's last action when the street ends. "All in" has its own label. */
+const LAST_ACTION: Readonly<Record<string, string>> = { CHECK: "Check", CALL: "Call", BET: "Bet", RAISE: "Raise" };
 export type PillVariant = "win" | "prize" | "neutral" | "label";
 
 export interface SeatModel {
@@ -86,8 +88,11 @@ export function seatModel(view: TableView, seat: number, now: number): SeatModel
     if (won > 0) pill = { text: `+${won}`, variant: "win" };
     else if (view.discard) pill = { text: view.discard.waiting.includes(seat) ? "Choosing" : "Done", variant: "label" };
     else if (hs.allIn) pill = { text: "All in", variant: "label" };
-    // QA-03 (owner, 2026-12-09): a dropped player's seat says so, in the label pill.
+    // QA-03 (owner, 2026-12-09): a dropped player's seat says so, in the label pill, before their last action.
     pill ??= base.offline ? { text: "Disconnected", variant: "label" } : undefined;
+    // What they last did, until the street ends (owner, 2026-12-20): a check would leave no trace otherwise.
+    const last = acting ? undefined : LAST_ACTION[hs.lastAction ?? ""];
+    pill ??= last ? { text: last, variant: "label" } : undefined;
     return {
       ...base,
       lit: acting || (!view.turn && hand.acted === seat),

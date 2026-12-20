@@ -209,6 +209,18 @@ async function strayBets(page: Page): Promise<string[]> {
       ...Array.from(document.querySelectorAll(".c-seat__name, .c-seat__stack, .c-plate__name, .c-plate__stack, .c-pot__label, .c-pot__amount, .c-board__overline, .c-board__tag")).map((el): [string, R] => [el.textContent ?? "", textRect(el)]),
       ...Array.from(document.querySelectorAll(".c-timer-pill, .c-pill, .c-dealer, [data-testid=hero-cards] .c-card, .c-hand__stack, [data-testid^=seat-] .c-card, [data-testid=board] .c-card, [data-testid=board] .c-slot, .c-back")).map((el): [string, R] => [el.className, rect(el)]),
     ];
+    // Easy to see at a glance (owner, 2026-12-20): a bet's digits are clearly larger and bolder than a stack's, and its
+    // pill is solid. (A corner seat showing its cards has one small line for both.)
+    for (const el of Array.from(document.querySelectorAll("[data-bet-seat] .c-bet"))) {
+      if (el.closest(".c-plate__chips")) continue;
+      const digits = getComputedStyle(el.querySelector(".c-bet__amount")!);
+      const stack = getComputedStyle(document.querySelector(".c-seat__stack, .c-plate__stack")!);
+      if (parseFloat(digits.fontSize) < 1.2 * parseFloat(stack.fontSize) || Number(digits.fontWeight) < 700) out.push(`a bet reads ${digits.fontSize} ${digits.fontWeight}, a stack ${stack.fontSize}`);
+      if (!/^rgb\(/.test(getComputedStyle(el).backgroundColor)) out.push(`a bet's pill is see-through: ${getComputedStyle(el).backgroundColor}`);
+    }
+    // A seat's timer and label never reach a board card, raised ones included.
+    for (const el of Array.from(document.querySelectorAll('[data-testid^="seat-"] .c-timer-pill, [data-testid^="seat-"] .c-pill')))
+      for (const card of Array.from(document.querySelectorAll("[data-testid=board] .c-card"))) if (overlap(rect(el), rect(card))) out.push(`"${el.textContent}" at ${el.closest("[data-testid]")!.getAttribute("data-testid")} lies on ${card.getAttribute("data-card")}`);
     for (const bet of bets) {
       const near = [...seats].map(([seat, parts]) => ({ seat, d: Math.min(...parts.map((p) => apart(bet.r, p))) }));
       const own = near.find((x) => x.seat === bet.seat)!.d;
