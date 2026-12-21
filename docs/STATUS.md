@@ -5,7 +5,7 @@
 > "Status" section; to contribute, see `CONTRIBUTING.md`.
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-21: pilot feedback batch 2 is merged and live (#71 to #75); the owner tests it in a real game.
+**Last updated:** 2026-12-21: pilot feedback batch 3 is merged and live (#77 to #79); next, a security audit in a new session.
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -183,9 +183,21 @@ The owner's working agreement (2026-12-08):
   5. #75 Table light: tokens, then components; `contrast.spec.ts` measures the text contrast in all four themes.
   6. README pictures and the social preview image in the new look.
   - After each of the three server restarts, health, the live connection and the landing page (desktop and phone) were
-    checked in production. **No hand has been played in production yet on this version:** the owner's next real
-    game tests it, including an all-in run-out.
+    checked in production. The owner's real game on 2026-12-21 played this version; its
+    feedback is batch 3.
   - Pacing costs bandwidth: 0.76 MiB per player-hour instead of 0.51 (`docs/deploy-checklist.md` §3).
+
+- **Pilot feedback, batch 3 (merged 2026-12-21; the owner's real game on batch 2 found these):**
+  1. #77 the action announcement moves into the header (it covered the top seats on phones); seat pills and the
+     dealer button no longer cover avatars, names or stacks. `e2e/card-layout.spec.ts` checks every overlay at every
+     seat, table size and screen size. Web only.
+  2. #78 run it twice is never offered on two boards (Double Board Omaha, and double-board bomb pots in any game); the
+     7-2 bounty only in No-Limit Hold'em (Pineapple lost it). The server refuses them, a change of game turns them off,
+     saved tables come back without them; settings and Create table show only the rules each game plays.
+     `apps/server/test/house-rules.test.ts`. **Server**: restarted 2026-12-21 at 13:23 IST; the site, health (engine 0.5.0) and a WebSocket checked after.
+  3. #79 Double Board evaluation checked against the standard rule (engine tests; no engine change); the result says
+     "Each board uses its own best two of your four hole cards." On short phones (console squeezed) the sentence is
+     left out (owner's choice). Web only.
 
 ## In progress
 - **Code audit, list B** (`docs/audits/code-audit-2026-12-17.md`): not started; the owner picks what comes next.
@@ -229,8 +241,7 @@ The owner's working agreement (2026-12-08):
     turn on push protection (D9).
 
 ## Next step
-1. The owner's real game on the new version (an all-in run-out: the winner named only after the last card; clocks start
-   after the deal). Fix what it shows.
+1. A security audit, in a new session (owner, 2026-12-21).
 2. The next batch of pilot feedback from the owner.
 3. Then, by `docs/mvp-plan.md`, the next phase the owner picks.
 
