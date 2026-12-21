@@ -72,6 +72,8 @@ A variant is data plus two pure functions, not a code branch scattered through t
 | `handUse` | ANY_FIVE | EXACTLY_TWO_PLUS_THREE | ANY_FIVE | EXACTLY_TWO_PLUS_THREE |
 | `bountyEligible` | yes | no | yes (after discard) | no |
 
+The engine can pay the 7-2 game in PIN (`bountyEligible`), but tables offer it in NLHE only (§15.3, owner 2026-12-21).
+
 PIN betting is no-limit `[A]` (the brief does not say; no-limit is the common home-game form).
 
 All four are enabled from engine 0.3.0 (2026-12-04, Phase 5 pulled forward). The variant is chosen at table creation and can be changed in the Game settings; the change applies from the next hand. Short Deck, Stud and mixed games remain for later.
@@ -442,7 +444,9 @@ Four hole cards, one board, pot-limit (§8.4–8.5), `EXACTLY_TWO_PLUS_THREE`. "
 Three hole cards, discard 1 after PREFLOP betting (§9), then two-card Hold'em with `ANY_FIVE`. Preflop min-raise and bounds are standard no-limit. The 7-2 game uses the two kept cards.
 
 ### 14.4 Double Board Omaha (DBO) `[C]`
-PLO4 with two boards. One betting round per street; both boards dealt before betting. Every pot is split half per board (§12.2); the best Omaha hand on each board wins that half. A player can scoop by winning both. With run it twice, each pot becomes four portions.
+PLO4 with two boards. One betting round per street; both boards dealt before betting. Every pot is split half per board (§12.2); the best Omaha hand on each board wins that half. A player can scoop by winning both.
+
+- **No run it twice** (owner, 2026-12-21): the setting is not offered for DBO tables and the server refuses it (§15.1). Nor in a double-board bomb pot in any game.
 
 - **Each board is judged on its own** (the standard rule; checked 2026-12-21 after a player thought the hole cards are split 2/2 between the boards): exactly two of your four hole cards plus three of that board's cards. Any two may play on each board, and the same two may play on both. After every showdown the console says so: "Each board uses its own best two of your four hole cards." (to anyone not dealt in: "…of each player's four hole cards").
 
@@ -455,6 +459,7 @@ All are table settings controlled by the host, recorded in `HAND_STARTED`, and o
 Implemented 2026-12-04 (engine 0.2.0). Extra modifier: `revealAllIn` ("reveal hands when no more action is possible", host setting, default on for new tables since 2026-12-20, owner; it was off): when betting closes with at most one seat able to act, every live hand is revealed at once (`HANDS_REVEALED`), before the run-it-twice decision and the runout. Without it, hands are revealed at showdown as in §11.3.
 
 ### 15.1 Run it twice `[C]` RQ-18
+- Never on two boards (owner, 2026-12-21): not in Double Board Omaha, and not in a double-board bomb pot in any game. For DBO the setting is not shown, the server refuses it, a change of game to DBO turns it off, and a table saved with it on in DBO never offers it. In other games the setting stays for one-board hands; a double-board bomb pot never asks, and a vote is refused. The engine can still deal two runs on two boards (four portions); the table never asks it to.
 - Offered per §10.2. Maximum two runs.
 - Run 1 deals the remaining streets as usual. Run 2 then deals the same remaining streets from the next undealt cards, with burns, in the order in §4.3.
 - Cards already on the board before the all-in are shared by both runs.
@@ -466,12 +471,12 @@ Implemented 2026-12-04 (engine 0.2.0). Extra modifier: `revealAllIn` ("reveal ha
 - Every dealt-in seat posts `bombPot.amount` (set in big blinds). No blinds, no ante. Short stacks post all they have and are all-in.
 - Preflop betting is skipped. The flop is dealt immediately.
 - Postflop betting starts with the first active seat left of the button. `lastFullRaiseSize = bigBlind`.
-- Works in every variant. `bombPot.boards = 2` makes a double-board bomb pot in any variant (NLHE included); pots then split per §12.2.
+- Works in every variant. `bombPot.boards = 2` makes a double-board bomb pot in any variant (NLHE included); pots then split per §12.2. A double-board bomb pot is never run twice (§15.1).
 - The button moves as usual. Seats sitting out or waiting for the BB are not included.
 - Bomb pots never take a jackpot drop and never qualify for the bad beat jackpot `[A]`.
 
 ### 15.3 7-2 game (bounty) `[C]` RQ-20
-- Applies only to `bountyEligible` variants (NLHE, PIN). For PIN, the kept two cards must be 7 and 2.
+- **No-Limit Hold'em only** (owner, 2026-12-21; it was NLHE and PIN). In every other game the setting is not shown, the server refuses it, a change of game turns it off, and a table saved with it on never pays it. The engine still pays it in `bountyEligible` variants (NLHE, PIN, where the kept two cards must be 7 and 2), so a later decision can bring PIN back.
 - A player qualifies by holding 7 and 2 (any suits), **winning the entire main pot** (every run and board portion of it), and **showing both cards** (at showdown, or via §15.5 if the pot was won uncontested). `[A]` for "entire main pot"
 - Every other dealt-in seat pays the bounty `amount` to the qualifier, capped at that seat's stack after settlement.
 - Paid during the post-hand window (`BOUNTY_PAID`). Zero-sum among stacks.
@@ -649,6 +654,7 @@ Every item is a named test. Tests build hands from seeded RNGs and stacked decks
 ### 19.10 Home-game rules (Phase 6)
 - [x] RIT offered only when all conditions hold (§10.2); any `no` or timeout → one run
 - [x] RIT on flop, turn and river all-ins; side pots × runs; odd chip to run 1; RIT × double board = 4 portions
+- [x] By game (2026-12-21): RIT refused and never offered in DBO, nor in a double-board bomb pot (NLHE, PLO4; a one-board bomb pot still asks); the 7-2 bounty refused and never paid outside NLHE; a change of game turns them off; a saved table with them on comes back without them (`apps/server/test/house-rules.test.ts`)
 - [x] Bomb pot: posting, short-stack all-in, skip preflop, postflop first to act, double-board bomb pot in NLHE and PLO4
 - [x] 7-2: qualifies by showdown or post-hand show; not when only part of the main pot is won; payer cap at stack; not in Omaha variants; PIN uses kept cards
 - [x] Rabbit hunt: correct cards from deck order with burns skipped; not offered after showdown or when capacity is short; no effect on stacks

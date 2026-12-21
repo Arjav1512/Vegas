@@ -146,3 +146,49 @@ test("after the hand: show cards and rabbit hunt; bomb pot called by the host", 
     .toBe(true);
   expect(await boardCount(ana)).toBe(3); // the flop comes at once
 });
+
+// Owner, 2026-12-21: run it twice is not played in Double Board Omaha, the 7-2 bounty only in No-Limit Hold'em.
+test("the house rules each game plays: Game settings and Create table show only those", async ({ browser }) => {
+  const ana = await newPlayer(browser, "Ana");
+  await createTable(ana);
+  const s = await gameSettings(ana.page);
+  const game = s.getByRole("radiogroup", { name: "Game" });
+  const rit = s.getByRole("switch", { name: "Run it twice", exact: true });
+  const bounty = s.getByRole("switch", { name: "7-2 bounty", exact: true });
+  await expect(rit).toBeVisible();
+  await expect(bounty).toBeVisible();
+  await turnOn(s, "Run it twice");
+  await turnOn(s, "7-2 bounty");
+  for (const [name, ritShown, bountyShown] of [["PLO", true, false], ["Pineapple", true, false], ["DB PLO", false, false], ["NLH", true, true]] as const) {
+    await game.getByRole("radio", { name, exact: true }).click();
+    await expect(rit, name).toHaveCount(ritShown ? 1 : 0);
+    await expect(bounty, name).toHaveCount(bountyShown ? 1 : 0);
+    if (!ritShown) await expect(s, name).toContainText("Run it twice isn't played in Double Board Omaha.");
+    if (!bountyShown) await expect(s, name).toContainText("The 7-2 bounty is played only in No-Limit Hold'em.");
+  }
+  // Back in Hold'em, the rules a game left out stay off until the host turns them on again.
+  await expect(rit).toHaveAttribute("aria-checked", "false");
+  await expect(bounty).toHaveAttribute("aria-checked", "false");
+  // Saved in Double Board with both turned on before: the server takes the change.
+  await turnOn(s, "Run it twice");
+  await turnOn(s, "7-2 bounty");
+  await game.getByRole("radio", { name: "DB PLO", exact: true }).click();
+  await s.getByRole("button", { name: "Update on next hand" }).click();
+  await expect(ana.page.getByTestId("table-header")).toContainText(/DB ?PLO|Double board/i);
+  await ana.page.keyboard.press("Escape");
+
+  // Create table: the chips follow the game.
+  await ana.page.goto("/new");
+  const rules = ana.page.getByRole("group", { name: "House rules" });
+  const pick = ana.page.getByRole("radiogroup", { name: "Game" });
+  for (const [name, ritShown, bountyShown] of [["No-limit Hold'em", true, true], ["Pot-limit Omaha", true, false], ["Pineapple", true, false], ["Double board PLO", false, false]] as const) {
+    await pick.getByRole("radio", { name: new RegExp(`^${name}`) }).click();
+    await expect(rules.getByRole("button", { name: "Run it twice" }), name).toHaveCount(ritShown ? 1 : 0);
+    await expect(rules.getByRole("button", { name: "7-2 bounty" }), name).toHaveCount(bountyShown ? 1 : 0);
+  }
+  // Run it twice is on by default: a Double Board table is still created, without it.
+  await ana.page.getByLabel("Table name").fill("DB game");
+  await ana.page.getByLabel("Your name").fill("Ana");
+  await ana.page.getByRole("button", { name: "Create table" }).click();
+  await expect(ana.page).toHaveURL(/\/t\/tbl_/);
+});

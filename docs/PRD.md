@@ -226,9 +226,9 @@ Rules: `game-rules.md` §15. Phase 6. All host-toggled, off by default.
 
 | ID | Requirement | Source |
 |---|---|---|
-| HOME-001 | Run it twice (up to 2 runs, unanimous, 10 s prompt). | `[C]` RQ-18 |
+| HOME-001 | Run it twice (up to 2 runs, unanimous, 10 s prompt); not in Double Board Omaha (owner, 2026-12-21). | `[C]` RQ-18 |
 | HOME-002 | Bomb pots: manual or every N hands, amount in BB, any variant, optional double board. | `[C]` RQ-19 |
-| HOME-003 | 7-2 bounty (NLHE, Pineapple). | `[C]` RQ-20 |
+| HOME-003 | 7-2 bounty (NLHE only; Pineapple until 2026-12-21, owner). | `[C]` RQ-20 |
 | HOME-004 | Rabbit hunting. | `[C]` RQ-21 |
 | HOME-005 | Show any subset of hole cards after a hand. | `[C]` RQ-22 |
 | HOME-006 | Built 2026-12-04 (engine first): run it twice, rabbit hunting, show cards, 7-2 bounty, bomb pots (with double board), session bad beat jackpot, high hand, reveal hands at an all-in, rising blind levels, deal to away players, allow rebuys, plus decision time and time bank length and refill. All in the settings window (Players / Game / Preferences) with large segmented toggles; game settings use "Update on next hand"; presets are saved in the host's browser (RQ-54). Every setting is tested to change the game. | `[C]` |

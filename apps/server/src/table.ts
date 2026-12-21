@@ -36,7 +36,7 @@ import {
   type RuleErrorCode,
 } from "@vegas/engine";
 import type { ChatMessage, Cue, ErrorCode, FairnessCommitView, FairnessNextView, FairnessReveal, IntentMessage, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, SitOutReason, TableView, TableSettings } from "@vegas/protocol";
-import { IMMEDIATE_SETTINGS, cuesMs, LIMITS, PACE_TIMES, PROTOCOL_VERSION, nameSkeleton, REACTION_COOLDOWN_MS, RUNOUT_PAUSE_MS, type Pace, type PaceTimes } from "@vegas/protocol";
+import { IMMEDIATE_SETTINGS, cuesMs, LIMITS, PACE_TIMES, PROTOCOL_VERSION, nameSkeleton, playsBounty, playsRunItTwice, REACTION_COOLDOWN_MS, RUNOUT_PAUSE_MS, unplayedRule, withPlayedRules, type Pace, type PaceTimes } from "@vegas/protocol";
 import { blindsAtLevel, levelAt, type Blinds } from "./blinds";
 import { cuesFrom, postHandExtraMs } from "./cues";
 import type { Clock, Timers } from "./clock";
@@ -1256,9 +1256,21 @@ export class Table {
    * Settings from the settings window. Table management settings apply at once; game settings apply from the next
    * hand: during a hand they wait in pendingSettings ("Update on next hand"). Every change is a notice to all.
    */
-  private updateSettings(by: Participant, patch: SettingsPatch): Outcome {
+  private updateSettings(by: Participant, asked: SettingsPatch): Outcome {
     if (!manages(by)) return no("NOT_HOST", "Only the host or a co-host can change settings.");
     if (this.ended) return no("SESSION_ENDED", "This session has ended.");
+    // A house rule the game doesn't play (owner, 2026-12-21): asking for it is refused; when the game changes to one
+    // without it, it is turned off in the same change, so it doesn't come back on its own with another game later.
+    const before = { ...this.settings, ...this.pendingSettings };
+    const variant = asked.variant ?? before.variant;
+    const unplayed = unplayedRule({ variant, runItTwice: asked.runItTwice === true, bounty72: asked.bounty72 ?? 0 });
+    if (unplayed) return no("VALIDATION", unplayed);
+    const played = withPlayedRules({ variant, runItTwice: asked.runItTwice ?? before.runItTwice, bounty72: asked.bounty72 ?? before.bounty72 });
+    const patch: SettingsPatch = {
+      ...asked,
+      ...(played.runItTwice !== (asked.runItTwice ?? before.runItTwice) ? { runItTwice: false } : {}),
+      ...(played.bounty72 !== (asked.bounty72 ?? before.bounty72) ? { bounty72: 0 } : {}),
+    };
     const target = { ...this.settings, ...this.pendingSettings, ...patch };
     const invalid = crossCheck(target);
     if (invalid) return no("VALIDATION", invalid);
@@ -1426,7 +1438,8 @@ export class Table {
     const extra = bomb ? [] : players.filter((p) => p.needsBigBlind && !blinds.has(p.seat!)).map((p) => p.seat!);
     const mods: { -readonly [K in keyof HandModifiers]: HandModifiers[K] } = {
       extraBlindPosts: extra,
-      ritAllowed: st.runItTwice,
+      // Never in a game that doesn't play it, whatever a table saved before 2026-12-21 says.
+      ritAllowed: st.runItTwice && playsRunItTwice(st.variant),
       rabbitHunt: st.rabbitHunt,
       showCards: st.showCards,
       revealAllIn: st.revealAllIn,
@@ -1435,7 +1448,9 @@ export class Table {
       mods.bombPot = { amount: st.bombPotBB * blindsNow.bigBlind };
       if (st.bombPotDoubleBoard) mods.boards = 2;
     }
-    if (st.bounty72 > 0 && variant.bountyEligible) mods.bounty72 = { amount: st.bounty72 };
+    // Never run twice on two boards (owner, 2026-12-21): Double Board Omaha, or a double-board bomb pot in any game.
+    if ((mods.boards ?? variant.boards) > 1) mods.ritAllowed = false;
+    if (st.bounty72 > 0 && variant.bountyEligible && playsBounty(st.variant)) mods.bounty72 = { amount: st.bounty72 };
     if (st.jackpot && !bomb) {
       const room = st.jackpotCapBB * blindsNow.bigBlind - this.jackpotBalance;
       const drop = Math.min(st.jackpotDropBB * blindsNow.bigBlind, room);
@@ -2107,7 +2122,8 @@ export class Table {
    * they reconnect; the host resumes.
    */
   restore(state: TableSnapshotState, voided: readonly number[]): void {
-    Object.assign(this.settings, state.settings);
+    // A table saved before 2026-12-21 may have a house rule on in a game that doesn't play it: it comes back off.
+    Object.assign(this.settings, withPlayedRules({ ...this.settings, ...state.settings }));
     this.handNumber = Math.max(state.handNumber, ...voided);
     for (let n = 1; n <= this.handNumber && !this.uncheckableHand; n++) this.uncheckableHand = !this.deps.log.read(`${this.id}:hand:${n}`).some((e) => e.type === "FAIRNESS_COMMITTED");
     this.button = state.button;

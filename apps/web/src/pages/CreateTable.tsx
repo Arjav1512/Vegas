@@ -1,7 +1,7 @@
 // Create a table (docs/design-system/screens/E2CreateTable.md): name, quick presets, the game as cards, blinds, minimum
 // buy-in (no maximum), seats, action timer, rising blinds, house-rule chips and your name. Desktop: a summary card with
 // "Create table"; phone: a sticky button. House rules go to the server with the table (CreateTableRequest.settings).
-import { SETTINGS_KEYS, type SettingsPatch, type TableView, type VariantKind } from "@vegas/protocol";
+import { playsBounty, playsRunItTwice, SETTINGS_KEYS, type SettingsPatch, type TableView, type VariantKind } from "@vegas/protocol";
 import { useState, type FormEvent } from "react";
 import { useAccount } from "../account/auth";
 import { requestSignIn } from "../account/SignInHost";
@@ -71,12 +71,13 @@ const RULES: { id: Rule; label: string }[] = [
  * The house-rule chips as table settings (E2). The bounty is 2 big blinds and bomb pots come every 10 hands to start;
  * `base` (the settings carried over from a finished session, E7) keeps its own amounts for rules left on.
  */
-export function ruleSettings(on: ReadonlySet<Rule>, bigBlind: number, rising: boolean, base: SettingsPatch = {}): SettingsPatch {
+export function ruleSettings(on: ReadonlySet<Rule>, bigBlind: number, rising: boolean, base: SettingsPatch = {}, variant: VariantKind = "NLHE"): SettingsPatch {
   return {
     ...base,
-    runItTwice: on.has("runItTwice"),
+    // Only the rules the chosen game plays (owner, 2026-12-21): a chip left on from another game is not sent.
+    runItTwice: on.has("runItTwice") && playsRunItTwice(variant),
     rabbitHunt: on.has("rabbitHunt"),
-    bounty72: on.has("bounty") ? (base.bounty72 || bigBlind * 2) : 0,
+    bounty72: on.has("bounty") && playsBounty(variant) ? (base.bounty72 || bigBlind * 2) : 0,
     bombPotEvery: on.has("bombPots") ? (base.bombPotEvery || 10) : 0,
     jackpot: on.has("jackpot"),
     highHand: on.has("highHand"),
@@ -186,7 +187,7 @@ export function CreateTable({ initialName = "", fixture }: { initialName?: strin
       const r = await api.createTable({
         ...value,
         variant,
-        settings: ruleSettings(rules, value.bigBlind, rising, seed ? withoutRequestFields(seed.settings) : {}),
+        settings: ruleSettings(rules, value.bigBlind, rising, seed ? withoutRequestFields(seed.settings) : {}, variant),
       });
       saveSeatToken(r.tableId, r.guestToken);
       saveInvitePath(r.tableId, r.invitePath);
@@ -278,12 +279,11 @@ export function CreateTable({ initialName = "", fixture }: { initialName?: strin
           <div className="t-create__group">
             <span className="t-create__label">House rules</span>
             <span className="t-create__chips" role="group" aria-label="House rules">
-              {RULES.map((r) => (
+              {RULES.filter((r) => (r.id !== "runItTwice" || playsRunItTwice(variant)) && (r.id !== "bounty" || playsBounty(variant))).map((r) => (
                 <Chip
                   key={r.id}
                   rule
                   on={rules.has(r.id)}
-                  disabled={r.id === "bounty" && variant !== "NLHE" && variant !== "PIN"}
                   onClick={() =>
                     setRules((cur) => {
                       const next = new Set(cur);
