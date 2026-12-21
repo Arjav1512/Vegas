@@ -302,10 +302,11 @@
 .c-seat__under {
   margin-top: var(--space-2);
 }
+/* Above the avatar's left shoulder, outside its timer ring (r 36): it never covers the avatar (pilot feedback, 2026-12-21). */
 .c-seat__dealer {
   position: absolute;
-  left: 24px;
-  top: 36px;
+  left: 18px;
+  top: -18px;
 }
 .c-seat__reaction {
   position: absolute;
@@ -466,15 +467,41 @@
   bottom: -11px;
   transform: translateX(-50%);
 }
+/*
+ * The timer and label stand on the plate's edge, so the plate's lines move to its other edge: nothing it says lies under
+ * them (pilot feedback, 2026-12-21). By seat, not by whether a pill shows, so nothing jumps when one appears.
+ */
+.c-plate:not(.c-plate--showdown):has(> .c-plate__avatar) {
+  justify-content: flex-start;
+  padding-top: 1px;
+}
+.c-plate.has-pill-on-top:not(.c-plate--showdown):has(> .c-plate__avatar) {
+  justify-content: flex-end;
+  gap: 0;
+  padding-top: 0;
+}
+/* A corner seat's bet hangs from its bottom edge: its lines stand between the timer and the bet. */
+.c-plate.hangs-bet:not(.c-plate--showdown):has(> .c-plate__avatar) {
+  justify-content: flex-start;
+  padding-top: 7px;
+}
 /* A corner seat's bet hangs from its plate (game/seating.ts betSpot), so its timer and label take the top edge. */
 .c-plate.has-pill-on-top > .c-plate__under {
   top: -10px;
   bottom: auto;
 }
-.c-plate__dealer {
-  position: absolute;
-  left: -7px;
-  top: -7px;
+/* Up to the header's edge on the shortest phones (10 px above the plate): clear of the avatar under it. */
+.c-plate.has-pill-on-top.hangs-bet > .c-plate__under {
+  top: -14px;
+}
+/* The dealer button stands in the name's line (as when the seat shows its cards): it covers nothing (2026-12-21). */
+.c-plate__who--line {
+  width: auto;
+  max-width: 76px;
+  height: auto;
+}
+.c-plate__who--line .c-plate__name {
+  font: var(--type-seat-name-phone);
 }
 .c-plate__reaction {
   position: absolute;
@@ -491,10 +518,11 @@
   box-shadow: var(--shadow-plate-acting);
 }
 /* A folded player's reaction stays bright (P12). */
-.c-plate--folded > :not(.c-plate__dealer):not(.c-plate__reaction):not(.c-plate__name):not(.c-plate__stack) {
+.c-plate--folded > :not(.c-plate__who):not(.c-plate__reaction):not(.c-plate__name):not(.c-plate__stack) {
   opacity: 0.42;
 }
 .c-plate--folded > .c-plate__name,
+.c-plate--folded > .c-plate__who .c-plate__name,
 .c-plate--folded > .c-plate__stack {
   color: var(--color-text3);
 }

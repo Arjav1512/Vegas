@@ -7,7 +7,9 @@ Compact seat for 9-handed portrait.
 - Plate 80x72 centred on `layout.phone.plateCenters`, radius 14, bg `seatPlateBg`, border 1px `seatPlateBorder`, `shadow.plate`
 - Avatar 26, name 13/15 500, stack mono 14/17 600
 - Card backs 9x13 at avatar right
-- Timer / amount / last-action pill: centred, bottom −11 at the top seats; top −10 at the side seats (owner, 2026-12-20): a corner seat's bet hangs from the bottom edge, and the lowest seats' pill reached the first board card when it was raised
+- Timer / amount / last-action pill: centred, bottom −11 at the top seats; top −10 at the side seats (owner, 2026-12-20): a corner seat's bet hangs from the bottom edge, and the lowest seats' pill reached the first board card when it was raised; top −14 at the two corner seats
+- The plate's lines (avatar, name, stack) stand at the edge away from the pill, by seat (pilot feedback, 2026-12-21: a pill covered the avatar): from 1 under the top edge at the top seats; on the bottom edge with no gap between the lines at the side seats; from 7 under the top edge, with no gap, at the corner seats, between the pill and the bet hanging from the bottom edge. A pill never covers an avatar, name or stack (`e2e/card-layout.spec.ts`)
+- Dealer button: 13 in the name's line, before the name (as on a seat showing its cards)
 
 ## Sizes
 

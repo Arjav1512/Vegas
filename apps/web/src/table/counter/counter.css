@@ -1124,21 +1124,6 @@ p.t-felt-note {
 }
 
 /* P10b action banner (NEW): desktop at 88,162; phone centred under the header at y 62. */
-.t-banner {
-  position: absolute;
-  z-index: var(--z-banner);
-  pointer-events: none;
-}
-.t-banner--desktop {
-  left: 88px;
-  top: 162px;
-}
-.t-banner--phone {
-  left: 50%;
-  /* QA-12: on a short phone the table layer moves; the table passes where "just under the header" is. */
-  top: var(--banner-top, 62px);
-  transform: translateX(-50%);
-}
 
 /* P10 hand log. */
 .t-log-panel.c-float--float {
