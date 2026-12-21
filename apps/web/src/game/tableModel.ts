@@ -384,6 +384,24 @@ export interface ResultText {
  * result line; other cases not drawn (you win, everyone folded) follow the same shape.
  */
 export function resultText(view: TableView): ResultText | null {
+  const out = resultWords(view);
+  const rule = boardRule(view);
+  if (!out || !rule) return out;
+  return { ...out, line: `${out.line} ${rule}`, ...(out.longLine ? { longLine: `${out.longLine} ${rule}` } : {}) };
+}
+
+/**
+ * After a Double Board Omaha showdown: "Each board uses its own best two of your four hole cards." (pilot feedback,
+ * 2026-12-21: a player thought the four hole cards split 2/2 between the boards; game-rules §14.4).
+ */
+export function boardRule(view: TableView): string | null {
+  const hand = view.hand;
+  if (hand?.variant !== "DBO" || hand.result?.endedBy !== "SHOWDOWN") return null;
+  const dealt = view.you.seat !== null && hand.seats.some((s) => s.seat === view.you.seat);
+  return `Each board uses its own best two of ${dealt ? "your" : "each player's"} four hole cards.`;
+}
+
+function resultWords(view: TableView): ResultText | null {
   const hand = view.hand;
   const r = hand?.result;
   if (!hand || !r) return null;

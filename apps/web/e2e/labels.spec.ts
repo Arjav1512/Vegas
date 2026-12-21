@@ -163,7 +163,7 @@ const HAND_NAMES: readonly Check[] = [
   { screen: "H9Jackpot", labels: ["Theo · Four of a Kind (4)", "Maya · Straight Flush (K)"] },
   { screen: "H10HighHand", labels: ["Four of a Kind (9)"] },
   { screen: "V2PLOShowdown", labels: ["Three of a Kind (K)", "Pair of A"] },
-  { screen: "V4DoubleBoardOmaha", desktop: ["Maya · Flush (A)", "You · Straight (Q)", "Board 1 goes to Maya with a Flush (A). Board 2 goes to you with a Straight (Q). 180 each."] },
+  { screen: "V4DoubleBoardOmaha", desktop: ["Maya · Flush (A)", "You · Straight (Q)", "Board 1 goes to Maya with a Flush (A). Board 2 goes to you with a Straight (Q). 180 each. Each board uses its own best two of your four hole cards."], phone: ["Each board uses its own best two of your four hole cards."] },
   { screen: "P8LedgerTimeline", labels: ["Hand #48 · Maya won 240 with Three of a Kind (K)", "High hand · Theo · Four of a Kind (9)"] },
 ];
 

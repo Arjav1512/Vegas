@@ -622,6 +622,18 @@ p.t-felt-note {
   color: var(--color-text1);
   font-weight: 600;
 }
+/* Under the two board rows (V4), in the caption type; left out where the console is squeezed (no line free there). */
+.t-runs__note {
+  position: absolute;
+  left: 17px;
+  right: 15px;
+  top: 192px;
+  margin: 0;
+  font: var(--type-micro);
+  letter-spacing: var(--type-micro-tracking);
+  color: var(--color-text3);
+  opacity: calc(1 - var(--sq-k, 0) * 1000);
+}
 .t-phone-after--runs {
   top: calc(214px - var(--sq, 0px));
 }

@@ -5,7 +5,7 @@ import { usePushToast } from "../toasts";
 import type { TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { anchorSeat, type Frame } from "../../game/seating";
-import { bestBadges, bestCards, consoleMode, facingLine, heroCards, heroWon, orderLine, restLine, potModel, presetLabel, bombIntro, discardProgress, heroRunHands, jackpotShare, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, sitOutText, toCall, toCome, turnClock } from "../../game/tableModel";
+import { boardRule, bestBadges, bestCards, consoleMode, facingLine, heroCards, heroWon, orderLine, restLine, potModel, presetLabel, bombIntro, discardProgress, heroRunHands, jackpotShare, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, sitOutText, toCall, toCome, turnClock } from "../../game/tableModel";
 import { clampAmount } from "../../lib/amount";
 import { copyText } from "../../lib/clipboard";
 import { keepPreAction, preActionForKey, preActionOptions, resolvePreAction, shortcutFor, type PreAction } from "../../lib/preActions";
@@ -719,6 +719,8 @@ function AfterHandConsole(p: StateProps) {
                   </li>
                 ))}
               </ul>
+              {/* SPEC-GAP: not in V4; the result line's sentence (desktop), under the rows on a phone with room. */}
+              {boardRows.length > 0 && boardRule(view) && <p className="t-runs__note">{boardRule(view)}</p>}
               <div className="t-phone-after t-phone-after--runs">
                 {sitOut}
                 {next}
