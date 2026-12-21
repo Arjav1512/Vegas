@@ -76,11 +76,6 @@ describe("fitStage on a phone", () => {
     }
   });
 
-  it("the action banner sits 6 px under the header, whatever the table's scale", () => {
-    const s = fitStage(375, 600, false).split!;
-    expect(s.table.top + s.bannerTop * s.table.scale).toBeCloseTo(62);
-  });
-
   it("a phone held sideways (844 x 390) has no room for the table beside the console: the whole stage scales", () => {
     const fit = fitStage(844, 390, false);
     expect(fit.split!.chrome.scale).toBe(fit.scale);

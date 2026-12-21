@@ -35,6 +35,15 @@
 .c-header__flex {
   flex: 1;
 }
+/* The action banner in the desktop header: centred in the free middle, shrinking before it would reach a pill. */
+.c-header__announce {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+.c-header__center--announce {
+  justify-content: center;
+}
 .c-header__tools {
   display: flex;
   align-items: center;
@@ -604,6 +613,8 @@
 }
 .c-action-banner {
   display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
   align-items: center;
   gap: var(--space-4);
   height: 40px;
@@ -625,7 +636,17 @@
   padding: 0 var(--space-6) 0 var(--space-2);
 }
 .c-action-banner__text {
+  display: flex;
+  gap: 0.28em;
+  min-width: 0;
   font: 400 14px/20px var(--font-sans);
+  white-space: nowrap;
+}
+/* A long name gives way: the action is always read whole. */
+.c-action-banner__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .c-action-banner__time {
   font: 400 12px/16px var(--font-mono);

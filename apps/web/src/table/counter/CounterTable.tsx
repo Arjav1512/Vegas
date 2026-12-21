@@ -163,7 +163,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
           } as const;
           return phone ? (
             <div key={seat} data-testid={`seat-${seat}`} className="t-seat" style={at(c.x - plate.width / 2, c.y - plate.height / 2)}>
-              <SeatPlate {...common} pillOnTop={pillOnTop(frame, slot)} bet={hangsBet(frame, slot) && shown ? bets(view).find((b) => b.seat === seat)?.amount : undefined} />
+              <SeatPlate {...common} pillOnTop={pillOnTop(frame, slot)} hangs={hangsBet(frame, slot)} bet={hangsBet(frame, slot) && shown ? bets(view).find((b) => b.seat === seat)?.amount : undefined} />
             </div>
           ) : (
             <div key={seat} data-testid={`seat-${seat}`} className="t-seat" style={at(c.x + LAYOUT.desktop.seatBox.offsetX, c.y + LAYOUT.desktop.seatBox.offsetY, shown?.shift ? ({ "--shift": `${shown.shift}px` } as CSSProperties) : undefined)}>
@@ -216,7 +216,7 @@ export function CounterTable({ view, fit, now, header, console: consoleProps, on
     <div ref={stageRef} className={`t-app t-app--${frame}`} data-testid="table" data-hand={view.handNumber} data-live={mp ? "" : undefined}>
       {split ? (
         <>
-          <div className="t-stage" style={{ ...layer(split.table), "--banner-top": `${split.bannerTop}px` } as CSSProperties}>
+          <div className="t-stage" style={layer(split.table)}>
             {table}
           </div>
           <div

@@ -10,8 +10,10 @@ Marks the dealer.
 
 | Size | Dimensions | Details | Use |
 |---|---|---|---|
-| desktop | 24 | at seat box left 24 top 36 |  |
-| phone | 20 | plate top-left −7/−7 |  |
+| desktop | 24 | at seat box left 18 top −18: above the avatar's left shoulder, outside its timer ring |  |
+| phone | 13 | in the plate's name line, before the name |  |
+
+Never covers an avatar, a card, a bet, a name, a stack or a seat's timer and label (pilot feedback, 2026-12-21; `e2e/card-layout.spec.ts`).
 
 ## Behaviour
 

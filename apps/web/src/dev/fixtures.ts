@@ -1070,6 +1070,26 @@ export interface LayoutCase {
   readonly sittingOut?: boolean;
   /** Another deal (0 to 51). */
   readonly deal?: number;
+  /** Every other player's connection dropped: their plates say "Disconnected". */
+  readonly offline?: boolean;
+}
+
+/** The toasts a table can show at once (E3). */
+export const LAYOUT_TOASTS: NonNullable<ScreenFixture["toasts"]> = [
+  { id: 1, kind: "success", text: "Invite link copied" },
+  { id: 2, kind: "info", text: "Blinds go up to 3/6 next hand" },
+  { id: 3, kind: "error", text: "Message didn't send", action: { label: "Retry", onClick: () => undefined } },
+];
+
+/**
+ * The layout check's overlays: ?banner=4 announces seat 4's action ("raises to 12,500", the longest words an action
+ * banner shows), ?toast shows the toasts.
+ */
+export function layoutFixture(q: URLSearchParams): ScreenFixture {
+  const view = layoutView(layoutCase(q));
+  const by = Number(q.get("banner"));
+  const name = view.seats.find((s) => s.seat === by)?.player?.nickname;
+  return { view, ...(name ? { banner: { name, text: "raises to 12,500" } } : {}), ...(q.has("toast") ? { toasts: LAYOUT_TOASTS } : {}) };
 }
 
 /** Synthetic table for a layout check: every opponent shows cards, with long names and large stacks and bets. */
@@ -1161,7 +1181,7 @@ export function layoutView(c: LayoutCase): TableView {
     name: c.tableName ?? base.name,
     config: { ...base.config, variant: c.variant, maxSeats: c.seats, ...(c.smallBlind ? { smallBlind: c.smallBlind, bigBlind: 2 * c.smallBlind } : {}) },
     ...(c.smallBlind ? { blinds: { ...base.blinds, smallBlind: c.smallBlind, bigBlind: 2 * c.smallBlind, nextLevelAt: NOW + (18 * 60 + 12) * 1000 } } : {}),
-    seats: seatsOf.map((s) => ({ seat: s, player: { ...player(s, { stack: stack(s), ...(c.sittingOut && s === 1 ? { status: "SITTING_OUT" as const } : {}) }), nickname: longNames[s - 1]! } })),
+    seats: seatsOf.map((s) => ({ seat: s, player: { ...player(s, { stack: stack(s), ...(c.sittingOut && s === 1 ? { status: "SITTING_OUT" as const } : {}), ...(c.offline && s !== 1 ? { connected: false } : {}) }), nickname: longNames[s - 1]! } })),
     hand,
     turn: c.state === "turn" || c.state === "bets" ? { seat: c.state === "bets" ? (c.acting ?? 2) : 1, deadline: NOW + 18_000, timeBank: false } : null,
     legal: c.state === "turn" ? SCREENS[c.variant === "NLHE" ? "V1cNLHETurn" : "V1PLOTurn"]!.view.legal : null,
@@ -1184,6 +1204,7 @@ export function layoutCase(q: URLSearchParams): LayoutCase {
     ...(q.has("sb") ? { smallBlind: Number(q.get("sb")) } : {}),
     ...(q.has("name") ? { tableName: q.get("name")! } : {}),
     sittingOut: q.has("away"),
+    offline: q.has("offline"),
     ...(q.has("acting") ? { acting: Number(q.get("acting")) } : {}),
     ...(q.has("bet") ? { bet: Number(q.get("bet")) } : {}),
   };

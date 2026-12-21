@@ -113,6 +113,8 @@ export interface TableHeaderProps {
   readonly onEndSession: () => void;
   /** Phone: a toast takes the header slot (E3). */
   readonly toast?: ReactNode;
+  /** The action banner (P10b), shown in the header. */
+  readonly announce?: ReactNode;
   /** Server time, for the level countdown. */
   readonly now: number;
   /** Phone: the host's request card is collapsed, so the header shows the request badge that reopens it (S3b). */
@@ -136,6 +138,7 @@ export function TableHeader({
   reactionsOpen,
   onEndSession,
   toast,
+  announce,
   now,
   requestsCollapsed,
   onRequests,
@@ -251,6 +254,7 @@ export function TableHeader({
             : undefined
         }
         toast={toast}
+        announce={announce}
       />
       {menuOpen && (
         <TableMenu

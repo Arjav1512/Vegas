@@ -266,19 +266,21 @@ export interface SeatPlateProps extends Omit<SeatProps, "state"> {
   readonly state: SeatState;
   /** Corner seats: the timer and the label sit on the plate's top edge, because the seat's bet hangs from its bottom. */
   readonly pillOnTop?: boolean | undefined;
+  /** A corner seat, whose bet hangs from its bottom edge: its timer and label stand above it, off the avatar. */
+  readonly hangs?: boolean | undefined;
   /** A corner seat showing its cards: its bet, drawn beside its stack (there is no felt of its own for it). */
   readonly bet?: number | undefined;
 }
 
 export function SeatPlate(props: SeatPlateProps) {
-  const { state, name = "", stack, stackNode, seatNumber, backs, secondsLeft = 0, paused, dealer, cards, result, used, pill, reaction, selected, onClick, className, style, pillOnTop, bet } = props;
+  const { state, name = "", stack, stackNode, seatNumber, backs, secondsLeft = 0, paused, dealer, cards, result, used, pill, reaction, selected, onClick, className, style, pillOnTop, hangs, bet } = props;
   const label = seatLabel(props);
   // S3: the requested plate is dashed in the accent; its avatar stays plain.
   // SPEC-GAP: no "disconnected" plate state; a dropped player who isn't acting shows the away avatar unchanged (QA-03).
   const offline = props.offline && (state === "in" || state === "wait");
   const avatarVariant: AvatarVariant = offline ? "away" : state === "acting" || state === "in" ? "in" : state === "away" ? "away" : "plain";
   const shown = state === "showdown" && cards !== undefined;
-  const cls = cx("c-plate", `c-plate--${state}`, state === "in" && props.lit && "c-plate--acting", result && `is-${result}`, selected && "is-selected", pillOnTop && "has-pill-on-top", className);
+  const cls = cx("c-plate", `c-plate--${state}`, state === "in" && props.lit && "c-plate--acting", result && `is-${result}`, selected && "is-selected", pillOnTop && "has-pill-on-top", hangs && "hangs-bet", className);
   const inner = (
     <>
       {state === "showdown" && cards && (
@@ -324,6 +326,11 @@ export function SeatPlate(props: SeatPlateProps) {
                 )}
               </span>
             </>
+          ) : dealer ? (
+            <span className="c-plate__who c-plate__who--line">
+              <DealerButton phone />
+              <span className="c-plate__name">{name}</span>
+            </span>
           ) : (
             <span className="c-plate__name">{name}</span>
           )}
@@ -342,7 +349,6 @@ export function SeatPlate(props: SeatPlateProps) {
           </AmountPill>
         </span>
       )}
-      {dealer && !shown && <DealerButton phone className="c-plate__dealer" />}
       {reaction && (
         <span className="c-plate__reaction">
           <ReactionBubble reaction={reaction} phone />
