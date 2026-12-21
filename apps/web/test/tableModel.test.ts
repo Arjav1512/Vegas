@@ -2,7 +2,7 @@
 // screens S6 and S6b (docs/design-system/screens/S6PreActions.md, S6bPreActionsBet.md).
 import { describe, expect, it } from "vitest";
 import { anchorSeat, betPositions, betSpot, frameSize, ownBetSpot, seatSlots, shownSeat, shownWidth, slotCenter, SLOT_SETS, stagePercentPositions } from "../src/game/seating";
-import { bets, bombIntro, discardProgress, phoneGameLine, jackpotRows, jackpotShare, seatKicker, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, ritSummary, ritVotes, runRows, runSummary, seatModel, shownByOthers, toCall, toCome } from "../src/game/tableModel";
+import { bets, bombIntro, discardProgress, phoneGameLine, jackpotRows, jackpotShare, seatKicker, newHighHand, bountyModel, consoleMode, facingLine, handPhrase, heroWon, orderLine, potModel, boardModel, heroCards, heroRunHands, presetLabel, rabbitWords, resultText, boardRule, ritSummary, ritVotes, runRows, runSummary, seatModel, shownByOthers, toCall, toCome } from "../src/game/tableModel";
 import { sitOutText } from "../src/game/tableModel";
 import { NOW, SCREENS, baseView } from "../src/dev/fixtures";
 import { LAYOUT } from "../src/styles/tokens";
@@ -372,7 +372,7 @@ describe("Double Board Omaha (V4)", () => {
     expect(resultText(v)).toEqual({
       kicker: "Double board · showdown",
       title: "Boards split",
-      line: "Board 1 goes to Maya with an ace-high flush. Board 2 goes to you with a queen-high straight. 180 each.",
+      line: "Board 1 goes to Maya with an ace-high flush. Board 2 goes to you with a queen-high straight. 180 each. Each board uses its own best two of your four hole cards.",
     });
     expect(boardModel(v).map((r) => r.winner)).toEqual(["Maya · Flush, ace high", "You · Straight, queen high"]);
     expect(runRows(v).map((r) => [r.tag, r.youWon])).toEqual([
@@ -381,6 +381,17 @@ describe("Double Board Omaha (V4)", () => {
     ]);
     expect([...heroCards(v).lifted].sort()).toEqual([2, 3]); // T♠ 9♥ played on board 2
     expect(potModel(v)).toMatchObject({ label: "Pot · 180 per board", amount: "360" });
+  });
+
+  it("says each board uses its own best two of four cards: to players dealt in, and to everyone else (2026-12-21)", () => {
+    const v = SCREENS.V4DoubleBoardOmaha!.view;
+    expect(resultText(v)!.line).toMatch(/ Each board uses its own best two of your four hole cards\.$/);
+    expect(resultText({ ...v, you: { ...v.you, seat: null } })!.line).toMatch(/ Each board uses its own best two of each player's four hole cards\.$/);
+    // Only at a showdown, and only in Double Board Omaha (a double-board bomb pot in Hold'em uses any five cards).
+    expect(resultText({ ...v, hand: { ...v.hand!, result: { ...v.hand!.result!, endedBy: "FOLD" } } })?.line ?? "").not.toContain("Each board");
+    expect(resultText({ ...v, hand: { ...v.hand!, variant: "NLHE" } })!.line).not.toContain("Each board");
+    expect(boardRule(v)).toBe("Each board uses its own best two of your four hole cards.");
+    expect(boardRule({ ...v, hand: { ...v.hand!, variant: "PLO4" } })).toBeNull();
   });
 });
 

@@ -1,6 +1,6 @@
 // game-rules.md §19.7 (pot-limit), §19.8 (Pineapple), §19.9 (double board): PLO4, PIN and DBO.
 import { describe, expect, it } from "vitest";
-import { apply, dealLayout, legalActions, newHand, pendingInputs, viewFor, type Card, type HandInput, type HandModifiers, type HandState, type TableConfig } from "../src/index";
+import { apply, dealLayout, legalActions, madeHandName, newHand, pendingInputs, viewFor, type Card, type HandInput, type HandModifiers, type HandState, type TableConfig } from "../src/index";
 import { stackedRng, type StackSpec } from "../test-support/decks";
 import { seededRng } from "../test-support/seeded-rng";
 import { act, chipTotal, runOut, seatOf, stacks } from "./helpers";
@@ -232,6 +232,48 @@ describe("Double Board Omaha (§14.4, §19.9)", () => {
       [1, 3, [1]],
       [2, 2, [3, 1]],
     ]);
+  });
+
+  // Pilot feedback (2026-12-21): a player thought the four hole cards are split 2/2 between the boards. The standard
+  // rule, and ours (§14.4): each board is judged on its own, with exactly two of the four hole cards and three of that
+  // board's cards; any two may play on each board, the same two on both.
+  describe("each board uses its own best two of your four cards", () => {
+    const reveal = (s: HandState, seat: number) => s.result!.reveals.find((r) => r.seat === seat)!;
+    const playing = (s: HandState, seat: number, board: number) => reveal(s, seat).bestCards[board]!.filter((c) => reveal(s, seat).cards.includes(c)).sort();
+
+    it("different two on each board: the hand is never split 2/2 in the order dealt", () => {
+      // Seat 1 holds A♠K♠ and Q♥Q♦. Board 1 makes three queens with Q♥Q♦, board 2 a spade flush with A♠K♠. Split 2/2 in
+      // the order dealt (A♠K♠ to board 1, Q♥Q♦ to board 2), seat 2's jacks would win board 1.
+      const holes = { 1: ["As", "Ks", "Qh", "Qd"] as Card[], 2: ["Jc", "Jd", "8c", "7d"] as Card[] };
+      let s = begin("DBO", { 1: 100, 2: 100 }, 1, { spec: spec(holes, ["Qs", "Tc", "5h", "6d", "2d"], ["2s", "7s", "9s", "3h", "4c"]) });
+      s = checkDown(s);
+      expect(s.result!.pots[0]!.portions.map((p) => [p.board, p.winners])).toEqual([
+        [1, [1]],
+        [2, [1]],
+      ]);
+      expect(reveal(s, 1).handNames).toEqual(["Three of a kind, queens", "Flush, ace high"]);
+      expect(playing(s, 1, 0)).toEqual(["Qd", "Qh"]);
+      expect(playing(s, 1, 1)).toEqual(["As", "Ks"].sort());
+    });
+
+    it("the same two can play on both boards", () => {
+      const holes = { 1: ["Ah", "Ad", "3c", "4d"] as Card[], 2: ["Kc", "Kd", "5s", "6s"] as Card[] };
+      let s = begin("DBO", { 1: 100, 2: 100 }, 1, { spec: spec(holes, ["As", "9h", "2c", "7d", "Jc"], ["Ac", "8h", "Th", "5d", "Qs"]) });
+      s = checkDown(s);
+      expect(s.result!.pots[0]!.portions.every((p) => p.winners.length === 1 && p.winners[0] === 1)).toBe(true);
+      expect(playing(s, 1, 0)).toEqual(["Ad", "Ah"]);
+      expect(playing(s, 1, 1)).toEqual(["Ad", "Ah"]);
+    });
+
+    it("exactly two on each board: three suited hole cards make no flush, four to a straight in hand make no straight", () => {
+      // Seat 1: three hearts and 8-9-T-J; boards with two hearts and a 7: a flush or straight would need three hole cards.
+      const holes = { 1: ["8h", "9h", "Th", "Jc"] as Card[], 2: ["Ac", "Ad", "Kc", "Kd"] as Card[] };
+      let s = begin("DBO", { 1: 100, 2: 100 }, 1, { spec: spec(holes, ["2h", "3h", "7c", "Qs", "4d"], ["7h", "2c", "3s", "4h", "5d"]) });
+      s = checkDown(s);
+      // Seat 1 loses both boards and mucks: its best hand on each board, by the same rule.
+      for (const board of s.boards) expect(madeHandName("EXACTLY_TWO_PLUS_THREE", holes[1], board)).not.toMatch(/^(Flush|Straight)/);
+      expect(s.result!.pots[0]!.portions.every((p) => p.winners[0] === 2)).toBe(true);
+    });
   });
 
   it("side pots × boards: each pot splits per board, folded chips stay in", () => {

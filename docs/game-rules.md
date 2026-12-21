@@ -448,6 +448,8 @@ PLO4 with two boards. One betting round per street; both boards dealt before bet
 
 - **No run it twice** (owner, 2026-12-21): the setting is not offered for DBO tables and the server refuses it (§15.1). Nor in a double-board bomb pot in any game.
 
+- **Each board is judged on its own** (the standard rule; checked 2026-12-21 after a player thought the hole cards are split 2/2 between the boards): exactly two of your four hole cards plus three of that board's cards. Any two may play on each board, and the same two may play on both. After every showdown the console says so: "Each board uses its own best two of your four hole cards." (to anyone not dealt in: "…of each player's four hole cards").
+
 ---
 
 ## 15. Home-Game Rules (Phase 6)
@@ -645,6 +647,7 @@ Every item is a named test. Tests build hands from seeded RNGs and stacked decks
 ### 19.9 Double board (Phase 5)
 - [x] Two-board deal order; one betting round per street
 - [x] Pot split per board; scoop; split on one board only; odd chip to board 1
+- [x] Each board uses its own best two of the four hole cards: a different two on each board (never a 2/2 split in the order dealt), the same two on both, never three (§14.4)
 - [x] Side pots × boards; folded contributor across boards
 - [x] 9-handed DBO completes without running out of cards
 
