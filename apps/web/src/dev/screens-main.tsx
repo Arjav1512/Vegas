@@ -25,7 +25,7 @@ import { frameSize, type Frame } from "../game/seating";
 import { effectiveFourColour, getPrefs } from "../lib/prefs";
 import type { ThemeName } from "../styles/tokens";
 import { fitStage } from "../table/counter/useStage";
-import { LEDGER_NOW, NOW, SCREENS, layoutCase, layoutView, lifetimeFixture, sessionEndedFixture, sessionEndedGuestFixture } from "./fixtures";
+import { LEDGER_NOW, NOW, SCREENS, layoutFixture, lifetimeFixture, sessionEndedFixture, sessionEndedGuestFixture } from "./fixtures";
 import { LifetimeLedger } from "../ledger/LifetimeLedger";
 import { ChangePasswordDialog } from "../account/ChangePasswordDialog";
 import { SignInDialog } from "../account/SignInDialog";
@@ -59,7 +59,7 @@ for (const [key, name] of [["theme", "theme"], ["motion", "motion"]] as const) i
 if (q.get("theme")) document.documentElement.dataset.deck = effectiveFourColour({ ...getPrefs(), matchDeck: true, theme: q.get("theme") as ThemeName }) ? "four-colour" : "two-colour";
 // Layout: any variant, table size and moment, from the query (e2e/card-layout.spec.ts).
 type Fixture = NonNullable<(typeof SCREENS)[string]>;
-const fx: Fixture | undefined = name === "Layout" ? { view: layoutView(layoutCase(q)) } : SCREENS[name];
+const fx: Fixture | undefined = name === "Layout" ? layoutFixture(q) : SCREENS[name];
 // Entry pages (E1, E2) render whole, at the frame size.
 const PAGES: Record<string, () => React.ReactElement> = {
   E1Landing: () => <Landing />,
@@ -210,15 +210,8 @@ const draw = (fx: Fixture | undefined, key: string) => reactRoot.render(
         onResume={noop}
         reactions={fx.reactions ? new Map(fx.reactions.seats.map(([seat, ch]) => [seat, { emoji: REACTION_CHARS[ch]!, label: ch }])) : undefined}
         overlay={fx.reactions?.tray ? <div className={`t-react t-react--${frame}`}><ReactionTray onReact={noop} onPhrase={noop} /></div> : fx.seatRequest ? <SeatRequest view={fx.view} seat={fx.seatRequest} frame={frame} onClose={noop} send={send} /> : undefined}
-        header={{ send, unread: 0, open: null, onPanel: noop, onAddChips: noop, onReactions: noop, reactionsOpen: fx.reactions?.tray ?? false, onEndSession: noop, requestsCollapsed: fx.approvalCollapsed ?? false, onRequests: noop, initialMenuOpen: fx.menu, toast: fx.toasts && frame === "phone" ? <PhoneToast toasts={fx.toasts} onDismiss={noop} /> : undefined, since: NOW - (2 * 60 + 14) * 60_000 }}
+        header={{ send, unread: 0, open: null, onPanel: noop, onAddChips: noop, onReactions: noop, reactionsOpen: fx.reactions?.tray ?? false, onEndSession: noop, requestsCollapsed: fx.approvalCollapsed ?? false, onRequests: noop, initialMenuOpen: fx.menu, toast: fx.toasts && frame === "phone" ? <PhoneToast toasts={fx.toasts} onDismiss={noop} /> : undefined, announce: fx.banner ? <ActionBanner player={fx.view.seats.find((s) => s.player?.nickname === fx.banner!.name)?.seat} name={fx.banner.name} text={fx.banner.text} phone={frame === "phone"} /> : undefined, since: NOW - (2 * 60 + 14) * 60_000 }}
         notices={fx.toasts && frame === "desktop" ? <ToastStack toasts={fx.toasts} onDismiss={noop} /> : fx.view.requests.length + fx.view.chipRequests.length > 0 ? <HostApproval view={fx.view} frame={frame} send={send} collapsed={fx.approvalCollapsed ?? false} onCollapse={noop} /> : <HighHand view={fx.view} frame={frame} />}
-        effects={
-          fx.banner ? (
-            <div className={`t-banner t-banner--${frame}`}>
-              <ActionBanner player={fx.view.seats.find((s) => s.player?.nickname === fx.banner!.name)?.seat} name={fx.banner.name} text={fx.banner.text} phone={frame === "phone"} />
-            </div>
-          ) : undefined
-        }
         console={{ send, pending: false, onAct: noop, onSit: noop, onAddChips: noop, onChat: noop, onSettings: noop, initialPreAction: fx.preAction, initialRaise: fx.raise }}
       />
       {fx.roster && <PlayersPanel view={fx.view} send={send} frame={frame} onClose={noop} initialMenu={fx.roster.menu} />}
@@ -244,4 +237,4 @@ const draw = (fx: Fixture | undefined, key: string) => reactRoot.render(
 draw(fx, "first");
 // Layout: the layout checks look at over a thousand tables; each is drawn afresh in the same page (a new key mounts
 // everything again), because loading the page for each one took a CI runner more than ten minutes.
-if (name === "Layout") (window as unknown as { drawLayout: (query: string) => void }).drawLayout = (query) => flushSync(() => draw({ view: layoutView(layoutCase(new URLSearchParams(query))) }, query));
+if (name === "Layout") (window as unknown as { drawLayout: (query: string) => void }).drawLayout = (query) => flushSync(() => draw(layoutFixture(new URLSearchParams(query)), query));

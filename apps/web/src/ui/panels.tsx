@@ -110,6 +110,8 @@ export interface HeaderProps {
   readonly badge?: { readonly text: string; readonly onClick?: (() => void) | undefined } | undefined;
   /** Phone: a toast takes the header slot. */
   readonly toast?: ReactNode;
+  /** The action banner (P10b): on a phone it takes the title's place, on desktop the header's free middle. */
+  readonly announce?: ReactNode;
 }
 
 const PILL_ICON: Partial<Record<HeaderPill["kind"], IconName>> = { watching: "user", "sitting-out": "clock", bomb: "bomb", "high-hand": "trophy", jackpot: "trophy" };
@@ -138,9 +140,11 @@ function GameLine({ text }: { readonly text: string }) {
   );
 }
 
-export function Header({ phone, tableName, game, pills = [], tools, menu, sub, badge, toast }: HeaderProps) {
+export function Header({ phone, tableName, game, pills = [], tools, menu, sub, badge, toast, announce }: HeaderProps) {
   if (phone) {
-    if (toast) return <header className="c-header c-header--phone c-header--toast">{toast}</header>;
+    // A toast or the host's request badge keeps the slot: the announcement is still read out (role=status), not shown.
+    const heard = announce && (toast || badge) ? <span className="sr-only">{announce}</span> : null;
+    if (toast) return <header className="c-header c-header--phone c-header--toast">{toast}{heard}</header>;
     return (
       <header className="c-header c-header--phone">
         {menu && <IconButton icon={menu.icon} label={menu.label} onClick={menu.onClick} selected={menu.selected} badge={menu.badge} />}
@@ -153,12 +157,16 @@ export function Header({ phone, tableName, game, pills = [], tools, menu, sub, b
               <Icon name="chevdown" size={13} stroke={2} />
             </span>
           </button>
+        ) : announce ? (
+          // Pilot feedback (2026-12-21): the action banner takes the title's place, never the table's.
+          <div className="c-header__center c-header__center--announce">{announce}</div>
         ) : (
           <div className="c-header__center">
             <span className="c-header__title">{tableName}</span>
             {sub && <GameLine text={sub} />}
           </div>
         )}
+        {heard}
         {tools.map((t) => (
           <IconButton key={t.label} icon={t.icon} label={t.label} onClick={t.onClick} selected={t.selected} badge={t.badge} />
         ))}
@@ -179,7 +187,8 @@ export function Header({ phone, tableName, game, pills = [], tools, menu, sub, b
         .map((p, i) => (
           <HeaderPillView key={`l${i}`} pill={p} />
         ))}
-      <span className="c-header__flex" />
+      {/* The action banner, in the header's free middle: it never covers the table (pilot feedback, 2026-12-21). */}
+      <span className="c-header__flex c-header__announce">{announce}</span>
       {pills
         .filter((p) => p.kind !== "level")
         .map((p, i) => (
@@ -483,7 +492,7 @@ export function ActionBanner({ name, text, phone, player }: { readonly name: str
     <div className={cx("c-action-banner", phone && "c-action-banner--phone")} role="status">
       <Avatar name={name} size={phone ? 22 : 24} player={player} />
       <span className="c-action-banner__text">
-        {name} {text}
+        <span className="c-action-banner__name">{name}</span> {text}
       </span>
       {!phone && <span className="c-action-banner__time num">now</span>}
     </div>

@@ -6,7 +6,7 @@
 
 ## Behaviour and states
 
-- Pill under the header: avatar + 'Leo checks'. Holds 2 s; replaced by the next action. Stays on even when the live log is off.
+- Pill in the header, in the title's place: avatar + 'Leo checks'. Holds 2 s; replaced by the next action. Stays on even when the live log is off. Moved from under the header (y 62), where it covered the top seats (pilot feedback, 2026-12-21); the frame below shows the old position.
 
 ## New functionality
 

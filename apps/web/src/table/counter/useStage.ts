@@ -46,8 +46,6 @@ export interface PhoneSplit {
   readonly table: StageLayer;
   /** Where your own cards are, in table-layer stage pixels: animations to and from you fly there. */
   readonly hero: { readonly x: number; readonly y: number };
-  /** The action banner's top in table-layer stage pixels: just under the header. */
-  readonly bannerTop: number;
 }
 
 const P = LAYOUT.phone;
@@ -87,7 +85,6 @@ export function phoneSplit(vw: number, vh: number, whole: StageLayer): PhoneSpli
     chrome: { ...whole, width: STAGE_W, height: STAGE_H, bottom: CONSOLE_BOTTOM, consoleWidth: P.console.width, squeeze: 0 },
     table: whole,
     hero: consoleCenter("phone"),
-    bannerTop: HEADER + 6,
   };
   if (whole.scale >= 1) return same;
   const scale = CONSOLE_MIN_SCALE;
@@ -114,7 +111,6 @@ export function phoneSplit(vw: number, vh: number, whole: StageLayer): PhoneSpli
     chrome: { scale, left, top, width, height, bottom, consoleWidth, squeeze },
     table: { scale: tableScale, left: tableLeft, top: tableTop },
     hero: toTable(left + (consoleLeft + cards.x) * scale, top + (consoleTop + cards.y) * scale),
-    bannerTop: toTable(0, top + (HEADER + 6) * scale).y,
   };
 }
 

@@ -353,3 +353,106 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 664 }]) 
     await played;
   });
 }
+
+/**
+ * Nothing laid over the table hides what players read (pilot feedback, 2026-12-21: on a phone "Aj checks" covered Aj's
+ * seat). Overlays: the action banner, the toasts, each seat's timer and label pills ("Disconnected", "Call") and the
+ * dealer button. None covers any avatar, card, bet, name, stack or the pot, at any seat. The banner and the toasts also
+ * stay off every seat and every header button.
+ */
+async function coveredByOverlays(page: Page): Promise<string[]> {
+  return page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(document.getAnimations().filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime))).map((a) => a.finished.catch(() => undefined)));
+    type Box = { what: string; el: Element; l: number; t: number; r: number; b: number };
+    const visible = (el: Element) => {
+      for (let e: Element | null = el; e; e = e.parentElement) {
+        const s = getComputedStyle(e);
+        if (s.visibility === "hidden" || s.display === "none" || Number(s.opacity) === 0 || e.classList.contains("sr-only")) return false;
+      }
+      return true;
+    };
+    const seatOf = (el: Element) => el.closest('[data-testid^="seat-"]')?.getAttribute("data-testid") ?? (el.closest(".c-console") ? "your console" : "the table");
+    const boxes = (sel: string, what: string, text = false): Box[] =>
+      Array.from(document.querySelectorAll(sel))
+        .filter(visible)
+        .map((el) => {
+          let r = el.getBoundingClientRect();
+          if (text) {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const t = range.getBoundingClientRect();
+            const [l, top] = [Math.max(t.left, r.left), Math.max(t.top, r.top)];
+            r = new DOMRect(l, top, Math.min(t.right, r.right) - l, Math.min(t.bottom, r.bottom) - top);
+          }
+          return { what: `${seatOf(el)} ${what}`, el, l: r.left, t: r.top, r: r.right, b: r.bottom };
+        })
+        .filter((b) => b.r - b.l >= 1 && b.b - b.t >= 1);
+    // What players read on the table (an overlay's own avatar or text is part of it).
+    const inOverlay = (el: Element) => Boolean(el.closest(".c-action-banner, .t-toasts, .c-toast"));
+    const read = [
+      ...boxes(".c-avatar", "avatar"),
+      ...boxes(".c-card, .c-back", "card"),
+      ...boxes(".c-bet", "bet"),
+      ...boxes(".c-seat__name, .c-plate__name", "name", true),
+      ...boxes(".c-seat__stack, .c-plate__stack, .c-hand__stack", "stack", true),
+      ...boxes(".c-pot__label, .c-pot__amount", "pot", true),
+    ].filter((b) => !inOverlay(b.el));
+    const seats = [...boxes(".c-plate", "seat"), ...boxes(".c-seat__avatar, .c-seat__plate", "seat")];
+    const buttons = boxes(".t-header button", "header button");
+    // Drawn over the table, off any seat: the banner and the toasts.
+    const floating = [...boxes(".c-action-banner", "action banner"), ...boxes(".t-toasts > *, .c-toast", "toast")];
+    // Each seat's own: the timer and label on its edge, and the dealer button (the ones laid out in a line with the name
+    // or the stack are not overlays).
+    const attached = [...boxes('[data-testid^="seat-"] .c-timer-pill, [data-testid^="seat-"] .c-pill', "pill"), ...boxes(".c-dealer", "dealer button")].filter((b) => !b.el.closest(".c-plate__chips, .c-plate__who"));
+    const out: string[] = [];
+    const SLACK = 0.75;
+    // An avatar is a disc: a box reaching only into the corners of its square leaves it whole.
+    const round = (b: Box) => {
+      const r = getComputedStyle(b.el).borderTopLeftRadius;
+      return b.el.classList.contains("c-avatar") && (r.endsWith("%") ? parseFloat(r) >= 50 : parseFloat(r) >= (b.r - b.l) / 2 - 1);
+    };
+    const over = (a: Box, b: Box) => {
+      if (round(b)) {
+        const [cx, cy, radius] = [(b.l + b.r) / 2, (b.t + b.b) / 2, (b.r - b.l) / 2];
+        return Math.hypot(cx - Math.max(a.l, Math.min(cx, a.r)), cy - Math.max(a.t, Math.min(cy, a.b))) < radius - SLACK;
+      }
+      return Math.min(a.r, b.r) - Math.max(a.l, b.l) > SLACK && Math.min(a.b, b.b) - Math.max(a.t, b.t) > SLACK;
+    };
+    for (const o of [...floating, ...attached])
+      for (const x of [...read, ...(floating.includes(o) ? [...seats, ...buttons, ...floating.filter((f) => f !== o)] : attached.filter((a) => a !== o))])
+        if (!o.el.contains(x.el) && !x.el.contains(o.el) && over(o, x)) out.push(`${o.what} "${o.el.textContent}" covers ${x.what}${x.el.textContent ? ` "${x.el.textContent.slice(0, 24)}"` : ""}`);
+    // The banner is part of the header (pilot feedback, 2026-12-21): it was drawn on the table, under the header.
+    const header = document.querySelector(".t-header")!.getBoundingClientRect();
+    for (const o of floating.filter((f) => f.el.classList.contains("c-action-banner")))
+      if (o.l < header.left - SLACK || o.r > header.right + SLACK || o.t < header.top - SLACK || o.b > header.bottom + SLACK) out.push(`${o.what} "${o.el.textContent}" is not in the header`);
+    // Nothing of a seat's hides under the header.
+    const top = document.querySelector(".t-header")!.getBoundingClientRect().bottom;
+    for (const o of attached) if (o.t < top - SLACK) out.push(`${o.what} "${o.el.textContent}" is under the header`);
+    for (const o of [...floating, ...attached]) if (o.l < -SLACK || o.r > innerWidth + SLACK || o.t < -SLACK) out.push(`${o.what} "${o.el.textContent}" runs off the screen`);
+    return out;
+  });
+}
+
+for (const size of SCREENS) {
+  test(`${size.name}: the action banner, toasts, pills and dealer button cover nothing, at every seat`, async ({ page }) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    const failures: string[] = [];
+    for (let seats = 2; seats <= 9; seats++) {
+      for (let seat = 1; seat <= seats; seat++) {
+        const cases = [
+          // The flop: everyone's bet and last action out, the seat after this one to act, this seat just announced.
+          { state: "bets", acting: (seat % seats) + 1 === 1 ? 2 : (seat % seats) + 1, bet: 12500, variant: seat % 2 ? "DBO" : "NLHE" },
+          // All in, the hands face up: the call that closed the action is still announced.
+          { state: "runout", variant: (["NLHE", "PLO4", "DBO"] as const)[seat % 3]! },
+        ];
+        for (const c of cases) {
+          const q = query({ ...c, seats, dealer: seat, banner: seat, ...(seat % 2 ? { offline: 1 } : {}), ...(seat % 3 === 0 ? { toast: 1 } : {}) });
+          await show(page, q, false);
+          failures.push(...(await coveredByOverlays(page)).map((p) => `${q}: ${p}`));
+        }
+      }
+    }
+    expect([...new Set(failures)]).toEqual([]);
+  });
+}
