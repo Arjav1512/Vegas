@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { seededRng } from "../../../packages/engine/test-support/seeded-rng";
 import type { VariantKind } from "@vegas/protocol";
 import { MemoryStore } from "../src/persist/store";
-import { createTable, joinTable, post, sit, startServer, TABLE, TestClient, type TestServer } from "./helpers";
+import { actorReady, allUntil, createTable, joinTable, post, sit, startServer, sync, TABLE, TestClient, type TestServer } from "./helpers";
 
 const servers: TestServer[] = [];
 const clients: TestClient[] = [];
@@ -77,6 +77,46 @@ describe("run it twice is not played in Double Board Omaha", () => {
       const { host } = await table(srv, variant);
       expect(await host.intent({ type: "UPDATE_SETTINGS", settings: { runItTwice: true } })).toMatchObject({ type: "ACK" });
     }
+  });
+});
+
+describe("run it twice is never offered on two boards (owner, 2026-12-21)", () => {
+  /** A bomb pot (on two boards or one) with run it twice on; both players all in on the flop. */
+  async function bombAllIn(variant: VariantKind, doubleBoard: boolean) {
+    const srv = await boot();
+    const { t, host, ben } = await table(srv, variant);
+    expect(await host.intent({ type: "UPDATE_SETTINGS", settings: { runItTwice: true, bombPotDoubleBoard: doubleBoard } })).toMatchObject({ type: "ACK" });
+    await host.intent({ type: "TRIGGER_BOMB_POT", on: true });
+    await host.intent({ type: "START" });
+    const all = [host, ben];
+    await allUntil(all, (v) => v.hand?.street === "FLOP", "bomb pot flop");
+    expect(host.latest!.hand!.boards).toHaveLength(doubleBoard ? 2 : 1);
+    // All in: the most each may raise (pot limit in Omaha) until nobody can bet.
+    for (let i = 0; i < 12 && host.latest!.hand!.status === "BETTING"; i++) {
+      const p = await actorReady(all);
+      const raise = p.latest!.legal!.raise;
+      await (raise ? p.act(p.latest!.legal!.canCheck ? "BET" : "RAISE", raise.max) : p.act("CALL"));
+      await sync(all);
+    }
+    expect(host.latest!.hand!.seats.every((x) => x.allIn)).toBe(true);
+    return { srv, t, host, all };
+  }
+
+  for (const variant of ["NLHE", "PLO4"] as const) {
+    it(`a double-board bomb pot in ${variant}: no vote, and a vote is refused`, async () => {
+      const { srv, t, host, all } = await bombAllIn(variant, true);
+      expect(modifiers(srv, t.tableId, 1)).toMatchObject({ boards: 2, ritAllowed: false });
+      expect(host.latest!.hand!.status).not.toBe("RIT_DECISION");
+      expect(host.latest!.rit).toBeNull();
+      expect(host.latest!.you.ritPending).toBeFalsy();
+      expect(await host.intent({ type: "RIT_VOTE", handNumber: 1, vote: true })).toMatchObject({ type: "REJECT" });
+      await allUntil(all, (v) => v.hand!.status === "RUNOUT" || v.hand!.status === "POST_HAND" || v.hand!.status === "SHOWDOWN", "one run");
+    });
+  }
+
+  it("a bomb pot on one board still asks", async () => {
+    const { host } = await bombAllIn("NLHE", false);
+    expect(host.latest!.hand!.status).toBe("RIT_DECISION");
   });
 });
 

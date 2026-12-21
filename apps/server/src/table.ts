@@ -1448,6 +1448,8 @@ export class Table {
       mods.bombPot = { amount: st.bombPotBB * blindsNow.bigBlind };
       if (st.bombPotDoubleBoard) mods.boards = 2;
     }
+    // Never run twice on two boards (owner, 2026-12-21): Double Board Omaha, or a double-board bomb pot in any game.
+    if ((mods.boards ?? variant.boards) > 1) mods.ritAllowed = false;
     if (st.bounty72 > 0 && variant.bountyEligible && playsBounty(st.variant)) mods.bounty72 = { amount: st.bounty72 };
     if (st.jackpot && !bomb) {
       const room = st.jackpotCapBB * blindsNow.bigBlind - this.jackpotBalance;

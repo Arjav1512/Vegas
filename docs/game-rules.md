@@ -446,7 +446,7 @@ Three hole cards, discard 1 after PREFLOP betting (§9), then two-card Hold'em w
 ### 14.4 Double Board Omaha (DBO) `[C]`
 PLO4 with two boards. One betting round per street; both boards dealt before betting. Every pot is split half per board (§12.2); the best Omaha hand on each board wins that half. A player can scoop by winning both.
 
-- **No run it twice** (owner, 2026-12-21): the setting is not offered for DBO tables and the server refuses it (§15.1). The engine still deals it (each pot four portions) for a double-board bomb pot in another game.
+- **No run it twice** (owner, 2026-12-21): the setting is not offered for DBO tables and the server refuses it (§15.1). Nor in a double-board bomb pot in any game.
 
 ---
 
@@ -457,7 +457,7 @@ All are table settings controlled by the host, recorded in `HAND_STARTED`, and o
 Implemented 2026-12-04 (engine 0.2.0). Extra modifier: `revealAllIn` ("reveal hands when no more action is possible", host setting, default on for new tables since 2026-12-20, owner; it was off): when betting closes with at most one seat able to act, every live hand is revealed at once (`HANDS_REVEALED`), before the run-it-twice decision and the runout. Without it, hands are revealed at showdown as in §11.3.
 
 ### 15.1 Run it twice `[C]` RQ-18
-- Every game but Double Board Omaha (owner, 2026-12-21). For DBO the setting is not shown, the server refuses it, a change of game to DBO turns it off, and a table saved with it on in DBO never offers it. A double-board bomb pot in another game still may be run twice.
+- Never on two boards (owner, 2026-12-21): not in Double Board Omaha, and not in a double-board bomb pot in any game. For DBO the setting is not shown, the server refuses it, a change of game to DBO turns it off, and a table saved with it on in DBO never offers it. In other games the setting stays for one-board hands; a double-board bomb pot never asks, and a vote is refused. The engine can still deal two runs on two boards (four portions); the table never asks it to.
 - Offered per §10.2. Maximum two runs.
 - Run 1 deals the remaining streets as usual. Run 2 then deals the same remaining streets from the next undealt cards, with burns, in the order in §4.3.
 - Cards already on the board before the all-in are shared by both runs.
@@ -469,7 +469,7 @@ Implemented 2026-12-04 (engine 0.2.0). Extra modifier: `revealAllIn` ("reveal ha
 - Every dealt-in seat posts `bombPot.amount` (set in big blinds). No blinds, no ante. Short stacks post all they have and are all-in.
 - Preflop betting is skipped. The flop is dealt immediately.
 - Postflop betting starts with the first active seat left of the button. `lastFullRaiseSize = bigBlind`.
-- Works in every variant. `bombPot.boards = 2` makes a double-board bomb pot in any variant (NLHE included); pots then split per §12.2.
+- Works in every variant. `bombPot.boards = 2` makes a double-board bomb pot in any variant (NLHE included); pots then split per §12.2. A double-board bomb pot is never run twice (§15.1).
 - The button moves as usual. Seats sitting out or waiting for the BB are not included.
 - Bomb pots never take a jackpot drop and never qualify for the bad beat jackpot `[A]`.
 
@@ -651,7 +651,7 @@ Every item is a named test. Tests build hands from seeded RNGs and stacked decks
 ### 19.10 Home-game rules (Phase 6)
 - [x] RIT offered only when all conditions hold (§10.2); any `no` or timeout → one run
 - [x] RIT on flop, turn and river all-ins; side pots × runs; odd chip to run 1; RIT × double board = 4 portions
-- [x] By game (2026-12-21): RIT refused and never offered in DBO; the 7-2 bounty refused and never paid outside NLHE; a change of game turns them off; a saved table with them on comes back without them (`apps/server/test/house-rules.test.ts`)
+- [x] By game (2026-12-21): RIT refused and never offered in DBO, nor in a double-board bomb pot (NLHE, PLO4; a one-board bomb pot still asks); the 7-2 bounty refused and never paid outside NLHE; a change of game turns them off; a saved table with them on comes back without them (`apps/server/test/house-rules.test.ts`)
 - [x] Bomb pot: posting, short-stack all-in, skip preflop, postflop first to act, double-board bomb pot in NLHE and PLO4
 - [x] 7-2: qualifies by showdown or post-hand show; not when only part of the main pot is won; payer cap at stack; not in Omaha variants; PIN uses kept cards
 - [x] Rabbit hunt: correct cards from deck order with burns skipped; not offered after showdown or when capacity is short; no effect on stacks
