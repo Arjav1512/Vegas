@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { gameLabel, newHighHand, phoneGameLine } from "../../game/tableModel";
 import { formatDuration } from "../../game/ledger";
 import { copyText } from "../../lib/clipboard";
+import { formatClock } from "../../lib/clock";
 import { invitePath } from "../../lib/session";
 import {
   Header,
@@ -22,8 +23,7 @@ import type { Panel } from "../TableScreen";
 type Send = ReturnType<typeof useTableSocket>["send"];
 
 function mmss(ms: number): string {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  return formatClock(Math.ceil(ms / 1000));
 }
 
 /** Header pills, in the order the design shows them. */
