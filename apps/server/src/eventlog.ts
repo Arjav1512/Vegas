@@ -39,14 +39,19 @@ export interface EventLog {
 
 export class InMemoryEventLog implements EventLog {
   private readonly streams = new Map<string, StoredEvent[]>();
+  // The highest seq each stream has reached. For a healthy stream this equals the row count; after recovery past a
+  // refused row (load, below) it can be larger, so new appends continue from the real seq and never reuse one.
+  private readonly lasts = new Map<string, number>();
 
   append(streamId: string, expectedLastSeq: number, events: readonly NewEvent[], occurredAt: string): readonly StoredEvent[] {
-    const stream = this.streams.get(streamId) ?? [];
-    if (stream.length !== expectedLastSeq) throw new SequenceConflictError(streamId, stream.length + 1, expectedLastSeq + 1);
+    const last = this.lasts.get(streamId) ?? 0;
+    // Live appends stay strict: a gap or duplicate here is a real bug and must surface, not be hidden (never mask corruption).
+    if (last !== expectedLastSeq) throw new SequenceConflictError(streamId, last + 1, expectedLastSeq + 1);
     const stored = events.map((e, i) =>
       Object.freeze({ ...e, payload: structuredClone(e.payload), streamId, seq: expectedLastSeq + i + 1, schemaVersion: SCHEMA_VERSION, occurredAt }),
     );
-    this.streams.set(streamId, [...stream, ...stored]);
+    this.streams.set(streamId, [...(this.streams.get(streamId) ?? []), ...stored]);
+    this.lasts.set(streamId, last + events.length);
     return stored;
   }
 
@@ -55,16 +60,26 @@ export class InMemoryEventLog implements EventLog {
   }
 
   lastSeq(streamId: string): number {
-    return this.streams.get(streamId)?.length ?? 0;
+    return this.lasts.get(streamId) ?? 0;
   }
 
-  /** Restart recovery: puts stored events back, each stream in order and without gaps (they were appended so). */
-  load(events: readonly StoredEvent[]): void {
+  /**
+   * Restart recovery (A5-1): puts stored events back. A healthy stream is gapless, but a row the store refused to keep
+   * (e.g. data written before the encoding fix) leaves a gap. Recovery must survive it rather than crash-loop the whole
+   * server, so a gap is reported through `onSkip` (stream id and seq numbers only, never payload content) and the rest
+   * of the stream is kept; `lastSeq` then tracks the real seq so later appends never reuse one. Events must arrive per
+   * stream in ascending seq (as every store returns them). A duplicate or out-of-order row is skipped, not applied.
+   */
+  load(events: readonly StoredEvent[], onSkip?: (streamId: string, expected: number, got: number) => void): void {
     for (const e of events) {
-      const stream = this.streams.get(e.streamId) ?? [];
-      if (e.seq !== stream.length + 1) throw new SequenceConflictError(e.streamId, stream.length + 1, e.seq);
-      stream.push(Object.freeze({ ...e, payload: structuredClone(e.payload) }));
-      this.streams.set(e.streamId, stream);
+      const last = this.lasts.get(e.streamId) ?? 0;
+      if (e.seq <= last) {
+        onSkip?.(e.streamId, last + 1, e.seq); // duplicate or out of order: already have it or can't place it
+        continue;
+      }
+      if (e.seq !== last + 1) onSkip?.(e.streamId, last + 1, e.seq); // a gap: a refused row; keep going from here
+      this.streams.set(e.streamId, [...(this.streams.get(e.streamId) ?? []), Object.freeze({ ...e, payload: structuredClone(e.payload) })]);
+      this.lasts.set(e.streamId, e.seq);
     }
   }
 }

@@ -238,7 +238,11 @@ export class Registry {
         this.deps.logger(`[vegas] table ${t.table.id}: no snapshot stored, not restored`);
         continue;
       }
-      if (this.deps.log instanceof InMemoryEventLog) this.deps.log.load(t.events);
+      if (this.deps.log instanceof InMemoryEventLog)
+        this.deps.log.load(t.events, (streamId, expected, got) =>
+          // Only ids and seq numbers, never payload content (security.md §8.2). A gap means a row the store refused.
+          this.deps.logger(`[vegas] table ${t.table.id}: stored event out of sequence on ${streamId} (expected ${expected}, got ${got}); skipped, the rest of the table is kept`),
+        );
       const state = t.snapshot.state as unknown as TableSnapshotState;
       const maxSeats = typeof t.table.config.maxSeats === "number" ? t.table.config.maxSeats : state.seats.length;
       const table = new Table(t.table.id, t.table.name, { maxSeats, betweenHandsSec: this.betweenHandsSec }, this.deps, state.settings, true);

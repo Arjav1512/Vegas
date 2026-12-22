@@ -45,6 +45,25 @@ async function restart(srv: TestServer, store: MemoryStore): Promise<TestServer>
 }
 
 describe("restart recovery", () => {
+  it("survives a stored stream with a gap (a row the database refused) without crash-looping, and brings up the other tables", async () => {
+    const store = new MemoryStore();
+    const srv = await boot(store);
+    const { t } = await game(srv);
+    const t2 = await createTable(srv.base, { tableName: "Second" });
+    await connect(srv, t2.tableId, t2.hostToken);
+    await srv.app.registry.settled(t.tableId);
+    await srv.app.registry.settled(t2.tableId);
+    // Simulate a middle session-stream event the store refused to keep (a seq gap), as could exist in data written
+    // before the encoding fix. Recovery must keep the rest of the table and load the healthy table too.
+    const mt = store.tables.get(t.tableId)!;
+    const sessionKeys = [...mt.events.keys()].filter((k) => k.startsWith(`${t.tableId}:session#`)).sort();
+    expect(sessionKeys.length).toBeGreaterThan(2);
+    mt.events.delete(sessionKeys[1]!); // drop one non-first session event
+    const srv2 = await restart(srv, store);
+    expect(srv2.app.registry.table(t.tableId)).toBeDefined();
+    expect(srv2.app.registry.table(t2.tableId)).toBeDefined();
+  });
+
   it("voids the hand in progress, restores stacks and the ledger, keeps seat and invite links, and comes back paused", async () => {
     const store = new MemoryStore();
     const srv = await boot(store);

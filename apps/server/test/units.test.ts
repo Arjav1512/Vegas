@@ -1,6 +1,6 @@
 import { uniformInt } from "@vegas/engine";
 import { describe, expect, it } from "vitest";
-import { InMemoryEventLog, SCHEMA_VERSION, SequenceConflictError } from "../src/eventlog";
+import { InMemoryEventLog, SCHEMA_VERSION, SequenceConflictError, type StoredEvent } from "../src/eventlog";
 import { RateLimiter } from "../src/ratelimit";
 import { cryptoRng } from "../src/rng";
 import { hashToken, newId, newToken } from "../src/tokens";
@@ -61,6 +61,28 @@ describe("InMemoryEventLog (INV-4, INV-5)", () => {
     expect(() => log.append("s", 0, [ev("dup")], "t")).toThrow(SequenceConflictError);
     expect(() => log.append("s", 5, [ev("gap")], "t")).toThrow(SequenceConflictError);
     expect(log.read("s")).toHaveLength(1);
+  });
+  it("restart recovery tolerates a missing row: it keeps the rest, tracks the real last seq, and never throws", () => {
+    // A row the store refused to write (e.g. before the encoding fix) leaves a gap in the stored stream.
+    // Recovery must survive it rather than crash-loop the whole server.
+    const at = "2026-12-02T00:00:00.000Z";
+    const stored = (seq: number, type: string): StoredEvent => ({ streamId: "s", seq, type, visibility: "PUBLIC", payload: { type }, schemaVersion: SCHEMA_VERSION, occurredAt: at });
+    const log = new InMemoryEventLog();
+    const skipped: number[] = [];
+    expect(() => log.load([stored(1, "A"), stored(2, "B"), stored(4, "D")], (_s, _exp, got) => skipped.push(got))).not.toThrow();
+    expect(log.read("s").map((e) => e.seq)).toEqual([1, 2, 4]); // the rest is kept
+    expect(skipped).toEqual([4]); // the gap was reported, not hidden
+    expect(log.lastSeq("s")).toBe(4); // the real last seq, not the row count
+    // A new append continues after the real last seq, so it never collides with a seq already in the store.
+    const [appended] = log.append("s", log.lastSeq("s"), [ev("E")], at);
+    expect(appended!.seq).toBe(5);
+  });
+  it("restart recovery skips a duplicate or out-of-order stored row without throwing", () => {
+    const stored = (seq: number): StoredEvent => ({ streamId: "s", seq, type: "X", visibility: "PUBLIC", payload: {}, schemaVersion: SCHEMA_VERSION, occurredAt: "t" });
+    const log = new InMemoryEventLog();
+    expect(() => log.load([stored(1), stored(2), stored(2), stored(1)])).not.toThrow();
+    expect(log.read("s").map((e) => e.seq)).toEqual([1, 2]);
+    expect(log.lastSeq("s")).toBe(2);
   });
   it("is append-only: stored events are frozen copies and reads cannot alter the log", () => {
     const log = new InMemoryEventLog();
