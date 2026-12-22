@@ -200,6 +200,13 @@ The owner's working agreement (2026-12-08):
      left out (owner's choice). Web only.
 
 ## In progress
+- **Pre-launch hardening (owner's brief, 2026-12-22):** a series of small, behaviour-preserving PRs, each with tests
+  first, merged in the daytime with no game on and announced before any server merge.
+  - PR #? (this change): reject text the store can't hold (lone surrogates, NUL) at every text input — names, table
+    names, chat, reasons — and make restart recovery tolerate a missing or refused stored row (log it, keep the rest of
+    the table, never crash-loop), including data written before this change. `packages/protocol` validation +
+    `apps/server` `eventlog`/`registry`. **Server change**: hold the merge for a daytime no-game window, announced first.
+
 - **Code audit, list B** (`docs/audits/code-audit-2026-12-17.md`): not started; the owner picks what comes next.
   Unseeded randomness remains in `apps/server/test/fairness.test.ts`, `settlement.test.ts` and
   `apps/web/test/fairness.test.ts` (changing them needs the owner's approval).

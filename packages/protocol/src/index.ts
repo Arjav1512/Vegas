@@ -857,6 +857,13 @@ const isInt = (v: unknown, min: number, max: number): v is number => typeof v ==
 // Control characters (C0, DEL, C1) are not allowed in names.
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
+// A lone UTF-16 surrogate (an unpaired half of a surrogate pair) is not valid UTF-8 and cannot be stored as jsonb;
+// with the `u` flag a correctly paired astral code point (e.g. an emoji) is one code point and does not match.
+const LONE_SURROGATE = /\p{Surrogate}/u;
+/** True for text no event payload may carry, because the store would refuse it: NUL/controls or a lone surrogate. */
+function unstorableText(s: string): boolean {
+  return CONTROL.test(s) || LONE_SURROGATE.test(s);
+}
 const CARD = /^[2-9TJQKA][cdhs]$/;
 
 function fail<T>(message: string): Parsed<T> {
@@ -873,7 +880,7 @@ export function cleanName(v: unknown, limits: { min: number; max: number }, labe
   if (typeof v !== "string") return fail(`${label} must be text`);
   // NFKC, invisible and bidirectional characters dropped (SEC-06).
   const s = normalizeName(v);
-  if (CONTROL.test(s)) return fail(`${label} contains invalid characters`);
+  if (unstorableText(s)) return fail(`${label} contains invalid characters`);
   if (mixesScripts(s)) return fail(`${label} mixes alphabets; use one`);
   if ([...s].length < limits.min || [...s].length > limits.max) return fail(`${label} must be ${limits.min}–${limits.max} characters`);
   return { ok: true, value: s };
@@ -884,7 +891,7 @@ export function cleanChat(v: unknown): Parsed<string> {
   if (typeof v !== "string") return fail("Message must be text");
   // Bidirectional controls could make a message read as something else; they are dropped (SEC-06).
   const s = v.replace(/[\r\n\t]+/g, " ").replace(/\p{Bidi_Control}/gu, "").trim();
-  if (CONTROL.test(s)) return fail("Message contains invalid characters");
+  if (unstorableText(s)) return fail("Message contains invalid characters");
   const len = [...s].length;
   if (len < LIMITS.chat.min || len > LIMITS.chat.max) return fail(`Message must be ${LIMITS.chat.min}–${LIMITS.chat.max} characters`);
   return { ok: true, value: s };
@@ -960,7 +967,9 @@ export function parseJoin(body: unknown): Parsed<JoinRequest> {
 const ACTIONS: readonly ActionKind[] = ["FOLD", "CHECK", "CALL", "BET", "RAISE", "ALL_IN"];
 
 function str(v: unknown, min: number, max: number): v is string {
-  return typeof v === "string" && v.length >= min && v.length <= max;
+  // Defence in depth: no string field may carry text the store would refuse (NUL/controls or a lone surrogate),
+  // so such text can never reach an event payload through any boundary (A5-1).
+  return typeof v === "string" && v.length >= min && v.length <= max && !unstorableText(v);
 }
 
 /** Parses one WebSocket text frame from a client. */
