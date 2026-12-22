@@ -18,6 +18,18 @@ if (!loaded.ok) {
 }
 const config = loaded.config;
 
+// Process-level handlers for otherwise-unhandled errors: log only the error kind (never the message or stack, which
+// could contain a card, seed or token, security.md §8.2) and keep the server running. Startup and lease failures
+// still exit explicitly through fatal()/onLost below (process.exit, not a throw), so those remain unaffected.
+process.on("uncaughtException", (err: unknown) => {
+  const e = err as { name?: unknown; code?: unknown } | null;
+  const kind = typeof e?.name === "string" ? e.name : "Error";
+  console.error(`[vegas] uncaught ${kind}${typeof e?.code === "string" ? ` (${e.code})` : ""}; the server stays up`);
+});
+process.on("unhandledRejection", () => {
+  console.error("[vegas] unhandled promise rejection; the server stays up");
+});
+
 // End-to-end runs: many browsers on one address, so the per-address limits are lifted with the rest.
 const limits = config.e2eRateLimit ? { createPerMinute: config.e2eRateLimit, joinPerMinute: config.e2eRateLimit, socketsPerIp: config.e2eRateLimit } : {};
 const common = {
