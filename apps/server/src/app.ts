@@ -473,35 +473,45 @@ export function createApp(deps: AppDeps): App {
   meter.attach(server);
   const wss = new WebSocketServer({ noServer: true, maxPayload: LIMITS.frameBytes, perMessageDeflate: deps.wsDeflate === false ? false : WS_COMPRESSION });
   server.on("upgrade", (req, socket, head) => {
-    const path = new URL(req.url ?? "/", "http://localhost").pathname;
-    if (path !== "/ws") {
-      socket.destroy();
-      return;
-    }
-    // Cross-site WebSocket hijacking: browsers do not apply CORS to sockets, so the Origin is checked here.
-    if (!originOk(req.headers.origin) || retired) {
-      socket.end(`HTTP/1.1 ${retired ? "503 Service Unavailable" : "403 Forbidden"}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
-      return;
-    }
-    logIpHeaders(req, "WebSocket");
-    const ip = ipOf(req);
-    const open = socketsPerIp.get(ip) ?? 0;
-    if (open >= (deps.limits?.socketsPerIp ?? MAX_SOCKETS_PER_IP)) {
-      socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
-      return;
-    }
-    socketsPerIp.set(ip, open + 1);
-    demand(req);
-    const offered = /permessage-deflate/i.test(String(req.headers["sec-websocket-extensions"] ?? ""));
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      logCompressionOnce(offered, /permessage-deflate/i.test(ws.extensions));
-      ws.once("close", () => {
-        const n = (socketsPerIp.get(ip) ?? 1) - 1;
-        if (n <= 0) socketsPerIp.delete(ip);
-        else socketsPerIp.set(ip, n);
+    // Handle errors on this raw socket here (a reset from either side), so they stay local to the connection rather
+    // than surfacing as a process-level event. ws installs its own handler once it takes the socket over.
+    socket.on("error", () => {});
+    try {
+      // Parse the upgrade target with URL.parse, which returns null for an invalid target instead of throwing; a
+      // non-/ws or unparseable target is simply closed.
+      const path = URL.parse(req.url ?? "/", "http://localhost")?.pathname;
+      if (path !== "/ws") {
+        socket.destroy();
+        return;
+      }
+      // Cross-site WebSocket hijacking: browsers do not apply CORS to sockets, so the Origin is checked here.
+      if (!originOk(req.headers.origin) || retired) {
+        socket.end(`HTTP/1.1 ${retired ? "503 Service Unavailable" : "403 Forbidden"}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+        return;
+      }
+      logIpHeaders(req, "WebSocket");
+      const ip = ipOf(req);
+      const open = socketsPerIp.get(ip) ?? 0;
+      if (open >= (deps.limits?.socketsPerIp ?? MAX_SOCKETS_PER_IP)) {
+        socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+        return;
+      }
+      socketsPerIp.set(ip, open + 1);
+      demand(req);
+      const offered = /permessage-deflate/i.test(String(req.headers["sec-websocket-extensions"] ?? ""));
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        logCompressionOnce(offered, /permessage-deflate/i.test(ws.extensions));
+        ws.once("close", () => {
+          const n = (socketsPerIp.get(ip) ?? 1) - 1;
+          if (n <= 0) socketsPerIp.delete(ip);
+          else socketsPerIp.set(ip, n);
+        });
+        onSocket(ws);
       });
-      onSocket(ws);
-    });
+    } catch {
+      // Anything unexpected in the upgrade path closes only this socket; the server keeps serving every other table.
+      socket.destroy();
+    }
   });
 
   // Once per start: whether the browser's offer of compression reached the server and was taken (SEC-03). In
