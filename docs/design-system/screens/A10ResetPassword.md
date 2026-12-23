@@ -6,5 +6,5 @@
 
 ## Behaviour and states
 
-- A7's layout with title "Reset your password", hint "If an account uses this address, we'll email it a 6-digit code.", caption "Remembered it?" + ghost s **Sign in**; no Terms line.
+- A7's layout with title "Reset your password", hint "If an account uses this address, we'll email it a code.", caption "Remembered it?" + ghost s **Sign in**; no Terms line.
 - Then A8 with reset wording, then A9 "Set a new password". The screens are the same whether or not an account uses the address.

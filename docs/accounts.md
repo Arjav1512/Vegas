@@ -170,7 +170,7 @@ the two public values in step 5 go anywhere: your local `.env`, and later Vercel
 Decisions: ADR 0005 amendment (2026-12-12), TD-012 (amended), TD-029 (Cloudflare Turnstile). Screens A7–A11 and E9
 (`design-system/screens/`).
 
-- **Sign up:** an email address, then a 6-digit code Supabase emails (a code, not a link: links from email often open
+- **Sign up:** an email address, then a code Supabase emails (a code, not a link: links from email often open
   in another browser on iPhones), then a password of at least 10 characters. supabase-js:
   `signInWithOtp({ email, options: { shouldCreateUser: true, data: { password_set: false }, captchaToken } })`,
   `verifyOtp({ email, token, type: "email" })`, `updateUser({ password, data: { password_set: true } })`.
@@ -212,10 +212,10 @@ every sign-in, and sign-up opens last.
 2. **Email templates** (same page, Templates): paste `supabase/templates/confirmation.html` into **Confirm signup**,
    `magic_link.html` into **Magic Link** and `recovery.html` into **Reset Password**; subject "Your Vegas code" for
    each. They show `{{ .Token }}` and no link.
-3. **Email provider** (**Sign In / Providers** → Email): **Confirm email: on**; **Email OTP length 6**; **Email OTP
-   expiration 600**; **Minimum password length 10** (also closes SEC-13).
+3. **Email provider** (**Sign In / Providers** → Email): **Confirm email: on**; **Email OTP length 8**; **Email OTP
+   expiration 300**; **Minimum password length 10** (also closes SEC-13).
 4. **Rate limits** (**Rate Limits**): emails **20 an hour**; sign-ups and sign-ins 30 per 5 minutes per IP (default);
-   token verifications 30 per 5 minutes per IP (default); token refreshes 150 per 5 minutes per IP (default). The
+   token verifications 15 per 5 minutes per IP; token refreshes 150 per 5 minutes per IP (default). The
    60 s between emails to one address is Supabase's default "minimum interval".
 5. **Cloudflare (free account, no card):** Turnstile → Add widget → hostname `vegas-web-pi.vercel.app`, mode
    **Managed**. In Vercel → Settings → Environment Variables (Production): `VITE_TURNSTILE_SITE_KEY` = the site key
@@ -272,7 +272,7 @@ delete from auth.users where email_confirmed_at is null and created_at < now() -
 - **The real journey (by hand, before merging):** the local Supabase stack, never production:
   1. `supabase start -x realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,postgrest,studio,postgres-meta`
      in a folder whose `supabase/config.toml` has `[auth.captcha]` on with Cloudflare's always-pass test secret
-     (`1x0000000000000000000000000000000AA`), email confirmations on, OTP length 6 and expiry 600, the three
+     (`1x0000000000000000000000000000000AA`), email confirmations on, OTP length 8 and expiry 300, the three
      templates, and `supabase/.temp/gotrue-version` set to production's version (`v2.199.0`, from
      `<project URL>/auth/v1/health`);
   2. `LOCAL_SUPABASE_PUBLISHABLE_KEY=<from supabase status> pnpm --filter @vegas/web exec playwright test -c playwright.local-supabase.config.ts`.

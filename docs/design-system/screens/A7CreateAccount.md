@@ -7,7 +7,7 @@
 ## Behaviour and states
 
 - Same shell as A1: Dialog (desktop, width 440) or dialog Sheet (phone), over whatever page the person was on; nothing underneath changes.
-- Title "Create an account". Field "Email" (type email, autocomplete email, placeholder "you@example.com"), hint "We'll email you a 6-digit code."
+- Title "Create an account". Field "Email" (type email, autocomplete email, placeholder "you@example.com"), hint "We'll email you a code."
 - Turnstile's slot under the field: empty unless Cloudflare asks the person to act (Managed, interaction-only, dark theme).
 - Caption (`text3`): "By creating an account you accept the Terms and the Privacy notice.", then ghost buttons size s **Terms** and **Privacy notice** (they close the dialog and open `/terms`, `/privacy`).
 - Caption "Already have an account?" + ghost s **Sign in** (back to A1).

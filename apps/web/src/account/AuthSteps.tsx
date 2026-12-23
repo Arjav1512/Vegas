@@ -2,7 +2,7 @@
 // follow A1 Sign in, in the same Dialog (desktop) or dialog Sheet (phone), so the page underneath (an invite, a
 // filled-in Create table form, a seat) is never left:
 //   A7 Create an account / A10 Reset your password: the email, then "Send code";
-//   A8 Enter the code: 6 digits from the email, resend after 60 s;
+//   A8 Enter the code: the code from the email, resend after 60 s;
 //   A9 Create a password / Set a new password: at least 10 characters, twice.
 // Every element is an existing component used unchanged: Field, Button (primary, secondary, ghost s), Dialog, Sheet.
 // SPEC-GAP: the design system has no inline text link; "Forgot password?", "Create an account", "Terms" and "Privacy"
@@ -11,7 +11,7 @@
 import { useId, type FormEvent, type ReactNode } from "react";
 import { Button, Field } from "../ui/controls";
 import { Dialog, Sheet } from "../ui/panels";
-import { MIN_PASSWORD } from "./auth";
+import { codeComplete, MIN_PASSWORD } from "./auth";
 import "./account.css";
 
 export type EmailPurpose = "signup" | "reset";
@@ -127,7 +127,7 @@ export function EmailStep({
           disabled={busy}
           autoFocus
           required
-          hint={purpose === "signup" ? "We'll email you a 6-digit code." : "If an account uses this address, we'll email it a 6-digit code."}
+          hint={purpose === "signup" ? "We'll email you a code." : "If an account uses this address, we'll email it a code."}
           error={error ? SEND_MESSAGES[error] : null}
         />
         <CaptchaSlot>{captcha}</CaptchaSlot>
@@ -196,7 +196,7 @@ export function CodeStep({
 }) {
   const id = useId();
   const formId = `${id}-form`;
-  const ready = /^\d{6}$/.test(code);
+  const ready = codeComplete(code);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!busy && ready) onSubmit?.();
@@ -221,8 +221,8 @@ export function CodeStep({
     >
       <form id={formId} className="t-signin" onSubmit={submit} noValidate>
         <p className="t-keep__text">
-          {purpose === "signup" ? "We sent a 6-digit code to " : "If an account uses this address, we sent a 6-digit code to "}
-          <b>{email}</b>. It works for 10 minutes.
+          {purpose === "signup" ? "We sent a code to " : "If an account uses this address, we sent a code to "}
+          <b>{email}</b>. It works for a few minutes.
         </p>
         <Field
           id={`${id}-code`}
@@ -231,10 +231,10 @@ export function CodeStep({
           autoComplete="one-time-code"
           inputMode="numeric"
           pattern="[0-9]*"
-          maxLength={6}
+          maxLength={8}
           mono
           value={code}
-          onChange={(e) => onCode?.(e.target.value.replace(/\D/g, "").slice(0, 6))}
+          onChange={(e) => onCode?.(e.target.value.replace(/\D/g, "").slice(0, 8))}
           disabled={busy}
           autoFocus
           required

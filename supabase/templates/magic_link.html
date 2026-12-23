@@ -1,9 +1,9 @@
 <!-- Vegas · Supabase Auth email template: Magic Link (paste into Supabase → Authentication → Emails → Magic Link;
-     subject: "Your Vegas code"). A 6-digit code, no link: links from email often open in another browser on iPhones.
+     subject: "Your Vegas code"). A short numeric code, no link: links from email often open in another browser on iPhones.
      Plain HTML with inline styles only (email clients ignore stylesheets). -->
 <div style="font-family: -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1b1f24; max-width: 480px; margin: 0 auto; padding: 24px;">
   <p style="font-size: 16px; margin: 0 0 16px;">Your Vegas code:</p>
   <p style="font-size: 32px; font-weight: 600; letter-spacing: 6px; font-family: 'SFMono-Regular', Menlo, Consolas, monospace; margin: 0 0 16px;">{{ .Token }}</p>
-  <p style="font-size: 14px; color: #5b6570; margin: 0 0 8px;">Enter it in the Vegas window where you asked for it. It works for 10 minutes.</p>
+  <p style="font-size: 14px; color: #5b6570; margin: 0 0 8px;">Enter it in the Vegas window where you asked for it. It works for a few minutes.</p>
   <p style="font-size: 14px; color: #5b6570; margin: 0;">If you didn't ask for it, ignore this email. Your account stays as it is.</p>
 </div>

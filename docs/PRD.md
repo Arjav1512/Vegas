@@ -757,7 +757,7 @@ Answered by the owner on 2026-12-02. Tagged `[C]` wherever used.
 | RQ-79 | Create table settings (2026-12-04) | Create table sends rising blinds and house rules through the existing settings update right after creating; no protocol change |
 | RQ-80 | Buy-in wording (2026-12-04) | Waiting room shows "min N", never a range (RQ-44) |
 | RQ-81 | Assets (2026-12-04) | Geist and Geist Mono (SIL OFL) and Microsoft Fluent Emoji Flat (MIT), self-hosted, recorded in `docs/asset-licenses.md` |
-| RQ-82 | Sign-in method (2026-12-06, was OQ-1) | Pilot: Supabase Auth email + password, email confirmation off, public sign-up closed; passwords reset by the owner in the Supabase dashboard until custom SMTP (Resend) is set up (ADR 0005). **Replaced by P5, live 2026-12-17:** open sign-up with an emailed 6-digit code, then a password; Forgot password by the same code (ADR 0005 amendment) |
+| RQ-82 | Sign-in method (2026-12-06, was OQ-1) | Pilot: Supabase Auth email + password, email confirmation off, public sign-up closed; passwords reset by the owner in the Supabase dashboard until custom SMTP (Resend) is set up (ADR 0005). **Replaced by P5, live 2026-12-17:** open sign-up with an emailed numeric code, then a password; Forgot password by the same code (ADR 0005 amendment) |
 | RQ-83 | Guest hosting (2026-12-06, was OQ-2) | Only signed-in accounts can create tables; guests still join by invite |
 | RQ-84 | Retention (2026-12-06, was OQ-4) | Guest-only sessions purged after 30 days; account sessions kept until account deletion |
 | RQ-85 | Account deletion (2026-12-06, was OQ-5) | Anonymize: the player becomes a pseudonym in others' histories |
