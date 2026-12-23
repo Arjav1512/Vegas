@@ -1,6 +1,6 @@
 /**
  * Sign-in for the web app (P3, P5; docs/accounts.md). supabase-js (TD-024) is used here and nowhere else, only for
- * Auth: email and password, and since P5 sign-up and password reset with a 6-digit email code. Configured by the public VITE_SUPABASE_URL and
+ * Auth: email and password, and since P5 sign-up and password reset with an emailed numeric code. Configured by the public VITE_SUPABASE_URL and
  * VITE_SUPABASE_PUBLISHABLE_KEY; without them (local development) accounts are simply unavailable.
  *
  * The access token goes to the game server only in request bodies and headers (api.ts, useTableSocket.ts), never in
@@ -136,17 +136,27 @@ export type SendCodeError = "invalid" | "rate" | "captcha" | "network" | "other"
 export type VerifyCodeError = "wrong" | "expired" | "rate" | "network" | "other";
 export type SetPasswordError = "weak" | "same" | "network" | "other";
 
-/** How long a code works (the project's Email OTP expiration, owner 2026-12-12). */
-export const CODE_LIFETIME_MS = 10 * 60 * 1000;
+/** How long a code works (the project's Email OTP expiration, owner 2026-12-23). */
+export const CODE_LIFETIME_MS = 5 * 60 * 1000;
 /** The wait between codes to one address (the project's minimum interval between emails). */
 export const RESEND_AFTER_MS = 60 * 1000;
+
+/** True once a code sent at `sentAt` has reached the end of its lifetime. */
+export function codeExpired(sentAt: number, now = Date.now()): boolean {
+  return now - sentAt >= CODE_LIFETIME_MS;
+}
+
+/** The code field is complete: all digits, within the length the server issues. */
+export function codeComplete(code: string): boolean {
+  return /^\d{6,8}$/.test(code);
+}
 
 type AuthErr = { status?: number | undefined; code?: string | undefined; name?: string | undefined; message?: string | undefined };
 const isRate = (e: AuthErr) => e.status === 429 || e.code === "over_request_rate_limit" || e.code === "over_email_send_rate_limit";
 const isNetwork = (e: AuthErr) => !e.status || e.name === "AuthRetryableFetchError";
 
 /**
- * Sends a 6-digit code (A7, A10). Sign-up creates the account if the address is new and otherwise emails the existing
+ * Sends an emailed code (A7, A10). Sign-up creates the account if the address is new and otherwise emails the existing
  * one its code; reset emails a code only if an account uses the address. Either way the answer is the same, so nobody
  * learns which addresses have accounts. `retryAfter`: seconds Supabase asks to wait, when it says.
  */
@@ -176,7 +186,7 @@ export async function sendCode(email: string, purpose: CodePurpose, captchaToken
 
 /**
  * Checks the code (A8) and signs in. Supabase answers a wrong and an expired code alike (otp_expired); the app tells
- * them apart by the 10 minutes since the code was sent (owner, 2026-12-12). `needsPassword`: the account has no
+ * them apart by how long since the code was sent (owner, 2026-12-12). `needsPassword`: the account has no
  * password yet (a new sign-up, or one that never finished); otherwise this is a reset (owner's change 1: an existing
  * account that went through Create an account gets reset wording, and its other devices are signed out).
  */
@@ -187,7 +197,7 @@ export async function verifyCode(email: string, code: string, purpose: CodePurpo
     const { data, error } = await c.auth.verifyOtp({ email: email.trim(), token: code, type: purpose === "signup" ? "email" : "recovery" });
     if (!error) return { ok: true, needsPassword: noPassword(data.user) };
     if (isRate(error)) return { ok: false, error: "rate" };
-    if (error.code === "otp_expired" || error.status === 403) return { ok: false, error: now - sentAt >= CODE_LIFETIME_MS ? "expired" : "wrong" };
+    if (error.code === "otp_expired" || error.status === 403) return { ok: false, error: codeExpired(sentAt, now) ? "expired" : "wrong" };
     if (isNetwork(error)) return { ok: false, error: "network" };
     return { ok: false, error: "other" };
   } catch {

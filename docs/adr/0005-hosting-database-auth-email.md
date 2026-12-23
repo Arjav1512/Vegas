@@ -55,8 +55,8 @@ Option 1 (owner's decision, 2026-12-06; details in `docs/persistence-audit.md` Â
 ## Amendment 2026-12-12: open sign-up (P5)
 
 Accepted by the owner, 2026-12-12, under the â‚¹0 rule (`CLAUDE.md`):
-- **Sign-up:** anyone can create an account with an email address. Supabase sends a 6-digit code (OTP, valid 10
-  minutes, resend after 60 s); after the code, the person sets a password of at least 10 characters. Forgot password
+- **Sign-up:** anyone can create an account with an email address. Supabase sends an emailed numeric code (OTP,
+  resend after 60 s); after the code, the person sets a password of at least 10 characters. Forgot password
   uses the same code flow. Codes, not links, so the flow stays in the same tab on iPhones.
 - **Email:** Supabase Auth's custom SMTP with a dedicated Gmail account and a Google App Password (`smtp.gmail.com`,
   465), sender name "Vegas", at most 20 emails an hour. No domain, so no Resend.

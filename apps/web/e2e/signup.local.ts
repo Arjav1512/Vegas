@@ -129,7 +129,7 @@ test("an already registered email: the same screens, then reset wording, and its
   await b.page.goto("/");
   await b.page.clock.install();
   const code = await openCreate(b.page, email);
-  await expect(code).toContainText(`We sent a 6-digit code to ${email}. It works for 10 minutes.`); // as for a new address
+  await expect(code).toContainText(`We sent a code to ${email}. It works for a few minutes.`); // as for a new address
   await enter(code, (await inbox(email, 1)).code);
   const pw = b.page.getByRole("dialog", { name: "Set a new password" });
   await expect(pw).toContainText("Saving signs out your other devices.");
@@ -188,7 +188,7 @@ test("forgot password: an unknown address looks the same; a real one resets and 
     await r.getByLabel("Email").fill(address);
     await r.getByRole("button", { name: "Send code" }).click();
     const code = b.page.getByRole("dialog", { name: "Enter the code" });
-    await expect(code).toContainText(`If an account uses this address, we sent a 6-digit code to ${address}.`);
+    await expect(code).toContainText(`If an account uses this address, we sent a code to ${address}.`);
     if (address !== email) {
       await code.getByRole("button", { name: "Cancel" }).click();
       expect(sql(`select count(*) from auth.users where email = '${address}'`)).toBe("0"); // nobody was created

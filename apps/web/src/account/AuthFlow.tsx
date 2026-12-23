@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { navigate } from "../lib/router";
 import { CodeStep, EmailStep, PasswordStep, type CodeError, type PasswordError, type SendError } from "./AuthSteps";
-import { CODE_LIFETIME_MS, RESEND_AFTER_MS, sendCode, setPassword, useAccount, verifyCode, type CodePurpose } from "./auth";
+import { codeExpired, RESEND_AFTER_MS, sendCode, setPassword, useAccount, verifyCode, type CodePurpose } from "./auth";
 import { SignInDialog } from "./SignInDialog";
 import { useTurnstile } from "./turnstile";
 import { announce, WELCOME } from "./welcome";
@@ -20,13 +20,13 @@ export type FlowStep =
 
 const KEY = "vegas.auth.flow";
 
-/** The step to reopen after a reload: a code waiting to be entered (for its 10 minutes), or a password to choose. */
+/** The step to reopen after a reload: a code waiting to be entered (until it expires), or a password to choose. */
 export function savedStep(now = Date.now()): FlowStep | null {
   try {
     const raw = sessionStorage.getItem(KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as FlowStep;
-    if (s.kind === "code" && typeof s.sentAt === "number" && now - s.sentAt < CODE_LIFETIME_MS) return s;
+    if (s.kind === "code" && typeof s.sentAt === "number" && !codeExpired(s.sentAt, now)) return s;
     if (s.kind === "password" && typeof s.email === "string") return s;
   } catch {
     /* nothing usable */

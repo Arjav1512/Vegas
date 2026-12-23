@@ -42,7 +42,7 @@ test("sign up: email, a wrong code, the right one, passwords that differ, then s
   await page.goto("/");
   const email = fresh();
   const code = await startSignUp(page, email);
-  await expect(code).toContainText(`We sent a 6-digit code to ${email}. It works for 10 minutes.`);
+  await expect(code).toContainText(`We sent a code to ${email}. It works for a few minutes.`);
   // The resend waits 60 s.
   await expect(code.getByRole("button", { name: /^Send a new code in 0:[0-5]\d$/ })).toBeDisabled();
   const right = await codeFor(email);
@@ -97,11 +97,11 @@ test("forgot password: a code, a new password, other devices signed out, then th
   await b.page.getByRole("button", { name: "Sign in", exact: true }).click();
   await b.page.getByRole("dialog", { name: "Sign in" }).getByRole("button", { name: "Forgot password?" }).click();
   const reset = b.page.getByRole("dialog", { name: "Reset your password" });
-  await expect(reset).toContainText("If an account uses this address, we'll email it a 6-digit code.");
+  await expect(reset).toContainText("If an account uses this address, we'll email it a code.");
   await reset.getByLabel("Email").fill(email);
   await reset.getByRole("button", { name: "Send code" }).click();
   const resetCode = b.page.getByRole("dialog", { name: "Enter the code" });
-  await expect(resetCode).toContainText(`If an account uses this address, we sent a 6-digit code to ${email}.`);
+  await expect(resetCode).toContainText(`If an account uses this address, we sent a code to ${email}.`);
   await resetCode.getByLabel("Code").fill(await codeFor(email));
   await resetCode.getByRole("button", { name: "Continue" }).click();
   const set = b.page.getByRole("dialog", { name: "Set a new password" });
@@ -134,7 +134,7 @@ test("an unknown address gets the same reset screens as a real one (no enumerati
   const reset = page.getByRole("dialog", { name: "Reset your password" });
   await reset.getByLabel("Email").fill(`nobody-${randomUUID().slice(0, 6)}@signup.example.com`);
   await reset.getByRole("button", { name: "Send code" }).click();
-  await expect(page.getByRole("dialog", { name: "Enter the code" })).toContainText("If an account uses this address, we sent a 6-digit code to");
+  await expect(page.getByRole("dialog", { name: "Enter the code" })).toContainText("If an account uses this address, we sent a code to");
 });
 
 test("an existing account through Create an account gets reset wording", async ({ page }) => {
