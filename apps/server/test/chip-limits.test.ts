@@ -32,7 +32,11 @@ describe("chip maximums (SEC-04)", () => {
     const mallory = await TestClient.connect(s.port, t.tableId, await joinTable(s.base, t.inviteToken, "Mallory"));
     open.push(host, mallory);
     await sit(mallory, 2, 10_000_000, host);
-    for (let i = 0; i < 9; i++) expect(await mallory.intent({ type: "REBUY", amount: 10_000_000 })).toMatchObject({ type: "ACK" });
+    for (let i = 0; i < 9; i++) {
+      if (i % 3 === 0) s.time.advance(60_000); // rebuys are limited to three a minute; a fresh window every three
+      expect(await mallory.intent({ type: "REBUY", amount: 10_000_000 })).toMatchObject({ type: "ACK" });
+    }
+    s.time.advance(60_000);
     expect(await mallory.intent({ type: "REBUY", amount: 10_000_000 })).toMatchObject({ type: "REJECT", code: "CHIP_LIMIT" });
     await mallory.until(() => mallory.latest!.seats[1]!.player!.stack === 100_000_000, "stack at the cap");
   });
@@ -47,7 +51,10 @@ describe("chip maximums (SEC-04)", () => {
     for (let round = 0; round < 10; round++) {
       s.time.advance(1000); // a new second for the per-connection message limit
       expect(await sit(mallory, 2, 10_000_000, host)).toMatchObject({ type: "ACK" });
-      for (let i = 0; i < 9; i++) expect(await mallory.intent({ type: "REBUY", amount: 10_000_000 })).toMatchObject({ type: "ACK" });
+      for (let i = 0; i < 9; i++) {
+        if (i % 3 === 0) s.time.advance(60_000); // rebuys are limited to three a minute; a fresh window every three
+        expect(await mallory.intent({ type: "REBUY", amount: 10_000_000 })).toMatchObject({ type: "ACK" });
+      }
       expect(await mallory.intent({ type: "LEAVE_SEAT" })).toMatchObject({ type: "ACK" });
       await mallory.until(() => mallory.latest!.you.seat === null, "left");
     }

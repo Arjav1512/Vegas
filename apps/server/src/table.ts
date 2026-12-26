@@ -135,6 +135,13 @@ export interface TableDeps {
 const SETTLEMENT_EVENTS = ["SETTLEMENT_PLANNED", "SETTLEMENT_PAYMENT_RECORDED", "SETTLEMENT_PAYMENT_REVERSED"];
 /** Payment actions per player per minute (P4). */
 const PAYMENTS_PER_MINUTE = 30;
+/** Added-chip requests (rebuys) per seat per minute (owner, 2026-12-23). */
+const REBUYS_PER_MINUTE = 3;
+/** Host/config intents: about one a second with a short burst, keyed by the host (owner, 2026-12-23). */
+const HOST_INTENT_BURST = 10;
+const HOST_INTENT_WINDOW_MS = 10_000;
+/** The intents that configure the table; a flood of them is limited per host. */
+const HOST_INTENTS = new Set(["UPDATE_SETTINGS", "SET_COHOST", "TRANSFER_HOST", "TRIGGER_BOMB_POT", "SHUFFLE_SEATS", "REMOVE_PLAYER", "MUTE", "ADJUST_STACK"]);
 /**
  * Events that move chips or end things (decision D2): the table waits for the database to store them before it
  * announces the change, for at most STORE_WAIT_MS. Every other event is queued and never waited for.
@@ -254,7 +261,8 @@ export const SEAT_REQUEST_COOLDOWN_MS = 10_000;
 /** Chat: a burst of CHAT_BURST messages, then one every CHAT_REFILL_MS (CHAT-003). */
 export const CHAT_BURST = 5;
 export const CHAT_REFILL_MS = 2000;
-const CHAT_KEEP = 100;
+/** Chat lines kept and replayed to a joining socket; older lines fall off (bounds the per-socket replay). */
+export const CHAT_KEEP = 100;
 const LOG_KEEP = 400;
 /** Reactions arriving up to this much early still count (network jitter against the client's own cooldown). */
 const REACTION_GRACE_MS = 300;
@@ -365,6 +373,8 @@ export class Table {
   /** P4 rows that go with this tick's settle-up events (projections, written in the same batch). */
   private unsavedRows: { results: SessionResultRow[]; settlements: SettlementRow[]; payments: PaymentRow[] } = { results: [], settlements: [], payments: [] };
   private readonly paymentLimiter: RateLimiter;
+  private readonly rebuyLimiter: RateLimiter;
+  private readonly hostIntentLimiter: RateLimiter;
   private persistQueued = false;
   private snapshotDue = false;
   private chipsDue = false;
@@ -405,6 +415,8 @@ export class Table {
       },
     };
     this.paymentLimiter = new RateLimiter(PAYMENTS_PER_MINUTE, 60_000, deps.clock);
+    this.rebuyLimiter = new RateLimiter(REBUYS_PER_MINUTE, 60_000, deps.clock);
+    this.hostIntentLimiter = new RateLimiter(HOST_INTENT_BURST, HOST_INTENT_WINDOW_MS, deps.clock);
     this.settings = { ...DEFAULT_SETTINGS, ...settings };
     if (!ENABLED_VARIANTS.includes(this.settings.variant)) this.settings.variant = "NLHE";
     this.seats = new Array<string | null>(config.maxSeats).fill(null);
@@ -652,6 +664,7 @@ export class Table {
   }
 
   private dispatch(p: Participant, msg: IntentMessage): Outcome {
+    if (HOST_INTENTS.has(msg.type) && !this.hostIntentLimiter.take(p.alias)) return no("RATE_LIMITED", "Slow down a little and try again.");
     switch (msg.type) {
       case "REQUEST_SEAT":
         return this.requestSeat(p, msg.seat, msg.nickname, msg.stack, msg.away);
@@ -1087,6 +1100,7 @@ export class Table {
   private rebuy(p: Participant, amount: number): Outcome {
     if (this.ended) return no("SESSION_ENDED", "This session has ended.");
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
+    if (!this.rebuyLimiter.take(p.alias)) return no("RATE_LIMITED", "Slow down a little and try again.");
     if (!this.settings.allowRebuys) return no("REBUYS_OFF", "The host turned rebuys off.");
     if (amount < this.settings.minBuyIn) return no("BUY_IN_TOO_SMALL", `Add at least ${this.settings.minBuyIn}.`);
     const limit = this.chipLimit(p, amount, this.liveStack(p));
@@ -1700,19 +1714,27 @@ export class Table {
    * The session's reveal (security.md §5.7): after the session ends, to a participant dealt into at least one hand.
    * null when the session is still on, the viewer was never dealt in, or the table never used the verifiable shuffle.
    */
+  /** The hands and dealt-in seats of the session's reveal, computed once and reused (owner, 2026-12-23): the whole
+   * session's reveal is identical for everyone, so repeated verify requests do not re-read the log. */
+  private revealCache: { hands: FairnessReveal["hands"]; dealtIn: ReadonlySet<string> } | null = null;
+
   fairnessReveal(alias: string): FairnessReveal | null {
     if (!this.ended) return null;
-    const hands: FairnessReveal["hands"][number][] = [];
-    let dealtIn = false;
-    for (let n = 1; n <= this.handNumber; n++) {
-      const events = this.deps.log.read(`${this.id}:hand:${n}`);
-      const committed = events.find((e) => e.type === "FAIRNESS_COMMITTED");
-      const seed = events.find((e) => e.type === "FAIRNESS_SEED");
-      if (!committed || !seed) continue;
-      if ((committed.payload as { dealt: { alias: string }[] }).dealt.some((d) => d.alias === alias)) dealtIn = true;
-      hands.push(revealedHand(n, committed.payload, seed.payload));
+    if (!this.revealCache) {
+      const hands: FairnessReveal["hands"][number][] = [];
+      const dealtIn = new Set<string>();
+      for (let n = 1; n <= this.handNumber; n++) {
+        const events = this.deps.log.read(`${this.id}:hand:${n}`);
+        const committed = events.find((e) => e.type === "FAIRNESS_COMMITTED");
+        const seed = events.find((e) => e.type === "FAIRNESS_SEED");
+        if (!committed || !seed) continue;
+        for (const d of (committed.payload as { dealt: { alias: string }[] }).dealt) dealtIn.add(d.alias);
+        hands.push(revealedHand(n, committed.payload, seed.payload));
+      }
+      this.revealCache = { hands, dealtIn };
     }
-    return dealtIn && hands.length > 0 ? { fairnessVersion: FAIRNESS_VERSION, tableId: this.id, hands } : null;
+    const { hands, dealtIn } = this.revealCache;
+    return dealtIn.has(alias) && hands.length > 0 ? { fairnessVersion: FAIRNESS_VERSION, tableId: this.id, hands } : null;
   }
 
   private handStream(): string {
