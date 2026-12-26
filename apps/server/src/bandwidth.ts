@@ -67,7 +67,7 @@ export class BandwidthMeter {
   private flushing: Promise<void> | null = null;
 
   constructor(
-    private readonly opts: { store?: Store | undefined; clock: Clock; timers: Timers; startDay: number; logger: (line: string) => void; flushMs?: number },
+    private readonly opts: { store?: Store | undefined; clock: Clock; timers: Timers; startDay: number; logger: (line: string) => void; flushMs?: number; onFlush?: () => Promise<void> | void },
   ) {
     this.period = periodStart(opts.clock.now(), opts.startDay);
   }
@@ -131,13 +131,21 @@ export class BandwidthMeter {
     this.pending -= add;
     try {
       this.total = this.opts.store ? await this.opts.store.addBandwidth(this.period, add) : this.total + add;
+      if (!this.warned && this.total >= BANDWIDTH_WARN_BYTES) {
+        this.warned = true;
+        this.opts.logger(`[vegas] bandwidth: ${(this.total / 1e9).toFixed(2)} GB sent this billing period (since ${this.period}); new tables stop at 4 GB`);
+      }
     } catch {
       this.pending += add; // the database is unreachable (or the lease is held elsewhere): try again next time
-      return;
     }
-    if (!this.warned && this.total >= BANDWIDTH_WARN_BYTES) {
-      this.warned = true;
-      this.opts.logger(`[vegas] bandwidth: ${(this.total / 1e9).toFixed(2)} GB sent this billing period (since ${this.period}); new tables stop at 4 GB`);
+    // Other periodic work on the same existing poll (owner controls) runs every flush, even when the bandwidth write
+    // above failed, so a pause or a close is still picked up; its own failure must not disturb the bandwidth count.
+    if (this.opts.onFlush) {
+      try {
+        await this.opts.onFlush();
+      } catch {
+        /* the handler keeps its own last-known state */
+      }
     }
   }
 

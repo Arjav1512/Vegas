@@ -295,7 +295,17 @@ export function createApp(deps: AppDeps): App {
   };
   const healthLimiter = new RateLimiter(HEALTH_PER_MINUTE, 60_000, clock);
   const maxOpenTables = deps.maxOpenTables ?? DEFAULT_MAX_OPEN_TABLES;
-  const meter = new BandwidthMeter({ store: deps.store, clock, timers, startDay: deps.bandwidthPeriodStartDay ?? 1, logger });
+  // Owner controls (migration 20261222120000), read on the bandwidth guard's existing periodic poll: pause new tables
+  // and end tables the owner asked to close, both set from SQL. `paused` keeps its last known value if a read throws
+  // (the meter swallows the error), so a database read failure never flips the switch on its own.
+  let paused = false;
+  const applyControls = async (): Promise<void> => {
+    if (!deps.store?.readControls) return;
+    const c = await deps.store.readControls();
+    paused = c.paused;
+    for (const id of c.closeRequested) registry.closeTable(id);
+  };
+  const meter = new BandwidthMeter({ store: deps.store, clock, timers, startDay: deps.bandwidthPeriodStartDay ?? 1, logger, onFlush: applyControls });
   const participantLimiter = new RateLimiter(PARTICIPANT_MESSAGES_PER_SECOND, 1000, clock);
   const socketsPerIp = new Map<string, number>();
   const verifier = deps.verifier ?? null;
@@ -420,7 +430,7 @@ export function createApp(deps: AppDeps): App {
           if (mine.lastDay >= HOST_TABLES_PER_DAY) return sendError(res, 429, "HOST_DAILY_LIMIT", `You've created ${HOST_TABLES_PER_DAY} tables in the last 24 hours. Try again later.`);
         }
         // The global cap on open tables, and the bandwidth guard: open tables keep playing, new ones wait.
-        if (registry.openCount() >= maxOpenTables || meter.refusing) return sendError(res, 503, "SERVER_FULL", "Vegas is full right now. Try again later.");
+        if (registry.openCount() >= maxOpenTables || meter.refusing || paused) return sendError(res, 503, "SERVER_FULL", "Vegas is full right now. Try again later.");
         const { table, guestToken, inviteToken } = registry.createTable(parsed.value, who.accountId);
         await registry.settled(table.id);
         const out: CreateTableResponse = { tableId: table.id, guestToken, invitePath: `/join/${inviteToken}` };

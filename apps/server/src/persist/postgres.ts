@@ -10,7 +10,7 @@ import { decryptPayload, encryptPayload } from "./crypto";
 import { LeaseLostError } from "./lease";
 import type { AccountLedger } from "@vegas/protocol";
 import { SCHEMA_VERSION } from "../eventlog";
-import { buildAccountLedger, ENDED_KEEP_MS, PaymentRejectedError, type Batch, type HostStatus, type LoadedTable, type PaymentAppend, type PaymentRow, type SnapshotRow, type Store, type StoredSettlement } from "./store";
+import { buildAccountLedger, ENDED_KEEP_MS, PaymentRejectedError, type Batch, type HostStatus, type LoadedTable, type PaymentAppend, type PaymentRow, type ServerControls, type SnapshotRow, type Store, type StoredSettlement } from "./store";
 
 type Sql = postgres.Sql;
 
@@ -154,6 +154,12 @@ export class PostgresStore implements Store {
     const [row] = await this.sql<{ allowed: boolean; reason: HostStatus["reason"]; max_open_tables: number | null }[]>`
       select allowed, reason, max_open_tables from vegas.host_status(${accountId})`;
     return row ? { allowed: row.allowed, reason: row.reason, maxOpenTables: row.max_open_tables } : { allowed: false, reason: "unknown", maxOpenTables: null };
+  }
+
+  async readControls(): Promise<ServerControls> {
+    const [c] = await this.sql<{ paused: boolean }[]>`select paused from vegas.server_controls where id = 1`;
+    const rows = await this.sql<{ id: string }[]>`select id from vegas.tables where status = 'open' and close_requested_at is not null`;
+    return { paused: c?.paused ?? false, closeRequested: rows.map((r) => r.id) };
   }
 
   async addBandwidth(periodStart: string, bytes: number): Promise<number> {

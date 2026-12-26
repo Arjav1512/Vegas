@@ -140,6 +140,14 @@ export interface PaymentAppend {
   readonly row: PaymentRow;
 }
 
+/** Owner-set switches the server reads periodically (migration 20261222120000). */
+export interface ServerControls {
+  /** Refuse new tables (and hosting) while open games keep playing. */
+  readonly paused: boolean;
+  /** Ids of open tables the owner asked to close. */
+  readonly closeRequested: readonly string[];
+}
+
 export interface Store {
   write(tableId: string, batch: Batch): Promise<void>;
   /**
@@ -163,6 +171,8 @@ export interface Store {
   addBandwidth(periodStart: string, bytes: number): Promise<number>;
   /** Estimated bytes sent to the database since the last call, for the bandwidth guard. Absent: nothing leaves the server. */
   takeOwnTraffic?(): number;
+  /** Owner controls (migration 20261222120000): whether to pause new tables, and tables the owner asked to close. */
+  readControls?(): Promise<ServerControls>;
   /** A settlement by its id, or the one a payment belongs to. */
   settlement(id: string): Promise<StoredSettlement | null>;
   settlementOfPayment(paymentId: string): Promise<StoredSettlement | null>;
@@ -314,6 +324,12 @@ export class MemoryStore implements Store {
   unverified = false;
   /** Bandwidth per period (tests). */
   readonly bandwidth = new Map<string, number>();
+  /** Owner controls, set directly in tests (in production these live in the database). */
+  readonly controls = { paused: false, closeRequested: new Set<string>() };
+
+  async readControls(): Promise<ServerControls> {
+    return { paused: this.controls.paused, closeRequested: [...this.controls.closeRequested] };
+  }
 
   async hostStatus(accountId: string): Promise<HostStatus> {
     await Promise.resolve();

@@ -827,6 +827,16 @@ export class Table {
     return ok;
   }
 
+  /**
+   * End the session on an owner control read from the database (no player involved), the same way the host's End
+   * session does: a hand in play finishes first and its results are saved, then the session ends. Idempotent.
+   */
+  closeByControl(): void {
+    if (this.ended) return;
+    if (this.handRunning()) this.endPending = true;
+    else this.finishSession();
+  }
+
   private finishSession(): void {
     this.ended = true;
     this.endPending = false;

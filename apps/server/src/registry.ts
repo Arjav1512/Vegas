@@ -378,6 +378,12 @@ export class Registry {
     return true;
   }
 
+  /** End a table the owner asked to close through the database control: finishes the current hand, saves results. */
+  closeTable(id: string): void {
+    const t = this.tables.get(id);
+    if (t && !t.isEnded) t.closeByControl();
+  }
+
   /** Tables whose session hasn't ended (the global cap, P5). */
   openCount(): number {
     let n = 0;
