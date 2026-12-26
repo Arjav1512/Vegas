@@ -479,6 +479,12 @@ export class Table {
     return this.ended;
   }
 
+  /** Any participant has a live socket: an on-demand ended session with viewers is kept in memory (ADR 0005). */
+  get anyConnected(): boolean {
+    for (const p of this.participants.values()) if (p.sockets.size > 0) return true;
+    return false;
+  }
+
   /** Participants who weren't removed. */
   get participantCount(): number {
     let n = 0;
@@ -882,6 +888,16 @@ export class Table {
     }
     this.finishSession();
     return ok;
+  }
+
+  /**
+   * End the session on an owner control read from the database (no player involved), the same way the host's End
+   * session does: a hand in play finishes first and its results are saved, then the session ends. Idempotent.
+   */
+  closeByControl(): void {
+    if (this.ended) return;
+    if (this.handRunning()) this.endPending = true;
+    else this.finishSession();
   }
 
   private finishSession(): void {

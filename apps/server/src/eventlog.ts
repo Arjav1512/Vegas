@@ -82,4 +82,18 @@ export class InMemoryEventLog implements EventLog {
       this.lasts.set(e.streamId, e.seq);
     }
   }
+
+  /**
+   * Forgets every stream of a table — an ended session unloaded from memory (ADR 0005). Its events stay in the store
+   * and `load` reads them back cleanly when the session is next opened, so dropping them here only frees memory.
+   */
+  drop(tableId: string): void {
+    const prefix = `${tableId}:`;
+    for (const streamId of [...this.streams.keys()]) {
+      if (streamId.startsWith(prefix)) {
+        this.streams.delete(streamId);
+        this.lasts.delete(streamId);
+      }
+    }
+  }
 }

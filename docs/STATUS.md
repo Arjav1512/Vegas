@@ -202,10 +202,17 @@ The owner's working agreement (2026-12-08):
 ## In progress
 - **Pre-launch hardening (owner's brief, 2026-12-22):** a series of small, behaviour-preserving PRs, each with tests
   first, merged in the daytime with no game on and announced before any server merge.
-  - PR #? (this change): reject text the store can't hold (lone surrogates, NUL) at every text input — names, table
-    names, chat, reasons — and make restart recovery tolerate a missing or refused stored row (log it, keep the rest of
-    the table, never crash-loop), including data written before this change. `packages/protocol` validation +
-    `apps/server` `eventlog`/`registry`. **Server change**: hold the merge for a daytime no-game window, announced first.
+  - #81 (merged, live 2026-12-22): validate text encoding at every text input — names, table names, chat, reasons —
+    and make restart recovery tolerant of an out-of-sequence stored row (log it, keep the rest of the table). `packages/protocol`
+    validation + `apps/server` `eventlog`/`registry`.
+  - #82 (merged, live 2026-12-22): handle malformed HTTP requests and WebSocket upgrades per connection, with
+    process-level handlers for otherwise-unhandled errors. `apps/server`.
+  - Owner stop-switch and close-a-table (local, this branch): an owner control read from the database on the server's
+    periodic poll — pause new tables while open games keep playing, and end a chosen table — both set from SQL, no
+    admin route; last known state kept if the read fails. Migration `20261222120000_vegas_server_controls`
+    (owner review). **Server change.**
+  - Next, after the owner approves the per-limit budgets: restore from snapshot; idle-table close; and the metering
+    and limits for the remaining paths.
 
 - **Code audit, list B** (`docs/audits/code-audit-2026-12-17.md`): not started; the owner picks what comes next.
   Unseeded randomness remains in `apps/server/test/fairness.test.ts`, `settlement.test.ts` and

@@ -11,7 +11,7 @@ plan, the owner's routine after launch, and every free-tier limit (§5). How it 
 | Game server | https://vegas-server-taaa.onrender.com (health: `/api/health`) | Render free web service, Singapore |
 | Database and sign-in | The Supabase project (Singapore) | Supabase free |
 
-- Nine migrations, the last from P5 (`20261212120000_vegas_open_hosting`); check them with §2.1 after they apply.
+- Ten migrations, the last `20261222120000_vegas_server_controls`; check them with §2.1 after they apply.
   Accounts are on (`/api/health` says `"accounts":true`), and anyone can sign up (`docs/accounts.md` §5).
 - Render deploys only after CI passes on `main`, and only when server files change (`render.yaml`).
 - **Don't merge server changes while a game is likely on, e.g. evenings (owner, 2026-12-16).** Such a merge restarts
@@ -58,13 +58,13 @@ all nine migrations (verified on Supabase's Postgres 17.6.1.134 image, 2026-12-1
 owner, 2026-12-17; P5 added `bandwidth_usage`, its
 trigger and two functions):
 
-- **Counts:** 12 tables, 12 with RLS, 29 policies, 10 triggers, 5 functions (`bandwidth_only_grows`,
+- **Counts:** 13 tables, 13 with RLS, 31 policies, 10 triggers, 5 functions (`bandwidth_only_grows`,
   `events_append_only`, `host_status`, `ledger_append_only`, `settlement_payment_check`).
-- **Tables:** accounts, bandwidth_usage, events, hosts, invites, participants, server_lease, session_results,
-  settlement_payments, settlements, table_snapshots, tables; none marked `(NO RLS)`.
+- **Tables:** accounts, bandwidth_usage, events, hosts, invites, participants, server_controls, server_lease,
+  session_results, settlement_payments, settlements, table_snapshots, tables; none marked `(NO RLS)`.
 - **Policies:** per table, `backup_read` for vegas_backup, plus `server_rw` (ALL) on invites, participants,
   server_lease, table_snapshots, tables and bandwidth_usage; `server_in` (INSERT) and `server_ro` (SELECT) on accounts, events,
-  session_results, settlements and settlement_payments; `server_ro` only on hosts.
+  session_results, settlements and settlement_payments; `server_ro` only on hosts and server_controls.
 - **Triggers:** the append-only and no-truncate pair on events, session_results, settlements and
   settlement_payments, plus `settlement_payments_check` and `bandwidth_usage_only_grows`; all enabled (`O`).
 - **Chip columns:** all seven `bigint`.
@@ -113,6 +113,33 @@ select pg_get_userbyid(proowner) as owner, case when prosecdef then 'definer' el
 ```
 
 Expected for query 6: `postgres | definer | s | {"search_path=\"\""} | t | f | f | f | 2 | t | f`.
+
+### 2.2 Owner controls: pause, resume, close a table (SQL)
+
+Set from the Supabase SQL editor; the game server reads them on its periodic poll (at most ~60 seconds) and acts.
+There is no admin page or route. Open games keep playing while paused and finish normally; closing a table lets its
+current hand finish and saves results before the session ends. If the server can't read these, it keeps its last
+known state.
+
+```sql
+-- Pause: refuse new tables and hosting (open games keep playing)
+update vegas.server_controls set paused = true,  updated_at = now() where id = 1;
+
+-- Resume
+update vegas.server_controls set paused = false, updated_at = now() where id = 1;
+
+-- See which tables are open (host email too)
+select t.id, t.name, t.created_at, u.email as host
+from vegas.tables t left join auth.users u on u.id = t.host_account_id
+where t.status = 'open' order by t.created_at;
+
+-- Close one table (finishes the current hand, saves results, then ends the session)
+update vegas.tables set close_requested_at = now() where id = '<tbl_...>';
+```
+
+Notes: the server never writes these columns (it only reads them), so a running server never clears a pending close.
+`close_requested_at` stays set on the row after the table ends; it has no further effect once the table's status is
+`ended`. A close survives a restart: the server re-reads it on the next poll and acts.
 
 ## 3. Bandwidth (measured 2026-12-09; snapshot deltas measured 2026-12-15)
 

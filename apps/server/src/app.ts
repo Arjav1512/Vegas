@@ -55,6 +55,10 @@ export interface AppDeps {
   readonly store?: Store;
   /** P5: the most tables open at once (MAX_OPEN_TABLES, default 20: owner's D5, docs/capacity-render-free.md). */
   readonly maxOpenTables?: number;
+  /** The most ended sessions loaded on demand at once (MAX_LAZY_TABLES, default 20); tests use a small value. */
+  readonly maxLazyTables?: number;
+  /** Hard memory budget for on-demand sessions, in events (MAX_LAZY_EVENTS, ~100 MiB); tests use a small value. */
+  readonly maxLazyEvents?: number;
   /** P5: the day Render's billing period starts, for the bandwidth guard (BANDWIDTH_PERIOD_START_DAY; default 1). */
   readonly bandwidthPeriodStartDay?: number;
   /** WebSocket permessage-deflate (default on). Off only in tests that stand in for Render's edge, which drops it. */
@@ -215,7 +219,7 @@ export function createApp(deps: AppDeps): App {
   const timers = deps.timers ?? realTimers;
   const logger = deps.logger ?? (() => {});
   const outbox = deps.store ? new Outbox(deps.store, { logger, ...(deps.retryDelayMs ? { retryDelayMs: deps.retryDelayMs } : {}) }) : null;
-  const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger, ...(outbox ? { durable: outbox } : {}), ...(deps.fairness ? { fairness: deps.fairness } : {}), ...(deps.pacing === undefined ? {} : { pacing: deps.pacing }) }, deps.betweenHandsSec);
+  const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger, ...(outbox ? { durable: outbox } : {}), ...(deps.fairness ? { fairness: deps.fairness } : {}), ...(deps.pacing === undefined ? {} : { pacing: deps.pacing }) }, deps.betweenHandsSec, deps.maxLazyTables, deps.maxLazyEvents);
   const putBack = (tables: readonly LoadedTable[]) => {
     if (tables.length > 0) logger(`[vegas] restored ${registry.restore(tables)} table(s) from the database`);
   };
@@ -239,6 +243,29 @@ export function createApp(deps: AppDeps): App {
     } finally {
       clearTimeout(timer);
     }
+  };
+  /**
+   * Makes sure a table is in memory before a request that needs it. Open sessions are already loaded; an ended session
+   * still within its results window is loaded from the store the first time someone opens its results, so a restart
+   * never loads every ended table (ADR 0005). Concurrent callers share one load; a table already in memory is left as is.
+   */
+  const lazyLoads = new Map<string, Promise<boolean>>(); // resolves true when the load was refused for memory
+  const ensureLoaded = async (tableId: string): Promise<"ready" | "busy"> => {
+    const store = deps.store;
+    if (!store) return "ready";
+    if (registry.table(tableId)) {
+      registry.touch(tableId);
+      return "ready";
+    }
+    let inFlight = lazyLoads.get(tableId);
+    if (!inFlight) {
+      inFlight = (async () => {
+        const loaded = await store.loadTable(tableId, clock.now());
+        return loaded ? registry.restoreLazy(loaded) === "over-budget" : false;
+      })().finally(() => lazyLoads.delete(tableId));
+      lazyLoads.set(tableId, inFlight);
+    }
+    return (await inFlight) ? "busy" : "ready";
   };
   let demanded = false;
   const demand = (req: IncomingMessage) => {
@@ -268,7 +295,17 @@ export function createApp(deps: AppDeps): App {
   };
   const healthLimiter = new RateLimiter(HEALTH_PER_MINUTE, 60_000, clock);
   const maxOpenTables = deps.maxOpenTables ?? DEFAULT_MAX_OPEN_TABLES;
-  const meter = new BandwidthMeter({ store: deps.store, clock, timers, startDay: deps.bandwidthPeriodStartDay ?? 1, logger });
+  // Owner controls (migration 20261222120000), read on the bandwidth guard's existing periodic poll: pause new tables
+  // and end tables the owner asked to close, both set from SQL. `paused` keeps its last known value if a read throws
+  // (the meter swallows the error), so a database read failure never flips the switch on its own.
+  let paused = false;
+  const applyControls = async (): Promise<void> => {
+    if (!deps.store?.readControls) return;
+    const c = await deps.store.readControls();
+    paused = c.paused;
+    for (const id of c.closeRequested) registry.closeTable(id);
+  };
+  const meter = new BandwidthMeter({ store: deps.store, clock, timers, startDay: deps.bandwidthPeriodStartDay ?? 1, logger, onFlush: applyControls });
   const participantLimiter = new RateLimiter(PARTICIPANT_MESSAGES_PER_SECOND, 1000, clock);
   const socketsPerIp = new Map<string, number>();
   const verifier = deps.verifier ?? null;
@@ -393,7 +430,7 @@ export function createApp(deps: AppDeps): App {
           if (mine.lastDay >= HOST_TABLES_PER_DAY) return sendError(res, 429, "HOST_DAILY_LIMIT", `You've created ${HOST_TABLES_PER_DAY} tables in the last 24 hours. Try again later.`);
         }
         // The global cap on open tables, and the bandwidth guard: open tables keep playing, new ones wait.
-        if (registry.openCount() >= maxOpenTables || meter.refusing) return sendError(res, 503, "SERVER_FULL", "Vegas is full right now. Try again later.");
+        if (registry.openCount() >= maxOpenTables || meter.refusing || paused) return sendError(res, 503, "SERVER_FULL", "Vegas is full right now. Try again later.");
         const { table, guestToken, inviteToken } = registry.createTable(parsed.value, who.accountId);
         await registry.settled(table.id);
         const out: CreateTableResponse = { tableId: table.id, guestToken, invitePath: `/join/${inviteToken}` };
@@ -410,6 +447,7 @@ export function createApp(deps: AppDeps): App {
         const token = typeof (body.body as { guestToken?: unknown }).guestToken === "string" ? String((body.body as { guestToken: string }).guestToken) : null;
         const who = await account(req);
         if (!who.ok) return sendError(res, 401, "UNAUTHENTICATED", "Your sign-in has expired. Sign in again.");
+        if ((await ensureLoaded(tableId)) === "busy") return sendError(res, 503, "SERVER_FULL", "Vegas is full right now. Try again later.");
         const seat = (token ? registry.resolveGuest(tableId, token) : null) ?? (who.accountId ? registry.resolveAccount(tableId, who.accountId) : null);
         if (!seat) return sendError(res, 401, "UNAUTHENTICATED", "This tab isn't seated at this table. Open the invite link to join.");
         const out = seat.table.fairnessReveal(seat.alias);
@@ -596,6 +634,14 @@ export function createApp(deps: AppDeps): App {
           const accountId = verifier && msg.accessToken ? await verifier.verify(msg.accessToken) : null;
           if (ws.readyState !== ws.OPEN) return;
           if (!ok || retired) return ws.close(1013, "server starting");
+          // An ended session within its results window is brought back from the store on demand (ADR 0005).
+          const load = await ensureLoaded(msg.tableId);
+          if (ws.readyState !== ws.OPEN) return;
+          if (load === "busy") {
+            send({ type: "ERROR", code: "SERVER_FULL", message: "Vegas is full right now. Try again later." });
+            ws.close(1013, "busy");
+            return;
+          }
           const byToken = msg.guestToken ? registry.resolveGuest(msg.tableId, msg.guestToken) : null;
           // A seat that belongs to an account cannot be opened with that account's token from someone else.
           const owner = byToken ? registry.accountOf(msg.tableId, byToken.alias) : null;

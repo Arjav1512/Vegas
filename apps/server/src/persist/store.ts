@@ -140,10 +140,26 @@ export interface PaymentAppend {
   readonly row: PaymentRow;
 }
 
+/** Owner-set switches the server reads periodically (migration 20261222120000). */
+export interface ServerControls {
+  /** Refuse new tables (and hosting) while open games keep playing. */
+  readonly paused: boolean;
+  /** Ids of open tables the owner asked to close. */
+  readonly closeRequested: readonly string[];
+}
+
 export interface Store {
   write(tableId: string, batch: Batch): Promise<void>;
-  /** Open tables, and tables still within the results window at `now`. */
+  /**
+   * Open sessions only, for restart recovery. Ended sessions still within the results window are not loaded here: they
+   * come back one at a time through loadTable when someone opens their results, so a restart never loads every event.
+   */
   loadOpen(now: number): Promise<LoadedTable[]>;
+  /**
+   * One table by id, loaded on demand: an open session, or an ended one still within the results window at `now`.
+   * null when the table is unknown or its results window has passed.
+   */
+  loadTable(tableId: string, now: number): Promise<LoadedTable | null>;
   /** The lifetime ledger of one account (LEDG-005): its sessions and the settlements it pays or receives. */
   accountLedger(accountId: string, now: number): Promise<AccountLedger>;
   /**
@@ -155,6 +171,8 @@ export interface Store {
   addBandwidth(periodStart: string, bytes: number): Promise<number>;
   /** Estimated bytes sent to the database since the last call, for the bandwidth guard. Absent: nothing leaves the server. */
   takeOwnTraffic?(): number;
+  /** Owner controls (migration 20261222120000): whether to pause new tables, and tables the owner asked to close. */
+  readControls?(): Promise<ServerControls>;
   /** A settlement by its id, or the one a payment belongs to. */
   settlement(id: string): Promise<StoredSettlement | null>;
   settlementOfPayment(paymentId: string): Promise<StoredSettlement | null>;
@@ -306,6 +324,12 @@ export class MemoryStore implements Store {
   unverified = false;
   /** Bandwidth per period (tests). */
   readonly bandwidth = new Map<string, number>();
+  /** Owner controls, set directly in tests (in production these live in the database). */
+  readonly controls = { paused: false, closeRequested: new Set<string>() };
+
+  async readControls(): Promise<ServerControls> {
+    return { paused: this.controls.paused, closeRequested: [...this.controls.closeRequested] };
+  }
 
   async hostStatus(accountId: string): Promise<HostStatus> {
     await Promise.resolve();
@@ -360,18 +384,28 @@ export class MemoryStore implements Store {
     t.events.set(`${streamId}#${seq}`, { streamId, seq, type: a.event.type, visibility: "PUBLIC", payload: structuredClone(a.event.payload) as Record<string, unknown>, schemaVersion: SCHEMA_VERSION, occurredAt });
   }
 
-  async loadOpen(now: number): Promise<LoadedTable[]> {
+  private toLoaded(t: MemoryTable): LoadedTable {
+    return {
+      table: t.table,
+      endedAt: t.endedAt,
+      invites: [...t.invites.values()],
+      participants: [...t.participants.values()],
+      events: [...t.events.values()].sort((a, b) => (a.streamId === b.streamId ? a.seq - b.seq : a.streamId < b.streamId ? -1 : 1)).map((e) => structuredClone(e)),
+      snapshot: t.snapshot ? structuredClone(t.snapshot) : null,
+    };
+  }
+
+  async loadOpen(_now: number): Promise<LoadedTable[]> {
     await Promise.resolve();
-    return [...this.tables.values()]
-      .filter((t) => t.endedAt === null || withinResultsWindow(t.endedAt, now))
-      .map((t) => ({
-        table: t.table,
-        endedAt: t.endedAt,
-        invites: [...t.invites.values()],
-        participants: [...t.participants.values()],
-        events: [...t.events.values()].sort((a, b) => (a.streamId === b.streamId ? a.seq - b.seq : a.streamId < b.streamId ? -1 : 1)).map((e) => structuredClone(e)),
-        snapshot: t.snapshot ? structuredClone(t.snapshot) : null,
-      }));
+    return [...this.tables.values()].filter((t) => t.endedAt === null).map((t) => this.toLoaded(t));
+  }
+
+  async loadTable(tableId: string, now: number): Promise<LoadedTable | null> {
+    await Promise.resolve();
+    const t = this.tables.get(tableId);
+    if (!t) return null;
+    if (t.endedAt !== null && !withinResultsWindow(t.endedAt, now)) return null;
+    return this.toLoaded(t);
   }
 
   async close(): Promise<void> {}
