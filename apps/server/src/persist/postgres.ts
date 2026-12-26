@@ -36,6 +36,9 @@ export function connect(url: string): Sql {
 
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
 
+/** A row of vegas.tables as loadOpen and loadTable select it. */
+type TableDbRow = { id: string; name: string; config: Record<string, unknown>; settings: Record<string, unknown>; created_at: Date; ended_at: Date | null; host_account_id: string | null };
+
 export class PostgresStore implements Store {
   /**
    * @param fence the lease holder id (lease.ts). When given, every write first checks, in the same transaction, that
@@ -250,42 +253,52 @@ export class PostgresStore implements Store {
     }
   }
 
-  async loadOpen(now: number): Promise<LoadedTable[]> {
-    const since = new Date(now - ENDED_KEEP_MS).toISOString();
-    const tables = await this.sql<{ id: string; name: string; config: Record<string, unknown>; settings: Record<string, unknown>; created_at: Date; ended_at: Date | null; host_account_id: string | null }[]>`
+  async loadOpen(_now: number): Promise<LoadedTable[]> {
+    const tables = await this.sql<TableDbRow[]>`
       select id, name, config, settings, created_at, ended_at, host_account_id from vegas.tables
-      where status = 'open' or ended_at > ${since} order by created_at`;
+      where status = 'open' order by created_at`;
     const out: LoadedTable[] = [];
-    for (const t of tables) {
-      const invites = await this.sql<{ token_hash: string; expires_at: Date; revoked_at: Date | null }[]>`
-        select token_hash, expires_at, revoked_at from vegas.invites where table_id = ${t.id}`;
-      const participants = await this.sql<{ alias: string; guest_token_hash: string | null; is_host: boolean; account_id: string | null }[]>`
-        select alias, guest_token_hash, is_host, account_id from vegas.participants where table_id = ${t.id} order by joined_at, alias`;
-      const events = await this.sql<
-        { stream_id: string; seq: number; type: string; visibility: StoredEvent["visibility"]; seat: number | null; schema_version: number; payload: Record<string, unknown> | null; payload_enc: Uint8Array | null; occurred_at: Date }[]
-      >`select stream_id, seq, type, visibility, seat, schema_version, payload, payload_enc, occurred_at
-        from vegas.events where table_id = ${t.id} order by stream_id, seq`;
-      const snap = await this.sql<{ hand_number: number; session_seq: number; state: Record<string, unknown> }[]>`
-        select hand_number, session_seq, state from vegas.table_snapshots where table_id = ${t.id}`;
-      out.push({
-        table: { id: t.id, name: t.name, config: t.config, settings: t.settings, createdAt: t.created_at.toISOString(), hostAccountId: t.host_account_id },
-        endedAt: t.ended_at ? t.ended_at.toISOString() : null,
-        invites: invites.map((i) => ({ tokenHash: i.token_hash, tableId: t.id, expiresAt: i.expires_at.getTime(), revokedAt: i.revoked_at ? i.revoked_at.getTime() : null })),
-        participants: participants.map((p) => ({ tableId: t.id, alias: p.alias, guestTokenHash: p.guest_token_hash, isHost: p.is_host, accountId: p.account_id })),
-        events: events.map((e) => ({
-          streamId: e.stream_id,
-          seq: e.seq,
-          type: e.type,
-          visibility: e.visibility,
-          ...(e.seat === null ? {} : { seat: e.seat }),
-          schemaVersion: e.schema_version,
-          payload: e.visibility === "PUBLIC" ? (e.payload ?? {}) : this.decrypt(e.stream_id, e.seq, e.payload_enc!),
-          occurredAt: e.occurred_at.toISOString(),
-        })),
-        snapshot: snap[0] ? ({ handNumber: snap[0].hand_number, sessionSeq: snap[0].session_seq, state: snap[0].state } satisfies SnapshotRow) : null,
-      });
-    }
+    for (const t of tables) out.push(await this.loadRows(t));
     return out;
+  }
+
+  async loadTable(tableId: string, now: number): Promise<LoadedTable | null> {
+    const since = new Date(now - ENDED_KEEP_MS).toISOString();
+    const tables = await this.sql<TableDbRow[]>`
+      select id, name, config, settings, created_at, ended_at, host_account_id from vegas.tables
+      where id = ${tableId} and (status = 'open' or ended_at > ${since})`;
+    return tables[0] ? this.loadRows(tables[0]) : null;
+  }
+
+  /** One table's invites, participants, events and snapshot, built into a LoadedTable. */
+  private async loadRows(t: TableDbRow): Promise<LoadedTable> {
+    const invites = await this.sql<{ token_hash: string; expires_at: Date; revoked_at: Date | null }[]>`
+      select token_hash, expires_at, revoked_at from vegas.invites where table_id = ${t.id}`;
+    const participants = await this.sql<{ alias: string; guest_token_hash: string | null; is_host: boolean; account_id: string | null }[]>`
+      select alias, guest_token_hash, is_host, account_id from vegas.participants where table_id = ${t.id} order by joined_at, alias`;
+    const events = await this.sql<
+      { stream_id: string; seq: number; type: string; visibility: StoredEvent["visibility"]; seat: number | null; schema_version: number; payload: Record<string, unknown> | null; payload_enc: Uint8Array | null; occurred_at: Date }[]
+    >`select stream_id, seq, type, visibility, seat, schema_version, payload, payload_enc, occurred_at
+      from vegas.events where table_id = ${t.id} order by stream_id, seq`;
+    const snap = await this.sql<{ hand_number: number; session_seq: number; state: Record<string, unknown> }[]>`
+      select hand_number, session_seq, state from vegas.table_snapshots where table_id = ${t.id}`;
+    return {
+      table: { id: t.id, name: t.name, config: t.config, settings: t.settings, createdAt: t.created_at.toISOString(), hostAccountId: t.host_account_id },
+      endedAt: t.ended_at ? t.ended_at.toISOString() : null,
+      invites: invites.map((i) => ({ tokenHash: i.token_hash, tableId: t.id, expiresAt: i.expires_at.getTime(), revokedAt: i.revoked_at ? i.revoked_at.getTime() : null })),
+      participants: participants.map((p) => ({ tableId: t.id, alias: p.alias, guestTokenHash: p.guest_token_hash, isHost: p.is_host, accountId: p.account_id })),
+      events: events.map((e) => ({
+        streamId: e.stream_id,
+        seq: e.seq,
+        type: e.type,
+        visibility: e.visibility,
+        ...(e.seat === null ? {} : { seat: e.seat }),
+        schemaVersion: e.schema_version,
+        payload: e.visibility === "PUBLIC" ? (e.payload ?? {}) : this.decrypt(e.stream_id, e.seq, e.payload_enc!),
+        occurredAt: e.occurred_at.toISOString(),
+      })),
+      snapshot: snap[0] ? ({ handNumber: snap[0].hand_number, sessionSeq: snap[0].session_seq, state: snap[0].state } satisfies SnapshotRow) : null,
+    };
   }
 
   private decrypt(streamId: string, seq: number, data: Uint8Array): Record<string, unknown> {
