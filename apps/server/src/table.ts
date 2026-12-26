@@ -470,6 +470,12 @@ export class Table {
     return this.ended;
   }
 
+  /** Any participant has a live socket: an on-demand ended session with viewers is kept in memory (ADR 0005). */
+  get anyConnected(): boolean {
+    for (const p of this.participants.values()) if (p.sockets.size > 0) return true;
+    return false;
+  }
+
   /** Participants who weren't removed. */
   get participantCount(): number {
     let n = 0;

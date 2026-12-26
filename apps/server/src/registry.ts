@@ -10,6 +10,21 @@ import { hashToken, newId, newToken } from "./tokens";
 
 export const INVITE_TTL_MS = 24 * 60 * 60 * 1000;
 export const BETWEEN_HANDS_SEC = 5;
+/** An ended session loaded on demand is unloaded after this long without use; a live connection counts as use. */
+export const LAZY_IDLE_MS = 10 * 60_000;
+/** How often on-demand sessions are checked for idleness (only while any are loaded). */
+export const LAZY_SWEEP_MS = 60_000;
+/** Soft cap on ended sessions kept in memory at once; past it the least-recently-used unconnected one is unloaded. */
+export const MAX_LAZY_TABLES = 20;
+/**
+ * Hard memory limit on the events held by on-demand ended sessions: about 100 MiB of the server's 512 MB, whatever the
+ * size of each session. One loaded event measures ~378 bytes (scripts/measure-event-memory.mjs, 2026-12-26); 400 is used
+ * as a safe round-up, so the budget is 100 MiB / 400 ≈ 262k events. When a load would exceed it and nothing unconnected
+ * can be unloaded, the load is refused rather than risk the server's memory.
+ */
+export const BYTES_PER_LOADED_EVENT = 400;
+export const LAZY_EVENT_BUDGET_BYTES = 100 * 1024 * 1024;
+export const MAX_LAZY_EVENTS = Math.floor(LAZY_EVENT_BUDGET_BYTES / BYTES_PER_LOADED_EVENT);
 /** Time bank (SEAT-004, RQ-31): 60 s per session, +5 s every 10 hands played, capped at 60 s. */
 export const TIME_BANK_SEC = 60;
 export const TIME_BANK_REFILL_HANDS = 10;
@@ -35,11 +50,18 @@ export class Registry {
   private readonly accounts = new Map<string, Map<string, string>>();
   /** Per table: the account that created it and when (P5 hosting limits). Survives restarts through the stored rows. */
   private readonly origins = new Map<string, { readonly creator: string | null; readonly createdAt: number }>();
+  /** Ended sessions loaded on demand (ADR 0005), each with the time it was last used and its stored-event count. */
+  private readonly lazy = new Map<string, { at: number; events: number }>();
+  /** The events held by all on-demand sessions right now (the hard memory budget is on this total). */
+  private loadedLazyEvents = 0;
+  private sweepTimer: unknown = null;
 
   /** betweenHandsSec: the pause after each hand; only the end-to-end test server changes it (main.ts). */
   constructor(
     private readonly deps: TableDeps,
     private readonly betweenHandsSec: number = BETWEEN_HANDS_SEC,
+    private readonly maxLazyTables: number = MAX_LAZY_TABLES,
+    private readonly maxLazyEvents: number = MAX_LAZY_EVENTS,
   ) {}
 
   /** `accountId`: the signed-in host (required by the app when accounts are on, RQ-83). */
@@ -233,37 +255,127 @@ export class Registry {
    */
   restore(loaded: readonly LoadedTable[]): number {
     let n = 0;
-    for (const t of loaded) {
-      if (!t.snapshot) {
-        this.deps.logger(`[vegas] table ${t.table.id}: no snapshot stored, not restored`);
+    for (const t of loaded) if (this.restoreOne(t)) n += 1;
+    return n;
+  }
+
+  /**
+   * Loads one stored table on demand: an ended session someone opened to see its results (ADR 0005). Idempotent — a
+   * table already in memory is left untouched. Returns true once the table is in memory.
+   */
+  restoreLazy(loaded: LoadedTable): "loaded" | "over-budget" {
+    const id = loaded.table.id;
+    if (this.tables.has(id)) {
+      this.touch(id);
+      return "loaded";
+    }
+    const incoming = loaded.events.length;
+    this.makeRoom(incoming);
+    // The memory budget is the hard limit: if it still would not fit, refuse rather than risk the server's memory. (The
+    // count cap is soft — makeRoom may leave it one over when every loaded session has a viewer.)
+    if (this.loadedLazyEvents + incoming > this.maxLazyEvents) return "over-budget";
+    if (!this.restoreOne(loaded)) return "loaded"; // no snapshot: nothing loaded; the caller finds it absent
+    this.lazy.set(id, { at: this.deps.clock.now(), events: incoming });
+    this.loadedLazyEvents += incoming;
+    this.armSweep();
+    return "loaded";
+  }
+
+  /** Marks an on-demand session as just used, so the idle sweep and the cap keep it. A no-op for an open table. */
+  touch(tableId: string): void {
+    const e = this.lazy.get(tableId);
+    if (e) e.at = this.deps.clock.now();
+  }
+
+  /** Before loading another on-demand session, unloads least-recently-used sessions with no live viewer until both the
+   * count cap and the event budget would be met, or nothing more can be unloaded. */
+  private makeRoom(incoming: number): void {
+    while (this.lazy.size >= this.maxLazyTables || this.loadedLazyEvents + incoming > this.maxLazyEvents) {
+      const victim = this.lruUnconnected();
+      if (victim === null) break; // every loaded session has a viewer: cannot free more
+      this.unload(victim);
+    }
+  }
+
+  private lruUnconnected(): string | null {
+    let oldest: string | null = null;
+    let oldestAt = Infinity;
+    for (const [id, e] of this.lazy) {
+      if (this.tables.get(id)?.anyConnected) continue;
+      if (e.at < oldestAt) {
+        oldestAt = e.at;
+        oldest = id;
+      }
+    }
+    return oldest;
+  }
+
+  private armSweep(): void {
+    if (this.sweepTimer !== null || this.lazy.size === 0) return;
+    this.sweepTimer = this.deps.timers.setTimeout(() => {
+      this.sweepTimer = null;
+      this.sweep();
+      this.armSweep();
+    }, LAZY_SWEEP_MS);
+  }
+
+  /** Unloads on-demand sessions left unused for LAZY_IDLE_MS; a session with a live connection counts as in use. */
+  private sweep(): void {
+    const now = this.deps.clock.now();
+    for (const [id, e] of [...this.lazy]) {
+      if (this.tables.get(id)?.anyConnected) {
+        e.at = now;
         continue;
       }
-      if (this.deps.log instanceof InMemoryEventLog)
-        this.deps.log.load(t.events, (streamId, expected, got) =>
-          // Only ids and seq numbers, never payload content (security.md §8.2). A gap means a row the store refused.
-          this.deps.logger(`[vegas] table ${t.table.id}: stored event out of sequence on ${streamId} (expected ${expected}, got ${got}); skipped, the rest of the table is kept`),
-        );
-      const state = t.snapshot.state as unknown as TableSnapshotState;
-      const maxSeats = typeof t.table.config.maxSeats === "number" ? t.table.config.maxSeats : state.seats.length;
-      const table = new Table(t.table.id, t.table.name, { maxSeats, betweenHandsSec: this.betweenHandsSec }, this.deps, state.settings, true);
-      const started = new Set<number>();
-      const closed = new Set<number>();
-      for (const e of t.events) {
-        const m = /:hand:(\d+)$/.exec(e.streamId);
-        if (m) started.add(Number(m[1]));
-        if (e.streamId === `${t.table.id}:session` && (e.type === "HAND_ENDED" || e.type === "HAND_VOIDED") && typeof e.payload.handNumber === "number") closed.add(e.payload.handNumber);
-      }
-      table.restore(state, [...started].filter((h) => !closed.has(h)).sort((a, b) => a - b));
-      this.tables.set(table.id, table);
-      this.origins.set(table.id, { creator: t.table.hostAccountId ?? null, createdAt: Date.parse(t.table.createdAt) });
-      for (const i of t.invites) this.invites.set(i.tokenHash, { tableId: i.tableId, expiresAt: i.expiresAt, revoked: i.revokedAt !== null });
-      for (const p of t.participants) {
-        if (p.guestTokenHash) this.guests.set(p.guestTokenHash, { tableId: p.tableId, alias: p.alias });
-        if (p.accountId) this.accountsOf(p.tableId).set(p.accountId, p.alias);
-      }
-      n += 1;
+      if (now - e.at >= LAZY_IDLE_MS) this.unload(id);
     }
-    return n;
+  }
+
+  /** Frees an on-demand session — its table, its event-log streams, and the entries that resolve it. It reloads from
+   * the store, unchanged, the next time someone opens it. */
+  private unload(tableId: string): void {
+    this.loadedLazyEvents -= this.lazy.get(tableId)?.events ?? 0;
+    this.lazy.delete(tableId);
+    this.tables.get(tableId)?.dispose();
+    this.tables.delete(tableId);
+    this.origins.delete(tableId);
+    this.accounts.delete(tableId);
+    for (const [hash, g] of this.guests) if (g.tableId === tableId) this.guests.delete(hash);
+    for (const [hash, i] of this.invites) if (i.tableId === tableId) this.invites.delete(hash);
+    if (this.deps.log instanceof InMemoryEventLog) this.deps.log.drop(tableId);
+  }
+
+  /** Puts one stored table back in memory with its invites, guest seats and events. Tables without a snapshot never
+   * finished being created and are skipped. */
+  private restoreOne(t: LoadedTable): boolean {
+    if (!t.snapshot) {
+      this.deps.logger(`[vegas] table ${t.table.id}: no snapshot stored, not restored`);
+      return false;
+    }
+    if (this.deps.log instanceof InMemoryEventLog)
+      this.deps.log.load(t.events, (streamId, expected, got) =>
+        // Only ids and seq numbers, never payload content (security.md §8.2). A gap means a row the store refused.
+        this.deps.logger(`[vegas] table ${t.table.id}: stored event out of sequence on ${streamId} (expected ${expected}, got ${got}); skipped, the rest of the table is kept`),
+      );
+    const state = t.snapshot.state as unknown as TableSnapshotState;
+    const maxSeats = typeof t.table.config.maxSeats === "number" ? t.table.config.maxSeats : state.seats.length;
+    const table = new Table(t.table.id, t.table.name, { maxSeats, betweenHandsSec: this.betweenHandsSec }, this.deps, state.settings, true);
+    const started = new Set<number>();
+    const closed = new Set<number>();
+    for (const e of t.events) {
+      const m = /:hand:(\d+)$/.exec(e.streamId);
+      if (m) started.add(Number(m[1]));
+      if (e.streamId === `${t.table.id}:session` && (e.type === "HAND_ENDED" || e.type === "HAND_VOIDED") && typeof e.payload.handNumber === "number") closed.add(e.payload.handNumber);
+    }
+    table.restore(state, [...started].filter((h) => !closed.has(h)).sort((a, b) => a - b));
+    this.tables.set(table.id, table);
+    this.origins.set(table.id, { creator: t.table.hostAccountId ?? null, createdAt: Date.parse(t.table.createdAt) });
+    for (const i of t.invites) this.invites.set(i.tokenHash, { tableId: i.tableId, expiresAt: i.expiresAt, revoked: i.revokedAt !== null });
+    for (const p of t.participants) {
+      if (p.guestTokenHash) this.guests.set(p.guestTokenHash, { tableId: p.tableId, alias: p.alias });
+      if (p.accountId) this.accountsOf(p.tableId).set(p.accountId, p.alias);
+    }
+    return true;
   }
 
   /** Tables whose session hasn't ended (the global cap, P5). */
@@ -302,6 +414,8 @@ export class Registry {
   }
 
   dispose(): void {
+    if (this.sweepTimer !== null) this.deps.timers.clearTimeout(this.sweepTimer);
+    this.sweepTimer = null;
     for (const t of this.tables.values()) t.dispose();
   }
 }

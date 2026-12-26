@@ -113,7 +113,7 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     ).rejects.toMatchObject({ code: "23514" });
   });
 
-  it("loads open tables and recently ended ones, not old ended ones", async () => {
+  it("loadOpen loads only open sessions; loadTable brings a recently ended one back on demand, not an old one", async () => {
     const make = async (id: string, endedAt?: string) => {
       await store.write(id, { table: { id, name: id, config: {}, settings: {}, createdAt: "2026-12-01T00:00:00.000Z" } });
       if (endedAt) await store.write(id, { endedAt });
@@ -121,10 +121,15 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     await make("tbl_pgopen");
     await make("tbl_pgrecent", "2026-12-05T00:00:00.000Z");
     await make("tbl_pgold", "2026-10-01T00:00:00.000Z");
-    const ids = (await store.loadOpen(Date.parse("2026-12-06T12:00:00.000Z"))).map((t) => t.table.id);
-    expect(ids).toContain("tbl_pgopen");
-    expect(ids).toContain("tbl_pgrecent");
-    expect(ids).not.toContain("tbl_pgold");
+    const now = Date.parse("2026-12-06T12:00:00.000Z");
+    const open = (await store.loadOpen(now)).map((t) => t.table.id);
+    expect(open).toContain("tbl_pgopen");
+    expect(open).not.toContain("tbl_pgrecent"); // ended sessions are not loaded at restart
+    expect(open).not.toContain("tbl_pgold");
+    // On demand: an open table or one still within the results window loads; an old one does not.
+    expect(await store.loadTable("tbl_pgopen", now)).not.toBeNull();
+    expect(await store.loadTable("tbl_pgrecent", now)).not.toBeNull();
+    expect(await store.loadTable("tbl_pgold", now)).toBeNull();
   });
 
   it("accounts: seats and hosts point at account rows; a link rewrites the seat token; the server cannot edit accounts", async () => {
