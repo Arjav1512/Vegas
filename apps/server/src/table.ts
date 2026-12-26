@@ -243,6 +243,11 @@ interface Participant {
 const MAX_REMEMBERED_INTENTS = 200;
 /** A session nobody has been connected to for this long ends on its own (owner, 2026-12-09; SEC-12). */
 export const IDLE_END_MS = 2 * 60 * 60_000;
+/** A session that has played no hand for this long ends on its own (owner, 2026-12-26). Reset when a hand starts. */
+export const NO_HAND_END_MS = 2 * 60 * 60_000;
+/** A session with nobody in a seat for this long ends on its own (owner, 2026-12-26). A seat held by a disconnected
+ * player still counts as seated, so this is separate from the nobody-connected rule above. */
+export const NO_SEAT_END_MS = 60 * 60_000;
 /** The weakest high hand announced at the table: a full house (owner, 2026-12-09; QA-08). */
 const HIGH_HAND_ANNOUNCE_MIN = evaluateHand(["2c", "2d", "2h", "3c", "3d"]);
 /** How long a dropped connection may be gone before other players see "disconnected" (QA-03). */
@@ -416,7 +421,11 @@ export class Table {
     if (!ENABLED_VARIANTS.includes(this.settings.variant)) this.settings.variant = "NLHE";
     this.seats = new Array<string | null>(config.maxSeats).fill(null);
     this.sessionStream = `${id}:session`;
-    if (!restoring) this.record(this.sessionStream, [{ type: "SESSION_STARTED", visibility: "PUBLIC", payload: { tableId: id, name, config: { ...config, variant: "NLHE" }, settings: { ...this.settings } } }]);
+    if (!restoring) {
+      this.record(this.sessionStream, [{ type: "SESSION_STARTED", visibility: "PUBLIC", payload: { tableId: id, name, config: { ...config, variant: "NLHE" }, settings: { ...this.settings } } }]);
+      // The no-hand clock runs from creation (owner, 2026-12-26), so a never-used table does not stay open forever.
+      this.resetNoHandEnd();
+    }
   }
 
   // ------------------------------------------------------------ participants and connections
@@ -480,6 +489,12 @@ export class Table {
 
   get isEnded(): boolean {
     return this.ended;
+  }
+
+  /** Any participant has a live socket: an on-demand ended session with viewers is kept in memory (ADR 0005). */
+  get anyConnected(): boolean {
+    for (const p of this.participants.values()) if (p.sockets.size > 0) return true;
+    return false;
   }
 
   /** Participants who weren't removed. */
@@ -559,6 +574,60 @@ export class Table {
   private cancelIdleEnd(): void {
     if (this.idleTimer !== null) this.timers.clearTimeout(this.idleTimer);
     this.idleTimer = null;
+  }
+
+  private noHandTimer: unknown = null;
+  private noSeatTimer: unknown = null;
+
+  /** True while at least one seat is taken (a seat held by a disconnected player still counts). */
+  private seatsTaken(): boolean {
+    return this.seats.some((s) => s !== null);
+  }
+
+  /**
+   * A session that plays no hand for NO_HAND_END_MS ends on its own (owner, 2026-12-26): results are saved as usual.
+   * The clock runs from the table's creation and is reset at every hand, so a never-used table does not stay open
+   * forever even while someone is connected.
+   */
+  private resetNoHandEnd(): void {
+    if (this.noHandTimer !== null) this.timers.clearTimeout(this.noHandTimer);
+    this.noHandTimer = null;
+    if (this.ended) return;
+    this.noHandTimer = this.timers.setTimeout(() => {
+      this.noHandTimer = null;
+      if (this.ended || this.handRunning()) return;
+      this.system("The session ended after 2 hours without a hand. The results are saved.");
+      this.finishSession();
+      this.broadcast();
+    }, NO_HAND_END_MS);
+  }
+
+  /**
+   * A session with nobody in a seat for NO_SEAT_END_MS ends on its own (owner, 2026-12-26). Armed when the last seat
+   * empties; cancelled when someone takes a seat. A seat held by a disconnected player still counts as taken, so this
+   * is separate from the nobody-connected rule (SEC-12).
+   */
+  private refreshNoSeatEnd(): void {
+    if (this.seatsTaken()) {
+      if (this.noSeatTimer !== null) this.timers.clearTimeout(this.noSeatTimer);
+      this.noSeatTimer = null;
+      return;
+    }
+    if (this.ended || this.noSeatTimer !== null) return;
+    this.noSeatTimer = this.timers.setTimeout(() => {
+      this.noSeatTimer = null;
+      if (this.ended || this.seatsTaken()) return;
+      this.system("The session ended after 1 hour with nobody in a seat. The results are saved.");
+      this.finishSession();
+      this.broadcast();
+    }, NO_SEAT_END_MS);
+  }
+
+  private cancelLifetimeTimers(): void {
+    if (this.noHandTimer !== null) this.timers.clearTimeout(this.noHandTimer);
+    if (this.noSeatTimer !== null) this.timers.clearTimeout(this.noSeatTimer);
+    this.noHandTimer = null;
+    this.noSeatTimer = null;
   }
 
   // ------------------------------------------------------------ intents
@@ -834,9 +903,20 @@ export class Table {
     return ok;
   }
 
+  /**
+   * End the session on an owner control read from the database (no player involved), the same way the host's End
+   * session does: a hand in play finishes first and its results are saved, then the session ends. Idempotent.
+   */
+  closeByControl(): void {
+    if (this.ended) return;
+    if (this.handRunning()) this.endPending = true;
+    else this.finishSession();
+  }
+
   private finishSession(): void {
     this.ended = true;
     this.endPending = false;
+    this.cancelLifetimeTimers();
     this.runLevelClock(false);
     this.cancelNextHand();
     this.clearTurnTimer();
@@ -2030,6 +2110,9 @@ export class Table {
     for (const ev of stored) {
       foldLedger(this.ledger, ev);
       if (LEDGER_EVENTS.has(ev.type)) this.ledgerDirty = true;
+      // Table-lifetime timers (owner, 2026-12-26): a hand resets the no-hand clock; a seat change re-evaluates no-seat.
+      if (ev.type === "HAND_STARTED") this.resetNoHandEnd();
+      else if (ev.type === "SEAT_TAKEN" || ev.type === "SEAT_LEFT") this.refreshNoSeatEnd();
     }
     if (!this.deps.durable) {
       this.unsavedRows = { results: [], settlements: [], payments: [] };
@@ -2189,6 +2272,12 @@ export class Table {
     }
     // Nobody is connected right after a restart.
     this.armIdleEnd();
+    // The table-lifetime clocks start again from the restart (owner, 2026-12-26): the no-hand clock always, the no-seat
+    // clock only when nobody is seated.
+    if (!this.ended) {
+      this.resetNoHandEnd();
+      this.refreshNoSeatEnd();
+    }
     // Nobody is connected after a restart: a host who doesn't come back hands over like one who disconnected.
     const host = [...this.participants.values()].find((q) => q.isHost);
     if (host && !this.ended) this.armHostAway(host);
@@ -2423,6 +2512,8 @@ export class Table {
     this.revealWaitTimer = null;
     this.idleTimer = null;
     this.hostAwayTimer = null;
+    this.noHandTimer = null;
+    this.noSeatTimer = null;
   }
 }
 
