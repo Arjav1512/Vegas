@@ -46,7 +46,15 @@ export interface AppDeps {
   readonly log?: EventLog;
   readonly logger?: (line: string) => void;
   /** Per-IP limits per minute for creating tables and following invites. Defaults follow security.md §6. */
-  readonly limits?: { readonly createPerMinute?: number; readonly joinPerMinute?: number; readonly socketsPerIp?: number };
+  readonly limits?: {
+    readonly createPerMinute?: number;
+    readonly joinPerMinute?: number;
+    readonly socketsPerIp?: number;
+    readonly httpPerMinute?: number;
+    readonly wsOpensPerMinute?: number;
+    readonly wsOpensPerParticipant?: number;
+    readonly revealsPerMinute?: number;
+  };
   /** Seconds between hands (default 5). Only the end-to-end test server sets it, for slow CI machines. */
   readonly betweenHandsSec?: number;
   /** Tests only: false plays hands without their pauses (TableDeps.pacing). */
@@ -120,6 +128,17 @@ const PARTICIPANT_MESSAGES_PER_SECOND = 20;
 export const MAX_SOCKETS_PER_IP = 40;
 /** Health checks per client address per minute (Render's own check and the uptime monitor fit easily). */
 const HEALTH_PER_MINUTE = 120;
+/** New WebSocket opens per address per minute, and per participant per minute (owner, 2026-12-23, 2026-12-27): the app
+ * retries about every 3 seconds, so a weak connection can reopen ~20 times a minute; 30 leaves room for that while a
+ * reconnect storm from one address or one seat does not. A refused open does not extend the window (it is anchored at
+ * the first open of the window), so a struggling player is never locked out for longer by their own retries. */
+const WS_OPENS_PER_MIN_PER_IP = 100;
+const WS_OPENS_PER_MIN_PER_PARTICIPANT = 30;
+/** All HTTP requests per address per minute, before any sign-in check (owner, 2026-12-23): an umbrella over the
+ * per-route limits, so unauthenticated and unknown paths are bounded too. */
+const HTTP_PER_MIN_PER_IP = 300;
+/** Shuffle-verify requests per participant per minute (owner, 2026-12-23); the reveal itself is cached per session. */
+const REVEALS_PER_MIN_PER_PARTICIPANT = 6;
 /** A connection that can't keep up (this much unsent) is dropped rather than buffered without bound. */
 const MAX_BUFFERED_BYTES = 1024 * 1024;
 
@@ -267,6 +286,10 @@ export function createApp(deps: AppDeps): App {
     logger(describeIpHeaders(req, kind, trustProxy, ipHeader));
   };
   const healthLimiter = new RateLimiter(HEALTH_PER_MINUTE, 60_000, clock);
+  const httpPerIp = new RateLimiter(deps.limits?.httpPerMinute ?? HTTP_PER_MIN_PER_IP, 60_000, clock);
+  const wsOpenPerIp = new RateLimiter(deps.limits?.wsOpensPerMinute ?? WS_OPENS_PER_MIN_PER_IP, 60_000, clock);
+  const wsOpenPerParticipant = new RateLimiter(deps.limits?.wsOpensPerParticipant ?? WS_OPENS_PER_MIN_PER_PARTICIPANT, 60_000, clock);
+  const revealLimiter = new RateLimiter(deps.limits?.revealsPerMinute ?? REVEALS_PER_MIN_PER_PARTICIPANT, 60_000, clock);
   const maxOpenTables = deps.maxOpenTables ?? DEFAULT_MAX_OPEN_TABLES;
   const meter = new BandwidthMeter({ store: deps.store, clock, timers, startDay: deps.bandwidthPeriodStartDay ?? 1, logger });
   const participantLimiter = new RateLimiter(PARTICIPANT_MESSAGES_PER_SECOND, 1000, clock);
@@ -348,6 +371,9 @@ export function createApp(deps: AppDeps): App {
         res.setHeader("retry-after", "2");
         return sendError(res, 503, "UNAVAILABLE", "The table server is restarting. Try again in a moment.");
       }
+      // Umbrella per-address limit over every request (including unknown paths), before any sign-in check. Render's
+      // own edge traffic is exempt; the per-route limits still apply on top.
+      if (!isInternal(req) && !httpPerIp.take(ipOf(req))) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
       // HEAD as well as GET: uptime monitors (UptimeRobot's free plan) check with HEAD. The other GET routes are not
       // for monitors: the invite preview needs a secret token and the ledger a sign-in.
       if ((req.method === "GET" || req.method === "HEAD") && path === "/api/health") {
@@ -412,6 +438,7 @@ export function createApp(deps: AppDeps): App {
         if (!who.ok) return sendError(res, 401, "UNAUTHENTICATED", "Your sign-in has expired. Sign in again.");
         const seat = (token ? registry.resolveGuest(tableId, token) : null) ?? (who.accountId ? registry.resolveAccount(tableId, who.accountId) : null);
         if (!seat) return sendError(res, 401, "UNAUTHENTICATED", "This tab isn't seated at this table. Open the invite link to join.");
+        if (!revealLimiter.take(`${tableId}:${seat.alias}`)) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
         const out = seat.table.fairnessReveal(seat.alias);
         if (!out) return sendError(res, 404, "NOT_FOUND", "There's nothing to verify here yet: it opens when the session ends, for players dealt into it.");
         return sendJson(res, 200, out);
@@ -493,6 +520,11 @@ export function createApp(deps: AppDeps): App {
       const ip = ipOf(req);
       const open = socketsPerIp.get(ip) ?? 0;
       if (open >= (deps.limits?.socketsPerIp ?? MAX_SOCKETS_PER_IP)) {
+        socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
+        return;
+      }
+      // Also bound the rate of new opens per address, not just how many are open at once (a reconnect storm).
+      if (!isInternal(req) && !wsOpenPerIp.take(ip)) {
         socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
         return;
       }
@@ -606,6 +638,12 @@ export function createApp(deps: AppDeps): App {
             ws.close(4003, "unauthenticated");
             return;
           }
+          // Bound how often one seat opens a socket (a reconnect storm from a single participant).
+          if (!wsOpenPerParticipant.take(`${found.table.id}:${found.alias}`)) {
+            send({ type: "ERROR", code: "RATE_LIMITED", message: "Reconnecting too often. Wait a moment and try again." });
+            ws.close(4008, "rate limited");
+            return;
+          }
           clearTimeout(helloTimer);
           session = found;
           found.table.connect(found.alias, conn);
@@ -643,6 +681,7 @@ export function createApp(deps: AppDeps): App {
         return;
       }
       if (msg.type === "FAIRNESS_REVEAL") {
+        if (!revealLimiter.take(`${session.table.id}:${session.alias}`)) return send({ type: "REJECT", intentId: msg.intentId, code: "RATE_LIMITED", message: "Slow down a little and try again." });
         const reveal = session.table.fairnessReveal(session.alias);
         if (!reveal) return send({ type: "REJECT", intentId: msg.intentId, code: "NOT_FOUND", message: "There's nothing to verify here yet: it opens when the session ends, for players dealt into it." });
         send({ type: "FAIRNESS_REVEAL", reveal });
