@@ -343,6 +343,10 @@ export function createApp(deps: AppDeps): App {
     revealBytes.set(key, used + Buffer.byteLength(JSON.stringify(obj)));
     return true;
   };
+  // Drop a table's reveal-byte records when it leaves memory (unloaded or expired), so the map can't grow forever.
+  registry.onUnload = (id) => {
+    for (const key of revealBytes.keys()) if (key.startsWith(`${id}:`)) revealBytes.delete(key);
+  };
   const maxOpenTables = deps.maxOpenTables ?? DEFAULT_MAX_OPEN_TABLES;
   // Owner controls (migration 20261222120000), read on the bandwidth guard's existing periodic poll: pause new tables
   // and end tables the owner asked to close, both set from SQL. `paused` keeps its last known value if a read throws

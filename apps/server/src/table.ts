@@ -345,6 +345,8 @@ export class Table {
   private storedEvents = 0;
   private readonly maxTableEvents: number;
   private readonly participantShare: number;
+  /** Participants already told about (so the host log line fires once each when a share is reached). */
+  private readonly shareWarned = new Set<string>();
   private turnDeadline: number | null = null;
   private turnTimer: unknown = null;
   /** The acting player's normal timer ran out and their time bank is running. */
@@ -696,8 +698,13 @@ export class Table {
 
   private dispatch(p: Participant, msg: IntentMessage): Outcome {
     // Past their share, a participant's optional intents are refused; hand actions never are (owner, 2026-12-27).
-    if (OPTIONAL_WHEN_FULL.has(msg.type) && p.events >= this.participantShare)
+    if (OPTIONAL_WHEN_FULL.has(msg.type) && p.events >= this.participantShare) {
+      if (!this.shareWarned.has(p.alias)) {
+        this.shareWarned.add(p.alias);
+        this.system(`${p.nickname || "A player"} reached this table's limit for rebuys, seat changes and settings.`);
+      }
       return no("RATE_LIMITED", "You've reached this table's limit for rebuys, seat changes and settings. You can still finish the hand.");
+    }
     if (HOST_INTENTS.has(msg.type) && !this.hostIntentLimiter.take(p.alias)) return no("RATE_LIMITED", "Slow down a little and try again.");
     switch (msg.type) {
       case "REQUEST_SEAT":
@@ -2273,7 +2280,13 @@ export class Table {
     // A table saved before 2026-12-21 may have a house rule on in a game that doesn't play it: it comes back off.
     Object.assign(this.settings, withPlayedRules({ ...this.settings, ...state.settings }));
     this.handNumber = Math.max(state.handNumber, ...voided);
-    for (let n = 1; n <= this.handNumber && !this.uncheckableHand; n++) this.uncheckableHand = !this.deps.log.read(`${this.id}:hand:${n}`).some((e) => e.type === "FAIRNESS_COMMITTED");
+    // Seed the event count from what is already stored, so a restart doesn't reset the per-table cap (owner, 2026-12-27).
+    this.storedEvents = this.deps.log.read(this.sessionStream).length;
+    for (let n = 1; n <= this.handNumber; n++) {
+      const handEvents = this.deps.log.read(`${this.id}:hand:${n}`);
+      this.storedEvents += handEvents.length;
+      if (!this.uncheckableHand) this.uncheckableHand = !handEvents.some((e) => e.type === "FAIRNESS_COMMITTED");
+    }
     this.button = state.button;
     this.started = state.started;
     this.ended = state.ended;

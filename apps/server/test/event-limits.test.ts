@@ -4,7 +4,11 @@
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { MemoryStore } from "../src/persist/store";
-import { actorReady, allUntil, createTable, get, joinTable, passive, post, sit, startServer, sync, TABLE, TestClient, type TestServer } from "./helpers";
+import { LAZY_IDLE_MS, LAZY_SWEEP_MS } from "../src/registry";
+import { actorReady, allUntil, createTable, get, joinTable, passive, post, sit, startServer, sync, TABLE, TestClient, type TestServer, waitFor } from "./helpers";
+
+/** loadOpen needs a time within the results window; the manual clock starts around here (as in restart.test.ts). */
+const NOW = Date.UTC(2026, 11, 2, 20, 0, 0);
 
 const open: TestClient[] = [];
 let srv: TestServer;
@@ -81,6 +85,9 @@ describe("per-participant event share (owner, 2026-12-27)", () => {
     const settings = await host.intent({ type: "UPDATE_SETTINGS", settings: { chatEnabled: false } });
     expect(settings).toMatchObject({ type: "REJECT", code: "RATE_LIMITED" });
     expect((settings as { message: string }).message).toContain(msg);
+    // The host is told in the table log.
+    await sync([host]);
+    expect(JSON.stringify(host.frames)).toContain("reached this table's limit for rebuys, seat changes and settings");
     expect(await host.intent({ type: "REBUY", amount: 50 })).toMatchObject({ type: "REJECT", code: "RATE_LIMITED" });
     expect(await host.intent({ type: "REQUEST_SEAT", seat: 3, nickname: "Host", stack: 40, away: false })).toMatchObject({ type: "REJECT", code: "RATE_LIMITED" });
   });
@@ -134,5 +141,71 @@ describe("database-size guard (owner, 2026-12-27)", () => {
     expect((await post(srv.base, "/api/tables", TABLE)).status).toBe(201);
     const h = await get(srv.base, "/api/health");
     expect((h.body as { db: { refusing: boolean } }).db.refusing).toBe(false);
+  });
+});
+
+describe("the limits survive a restart / unload (owner, 2026-12-27)", () => {
+  it("seeds the table's event count from storage, so a restart doesn't reset the cap", async () => {
+    const store = new MemoryStore();
+    // First boot: start a hand so events are stored; the session stays open.
+    const srv1 = await startServer(undefined, { store });
+    const t = await createTable(srv1.base);
+    const benToken = await joinTable(srv1.base, t.inviteToken, "Ben");
+    const host = await TestClient.connect(srv1.port, t.tableId, t.hostToken);
+    const ben = await TestClient.connect(srv1.port, t.tableId, benToken);
+    await sit(host, 1, 200, host);
+    await sit(ben, 2, 300, host);
+    await host.intent({ type: "START" });
+    await allUntil([host, ben], (v) => v.handNumber === 1 && v.hand !== null, "hand 1");
+    await host.close();
+    await ben.close();
+    await srv1.close();
+
+    // Restart with a cap far below what is already stored: the count carries over, so the next deal ends the session.
+    srv = await startServer(undefined, { store, restore: await store.loadOpen(NOW), deps: { limits: { tableEvents: 5 } } });
+    const table = () => srv.app.registry.table(t.tableId);
+    expect(table()).toBeDefined();
+    expect(table()!.ledgerSnapshot().final).toBe(false); // restored open (paused)
+    const host2 = await TestClient.connect(srv.port, t.tableId, t.hostToken);
+    open.push(host2);
+    await host2.intent({ type: "RESUME" });
+    srv.time.advance(15_000);
+    await waitFor(() => table()!.ledgerSnapshot().final, "the carried-over cap ends the session");
+    expect(table()!.ledgerSnapshot().final).toBe(true);
+  });
+
+  it("clears a table's reveal-byte records when it is unloaded, so a later viewer is served again", async () => {
+    const store = new MemoryStore();
+    const srv1 = await startServer(undefined, { store, deps: { fairness: seeds() } });
+    const t = await createTable(srv1.base);
+    const benToken = await joinTable(srv1.base, t.inviteToken, "Ben");
+    const host = await TestClient.connect(srv1.port, t.tableId, t.hostToken);
+    const ben = await TestClient.connect(srv1.port, t.tableId, benToken);
+    await sit(host, 1, 100, host);
+    await sit(ben, 2, 100, host);
+    await host.intent({ type: "START" });
+    await allUntil([host, ben], (v) => v.hand !== null && v.handNumber === 1, "hand 1");
+    const betting = () => host.latest?.hand?.status === "BETTING";
+    while (betting()) await passive([host, ben], "fold");
+    await host.intent({ type: "END_SESSION" });
+    srv1.time.advance(10_000);
+    await allUntil([host, ben], (v) => v.ended, "ended");
+    await srv1.app.registry.settled(t.tableId);
+    await host.close();
+    await ben.close();
+    await srv1.close();
+
+    // Restart with a tiny reveal budget; the ended session loads on demand when its results are opened.
+    srv = await startServer(undefined, { store, restore: await store.loadOpen(NOW), deps: { fairness: seeds(), limits: { revealBytes: 1 } } });
+    const reveal = () => post(srv.base, `/api/tables/${t.tableId}/fairness`, { guestToken: t.hostToken });
+    expect((await reveal()).status).toBe(200); // first served (a viewer is never cut off)
+    expect((await reveal()).status).toBe(429); // budget spent
+
+    // Let the on-demand session go idle and be swept out of memory; its reveal-byte records go with it.
+    srv.time.advance(LAZY_IDLE_MS + LAZY_SWEEP_MS + 1_000);
+    await waitFor(() => srv.app.registry.table(t.tableId) === undefined, "the idle session is unloaded");
+
+    // Reopening reloads it with a fresh budget, so a viewer is served again.
+    expect((await reveal()).status).toBe(200);
   });
 });
