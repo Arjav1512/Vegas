@@ -133,13 +133,13 @@ describe("the verdict on a hand with players' seeds (A6, A7)", () => {
   it("every seed in: plainly verified", async () => {
     const { r, verdict, script } = await hand();
     expect(r).toMatchObject({ outcome: "verified", playerSeeds: 3, missing: 0, openings: 1, mineUnused: null });
-    expect(verdict).toMatchObject({ tone: "ok", title: "Shuffle verified" });
+    expect(verdict).toMatchObject({ tone: "ok", title: "Deck matches its commitment" });
     expect(script).toBe("verified");
     const mine = (await commitOf(me)).commit;
     expect(playerSeedsLine(r)).toBe(`${mine.slice(0, 8)}… + 2 more · yours ends …${mine.slice(-4)}`);
   });
 
-  it("a player's seed missing: says how many, not \"Shuffle verified\"", async () => {
+  it("a player's seed missing: says how many, not \"Deck matches its commitment\"", async () => {
     const { verdict, script } = await hand({ used: [me, eve] });
     expect(verdict).toMatchObject({ tone: "warn", title: "Verified · 1 of 3 player seeds missing" });
     expect(script).toBe("verified (seed missing: seat 7)");
@@ -152,7 +152,7 @@ describe("the verdict on a hand with players' seeds (A6, A7)", () => {
     expect(script).toBe("verified (seed missing: seat 7)");
     // But a player who committed and then wasn't dealt in (sat out, out of chips) isn't a missing seed.
     const out = await hand({ used: [me, eve], listed: [me, eve], missing: [], dealOrder: [2, 5] });
-    expect(out.verdict.title).toBe("Shuffle verified");
+    expect(out.verdict.title).toBe("Deck matches its commitment");
     expect(out.script).toBe("verified");
   });
 
@@ -207,7 +207,7 @@ describe("the verdict on a hand with players' seeds (A6, A7)", () => {
   });
 
   it("no combination of warnings reads as plainly verified, and my own unused seed is always the strong one", () => {
-    const plain = new Set(["Shuffle verified", "Shuffle verified · server seed only"]);
+    const plain = new Set(["Deck matches its commitment", "Deck matches its commitment · server seed only"]);
     const titles = new Set<string>();
     for (const outcome of ["verified", "server-only"] as const)
       for (const missing of [0, 1, 2, 9])

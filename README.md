@@ -23,9 +23,11 @@ anything, and there are no prizes.
   create an account with an email address and a 6-digit code; verified accounts host, within limits.
 - **A fair table:** no HUDs, odds or opponent stats during a hand.
 
-**About fairness:** the server and, when they can, the players' browsers each add a secret seed to every shuffle, and
-the deck is locked before the deal. After the session, players can check every hand they were dealt into. This can't
-stop whoever runs the server from seeing cards. How it works: [`docs/verifiable-shuffle.md`](docs/verifiable-shuffle.md).
+**About fairness:** before each deal the server commits to that hand's deck, and when a player's browser can, it mixes
+in a secret of its own; after the game, players can replay the hands they were dealt into and check them against those
+commitments, with a standalone script. It's a transparency feature for a friendly game — read it as "you can check the
+deal was fixed in advance", not "the operator can't influence it", and not as protection against whoever runs the
+server. How it works: [`docs/verifiable-shuffle.md`](docs/verifiable-shuffle.md).
 
 ## Tech stack
 

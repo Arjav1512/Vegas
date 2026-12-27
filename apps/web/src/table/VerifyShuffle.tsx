@@ -33,7 +33,7 @@ export interface Verdict {
 }
 
 /**
- * The hand's verdict. A hand with a missing seed or a restarted shuffle never reads "Shuffle verified", and this
+ * The hand's verdict. A hand with a missing seed or a restarted shuffle never reads "Deck matches its commitment", and this
  * browser's own seed sent but not used is the stronger warning (owner, 2026-12-16; frames approved, B1).
  */
 export function verdictOf({ outcome, detail, playerSeeds = 0, missing = 0, openings = 1, mineUnused = null, session }: VerdictInput): Verdict {
@@ -61,12 +61,14 @@ export function verdictOf({ outcome, detail, playerSeeds = 0, missing = 0, openi
     };
   }
   if (missing > 0) return { tone: "warn", icon: "minus", title: `Verified · ${ofAll} missing`, body: `The deck was locked before the deal, but not every player's seed was mixed in. A lost connection does this.${often}` };
-  if (outcome === "server-only") return { tone: "ok", icon: "shield", title: "Shuffle verified · server seed only", body: "The deck was locked before the deal. No player seeds were mixed in for this hand." };
-  return { tone: "ok", icon: "shield", title: "Shuffle verified", body: "This deck order was locked before the first card was dealt." };
+  if (outcome === "server-only") return { tone: "ok", icon: "shield", title: "Deck matches its commitment · server seed only", body: "The deck was locked before the deal. No player seeds were mixed in for this hand." };
+  return { tone: "ok", icon: "shield", title: "Deck matches its commitment", body: "This deck order was locked before the first card was dealt." };
 }
 
 /** The owner's wording (2026-12-15), also in game-rules.md §4.5. */
 export const REVEAL_NOTE = "After the session, players who were dealt into a hand can check its shuffle. That shows every card dealt in the hand, including folded ones.";
+/** What the check does and doesn't prove (owner, 2026-12-27): honest for a friendly game, not a casino-grade claim. */
+export const WHAT_IT_PROVES = "What this shows: the deck dealt matches the commitment published before the deal, card by card. What it doesn't show: that the shuffle couldn't be influenced by whoever runs the server, or that nobody saw cards during the hand. Read it as \u201cthe deal was fixed in advance\u201d for a friendly game, not \u201cthe shuffle can't be rigged\u201d.";
 export const HOW_IT_WORKS = "https://github.com/Arjav1512/Vegas/blob/main/docs/verifiable-shuffle.md";
 
 export function VerifyShuffleDialog({
@@ -105,6 +107,7 @@ export function VerifyShuffleDialog({
       <HexLine stacked label="3 · Player seeds" value={playerSeeds ?? "None this hand: dealt from the server seed alone"} onCopy={playerSeeds ? copy(playerSeeds) : undefined} />
       <p className="t-verify__step">4 · Deck order, recomputed</p>
       <FoldedNote>{REVEAL_NOTE}</FoldedNote>
+      <FoldedNote>{WHAT_IT_PROVES}</FoldedNote>
       {deck.length > 0 && <DeckGrid cards={deck} dealt={dealt} burns={burns} phone={phone} />}
     </div>
   );
