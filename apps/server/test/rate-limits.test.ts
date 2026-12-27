@@ -31,25 +31,64 @@ async function freshToken(limits: Record<string, number> = {}) {
 }
 
 describe("rate limits (owner, 2026-12-23)", () => {
-  it("rebuys are limited to three a minute per seat", async () => {
+  it("rebuys are limited to two a minute per seat", async () => {
     const { host, guest } = await hostGuest();
     await sit(guest, 2, 100, host);
-    for (let i = 0; i < 3; i++) expect(await guest.intent({ type: "REBUY", amount: 50 })).toMatchObject({ type: "ACK" });
+    for (let i = 0; i < 2; i++) expect(await guest.intent({ type: "REBUY", amount: 50 })).toMatchObject({ type: "ACK" });
     expect(await guest.intent({ type: "REBUY", amount: 50 })).toMatchObject({ type: "REJECT", code: "RATE_LIMITED" });
     srv.time.advance(60_000);
     expect(await guest.intent({ type: "REBUY", amount: 50 })).toMatchObject({ type: "ACK" });
   });
 
-  it("host/config intents are limited to about one a second with a burst", async () => {
+  it("host/config intents allow a burst of twenty, then about one every five seconds", async () => {
     const { host } = await hostGuest();
-    // Ten host intents pass through to the handler; the eleventh is refused for rate (not for any other reason).
-    for (let i = 0; i < 10; i++) {
+    // Spread over seconds so the 20/s per-participant message limit never interferes; all land in the 100 s host window.
+    // Twenty host intents pass through to the handler; the twenty-first is refused for rate (not for any other reason).
+    for (let i = 0; i < 20; i++) {
       const r = await host.intent({ type: "UPDATE_SETTINGS", settings: { allowRebuys: i % 2 === 1 } });
       expect(r.type === "ACK" || (r.type === "REJECT" && r.code !== "RATE_LIMITED")).toBe(true);
+      srv.time.advance(1000);
     }
     expect(await host.intent({ type: "UPDATE_SETTINGS", settings: { allowRebuys: true } })).toMatchObject({ type: "REJECT", code: "RATE_LIMITED" });
-    srv.time.advance(10_000);
+    srv.time.advance(100_000);
     expect((await host.intent({ type: "UPDATE_SETTINGS", settings: { allowRebuys: false } })).type).not.toBe("REJECT");
+  });
+
+  it("a host approving a full table of nine and changing a few settings is never rate-limited", async () => {
+    srv = await startServer(undefined, { deps: { limits: { joinPerMinute: 1000 } } });
+    const t = await createTable(srv.base, { maxSeats: 9 });
+    const host = await TestClient.connect(srv.port, t.tableId, t.hostToken);
+    open.push(host);
+    await sit(host, 1, 100);
+    // Eight guests request seats; the host approves each (ANSWER_SEAT_REQUEST is not a host-config intent).
+    for (let seat = 2; seat <= 9; seat++) {
+      const c = await TestClient.connect(srv.port, t.tableId, await joinTable(srv.base, t.inviteToken, `P${seat}`));
+      open.push(c);
+      expect(await sit(c, seat, 100, host)).toMatchObject({ type: "ACK" });
+    }
+    // Plus a few real settings changes in the same burst — all within the burst of twenty, none refused.
+    for (let i = 0; i < 6; i++) {
+      expect(await host.intent({ type: "UPDATE_SETTINGS", settings: { allowRebuys: i % 2 === 0 } })).not.toMatchObject({ code: "RATE_LIMITED" });
+    }
+  });
+
+  it("seat changes (take/leave/sit-out/sit-in) are limited per seat, and never across seats", async () => {
+    const { host, guest } = await hostGuest();
+    await sit(guest, 2, 100, host); // the guest's seat request is its first seat change this minute
+    // Six seat changes a minute pass (the request plus five sit-out/sit-in toggles); the next is refused.
+    let allowed = 1;
+    for (let i = 0; i < 10; i++) {
+      const r = await guest.intent(i % 2 === 0 ? { type: "SIT_OUT" } : { type: "SIT_IN" });
+      if (r.type === "REJECT" && r.code === "RATE_LIMITED") break;
+      allowed += 1;
+    }
+    expect(allowed).toBe(6);
+    expect(await guest.intent({ type: "SIT_OUT" })).toMatchObject({ type: "REJECT", code: "RATE_LIMITED" });
+    // A different participant has its own budget: the host's seat-change limiter is untouched by the guest's flood
+    // (this reaches the handler, which answers NOT_SEATED — not RATE_LIMITED).
+    expect(await host.intent({ type: "SIT_OUT" })).not.toMatchObject({ code: "RATE_LIMITED" });
+    srv.time.advance(60_000);
+    expect(await guest.intent({ type: "SIT_IN" })).not.toMatchObject({ code: "RATE_LIMITED" });
   });
 
   it("shuffle-verify requests are limited to six a minute per participant", async () => {

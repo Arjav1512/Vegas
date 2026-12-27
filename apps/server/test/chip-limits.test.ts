@@ -33,7 +33,7 @@ describe("chip maximums (SEC-04)", () => {
     open.push(host, mallory);
     await sit(mallory, 2, 10_000_000, host);
     for (let i = 0; i < 9; i++) {
-      if (i % 3 === 0) s.time.advance(60_000); // rebuys are limited to three a minute; a fresh window every three
+      if (i % 2 === 0) s.time.advance(60_000); // rebuys are limited to two a minute; a fresh window every two
       expect(await mallory.intent({ type: "REBUY", amount: 10_000_000 })).toMatchObject({ type: "ACK" });
     }
     s.time.advance(60_000);
@@ -52,7 +52,7 @@ describe("chip maximums (SEC-04)", () => {
       s.time.advance(1000); // a new second for the per-connection message limit
       expect(await sit(mallory, 2, 10_000_000, host)).toMatchObject({ type: "ACK" });
       for (let i = 0; i < 9; i++) {
-        if (i % 3 === 0) s.time.advance(60_000); // rebuys are limited to three a minute; a fresh window every three
+        if (i % 2 === 0) s.time.advance(60_000); // rebuys are limited to two a minute; a fresh window every two
         expect(await mallory.intent({ type: "REBUY", amount: 10_000_000 })).toMatchObject({ type: "ACK" });
       }
       expect(await mallory.intent({ type: "LEAVE_SEAT" })).toMatchObject({ type: "ACK" });
