@@ -35,7 +35,7 @@ import {
   type Rng,
   type RuleErrorCode,
 } from "@vegas/engine";
-import type { ChatMessage, Cue, ErrorCode, FairnessCommitView, FairnessNextView, FairnessReveal, IntentMessage, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, SitOutReason, TableView, TableSettings } from "@vegas/protocol";
+import type { ChatMessage, Cue, ErrorCode, FairnessCommitView, FairnessNextView, FairnessReveal, IntentMessage, LedgerView, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, SitOutReason, TableView, TableSettings } from "@vegas/protocol";
 import { IMMEDIATE_SETTINGS, cuesMs, LIMITS, PACE_TIMES, PROTOCOL_VERSION, nameSkeleton, playsBounty, playsRunItTwice, REACTION_COOLDOWN_MS, RUNOUT_PAUSE_MS, unplayedRule, withPlayedRules, type Pace, type PaceTimes } from "@vegas/protocol";
 import { blindsAtLevel, levelAt, type Blinds } from "./blinds";
 import { cuesFrom, postHandExtraMs } from "./cues";
@@ -318,6 +318,8 @@ export class Table {
   private handNumber = 0;
   /** Snapshot deltas (D6): per connection, the last table view sent and its seq. A copy, so later changes can't hide. */
   private readonly sentViews = new WeakMap<Connection, { seq: number; view: TableView }>();
+  /** How many ledger timeline entries each connection has received, so later ones are sent as deltas (owner, 2026-12-28). */
+  private readonly sentLedger = new WeakMap<Connection, number>();
   /** The hand in play's commitments (verifiable shuffle on). */
   private fairness: FairnessCommitView | null = null;
   /** A hand of this session was dealt without the verifiable shuffle (FAIRNESS was off then), so it can't be checked. */
@@ -543,7 +545,7 @@ export class Table {
     p.offlineSince = null;
     if (p.isHost) this.clearHostAwayTimer();
     conn.send({ type: "WELCOME", you: { alias, nickname: p.nickname, isHost: p.isHost } });
-    conn.send({ type: "LEDGER", ledger: ledgerView(this.ledger) });
+    this.sendLedgerTo(conn, ledgerView(this.ledger));
     conn.send({ type: "CHAT", messages: [...this.chat], replace: true });
     if (this.settings.liveLog) conn.send({ type: "LOG", lines: [...this.logBuffer], replace: true });
     this.broadcast();
@@ -2476,8 +2478,8 @@ export class Table {
     // are unpacked asynchronously, so two messages no longer land in the same tick; the order is what's kept.)
     if (this.ledgerDirty) {
       this.ledgerDirty = false;
-      const msg: ServerMessage = { type: "LEDGER", ledger: ledgerView(this.ledger) };
-      for (const p of this.participants.values()) for (const s of p.sockets) s.send(msg);
+      const view = ledgerView(this.ledger);
+      for (const p of this.participants.values()) for (const s of p.sockets) this.sendLedgerTo(s, view);
     }
     this.seq += 1;
     const serverNow = this.deps.clock.now();
@@ -2487,6 +2489,21 @@ export class Table {
       for (const s of p.sockets) this.sendView(s, table, serverNow);
     }
     this.pendingCues = [];
+  }
+
+  /**
+   * Sends the ledger to one connection: the whole thing the first time, then only the timeline entries added since
+   * (owner, 2026-12-28). The timeline is append-only, so a connection that already holds N entries needs only those
+   * after N; every other field is small and resent whole.
+   */
+  private sendLedgerTo(conn: Connection, view: LedgerView): void {
+    const have = this.sentLedger.get(conn) ?? 0;
+    if (have > 0 && have <= view.timeline.length) {
+      conn.send({ type: "LEDGER_DELTA", from: have, ledger: { ...view, timeline: view.timeline.slice(have) } });
+    } else {
+      conn.send({ type: "LEDGER", ledger: view });
+    }
+    this.sentLedger.set(conn, view.timeline.length);
   }
 
   /**

@@ -233,4 +233,30 @@ describe("session ledger", () => {
     expect(seated.size).toBe(2);
     expect(rebuilt(t.tableId)).toEqual(l);
   });
+
+  it("sends the ledger in full once, then only the new timeline entries as deltas (traffic only)", async () => {
+    const { t, host, others } = await table(["Ben", "Cat"]);
+    const [ben, cat] = others as [TestClient, TestClient];
+    await sit(host, 1, 500);
+    await sit(ben, 2, 500, host);
+    await sit(cat, 3, 500, host);
+    for (let i = 0; i < 2; i++) {
+      srv.time.advance(60_000); // the rebuy limiter is 2 a minute per seat
+      expect(await host.intent({ type: "REBUY", amount: 100 })).toMatchObject({ type: "ACK" });
+    }
+    await sync([host, ben, cat]);
+    // The host was sent one full ledger (on connect) and then only deltas as the timeline grew.
+    expect(host.frames.filter((f) => f.type === "LEDGER")).toHaveLength(1);
+    expect(host.frames.filter((f) => f.type === "LEDGER_DELTA").length).toBeGreaterThan(0);
+    // The delta-applied ledger the client holds matches the full ledger rebuilt from the log (behaviour-preserving).
+    expect(host.ledger!.timeline).toEqual(rebuilt(t.tableId).timeline);
+    expect(host.ledger).toEqual(rebuilt(t.tableId));
+    // A connection that joins late gets one full ledger covering the whole timeline, never a delta it can't attach.
+    const late = await TestClient.connect(srv.port, t.tableId, await joinTable(srv.base, t.inviteToken, "Dee"));
+    open.push(late);
+    await late.until(() => late.ledger !== null, "late ledger");
+    expect(late.frames.filter((f) => f.type === "LEDGER")).toHaveLength(1);
+    expect(late.frames.filter((f) => f.type === "LEDGER_DELTA")).toHaveLength(0);
+    expect(late.ledger!.timeline.length).toBe(rebuilt(t.tableId).timeline.length);
+  });
 });

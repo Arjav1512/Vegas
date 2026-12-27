@@ -176,6 +176,11 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
           case "LEDGER":
             setLedger(msg.ledger);
             break;
+          case "LEDGER_DELTA":
+            // Only the timeline entries added since we last heard; append them, take every other field whole. A fresh
+            // connection always gets a full LEDGER first, so prev is set and its length matches `from`.
+            setLedger((prev) => (prev && prev.timeline.length === msg.from ? { ...msg.ledger, timeline: [...prev.timeline, ...msg.ledger.timeline] } : prev));
+            break;
           case "CHAT":
             setChat((list) => mergeFeed(list, msg.messages, msg.replace, CHAT_KEEP));
             break;

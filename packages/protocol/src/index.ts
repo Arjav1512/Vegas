@@ -765,6 +765,12 @@ export type ServerMessage =
   | { readonly type: "REACTION"; readonly id: string; readonly seat: number; readonly phrase: QuickPhrase }
   | { readonly type: "NOTICE"; readonly text: string; readonly tone: "info" | "warn" }
   | { readonly type: "LEDGER"; readonly ledger: LedgerView }
+  /**
+   * The ledger with only the timeline entries added since `from` (the receiver's current timeline length); every other
+   * field is the whole current value. The client appends `ledger.timeline` to the timeline it already holds. Saves
+   * resending the whole, growing timeline on every change; a fresh connection always gets a full LEDGER first.
+   */
+  | { readonly type: "LEDGER_DELTA"; readonly from: number; readonly ledger: LedgerView }
   /** Chat and system notices: the full recent list (replace) or new lines to append. */
   | { readonly type: "CHAT"; readonly messages: readonly ChatMessage[]; readonly replace: boolean }
   /** Live log lines (only while the host has it on): the full list (replace) or new lines to append. */
