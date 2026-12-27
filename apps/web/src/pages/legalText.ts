@@ -18,6 +18,5 @@ export const PRIVACY_CHAT =
 /** What the app stores in the browser, beyond the sign-in session and the guest seat token. */
 export const PRIVACY_BROWSER =
   "your sign-in session; as a guest, the token that keeps your seat; the nickname you last used; your display " +
-  "preferences, such as theme and sound; table set-up drafts; and any invite links you've opened. If a table has " +
-  "shuffle verification switched on, your browser also keeps that table's shuffle records, so you can check them " +
-  "after the game. No advertising, no analytics and no tracking cookies.";
+  "preferences, such as theme and sound; the records your browser needs to check a table's shuffle after the game; " +
+  "table set-up drafts; and any invite links you've opened. No advertising, no analytics and no tracking cookies.";
