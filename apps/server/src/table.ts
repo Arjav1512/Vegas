@@ -1716,25 +1716,26 @@ export class Table {
    */
   /** The hands and dealt-in seats of the session's reveal, computed once and reused (owner, 2026-12-23): the whole
    * session's reveal is identical for everyone, so repeated verify requests do not re-read the log. */
-  private revealCache: { hands: FairnessReveal["hands"]; dealtIn: ReadonlySet<string> } | null = null;
+  // Each entry carries the hand's reveal and the aliases dealt into it, so a reveal returns only the requester's own
+  // hands (owner, 2026-12-27): a player dealt into one hand must not receive the seeds of hands they never played.
+  private revealCache: { entries: { hand: FairnessReveal["hands"][number]; dealt: ReadonlySet<string> }[] } | null = null;
 
   fairnessReveal(alias: string): FairnessReveal | null {
     if (!this.ended) return null;
     if (!this.revealCache) {
-      const hands: FairnessReveal["hands"][number][] = [];
-      const dealtIn = new Set<string>();
+      const entries: { hand: FairnessReveal["hands"][number]; dealt: ReadonlySet<string> }[] = [];
       for (let n = 1; n <= this.handNumber; n++) {
         const events = this.deps.log.read(`${this.id}:hand:${n}`);
         const committed = events.find((e) => e.type === "FAIRNESS_COMMITTED");
         const seed = events.find((e) => e.type === "FAIRNESS_SEED");
         if (!committed || !seed) continue;
-        for (const d of (committed.payload as { dealt: { alias: string }[] }).dealt) dealtIn.add(d.alias);
-        hands.push(revealedHand(n, committed.payload, seed.payload));
+        const dealt = new Set<string>((committed.payload as { dealt: { alias: string }[] }).dealt.map((d) => d.alias));
+        entries.push({ hand: revealedHand(n, committed.payload, seed.payload), dealt });
       }
-      this.revealCache = { hands, dealtIn };
+      this.revealCache = { entries };
     }
-    const { hands, dealtIn } = this.revealCache;
-    return dealtIn.has(alias) && hands.length > 0 ? { fairnessVersion: FAIRNESS_VERSION, tableId: this.id, hands } : null;
+    const hands = this.revealCache.entries.filter((e) => e.dealt.has(alias)).map((e) => e.hand);
+    return hands.length > 0 ? { fairnessVersion: FAIRNESS_VERSION, tableId: this.id, hands } : null;
   }
 
   private handStream(): string {
