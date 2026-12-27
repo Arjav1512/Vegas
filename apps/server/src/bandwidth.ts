@@ -11,17 +11,18 @@
 import type { Server, ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 import type { Clock, Timers } from "./clock";
-import type { Store } from "./persist/store";
+import type { Batch, Store } from "./persist/store";
 
 export const BANDWIDTH_WARN_BYTES = 3_000_000_000;
 export const BANDWIDTH_REFUSE_BYTES = 4_000_000_000;
 const FLUSH_MS = 60_000;
 
 /**
- * The server's own traffic to the database, which Render bills as "Service-Initiated" (owner, 2026-12-17). Estimated,
- * not counted: the socket's own byte count leaves out TCP/IP headers and ACKs, half of a small query. Measured on the
- * wire against Postgres over TLS 1.3 (docs/deploy-checklist.md §3): about 6.7 KB per minute with a table open, 2.2 KB
- * without, and 4 KB a hand plus 3 KB per player dealt in, whatever the table's size (2 to 9 players, within 5%).
+ * The server's own traffic to the database, which Render bills as "Service-Initiated" (owner, 2026-12-17). The lease
+ * renewals and this guard's own write are small, fixed queries, measured once on the wire against Postgres over TLS 1.3
+ * (docs/deploy-checklist.md §3). The per-table batches are no longer a flat per-hand guess: write() now counts the real
+ * size of each batch it stores, with batchBytes() below (owner, 2026-12-28), so a big latest-state row at a full table
+ * is counted as the many kilobytes it is. The socket's byte count still leaves out TCP/IP headers and ACKs.
  */
 export const OWN_TRAFFIC = {
   /** One lease renewal (persist/lease.ts), 30 a minute. */
@@ -30,9 +31,30 @@ export const OWN_TRAFFIC = {
   idleLeaseRenewal: 320,
   /** This guard's own write, once a minute. */
   bandwidthFlush: 230,
-  hand: 4_000,
-  playerDealtIn: 3_000,
 } as const;
+
+/** Per written row, a flat allowance for its scalar columns and the statement framing, on top of any JSON payload. */
+const ROW_BYTES = 80;
+
+/**
+ * The size of one database batch, as written (owner, 2026-12-28): the JSON of each event payload and of the latest-state
+ * row, plus a flat per-row allowance for scalar columns. A good measure of what Render bills for the write, and far
+ * closer than the old flat per-hand estimate, which missed the latest-state row entirely.
+ */
+export function batchBytes(b: Batch): number {
+  const json = (v: unknown): number => Buffer.byteLength(JSON.stringify(v ?? null));
+  let n = 0;
+  for (const e of b.events ?? []) n += ROW_BYTES + json(e.payload);
+  if (b.snapshot) n += ROW_BYTES + json(b.snapshot.state);
+  if (b.table) n += ROW_BYTES + json(b.table.config) + json(b.table.settings);
+  for (const _ of b.invites ?? []) n += ROW_BYTES;
+  for (const _ of b.participants ?? []) n += ROW_BYTES;
+  for (const _ of b.accounts ?? []) n += ROW_BYTES;
+  for (const _ of b.results ?? []) n += ROW_BYTES;
+  for (const _ of b.settlements ?? []) n += ROW_BYTES;
+  for (const _ of b.payments ?? []) n += ROW_BYTES;
+  return n;
+}
 
 /** The first day (YYYY-MM-DD, UTC) of the billing period containing `now`, for periods starting on `startDay` (1-28). */
 export function periodStart(now: number, startDay: number): string {

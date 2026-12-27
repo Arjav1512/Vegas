@@ -1,9 +1,33 @@
 // The bandwidth guard (P5, owner 2026-12-12): counted per Render billing period, a warning at 3 GB, new tables
 // refused at 4 GB, open tables untouched, and /api/health shows the count.
 import { afterEach, describe, expect, it } from "vitest";
-import { BANDWIDTH_REFUSE_BYTES, BANDWIDTH_WARN_BYTES, periodStart } from "../src/bandwidth";
-import { MemoryStore } from "../src/persist/store";
+import { BANDWIDTH_REFUSE_BYTES, BANDWIDTH_WARN_BYTES, batchBytes, periodStart } from "../src/bandwidth";
+import { MemoryStore, type Batch } from "../src/persist/store";
 import { startServer, waitFor, type TestServer } from "./helpers";
+
+describe("batchBytes: the real size of a database batch, for the bandwidth guard", () => {
+  const ROW = 80; // must match bandwidth.ts
+  const ev = (type: string, payload: Record<string, unknown>) => ({ streamId: "tbl_x:session", seq: 1, type, visibility: "PUBLIC" as const, schemaVersion: 1, payload, occurredAt: "2026-12-28T00:00:00.000Z" });
+
+  it("counts each event payload and a per-row allowance", () => {
+    const b: Batch = { events: [ev("HAND_STARTED", {}), ev("REBUY", { alias: "sp_a", amount: 50 })] };
+    const expected = ROW + Buffer.byteLength("{}") + ROW + Buffer.byteLength(JSON.stringify({ alias: "sp_a", amount: 50 }));
+    expect(batchBytes(b)).toBe(expected);
+  });
+
+  it("counts the latest-state row, which the old flat estimate missed entirely", () => {
+    const state = { seats: Array.from({ length: 40 }, (_, i) => `sp_${i}`), handNumber: 3 };
+    const withSnap: Batch = { snapshot: { handNumber: 3, sessionSeq: 9, state } };
+    expect(batchBytes(withSnap)).toBe(ROW + Buffer.byteLength(JSON.stringify(state)));
+    // A bigger state (more participants) costs proportionally more.
+    const bigger: Batch = { snapshot: { handNumber: 3, sessionSeq: 9, state: { ...state, extra: "x".repeat(1000) } } };
+    expect(batchBytes(bigger)).toBeGreaterThan(batchBytes(withSnap) + 1000);
+  });
+
+  it("an empty batch is zero", () => {
+    expect(batchBytes({})).toBe(0);
+  });
+});
 
 describe("periodStart: Render's billing period, from its start day (UTC)", () => {
   const at = (iso: string) => Date.parse(iso);

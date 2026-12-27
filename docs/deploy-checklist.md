@@ -222,11 +222,17 @@ over TLS 1.3 on its own network, from the kernel's byte counter (TCP/IP headers 
 |---|---|
 | Server awake, a table open | 6.7 KB a minute (the write lease renewed every 2 s, and the guard's own write) |
 | Server awake, no table open | 2.2 KB a minute, about 0.09 GB a month. It was 6.7 KB (0.29 GB) before idle renewals every 10 s |
-| A hand | about 4 KB, plus 3 KB per player dealt in |
+| A hand | about 4 KB, plus 3 KB per player dealt in (the figures below used the old flat estimate) |
 | Per player-hour (60 hands) | 0.20 MB at a 9-player table, 0.22 at 6, 0.25 at 4, 0.30 at 2 |
 
 For comparison, the same play sends 0.66, 0.52, 0.41 and 0.29 MB per player-hour to the players. Without the server's own
 part, the guard's 4 GB would have been 5.5 GB (full tables) to 6.7 GB (4 players) on Render's bill.
+
+Since 2026-12-28 the guard no longer uses the flat per-hand figure: it counts the real size of each batch it writes
+(`batchBytes` in `bandwidth.ts` — the JSON of each event payload and of the latest-state row, plus a flat allowance per
+row), so a big latest-state row at a full table counts as the many kilobytes it is rather than a few. The lease renewals
+and the guard's own write stay the fixed, measured figures above. The player-hour figures above predate the change and
+are a floor; a table with many participants writes more because its latest-state row is larger.
 
 **Left out:** answers to Render's own health checks (no edge headers), about 6 KB a minute, which it doesn't seem to bill
 (owner, 2026-12-17). UptimeRobot's come through the public edge and count.

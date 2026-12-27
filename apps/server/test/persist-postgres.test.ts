@@ -8,7 +8,7 @@ import { join } from "node:path";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { seededRng } from "../../../packages/engine/test-support/seeded-rng";
-import { OWN_TRAFFIC } from "../src/bandwidth";
+import { batchBytes, OWN_TRAFFIC } from "../src/bandwidth";
 import type { StoredEvent } from "../src/eventlog";
 import type { LoadedTable } from "../src/persist/store";
 import { LeaseLostError, PgLease } from "../src/persist/lease";
@@ -527,19 +527,21 @@ describe.skipIf(!URL_)("Postgres store (TEST_DATABASE_URL)", () => {
     await srv2.close();
   });
 
-  it("estimates its own traffic for the bandwidth guard: per hand, per player dealt in, per count stored", async () => {
+  it("counts the real size of each batch it writes for the bandwidth guard", async () => {
     const id = "tbl_pgown1";
     const own = new PostgresStore(server, key);
-    await own.write(id, { table: { id, name: "O", config: {}, settings: {}, createdAt: "2026-12-06T11:00:00.000Z" } });
-    expect(own.takeOwnTraffic()).toBe(0);
-    await own.write(id, {
+    const create = { table: { id, name: "O", config: {}, settings: {}, createdAt: "2026-12-06T11:00:00.000Z" } };
+    await own.write(id, create);
+    expect(own.takeOwnTraffic()).toBe(batchBytes(create)); // the table row is a write too, and now counted
+    const batch = {
       events: [
         ev(`${id}:hand:1`, 1, "HAND_STARTED", "PUBLIC", {}),
         ...[1, 2, 3].map((seat) => ev(`${id}:hand:1`, 1 + seat, "HOLE_CARDS_DEALT", "SEAT_PRIVATE", { seat, cards: ["Ah", "Kd"] }, seat)),
         ev(`${id}:hand:1`, 5, "ACTION_TAKEN", "PUBLIC", {}),
       ],
-    });
-    expect(own.takeOwnTraffic()).toBe(OWN_TRAFFIC.hand + 3 * OWN_TRAFFIC.playerDealtIn);
+    };
+    await own.write(id, batch);
+    expect(own.takeOwnTraffic()).toBe(batchBytes(batch));
     expect(own.takeOwnTraffic()).toBe(0);
     await own.addBandwidth("2026-01-01", 1);
     expect(own.takeOwnTraffic()).toBe(OWN_TRAFFIC.bandwidthFlush);

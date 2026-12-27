@@ -4,7 +4,7 @@
  * (SEAT_PRIVATE, SYSTEM_RESTRICTED) only as AES-256-GCM ciphertext (crypto.ts, TD-014).
  */
 import postgres from "postgres";
-import { OWN_TRAFFIC } from "../bandwidth";
+import { batchBytes, OWN_TRAFFIC } from "../bandwidth";
 import type { StoredEvent } from "../eventlog";
 import { decryptPayload, encryptPayload } from "./crypto";
 import { LeaseLostError } from "./lease";
@@ -66,10 +66,8 @@ export class PostgresStore implements Store {
   }
 
   async write(tableId: string, b: Batch): Promise<void> {
-    for (const e of b.events ?? []) {
-      if (e.type === "HAND_STARTED") this.countOwnTraffic(OWN_TRAFFIC.hand);
-      else if (e.type === "HOLE_CARDS_DEALT") this.countOwnTraffic(OWN_TRAFFIC.playerDealtIn);
-    }
+    // Count the real size of this batch for the bandwidth guard, not a flat per-hand guess (owner, 2026-12-28).
+    this.countOwnTraffic(batchBytes(b));
     await this.sql.begin(async (tx) => {
       if (this.fence !== undefined) {
         const [lease] = await tx<{ holder: string }[]>`select holder from vegas.server_lease where id = 1 for share`;
