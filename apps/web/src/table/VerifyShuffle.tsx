@@ -2,6 +2,7 @@
 // 2026-12-15 (V7–V9; D4: each hash row's label above its value, as the E8 reference). After the session: the hand's
 // status, the commitment made before the deal, the revealed server seed, player seeds ("server seed only" until
 // phase 2), and the recomputed deck with the cards this device saw outlined. A Dialog on desktop, a full Sheet on phones.
+import { useState } from "react";
 import { Button } from "../ui/controls";
 import { DeckGrid, FoldedNote, HexLine, VerifyStatus } from "../ui/content";
 import { Dialog, Sheet } from "../ui/panels";
@@ -54,22 +55,21 @@ export function verdictOf({ outcome, detail, playerSeeds = 0, missing = 0, openi
     return {
       tone: "warn",
       icon: "shuffle",
-      title: missing > 0 ? `Verified · shuffle restarted, ${ofAll} missing` : "Verified · this hand's shuffle was restarted",
+      title: missing > 0 ? `Deck matches · shuffle restarted, ${ofAll} missing` : "Deck matches · this hand's shuffle was restarted",
       // Plain words (owner, 2026-12-16): friends see this after every server update during a game. The hand in play at the
       // restart is cancelled; this is the next one.
       body: `The server restarted${openings > 2 ? ` ${openings - 1} times` : ""} before this hand was dealt (for example, for an update), so its shuffle was started again. The deck was still locked before the deal.${often}`,
     };
   }
-  if (missing > 0) return { tone: "warn", icon: "minus", title: `Verified · ${ofAll} missing`, body: `The deck was locked before the deal, but not every player's seed was mixed in. A lost connection does this.${often}` };
+  if (missing > 0) return { tone: "warn", icon: "minus", title: `Deck matches · ${ofAll} missing`, body: `The deck was locked before the deal, but not every player's seed was mixed in. A lost connection does this.${often}` };
   if (outcome === "server-only") return { tone: "ok", icon: "shield", title: "Deck matches its commitment · server seed only", body: "The deck was locked before the deal. No player seeds were mixed in for this hand." };
   return { tone: "ok", icon: "shield", title: "Deck matches its commitment", body: "This deck order was locked before the first card was dealt." };
 }
 
 /** The owner's wording (2026-12-15), also in game-rules.md §4.5. */
 export const REVEAL_NOTE = "After the session, players who were dealt into a hand can check its shuffle. That shows every card dealt in the hand, including folded ones.";
-/** What the check does and doesn't prove (owner, 2026-12-27): honest for a friendly game, not a casino-grade claim. */
-export const WHAT_IT_PROVES = "What this shows: the deck dealt matches the commitment published before the deal, card by card. What it doesn't show: that the shuffle couldn't be influenced by whoever runs the server, or that nobody saw cards during the hand. Read it as \u201cthe deal was fixed in advance\u201d for a friendly game, not \u201cthe shuffle can't be rigged\u201d.";
-export const HOW_IT_WORKS = "https://github.com/Arjav1512/Vegas/blob/main/docs/verifiable-shuffle.md";
+/** Shown behind "How it works" (owner, 2026-12-27): honest for a friendly game, not a casino-grade claim. */
+export const WHAT_IT_PROVES = "What this checks: the cards dealt match a deck that was locked before the deal. What it can't show: whether the person running the server influenced the shuffle or saw the cards.";
 
 export function VerifyShuffleDialog({
   phone,
@@ -99,6 +99,7 @@ export function VerifyShuffleDialog({
   onClose: () => void;
 }) {
   const copy = (v: string) => () => void navigator.clipboard?.writeText(v).catch(() => undefined);
+  const [how, setHow] = useState(false);
   const body = (
     <div className="t-verify">
       <VerifyStatus {...verdict} />
@@ -107,13 +108,14 @@ export function VerifyShuffleDialog({
       <HexLine stacked label="3 · Player seeds" value={playerSeeds ?? "None this hand: dealt from the server seed alone"} onCopy={playerSeeds ? copy(playerSeeds) : undefined} />
       <p className="t-verify__step">4 · Deck order, recomputed</p>
       <FoldedNote>{REVEAL_NOTE}</FoldedNote>
-      <FoldedNote>{WHAT_IT_PROVES}</FoldedNote>
+      {how && <p className="t-verify__how">{WHAT_IT_PROVES}</p>}
       {deck.length > 0 && <DeckGrid cards={deck} dealt={dealt} burns={burns} phone={phone} />}
     </div>
   );
   const footer = (
     <>
-      <Button variant="ghost" size="s" onClick={() => window.open(HOW_IT_WORKS, "_blank", "noopener")}>
+      {/* SPEC-GAP: "How it works" now reveals the plain-language explainer in the dialog (owner, 2026-12-27) instead of opening the doc. */}
+      <Button variant="ghost" size="s" aria-expanded={how} onClick={() => setHow((v) => !v)}>
         How it works
       </Button>
       <Button icon="download" onClick={onProof} disabled={!onProof}>

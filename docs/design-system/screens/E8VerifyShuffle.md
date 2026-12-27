@@ -26,7 +26,7 @@ _Verify shuffle, hand #47, after the session · desktop_
 | button:ghost | Sign in | 1317 | 14 | 83 | 44 |
 | panel:dialog | Verify shuffle · Hand #47 of 48 | 370 | 24 | 700 | 792 |
 | icon-button | Close | 1013 | 45 | 44 | 44 |
-| notice:status | Shuffle verified This deck order was locked before the first card was  | 395 | 101 | 650 | 66 |
+| notice:status | Deck matches its commitment This deck order was locked before the first card was  | 395 | 101 | 650 | 66 |
 | icon-button | Copy | 1009 | 198 | 36 | 36 |
 | icon-button | Copy | 1009 | 276 | 36 | 36 |
 | toggle:off | Mark paid | 1217 | 301 | 78 | 30 |
@@ -55,7 +55,7 @@ _Verify shuffle, hand #47, after the session · phone_
 | button:ghost | Sign in | 307 | 8 | 75 | 44 |
 | panel:dialog | Verify shuffle | 0 | 44 | 390 | 800 |
 | icon-button | Close | 340 | 61 | 44 | 44 |
-| notice:status | Shuffle verified This deck order was locked before the first card was  | 16 | 109 | 358 | 86 |
+| notice:status | Deck matches its commitment This deck order was locked before the first card was  | 16 | 109 | 358 | 86 |
 | segmented/radio | [Standings] of 3 | 16 | 205 | 358 | 44 |
 | icon-button | Copy | 338 | 226 | 36 | 36 |
 | icon-button | Copy | 338 | 304 | 36 | 36 |
@@ -70,11 +70,11 @@ _Verify shuffle, hand #47, after the session · phone_
 - Each hash row's label sits above its value (`HexLine` `stacked`), as the reference draws it.
 - The folded-cards note reads: "After the session, players who were dealt into a hand can check its shuffle. That
   shows every card dealt in the hand, including folded ones."
-- Outcomes: "Shuffle verified" (player seeds mixed in), "Shuffle verified · server seed only" (phase 1), "This hand
+- Outcomes: "Deck matches its commitment" (player seeds mixed in), "Deck matches its commitment · server seed only" (phase 1), "This hand
   didn't verify" (red). Player seeds row: "None this hand: dealt from the server seed alone" until phase 2.
 - Warnings (owner, 2026-12-16, B1; tones in `components/verify.md`). A hand with a missing seed or a restarted shuffle
-  never reads "Shuffle verified":
-  - amber: "Verified · 2 of 9 player seeds missing"; "Verified · this hand's shuffle was restarted"; "Verified ·
+  never reads "Deck matches its commitment":
+  - amber: "Deck matches · 2 of 9 player seeds missing"; "Deck matches · this hand's shuffle was restarted"; "Deck matches ·
     shuffle restarted, 2 of 9 player seeds missing". A restart says plainly what it is, since every server update
     during a game causes one: "The server restarted before this hand was dealt (for example, for an update), so its
     shuffle was started again. The deck was still locked before the deal."

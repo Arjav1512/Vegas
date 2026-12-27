@@ -69,7 +69,7 @@ describe("verifiable shuffle at the table", () => {
     const layout = dealLayout(2, 2, 1);
     const seen = layout.holes[0]!.map((position, k) => ({ position, card: mine[k]! }));
     const res = checkHand(bundle.tableId, bundle.hands[0]!, { hand: 1, serverCommit: commit.serverCommit, seen });
-    expect(res.result).toBe("verified (server seed only)");
+    expect(res.result).toBe("deck matches (server seed only)");
 
     // The same reveal over the table's connection (the results page: a guest's seat token is forgotten by then).
     expect(await ben.intent({ type: "FAIRNESS_REVEAL" })).toMatchObject({ type: "ACK" });

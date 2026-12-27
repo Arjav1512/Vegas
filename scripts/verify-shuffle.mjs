@@ -114,7 +114,7 @@ export function deckCommitOf(tableId, hand, deck) {
   return createHash("sha256").update(lp([text("vegas/deck-order/v1"), text(tableId), u32(hand), text(deck.join(""))])).digest("hex");
 }
 
-/** One hand: "verified", or why not. `mine`: what this player's device recorded (optional). */
+/** One hand: "deck matches", or why not. `mine`: what this player's device recorded (optional). */
 export function checkHand(tableId, h, mine) {
   const seed = Buffer.from(h.serverSeed, "hex");
   const commit = serverCommitOf(tableId, h.hand, seed);
@@ -129,7 +129,7 @@ export function checkHand(tableId, h, mine) {
   }
   const warnings = seedWarnings(h, mine);
   const note = warnings.length > 0 ? ` (${warnings.join("; ")})` : (h.clientSeeds ?? []).length === 0 ? " (server seed only)" : "";
-  return { hand: h.hand, result: `verified${note}`, warnings, deck };
+  return { hand: h.hand, result: `deck matches${note}`, warnings, deck };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -155,6 +155,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     else if (r.warnings.length > 0) warned += 1;
     console.log(`hand ${r.hand}: ${r.result}${r.detail ? ` (${r.detail})` : ""}`);
   }
-  console.log(bad === 0 ? `all ${bundle.hands.length} hands verified${warned ? `, ${warned} with warnings` : ""}` : `${bad} hand(s) did not verify`);
+  console.log(bad === 0 ? `all ${bundle.hands.length} hands match their commitment${warned ? `, ${warned} with warnings` : ""}` : `${bad} hand(s) did not match`);
   process.exit(bad === 0 ? 0 : 1);
 }
