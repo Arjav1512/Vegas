@@ -4,11 +4,12 @@
 // The contact address is the Vegas Gmail account, public, from VITE_CONTACT_EMAIL.
 import type { ReactNode } from "react";
 import { EntryHeader } from "./EntryHeader";
+import { PRIVACY_BROWSER, PRIVACY_CHAT, PRIVACY_GAME_HISTORY } from "./legalText";
 import "./entry.css";
 
 const CONTACT = (import.meta.env.VITE_CONTACT_EMAIL as string | undefined)?.trim() ?? "";
 /** The date both pages were last changed. */
-export const LEGAL_UPDATED = "15 December 2026";
+export const LEGAL_UPDATED = "27 December 2026";
 
 function Page({ title, children, contact }: { title: string; children: ReactNode; contact: string }) {
   return (
@@ -40,18 +41,17 @@ export function Privacy({ contact = CONTACT }: { contact?: string }) {
           <b>Nicknames:</b> the nickname you choose at each table, as a guest or with an account.
         </li>
         <li>
-          <b>Game history:</b> seats, chips, actions, chat messages and the hands played at each table. Your own cards are
-          stored encrypted and shown only to you during the hand. After the session, players dealt into the same hand can
-          verify its shuffle, which shows every card dealt in it, including yours. A table's history can't be edited afterwards, so
-          nicknames stay in session results and hand history.
+          <b>Game history:</b> {PRIVACY_GAME_HISTORY}
+        </li>
+        <li>
+          <b>Chat:</b> {PRIVACY_CHAT}
         </li>
         <li>
           <b>Ledger:</b> with an account, your results from each session, who owes whom chips, and the payments recorded
           against them.
         </li>
         <li>
-          <b>In your browser:</b> your sign-in session and, as a guest, the token that keeps your seat. No advertising, no
-          analytics and no tracking cookies.
+          <b>In your browser:</b> {PRIVACY_BROWSER}
         </li>
         <li>
           <b>Your IP address and browser details:</b> Supabase keeps them with your sign-in sessions and in its security
