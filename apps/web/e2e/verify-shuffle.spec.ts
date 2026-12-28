@@ -49,7 +49,7 @@ test("a hand dealt from committed seeds (the server's and both players') verifie
     await p.page.getByRole("button", { name: "Verify a hand" }).click();
     const dialog = p.page.getByRole("dialog", { name: /^Verify shuffle · Hand #1 of / });
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("Shuffle verified");
+    await expect(dialog).toContainText("Deck matches its commitment");
     await expect(dialog).not.toContainText("server seed only");
     // Both players' seeds were mixed in, this browser's among them.
     await expect(dialog).toContainText(/3 · Player seeds[0-9a-f]{8}… \+ 1 more · yours ends …[0-9a-f]{4}/);
@@ -63,7 +63,7 @@ test("a hand dealt from committed seeds (the server's and both players') verifie
     const proof = JSON.parse(readFileSync((await file.path())!, "utf8")) as { reveal: { tableId: string; hands: { hand: number }[] }; mine: { hand: number }[] };
     const mine = proof.mine.find((m) => m.hand === 1);
     expect(mine).toMatchObject({ rounds: [{ seed: expect.stringMatching(/^[0-9a-f]{64}$/), sent: true }] });
-    expect(checkHand(proof.reveal.tableId, proof.reveal.hands[0], mine).result).toBe("verified");
+    expect(checkHand(proof.reveal.tableId, proof.reveal.hands[0], mine).result).toBe("deck matches");
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).toBeHidden();
   }
@@ -99,14 +99,14 @@ test("a seed lost on the way (A6): its player gets the strong warning, the other
   await maya.page.getByRole("menuitem", { name: "End session" }).click();
   await maya.page.getByRole("alertdialog").getByRole("button", { name: "End session" }).click();
   for (const [p, title, result] of [
-    [ben, "Your seed was sent but not used", "verified (seed missing: seat 2; YOUR SEED WAS SENT BUT NOT USED)"],
-    [maya, "Verified · 1 of 2 player seeds missing", "verified (seed missing: seat 2)"],
+    [ben, "Your seed was sent but not used", "deck matches (seed missing: seat 2; YOUR SEED WAS SENT BUT NOT USED)"],
+    [maya, "Deck matches · 1 of 2 player seeds missing", "deck matches (seed missing: seat 2)"],
   ] as const) {
     await expect(p.page.getByText("Shuffles are verifiable.")).toBeVisible({ timeout: 30_000 });
     await p.page.getByRole("button", { name: "Verify a hand" }).click();
     const dialog = p.page.getByRole("dialog", { name: /^Verify shuffle · Hand #1 of / });
     await expect(dialog.getByRole("status")).toContainText(title);
-    await expect(dialog).not.toContainText("Shuffle verified");
+    await expect(dialog).not.toContainText("Deck matches its commitment");
     const download = p.page.waitForEvent("download");
     await dialog.getByRole("button", { name: "Proof file" }).click();
     const proof = JSON.parse(readFileSync((await (await download).path())!, "utf8")) as { reveal: { tableId: string; hands: unknown[] }; mine: unknown[] };

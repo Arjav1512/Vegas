@@ -4,7 +4,7 @@ Prove a deck was fixed before the deal (NEW, ships with the provably fair shuffl
 
 ## Anatomy
 
-- Status: tint accent .08 + border .35, shield disc 36 accent, 'Shuffle verified' 15/600 + 14 `text2`. The disc stays a
+- Status: tint accent .08 + border .35, shield disc 36 accent, 'Deck matches its commitment' 15/600 + 14 `text2`. The disc stays a
   36 px circle however long the text is
 - Status tones (owner, 2026-12-16, B1):
 

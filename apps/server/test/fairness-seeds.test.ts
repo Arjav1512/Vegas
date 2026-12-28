@@ -110,7 +110,7 @@ describe("players' seeds (shuffle phase 2)", () => {
     expect(h1.clientSeeds.find((c) => c.seat === 2)!.seed).toBe(benSeed.toString("hex"));
     // The deck isn't the server seed's alone, and the standalone verifier accepts it, seeds checked against commits.
     expect(deckFor(deckKey(t.tableId, 1, Buffer.from(h1.serverSeed, "hex"))).join("")).not.toBe(deckFor(deckKey(t.tableId, 1, Buffer.from(h1.serverSeed, "hex"), h1.clientSeeds.map((c) => ({ ...c, seed: Buffer.from(c.seed, "hex") })))).join(""));
-    expect(checkHand(r.tableId, h1, { hand: 1, serverCommit: fair.serverCommit }).result).toBe("verified");
+    expect(checkHand(r.tableId, h1, { hand: 1, serverCommit: fair.serverCommit }).result).toBe("deck matches");
   });
 
   it("a seat that committed but never reveals: the deal waits the window at most, then goes on, seed missing", async () => {
@@ -132,7 +132,7 @@ describe("players' seeds (shuffle phase 2)", () => {
     const r = await endSession(host, ben);
     expect(r.hands[0]!.clientSeeds.map((c) => c.seat)).toEqual([1]);
     expect(r.hands[0]!.missing).toEqual([2]);
-    expect(checkHand(r.tableId, r.hands[0]!, { hand: 1, serverCommit: r.hands[0]!.serverCommit }).result).toBe("verified (seed missing: seat 2)");
+    expect(checkHand(r.tableId, r.hands[0]!, { hand: 1, serverCommit: r.hands[0]!.serverCommit }).result).toBe("deck matches (seed missing: seat 2)");
   });
 
   it("between hands commits close 2 s before the deal, so it doesn't wait; a player who reconnects still reveals", async () => {
