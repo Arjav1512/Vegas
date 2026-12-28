@@ -45,7 +45,7 @@ import type { Durable } from "./persist/outbox";
 import { emptyLedger, foldLedger, ledgerView, rebuildLedger, type LedgerState } from "./ledger";
 import { logLines } from "./livelog";
 import { newId } from "./tokens";
-import { RateLimiter } from "./ratelimit";
+import { RateLimiter, TokenBucket } from "./ratelimit";
 import { paidOf, paymentProblem, withinResultsWindow, type PaymentRow, type SessionResultRow, type SettlementRow } from "./persist/store";
 
 /** Fixed for the table's life. Everything the host can change lives in TableSettings. */
@@ -129,33 +129,44 @@ export interface TableDeps {
   readonly fairness?: { readonly seed: () => Buffer; readonly revealMs?: number } | undefined;
   /** Tests only: false plays every hand without its pauses (protocol pace.ts), so a rule can be tested step by step. */
   readonly pacing?: boolean | undefined;
+  /** Overrides for the per-seat/per-participant rate limits; the defaults are the constants above. Tests raise them to
+   * reach a cap (e.g. chip-limits) without fighting the rate limits. */
+  readonly caps?: {
+    readonly rebuysPerMinute?: number;
+    readonly rebuysPerHour?: number;
+    readonly seatInPerMinute?: number;
+    readonly seatInPerHour?: number;
+  };
 }
 
 /** Settle up after the session ends (P4): stored before they are acknowledged, and a LEDGER frame follows. */
 const SETTLEMENT_EVENTS = ["SETTLEMENT_PLANNED", "SETTLEMENT_PAYMENT_RECORDED", "SETTLEMENT_PAYMENT_REVERSED"];
 /** Payment actions per player per minute (P4). */
 const PAYMENTS_PER_MINUTE = 30;
-/** Added-chip requests (rebuys) per seat per minute (owner, 2026-12-23; 3 → 2 on 2026-12-28 to bound DB writes). */
+/** Added-chip requests (rebuys) per seat (owner, 2026-12-28): two a minute and thirty an hour; counted only when the
+ * rebuy will write. The hour cap stops a seat dripping rebuys all session to flood the database. */
 const REBUYS_PER_MINUTE = 2;
+const REBUYS_PER_HOUR = 30;
 /**
- * Host/config intents, keyed by the host (owner, 2026-12-23; retuned 2026-12-28 to bound DB writes): a burst of 20,
- * then about one every five seconds. A fixed window of 20 per 100 s gives both — a full table's worth of approvals and
- * a few settings changes never hit it, while a sustained flood is held to ~720 an hour. Answering seat requests is not
- * a host intent, so it is never counted here.
+ * Host/config intents, keyed by the host (owner, 2026-12-28): a token bucket of 20, refilling one every five seconds —
+ * a full table's worth of approvals and a few settings changes never hit it, while a sustained flood is held to about
+ * 720 an hour. Removing and muting players run on a SEPARATE bucket (MODERATION_INTENTS), so a flood of settings
+ * changes can never block moderation. Answering seat requests is not a host intent, so it is never counted here.
  */
-const HOST_INTENT_BURST = 20;
-const HOST_INTENT_WINDOW_MS = 100_000;
+const HOST_BUCKET_CAPACITY = 20;
+const HOST_BUCKET_REFILL_MS = 5000;
+const HOST_CONFIG_INTENTS = new Set(["UPDATE_SETTINGS", "SET_COHOST", "TRANSFER_HOST", "TRIGGER_BOMB_POT", "SHUFFLE_SEATS", "ADJUST_STACK"]);
+/** Moderation, on its own bucket so a settings flood never blocks it (owner, 2026-12-28). */
+const MODERATION_INTENTS = new Set(["REMOVE_PLAYER", "MUTE"]);
 /**
- * Seat changes per participant per minute (owner, 2026-12-28): taking or leaving a seat, and sitting out or back in,
- * each writes the table's latest-state row, so an unbounded toggle or leave/retake churn from one seat is a cheap way
- * to flood the database. Six a minute is several times real use (a player takes a seat once, and sits out or back in a
- * handful of times a whole session) and is keyed per participant, so one seat can never slow the table for the others.
+ * The seat changes that write the latest-state row and can be spammed — taking a seat and sitting back in — are limited
+ * per participant (owner, 2026-12-28): six a minute and thirty an hour. Leaving a seat and sitting out are NEVER refused
+ * (a player must always be able to step away); a redundant one is a no-op that writes nothing, and a real one can only
+ * follow a limited SIT_IN or REQUEST_SEAT, so the pair is bounded too.
  */
-const SEAT_CHANGES_PER_MINUTE = 6;
-/** The participant intents that change a seat and so write the latest-state row; bounded per participant. */
-const SEAT_CHANGE_INTENTS = new Set(["REQUEST_SEAT", "LEAVE_SEAT", "SIT_OUT", "SIT_IN"]);
-/** The intents that configure the table; a flood of them is limited per host. */
-const HOST_INTENTS = new Set(["UPDATE_SETTINGS", "SET_COHOST", "TRANSFER_HOST", "TRIGGER_BOMB_POT", "SHUFFLE_SEATS", "REMOVE_PLAYER", "MUTE", "ADJUST_STACK"]);
+const SEAT_IN_PER_MINUTE = 6;
+const SEAT_IN_PER_HOUR = 30;
+const LIMITED_SEAT_INTENTS = new Set(["REQUEST_SEAT", "SIT_IN"]);
 /**
  * Events that move chips or end things (decision D2): the table waits for the database to store them before it
  * announces the change, for at most STORE_WAIT_MS. Every other event is queued and never waited for.
@@ -389,9 +400,12 @@ export class Table {
   /** P4 rows that go with this tick's settle-up events (projections, written in the same batch). */
   private unsavedRows: { results: SessionResultRow[]; settlements: SettlementRow[]; payments: PaymentRow[] } = { results: [], settlements: [], payments: [] };
   private readonly paymentLimiter: RateLimiter;
-  private readonly rebuyLimiter: RateLimiter;
-  private readonly hostIntentLimiter: RateLimiter;
-  private readonly seatChangeLimiter: RateLimiter;
+  private readonly rebuyMinute: RateLimiter;
+  private readonly rebuyHour: RateLimiter;
+  private readonly hostConfigBucket: TokenBucket;
+  private readonly moderationBucket: TokenBucket;
+  private readonly seatInMinute: RateLimiter;
+  private readonly seatInHour: RateLimiter;
   private persistQueued = false;
   private snapshotDue = false;
   private chipsDue = false;
@@ -432,9 +446,12 @@ export class Table {
       },
     };
     this.paymentLimiter = new RateLimiter(PAYMENTS_PER_MINUTE, 60_000, deps.clock);
-    this.rebuyLimiter = new RateLimiter(REBUYS_PER_MINUTE, 60_000, deps.clock);
-    this.hostIntentLimiter = new RateLimiter(HOST_INTENT_BURST, HOST_INTENT_WINDOW_MS, deps.clock);
-    this.seatChangeLimiter = new RateLimiter(SEAT_CHANGES_PER_MINUTE, 60_000, deps.clock);
+    this.rebuyMinute = new RateLimiter(deps.caps?.rebuysPerMinute ?? REBUYS_PER_MINUTE, 60_000, deps.clock);
+    this.rebuyHour = new RateLimiter(deps.caps?.rebuysPerHour ?? REBUYS_PER_HOUR, 3_600_000, deps.clock);
+    this.hostConfigBucket = new TokenBucket(HOST_BUCKET_CAPACITY, HOST_BUCKET_REFILL_MS, deps.clock);
+    this.moderationBucket = new TokenBucket(HOST_BUCKET_CAPACITY, HOST_BUCKET_REFILL_MS, deps.clock);
+    this.seatInMinute = new RateLimiter(deps.caps?.seatInPerMinute ?? SEAT_IN_PER_MINUTE, 60_000, deps.clock);
+    this.seatInHour = new RateLimiter(deps.caps?.seatInPerHour ?? SEAT_IN_PER_HOUR, 3_600_000, deps.clock);
     this.settings = { ...DEFAULT_SETTINGS, ...settings };
     if (!ENABLED_VARIANTS.includes(this.settings.variant)) this.settings.variant = "NLHE";
     this.seats = new Array<string | null>(config.maxSeats).fill(null);
@@ -682,11 +699,14 @@ export class Table {
   }
 
   private dispatch(p: Participant, msg: IntentMessage): Outcome {
-    if (HOST_INTENTS.has(msg.type) && !this.hostIntentLimiter.take(p.alias)) return no("RATE_LIMITED", "Slow down a little and try again.");
-    // Taking, leaving or toggling a seat each writes the latest-state row; bound it per participant (owner, 2026-12-28).
-    // A host moving someone away goes through MARK_AWAY, and approving a request through ANSWER_SEAT_REQUEST, so neither
-    // is caught here.
-    if (SEAT_CHANGE_INTENTS.has(msg.type) && !this.seatChangeLimiter.take(p.alias)) return no("RATE_LIMITED", "Slow down a little and try again.");
+    if (HOST_CONFIG_INTENTS.has(msg.type) && !this.hostConfigBucket.take(p.alias)) return no("RATE_LIMITED", "Slow down a little and try again.");
+    // Moderation has its own bucket, so a flood of settings changes can never block removing or muting (owner, 2026-12-28).
+    if (MODERATION_INTENTS.has(msg.type) && !this.moderationBucket.take(p.alias)) return no("RATE_LIMITED", "Slow down a little and try again.");
+    // Only taking a seat and sitting back in are limited (each writes the latest-state row and can be spammed); leaving a
+    // seat and sitting out are never refused. Minute first, so an attempt refused for the minute does not also spend the
+    // hour's budget. A host moving someone away goes through MARK_AWAY, and approving a request through
+    // ANSWER_SEAT_REQUEST, so neither is caught here.
+    if (LIMITED_SEAT_INTENTS.has(msg.type) && !(this.seatInMinute.take(p.alias) && this.seatInHour.take(p.alias))) return no("RATE_LIMITED", "Slow down a little and try again.");
     switch (msg.type) {
       case "REQUEST_SEAT":
         return this.requestSeat(p, msg.seat, msg.nickname, msg.stack, msg.away);
@@ -977,6 +997,9 @@ export class Table {
 
   private sitOut(p: Participant, reason: SitOutReason = "self"): Outcome {
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
+    // Sitting out is never rate-limited, so a redundant one must write nothing (owner, 2026-12-28): already out, or
+    // already due to sit out after the hand — no change, nothing to store.
+    if (p.sittingOut || p.sitOutAfterHand) return ok;
     p.sitOutReason = reason;
     if (this.inLiveHand(p)) p.sitOutAfterHand = true;
     else p.sittingOut = true;
@@ -1090,6 +1113,9 @@ export class Table {
 
   private sitIn(p: Participant): Outcome {
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
+    // Already fully in: nothing to change, nothing to store (the client only offers "sit in" when out, so this is a
+    // redundant or spammed call).
+    if (!p.sittingOut && !p.sitOutAfterHand) return ok;
     const wasOut = p.sittingOut;
     Object.assign(p, { sittingOut: false, sitOutAfterHand: false, sitOutReason: null, consecutiveTimeouts: 0 });
     if (wasOut) p.needsBigBlind = this.started && this.handNumber > 0;
@@ -1127,8 +1153,8 @@ export class Table {
     const limit = this.chipLimit(p, amount, this.liveStack(p));
     if (limit) return limit;
     // The limit guards database writes, so it counts only a rebuy that will write (a request or a grant), not one
-    // already refused above (owner, 2026-12-28).
-    if (!this.rebuyLimiter.take(p.alias)) return no("RATE_LIMITED", "Slow down a little and try again.");
+    // already refused above (owner, 2026-12-28). Minute first, so a minute-refused attempt doesn't spend the hour's.
+    if (!(this.rebuyMinute.take(p.alias) && this.rebuyHour.take(p.alias))) return no("RATE_LIMITED", "Slow down a little and try again.");
     if (this.settings.approveAddedChips && !manages(p)) {
       // Waits for the host or a co-host; a new ask replaces an earlier one.
       p.chipRequest = amount;

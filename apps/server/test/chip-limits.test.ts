@@ -42,7 +42,9 @@ describe("chip maximums (SEC-04)", () => {
   });
 
   it("a player's buy-ins in one session stop at 1,000,000,000, also across seat changes", async () => {
-    const s = (srv = await startServer());
+    // This checks the chip cap, not the rate limits: raise the rebuy and seat limits so ninety top-ups and ten seat
+    // changes aren't throttled (reaching the cap the real way would take hours).
+    const s = (srv = await startServer(undefined, { deps: { caps: { rebuysPerMinute: 10_000, rebuysPerHour: 10_000, seatInPerMinute: 10_000, seatInPerHour: 10_000 } } }));
     const t = await createTable(s.base);
     const host = await TestClient.connect(s.port, t.tableId, t.hostToken);
     const mallory = await TestClient.connect(s.port, t.tableId, await joinTable(s.base, t.inviteToken, "Mallory"));

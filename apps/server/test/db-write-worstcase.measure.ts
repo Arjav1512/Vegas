@@ -82,31 +82,32 @@ describe("worst-case DB write volume for one table (measurement, not a guard)", 
 
       const snapStateBytes = store.lastSnapshotStateBytes;
 
-      // Live write-triggering limits after the 2026-12-28 tightening (apps/server/src/table.ts):
-      //   host/config intents: 20 per 100 s        -> 720/hr, each a session event + a full snapshot row
-      //   rebuys + chip requests: 2/min per seat   -> 2 * 9 = 18/min = 1080/hr (they share one limiter)
-      //   seat changes (take/leave/sit-out/in): 6/min per participant; only the 9 seated can make them write
-      //                                            -> 6 * 9 = 54/min = 3240/hr
-      const HOST_PER_HOUR = 20 * 36; // 20 per 100 s
-      const REBUYS_PER_HOUR = 2 * SEATS * 60;
-      const SEAT_CHANGES_PER_HOUR = 6 * SEATS * 60;
+      // Live write-triggering limits after the 2026-12-28 rework (apps/server/src/table.ts). The HOUR caps, not the
+      // minute caps, set the worst case now:
+      //   host/config: token bucket 20, +1 per 5 s   -> sustained 720/hr
+      //   rebuys (+ chip requests): 30/hour per seat -> 30 * 9 = 270/hr
+      //   seat writes: SIT_IN and REQUEST_SEAT share 30/hour per participant; sitting out and leaving are never refused
+      //     but each can only follow a limited sit-in or seat request, so a seat's writes are at most ~2 * 30 = 60/hr;
+      //     only the 9 seated churn                   -> 60 * 9 = 540/hr
+      const HOST_PER_HOUR = 3600 / 5; // one token every 5 s
+      const REBUYS_PER_HOUR = 30 * SEATS;
+      const SEAT_WRITES_PER_HOUR = 60 * SEATS;
       const hostPerHour = HOST_PER_HOUR * settings.total;
       const rebuyPerHour = REBUYS_PER_HOUR * rebuy.total;
-      const seatPerHour = SEAT_CHANGES_PER_HOUR * seatChange.total;
+      const seatPerHour = SEAT_WRITES_PER_HOUR * seatChange.total;
       const totalPerHour = hostPerHour + rebuyPerHour + seatPerHour;
 
       const kb = (n: number) => `${(n / 1024).toFixed(1)} KiB`;
       const mb = (n: number) => `${(n / 1_000_000).toFixed(1)} MB`;
-      // eslint-disable-next-line no-console
       console.log(
-        `\n=== Worst-case DB writes, one table, ${PARTICIPANTS} participants, ${SEATS} seated (post-tightening) ===\n` +
+        `\n=== Worst-case DB writes, one table, ${PARTICIPANTS} participants, ${SEATS} seated (hour caps) ===\n` +
           `snapshot state (40 participants): ${kb(snapStateBytes)}\n` +
           `per host SETTINGS_CHANGED: ${kb(settings.total)} (snapshot ${kb(settings.snapshot)})\n` +
           `per seated REBUY:          ${kb(rebuy.total)} (snapshot ${kb(rebuy.snapshot)})\n` +
           `per seated SIT_OUT:        ${kb(seatChange.total)} (snapshot ${kb(seatChange.snapshot)})\n` +
-          `host config @ 20/100s: ${HOST_PER_HOUR}/hr  -> ${mb(hostPerHour)}/hr\n` +
-          `rebuys @ 2/min/seat:   ${REBUYS_PER_HOUR}/hr -> ${mb(rebuyPerHour)}/hr\n` +
-          `seat changes @ 6/min/seat (9 seated): ${SEAT_CHANGES_PER_HOUR}/hr -> ${mb(seatPerHour)}/hr\n` +
+          `host config @ 1 per 5 s:      ${HOST_PER_HOUR}/hr -> ${mb(hostPerHour)}/hr\n` +
+          `rebuys @ 30/hr/seat (9):      ${REBUYS_PER_HOUR}/hr -> ${mb(rebuyPerHour)}/hr\n` +
+          `seat writes @ ~60/hr/seat (9): ${SEAT_WRITES_PER_HOUR}/hr -> ${mb(seatPerHour)}/hr\n` +
           `TOTAL (all participant-driven write paths): ${mb(totalPerHour)}/hr   [threshold 50 MB/hr]\n`,
       );
 
