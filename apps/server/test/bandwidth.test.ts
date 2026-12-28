@@ -6,13 +6,21 @@ import { MemoryStore, type Batch } from "../src/persist/store";
 import { startServer, waitFor, type TestServer } from "./helpers";
 
 describe("batchBytes: the real size of a database batch, for the bandwidth guard", () => {
-  const ROW = 80; // must match bandwidth.ts
-  const ev = (type: string, payload: Record<string, unknown>) => ({ streamId: "tbl_x:session", seq: 1, type, visibility: "PUBLIC" as const, schemaVersion: 1, payload, occurredAt: "2026-12-28T00:00:00.000Z" });
+  const ROW = 160; // must match bandwidth.ts
+  const ENC = 48; // must match bandwidth.ts (a private payload is stored encrypted)
+  const ev = (type: string, payload: Record<string, unknown>, visibility: "PUBLIC" | "SEAT_PRIVATE" = "PUBLIC") => ({ streamId: "tbl_x:session", seq: 1, type, visibility, schemaVersion: 1, payload, occurredAt: "2026-12-28T00:00:00.000Z" });
 
   it("counts each event payload and a per-row allowance", () => {
     const b: Batch = { events: [ev("HAND_STARTED", {}), ev("REBUY", { alias: "sp_a", amount: 50 })] };
     const expected = ROW + Buffer.byteLength("{}") + ROW + Buffer.byteLength(JSON.stringify({ alias: "sp_a", amount: 50 }));
     expect(batchBytes(b)).toBe(expected);
+  });
+
+  it("counts a private payload at its larger encrypted size", () => {
+    const payload = { seat: 2, cards: ["Ah", "Kd"] };
+    const pub: Batch = { events: [ev("X", payload, "PUBLIC")] };
+    const priv: Batch = { events: [ev("HOLE_CARDS_DEALT", payload, "SEAT_PRIVATE")] };
+    expect(batchBytes(priv)).toBe(batchBytes(pub) + ENC);
   });
 
   it("counts the latest-state row, which the old flat estimate missed entirely", () => {

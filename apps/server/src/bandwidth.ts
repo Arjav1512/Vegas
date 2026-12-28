@@ -33,18 +33,25 @@ export const OWN_TRAFFIC = {
   bandwidthFlush: 230,
 } as const;
 
-/** Per written row, a flat allowance for its scalar columns and the statement framing, on top of any JSON payload. */
-const ROW_BYTES = 80;
+/**
+ * Per written row, a flat allowance for its scalar columns (stream id, table id, type, visibility, timestamp, numbers)
+ * and the statement framing, on top of any JSON payload. Set above the real column values measured for 2-, 6- and
+ * 9-player hands (db-batch-bytes.test.ts) so the count is never below what goes to the database (owner, 2026-12-28).
+ */
+const ROW_BYTES = 160;
+/** A private event is stored encrypted: VERSION + IV + TAG over the JSON (29 bytes), rounded up for the bytea framing. */
+const ENC_BYTES = 48;
 
 /**
  * The size of one database batch, as written (owner, 2026-12-28): the JSON of each event payload and of the latest-state
- * row, plus a flat per-row allowance for scalar columns. A good measure of what Render bills for the write, and far
- * closer than the old flat per-hand estimate, which missed the latest-state row entirely.
+ * row, a private payload counted at its larger encrypted size, plus a flat per-row allowance for scalar columns and
+ * statement framing. A conservative measure — never below the real figure on the wire — and far closer than the old flat
+ * per-hand estimate, which missed the latest-state row entirely.
  */
 export function batchBytes(b: Batch): number {
   const json = (v: unknown): number => Buffer.byteLength(JSON.stringify(v ?? null));
   let n = 0;
-  for (const e of b.events ?? []) n += ROW_BYTES + json(e.payload);
+  for (const e of b.events ?? []) n += ROW_BYTES + json(e.payload) + (e.visibility === "PUBLIC" ? 0 : ENC_BYTES);
   if (b.snapshot) n += ROW_BYTES + json(b.snapshot.state);
   if (b.table) n += ROW_BYTES + json(b.table.config) + json(b.table.settings);
   for (const _ of b.invites ?? []) n += ROW_BYTES;

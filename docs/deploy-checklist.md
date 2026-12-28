@@ -228,11 +228,14 @@ over TLS 1.3 on its own network, from the kernel's byte counter (TCP/IP headers 
 For comparison, the same play sends 0.66, 0.52, 0.41 and 0.29 MB per player-hour to the players. Without the server's own
 part, the guard's 4 GB would have been 5.5 GB (full tables) to 6.7 GB (4 players) on Render's bill.
 
-Since 2026-12-28 the guard no longer uses the flat per-hand figure: it counts the real size of each batch it writes
-(`batchBytes` in `bandwidth.ts` — the JSON of each event payload and of the latest-state row, plus a flat allowance per
-row), so a big latest-state row at a full table counts as the many kilobytes it is rather than a few. The lease renewals
-and the guard's own write stay the fixed, measured figures above. The player-hour figures above predate the change and
-are a floor; a table with many participants writes more because its latest-state row is larger.
+Since 2026-12-28 the guard no longer uses the flat per-hand figure: it counts the size of each batch it writes
+(`batchBytes` in `bandwidth.ts` — each event payload and the latest-state row, a private payload counted at its larger
+encrypted size, plus a generous per-row allowance for scalar columns and statement framing), so a big latest-state row at
+a full table counts as the many kilobytes it is rather than a few. It is a deliberate over-estimate: a test
+(`db-batch-bytes.test.ts`) plays 2-, 6- and 9-player hands and checks the count is never below the real column values and
+payload sizes, so the guard never under-reports. The lease renewals and the guard's own write stay the fixed, measured
+figures above. The player-hour figures above predate the change and are a floor; a table with many participants writes
+more because its latest-state row is larger.
 
 **Left out:** answers to Render's own health checks (no edge headers), about 6 KB a minute, which it doesn't seem to bill
 (owner, 2026-12-17). UptimeRobot's come through the public edge and count.
