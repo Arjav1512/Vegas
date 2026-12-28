@@ -43,6 +43,8 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
   const [view, setView] = useState<TableView | null>(null);
   // Snapshot deltas (D6): the view and seq the next SNAPSHOT_DIFF applies to.
   const held = useRef<{ seq: number; view: TableView } | null>(null);
+  /** The ledger we currently hold, read synchronously in the message handler (the state closure can be stale). */
+  const ledgerRef = useRef<LedgerView | null>(null);
   const [status, setStatus] = useState<SocketStatus>("connecting");
   // E3: errors (rejections, failures) become persistent error toasts; server notices hide after a few seconds.
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -94,7 +96,7 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
         void accessToken().then((token) => {
           if (ws.readyState !== WebSocket.OPEN) return;
           const seat = seatRef.current;
-          ws.send(JSON.stringify({ type: "HELLO", tableId, ...(seat ? { guestToken: seat } : {}), ...(token ? { accessToken: token } : {}), ...(canInflate ? { compress: true } : {}) } satisfies ClientMessage));
+          ws.send(JSON.stringify({ type: "HELLO", tableId, ...(seat ? { guestToken: seat } : {}), ...(token ? { accessToken: token } : {}), ...(canInflate ? { compress: true } : {}), ledgerDeltas: true } satisfies ClientMessage));
           sendRaw({ type: "PING", t: Date.now() });
         });
       };
@@ -174,13 +176,24 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
             setReveal(msg.reveal);
             break;
           case "LEDGER":
+            ledgerRef.current = msg.ledger;
             setLedger(msg.ledger);
             break;
-          case "LEDGER_DELTA":
-            // Only the timeline entries added since we last heard; append them, take every other field whole. A fresh
-            // connection always gets a full LEDGER first, so prev is set and its length matches `from`.
-            setLedger((prev) => (prev && prev.timeline.length === msg.from ? { ...msg.ledger, timeline: [...prev.timeline, ...msg.ledger.timeline] } : prev));
+          case "LEDGER_DELTA": {
+            // Only the timeline entries added since we last heard; append them, take every other field whole. If we are
+            // out of step (a delta we can't attach), don't keep the old ledger — drop it and ask for the whole thing.
+            const prev = ledgerRef.current;
+            if (!prev || prev.timeline.length !== msg.from) {
+              ledgerRef.current = null;
+              setLedger(null);
+              ws.send(JSON.stringify({ type: "RESYNC" } satisfies ClientMessage));
+              break;
+            }
+            const merged = { ...msg.ledger, timeline: [...prev.timeline, ...msg.ledger.timeline] };
+            ledgerRef.current = merged;
+            setLedger(merged);
             break;
+          }
           case "CHAT":
             setChat((list) => mergeFeed(list, msg.messages, msg.replace, CHAT_KEEP));
             break;

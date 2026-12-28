@@ -694,7 +694,7 @@ export function createApp(deps: AppDeps): App {
           }
           clearTimeout(helloTimer);
           session = found;
-          found.table.connect(found.alias, conn);
+          found.table.connect(found.alias, conn, msg.ledgerDeltas === true);
         })();
         return;
       }

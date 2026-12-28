@@ -331,6 +331,8 @@ export class Table {
   private readonly sentViews = new WeakMap<Connection, { seq: number; view: TableView }>();
   /** How many ledger timeline entries each connection has received, so later ones are sent as deltas (owner, 2026-12-28). */
   private readonly sentLedger = new WeakMap<Connection, number>();
+  /** Connections that asked for ledger deltas in HELLO; the rest always get the whole ledger. */
+  private readonly ledgerDeltaConns = new WeakSet<Connection>();
   /** The hand in play's commitments (verifiable shuffle on). */
   private fairness: FairnessCommitView | null = null;
   /** A hand of this session was dealt without the verifiable shuffle (FAIRNESS was off then), so it can't be checked. */
@@ -543,9 +545,11 @@ export class Table {
     return this.seats.filter((s) => s === null).length;
   }
 
-  connect(alias: string, conn: Connection): void {
+  connect(alias: string, conn: Connection, ledgerDeltas = false): void {
     const p = this.participants.get(alias);
     if (!p) return;
+    // Only a connection that said so in HELLO is sent ledger deltas; every other one gets the whole ledger each time.
+    if (ledgerDeltas) this.ledgerDeltaConns.add(conn);
     if (p.removed) {
       conn.send({ type: "ERROR", code: "REMOVED", message: "The host removed you from this table." });
       conn.close?.();
@@ -2524,7 +2528,7 @@ export class Table {
    */
   private sendLedgerTo(conn: Connection, view: LedgerView): void {
     const have = this.sentLedger.get(conn) ?? 0;
-    if (have > 0 && have <= view.timeline.length) {
+    if (this.ledgerDeltaConns.has(conn) && have > 0 && have <= view.timeline.length) {
       conn.send({ type: "LEDGER_DELTA", from: have, ledger: { ...view, timeline: view.timeline.slice(have) } });
     } else {
       conn.send({ type: "LEDGER", ledger: view });
@@ -2544,9 +2548,11 @@ export class Table {
     this.sentViews.set(s, { seq: this.seq, view: structuredClone(table) });
   }
 
-  /** RESYNC: this connection's view is out of step; it gets the whole table now. */
+  /** RESYNC: this connection's view (or its ledger) is out of step; it gets the whole table and the whole ledger now. */
   resync(alias: string, s: Connection): void {
     this.sentViews.delete(s);
+    this.sentLedger.delete(s); // the next ledger it gets is the whole thing, not a delta it can't attach
+    this.sendLedgerTo(s, ledgerView(this.ledger));
     const table = this.snapshotFor(alias);
     if (table) this.sendView(s, table, this.deps.clock.now());
   }
