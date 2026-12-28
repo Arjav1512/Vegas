@@ -54,6 +54,11 @@ export interface AppDeps {
     readonly wsOpensPerMinute?: number;
     readonly wsOpensPerParticipant?: number;
     readonly revealsPerMinute?: number;
+    /** Bytes of shuffle reveals one participant may draw from a table before further reveals are refused (5 MiB). */
+    readonly revealBytes?: number;
+    /** Per-table event-log cap and per-participant share (TableDeps.caps); tests set them low. */
+    readonly tableEvents?: number;
+    readonly participantEvents?: number;
   };
   /** Seconds between hands (default 5). Only the end-to-end test server sets it, for slow CI machines. */
   readonly betweenHandsSec?: number;
@@ -143,6 +148,15 @@ const WS_OPENS_PER_MIN_PER_PARTICIPANT = 30;
 const HTTP_PER_MIN_PER_IP = 300;
 /** Shuffle-verify requests per participant per minute (owner, 2026-12-23); the reveal itself is cached per session. */
 const REVEALS_PER_MIN_PER_PARTICIPANT = 6;
+/** Bytes of shuffle reveals one participant may draw from a table before further reveals are refused (owner,
+ * 2026-12-27). A table can hold 40 participants, so the per-participant budget bounds the session's reveal traffic.
+ * The first fetch is always served (a viewer is never cut off); refusals begin once the cumulative total is reached. */
+const REVEAL_BYTES_PER_PARTICIPANT = 5 * 1024 * 1024;
+/** Database-size guard (owner, 2026-12-27). Warn in the log at DB_WARN_BYTES; refuse new tables at DB_REFUSE_BYTES
+ * (open tables keep playing, as with the bandwidth guard); report the size on /api/health. Supabase's free database is
+ * 500 MB, so these leave headroom. Read on the bandwidth guard's existing periodic poll. */
+const DB_WARN_BYTES = 300 * 1024 * 1024;
+const DB_REFUSE_BYTES = 400 * 1024 * 1024;
 /** A connection that can't keep up (this much unsent) is dropped rather than buffered without bound. */
 const MAX_BUFFERED_BYTES = 1024 * 1024;
 
@@ -238,7 +252,8 @@ export function createApp(deps: AppDeps): App {
   const timers = deps.timers ?? realTimers;
   const logger = deps.logger ?? (() => {});
   const outbox = deps.store ? new Outbox(deps.store, { logger, ...(deps.retryDelayMs ? { retryDelayMs: deps.retryDelayMs } : {}) }) : null;
-  const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger, ...(outbox ? { durable: outbox } : {}), ...(deps.fairness ? { fairness: deps.fairness } : {}), ...(deps.pacing === undefined ? {} : { pacing: deps.pacing }) }, deps.betweenHandsSec, deps.maxLazyTables, deps.maxLazyEvents);
+  const caps = { ...(deps.limits?.tableEvents === undefined ? {} : { tableEvents: deps.limits.tableEvents }), ...(deps.limits?.participantEvents === undefined ? {} : { participantEvents: deps.limits.participantEvents }) };
+  const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger, ...(outbox ? { durable: outbox } : {}), ...(deps.fairness ? { fairness: deps.fairness } : {}), ...(deps.pacing === undefined ? {} : { pacing: deps.pacing }), ...(Object.keys(caps).length ? { caps } : {}) }, deps.betweenHandsSec, deps.maxLazyTables, deps.maxLazyEvents);
   const putBack = (tables: readonly LoadedTable[]) => {
     if (tables.length > 0) logger(`[vegas] restored ${registry.restore(tables)} table(s) from the database`);
   };
@@ -317,16 +332,50 @@ export function createApp(deps: AppDeps): App {
   const wsOpenPerIp = new RateLimiter(deps.limits?.wsOpensPerMinute ?? WS_OPENS_PER_MIN_PER_IP, 60_000, clock);
   const wsOpenPerParticipant = new RateLimiter(deps.limits?.wsOpensPerParticipant ?? WS_OPENS_PER_MIN_PER_PARTICIPANT, 60_000, clock);
   const revealLimiter = new RateLimiter(deps.limits?.revealsPerMinute ?? REVEALS_PER_MIN_PER_PARTICIPANT, 60_000, clock);
+  // Per-participant reveal byte budget (owner, 2026-12-27): on top of the per-minute limit and the per-session cache,
+  // bound the total reveal bytes one participant can draw from a table. Keyed `${tableId}:${alias}`, shared by the HTTP
+  // and WebSocket routes. The first fetch is always served (used < budget); refusals start once the total is reached.
+  const revealBudget = deps.limits?.revealBytes ?? REVEAL_BYTES_PER_PARTICIPANT;
+  const revealBytes = new Map<string, number>();
+  const chargeReveal = (key: string, obj: unknown): boolean => {
+    const used = revealBytes.get(key) ?? 0;
+    if (used >= revealBudget) return false;
+    revealBytes.set(key, used + Buffer.byteLength(JSON.stringify(obj)));
+    return true;
+  };
+  // Drop a table's reveal-byte records when it leaves memory (unloaded or expired), so the map can't grow forever.
+  registry.onUnload = (id) => {
+    for (const key of revealBytes.keys()) if (key.startsWith(`${id}:`)) revealBytes.delete(key);
+  };
   const maxOpenTables = deps.maxOpenTables ?? DEFAULT_MAX_OPEN_TABLES;
   // Owner controls (migration 20261222120000), read on the bandwidth guard's existing periodic poll: pause new tables
   // and end tables the owner asked to close, both set from SQL. `paused` keeps its last known value if a read throws
   // (the meter swallows the error), so a database read failure never flips the switch on its own.
   let paused = false;
+  // Database size for the size guard (owner, 2026-12-27): refreshed on the bandwidth poll; null until first read (or
+  // when the store can't report it, e.g. the in-memory store). dbWarned keeps the warning to once per crossing.
+  let dbBytes: number | null = null;
+  let dbWarned = false;
   const applyControls = async (): Promise<void> => {
-    if (!deps.store?.readControls) return;
-    const c = await deps.store.readControls();
-    paused = c.paused;
-    for (const id of c.closeRequested) registry.closeTable(id);
+    if (deps.store?.readControls) {
+      const c = await deps.store.readControls();
+      paused = c.paused;
+      for (const id of c.closeRequested) registry.closeTable(id);
+    }
+    if (deps.store?.sizeBytes) {
+      try {
+        const n = await deps.store.sizeBytes();
+        if (n !== null) {
+          dbBytes = n;
+          if (n >= DB_WARN_BYTES && !dbWarned) {
+            dbWarned = true;
+            logger(`[vegas] database at ${Math.round(n / (1024 * 1024))} MB; new tables are refused at ${Math.round(DB_REFUSE_BYTES / (1024 * 1024))} MB`);
+          } else if (n < DB_WARN_BYTES) dbWarned = false;
+        }
+      } catch {
+        // Keep the last known size; the guard falls back to open-table and bandwidth limits.
+      }
+    }
   };
   const meter = new BandwidthMeter({ store: deps.store, clock, timers, startDay: deps.bandwidthPeriodStartDay ?? 1, logger, onFlush: applyControls });
   const participantLimiter = new RateLimiter(PARTICIPANT_MESSAGES_PER_SECOND, 1000, clock);
@@ -418,7 +467,7 @@ export function createApp(deps: AppDeps): App {
         if (isInternal(req)) meter.leaveOut(res);
         // `accounts`: only signed-in accounts can create tables here (the web app shows "Sign in to host").
         // `bandwidth` (P5, owner 2026-12-12): this Render billing period's bytes as the guard counts them.
-        sendJson(res, 200, { ok: true, engineVersion: ENGINE_VERSION, protocolVersion: PROTOCOL_VERSION, accounts: verifier !== null, bandwidth: meter.status() });
+        sendJson(res, 200, { ok: true, engineVersion: ENGINE_VERSION, protocolVersion: PROTOCOL_VERSION, accounts: verifier !== null, bandwidth: meter.status(), db: { bytes: dbBytes, warnAt: DB_WARN_BYTES, refuseAt: DB_REFUSE_BYTES, refusing: dbBytes !== null && dbBytes >= DB_REFUSE_BYTES } });
         return;
       }
       // Nothing is served outside the API. Answered without waiting for the tables: Render's port check asks for `/`
@@ -456,7 +505,7 @@ export function createApp(deps: AppDeps): App {
           if (mine.lastDay >= HOST_TABLES_PER_DAY) return sendError(res, 429, "HOST_DAILY_LIMIT", `You've created ${HOST_TABLES_PER_DAY} tables in the last 24 hours. Try again later.`);
         }
         // The global cap on open tables, and the bandwidth guard: open tables keep playing, new ones wait.
-        if (registry.openCount() >= maxOpenTables || meter.refusing || paused) return sendError(res, 503, "SERVER_FULL", "Vegas is full right now. Try again later.");
+        if (registry.openCount() >= maxOpenTables || meter.refusing || paused || (dbBytes !== null && dbBytes >= DB_REFUSE_BYTES)) return sendError(res, 503, "SERVER_FULL", "Vegas is full right now. Try again later.");
         const { table, guestToken, inviteToken } = registry.createTable(parsed.value, who.accountId);
         await registry.settled(table.id);
         const out: CreateTableResponse = { tableId: table.id, guestToken, invitePath: `/join/${inviteToken}` };
@@ -479,6 +528,7 @@ export function createApp(deps: AppDeps): App {
         if (!revealLimiter.take(`${tableId}:${seat.alias}`)) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
         const out = seat.table.fairnessReveal(seat.alias);
         if (!out) return sendError(res, 404, "NOT_FOUND", "There's nothing to verify here yet: it opens when the session ends, for players dealt into it.");
+        if (!chargeReveal(`${tableId}:${seat.alias}`, out)) return sendError(res, 429, "RATE_LIMITED", "Slow down a little and try again.");
         return sendJson(res, 200, out);
       }
       const invite = /^\/api\/invites\/([A-Za-z0-9_-]{16,128})(\/join)?$/.exec(path);
@@ -730,6 +780,7 @@ export function createApp(deps: AppDeps): App {
         if (!revealLimiter.take(`${session.table.id}:${session.alias}`)) return send({ type: "REJECT", intentId: msg.intentId, code: "RATE_LIMITED", message: "Slow down a little and try again." });
         const reveal = session.table.fairnessReveal(session.alias);
         if (!reveal) return send({ type: "REJECT", intentId: msg.intentId, code: "NOT_FOUND", message: "There's nothing to verify here yet: it opens when the session ends, for players dealt into it." });
+        if (!chargeReveal(`${session.table.id}:${session.alias}`, reveal)) return send({ type: "REJECT", intentId: msg.intentId, code: "RATE_LIMITED", message: "Slow down a little and try again." });
         send({ type: "FAIRNESS_REVEAL", reveal });
         send({ type: "ACK", intentId: msg.intentId });
         return;

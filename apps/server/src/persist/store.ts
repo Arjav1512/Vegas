@@ -169,6 +169,9 @@ export interface Store {
   hostStatus(accountId: string): Promise<HostStatus>;
   /** Adds bytes the server sent to a bandwidth period (from its first day, YYYY-MM-DD) and returns the period's total. */
   addBandwidth(periodStart: string, bytes: number): Promise<number>;
+  /** Total size of the database in bytes, for the size guard (owner, 2026-12-27). Absent, or null, when unavailable
+   * (the in-memory store has no database); the guard then falls back to the open-table and bandwidth limits. */
+  sizeBytes?(): Promise<number | null>;
   /** Estimated bytes sent to the database since the last call, for the bandwidth guard. Absent: nothing leaves the server. */
   takeOwnTraffic?(): number;
   /** Owner controls (migration 20261222120000): whether to pause new tables, and tables the owner asked to close. */
@@ -341,6 +344,11 @@ export class MemoryStore implements Store {
     const total = (this.bandwidth.get(periodStart) ?? 0) + bytes;
     this.bandwidth.set(periodStart, total);
     return total;
+  }
+
+  async sizeBytes(): Promise<number | null> {
+    await Promise.resolve();
+    return null; // In-memory: no database to measure.
   }
 
   async accountLedger(accountId: string, now: number): Promise<AccountLedger> {

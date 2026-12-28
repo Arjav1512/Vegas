@@ -172,6 +172,13 @@ export class PostgresStore implements Store {
     return Number(row!.bytes);
   }
 
+  async sizeBytes(): Promise<number | null> {
+    this.countOwnTraffic(OWN_TRAFFIC.dbSize);
+    // bigint comes back as a string (postgres 4.1.1).
+    const [row] = await this.sql<{ bytes: string | number }[]>`select pg_database_size(current_database()) as bytes`;
+    return row ? Number(row.bytes) : null;
+  }
+
   async accountLedger(accountId: string, now: number): Promise<AccountLedger> {
     const sessions = await this.sql<{ table_id: string; alias: string; nickname: string; buy_in: number | string; rebuys: number | string; adjustments: number | string; cash_out: number | string; net: number | string; ended_at: Date; name: string; settings: Record<string, unknown> }[]>`
       select r.table_id, r.alias, r.nickname, r.buy_in, r.rebuys, r.adjustments, r.cash_out, r.net, r.ended_at, t.name, t.settings

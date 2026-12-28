@@ -30,6 +30,8 @@ export const OWN_TRAFFIC = {
   idleLeaseRenewal: 320,
   /** This guard's own write, once a minute. */
   bandwidthFlush: 230,
+  /** The database-size query, once a minute on the same poll. */
+  dbSize: 215,
   hand: 4_000,
   playerDealtIn: 3_000,
 } as const;
