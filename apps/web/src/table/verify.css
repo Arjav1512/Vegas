@@ -14,3 +14,7 @@
   font: var(--type-caption);
   color: var(--color-text2);
 }
+.t-verify__link {
+  color: var(--accent);
+  text-decoration: underline;
+}

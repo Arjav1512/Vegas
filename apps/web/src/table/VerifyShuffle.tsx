@@ -70,6 +70,8 @@ export function verdictOf({ outcome, detail, playerSeeds = 0, missing = 0, openi
 export const REVEAL_NOTE = "After the session, players who were dealt into a hand can check its shuffle. That shows every card dealt in the hand, including folded ones.";
 /** Shown behind "How it works" (owner, 2026-12-27): honest for a friendly game, not a casino-grade claim. */
 export const WHAT_IT_PROVES = "What this checks: the cards dealt match a deck that was locked before the deal. What it can't show: whether the person running the server influenced the shuffle or saw the cards.";
+/** The full write-up, linked under the explainer (owner, 2026-12-28). */
+export const FULL_DETAILS_URL = "https://github.com/Arjav1512/Vegas/blob/main/docs/verifiable-shuffle.md";
 
 export function VerifyShuffleDialog({
   phone,
@@ -108,7 +110,16 @@ export function VerifyShuffleDialog({
       <HexLine stacked label="3 · Player seeds" value={playerSeeds ?? "None this hand: dealt from the server seed alone"} onCopy={playerSeeds ? copy(playerSeeds) : undefined} />
       <p className="t-verify__step">4 · Deck order, recomputed</p>
       <FoldedNote>{REVEAL_NOTE}</FoldedNote>
-      {how && <p className="t-verify__how">{WHAT_IT_PROVES}</p>}
+      {how && (
+        <>
+          <p className="t-verify__how">{WHAT_IT_PROVES}</p>
+          <p className="t-verify__how">
+            <a className="t-verify__link" href={FULL_DETAILS_URL} target="_blank" rel="noreferrer">
+              Full details
+            </a>
+          </p>
+        </>
+      )}
       {deck.length > 0 && <DeckGrid cards={deck} dealt={dealt} burns={burns} phone={phone} />}
     </div>
   );
