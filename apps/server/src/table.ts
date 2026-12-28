@@ -1630,10 +1630,15 @@ export class Table {
       this.record(this.sessionStream, [{ type: "BLINDS_UP", visibility: "PUBLIC", payload: { level: blindsNow.level, smallBlind: blindsNow.smallBlind, bigBlind: blindsNow.bigBlind, ante: blindsNow.ante } }]);
       this.system(`Blinds are up: ${blindsNow.smallBlind}/${blindsNow.bigBlind}${blindsNow.ante ? `, ante ${blindsNow.ante}` : ""} (level ${blindsNow.level + 1}).`);
     }
-    const bomb = this.bombPotNext || (st.bombPotEvery > 0 && (this.handNumber + 1) % st.bombPotEvery === 0);
-    // Players waiting to post a big blind sit out a bomb pot (§15.2): there are no blinds to post.
-    let players = this.eligible().sort((a, b) => a.seat! - b.seat!);
-    if (bomb) players = players.filter((p) => !p.needsBigBlind);
+    // A bomb pot has no blinds to post, so players waiting to post a big blind sit it out (§15.2). Run it only if at
+    // least two others can; otherwise hold it over (set bombPotNext) and deal a normal hand meanwhile — a scheduled
+    // bomb (every N hands) must be held over too, not skipped, or too few non-waiters would both skip the bomb and, as
+    // happened before, freeze the table (owner, 2026-12-28).
+    const wantBomb = this.bombPotNext || (st.bombPotEvery > 0 && (this.handNumber + 1) % st.bombPotEvery === 0);
+    const allEligible = this.eligible().sort((a, b) => a.seat! - b.seat!);
+    const bomb = wantBomb && allEligible.filter((p) => !p.needsBigBlind).length >= 2;
+    if (wantBomb && !bomb) this.bombPotNext = true;
+    const players = bomb ? allEligible.filter((p) => !p.needsBigBlind) : allEligible;
     if (players.length < 2) {
       this.hand = null;
       this.broadcast();
