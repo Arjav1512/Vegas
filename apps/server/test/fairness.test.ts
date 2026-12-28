@@ -113,7 +113,7 @@ describe("verification: passes for the honest record, fails for every kind of ta
 
   it("the honest record verifies, server seed only", () => {
     expect(verifyHand(T, record, reveal, mine)).toEqual({ ok: true, hand: 12, deck, serverOnly: true });
-    expect(checkHand(T, { ...reveal, ...record }, { hand: 12, serverCommit: record.serverCommit, seen: mine }).result).toBe("verified (server seed only)");
+    expect(checkHand(T, { ...reveal, ...record }, { hand: 12, serverCommit: record.serverCommit, seen: mine }).result).toBe("deck matches (server seed only)");
   });
   it("a different seed than the one committed to", () => {
     expect(verifyHand(T, record, { ...reveal, serverSeed: randomBytes(32).toString("hex") })).toMatchObject({ ok: false, reason: "server-commit" });

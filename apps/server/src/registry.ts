@@ -55,6 +55,9 @@ export class Registry {
   /** The events held by all on-demand sessions right now (the hard memory budget is on this total). */
   private loadedLazyEvents = 0;
   private sweepTimer: unknown = null;
+  /** Called when a table leaves memory (unloaded or expired), so the app can drop per-table state such as the reveal
+   * byte records (owner, 2026-12-27). Set by createApp after construction. */
+  onUnload: ((tableId: string) => void) | null = null;
 
   /** betweenHandsSec: the pause after each hand; only the end-to-end test server changes it (main.ts). */
   constructor(
@@ -343,6 +346,7 @@ export class Registry {
     for (const [hash, g] of this.guests) if (g.tableId === tableId) this.guests.delete(hash);
     for (const [hash, i] of this.invites) if (i.tableId === tableId) this.invites.delete(hash);
     if (this.deps.log instanceof InMemoryEventLog) this.deps.log.drop(tableId);
+    this.onUnload?.(tableId);
   }
 
   /** Puts one stored table back in memory with its invites, guest seats and events. Tables without a snapshot never

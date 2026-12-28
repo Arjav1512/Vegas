@@ -25,7 +25,7 @@ export const CHECKS: readonly Check[] = [
   // ---------------------------------------------------------------- entry and results
   // Honest fairness wording (owner, 2026-12-09): shuffle verification isn't built, so nothing promises it. Phones
   // show the points' titles only (E1 layout).
-  { screen: "E1Landing", labels: ["Your home game, online.", "Play money, real friends. Create a table, send the link, deal. No download. Friends join with just a link.", "Create a table", "Join", "Sign in", "Verifiable shuffle"], desktop: ["Every deck is locked before the deal. Players can check their hands after the game."], absent: ["Provably fair shuffle", "Hand checks are coming"] },
+  { screen: "E1Landing", labels: ["Your home game, online.", "Play money, real friends. Create a table, send the link, deal. No download. Friends join with just a link.", "Create a table", "Join", "Sign in", "A shuffle you can check"], desktop: ["Every deck is locked before the deal. Players can check their hands after the game."], absent: ["Provably fair shuffle", "Hand checks are coming"] },
   // Exception to "the same words on both layouts" (owner, 2026-12-08): the phone button carries the summary that
   // desktop shows in its side panel (foundations.md §6, Wording).
   { screen: "E2CreateTable", desktop: ["Create table"], phone: ["Create table · NLH 1/2"], labels: ["Create a table", "Run it twice", "Rabbit hunt", "7-2 bounty", "Bomb pots", "Bad beat jackpot", "High hand"] },
@@ -79,17 +79,17 @@ export const CHECKS: readonly Check[] = [
   // Verifiable shuffle (V4–V9 approved 2026-12-15; D4 labels above values).
   { screen: "VSMenu", labels: ["Verify shuffle", "When the session ends"], absent: ["Coming later"] },
   { screen: "VSResults", frames: ["desktop"], labels: ["Verify a hand"], absent: ["Shuffle verification comes later."] }, // phones: on the Verify tab
-  { screen: "VSVerified", labels: ["Shuffle verified", "This deck order was locked before the first card was dealt.", "1 · Commitment, published before the deal (SHA-256)", "2 · Server seed, revealed when the session ended", "3 · Player seeds", "4 · Deck order, recomputed", "After the session, players who were dealt into a hand can check its shuffle. That shows every card dealt in the hand, including folded ones.", "How it works", "Proof file", "Done"] },
-  { screen: "VSServerOnly", labels: ["Shuffle verified · server seed only", "None this hand: dealt from the server seed alone"] },
+  { screen: "VSVerified", labels: ["Deck matches its commitment", "This deck order was locked before the first card was dealt.", "1 · Commitment, published before the deal (SHA-256)", "2 · Server seed, revealed when the session ended", "3 · Player seeds", "4 · Deck order, recomputed", "After the session, players who were dealt into a hand can check its shuffle. That shows every card dealt in the hand, including folded ones.", "How it works", "Proof file", "Done"] },
+  { screen: "VSServerOnly", labels: ["Deck matches its commitment · server seed only", "None this hand: dealt from the server seed alone"] },
   { screen: "VSMismatch", labels: ["This hand didn't verify"] },
-  // Missing seeds and restarts (B1, 2026-12-16): never the plain "Shuffle verified".
-  { screen: "VSMissing", labels: ["Verified · 2 of 9 player seeds missing"], absent: ["Shuffle verified"] },
-  { screen: "VSMissingOften", labels: ["Verified · 1 of 9 player seeds missing"], absent: ["Shuffle verified"] },
-  { screen: "VSRestarted", labels: ["Verified · this hand's shuffle was restarted", "The server restarted before this hand was dealt (for example, for an update), so its shuffle was started again. The deck was still locked before the deal."], absent: ["Shuffle verified"] },
-  { screen: "VSRestartedMissing", labels: ["Verified · shuffle restarted, 2 of 9 player seeds missing"], absent: ["Shuffle verified"] },
-  { screen: "VSMineUnused", labels: ["Your seed was sent but not used"], absent: ["Shuffle verified"] },
-  { screen: "VSMineUnusedOften", labels: ["Your seed was sent but not used"], absent: ["Shuffle verified"] },
-  { screen: "VSMineRestarted", labels: ["Shuffle restarted after your seed was sent"], absent: ["Shuffle verified"] },
+  // Missing seeds and restarts (B1, 2026-12-16): never the plain "Deck matches its commitment".
+  { screen: "VSMissing", labels: ["Deck matches · 2 of 9 player seeds missing"], absent: ["Deck matches its commitment"] },
+  { screen: "VSMissingOften", labels: ["Deck matches · 1 of 9 player seeds missing"], absent: ["Deck matches its commitment"] },
+  { screen: "VSRestarted", labels: ["Deck matches · this hand's shuffle was restarted", "The server restarted before this hand was dealt (for example, for an update), so its shuffle was started again. The deck was still locked before the deal."], absent: ["Deck matches its commitment"] },
+  { screen: "VSRestartedMissing", labels: ["Deck matches · shuffle restarted, 2 of 9 player seeds missing"], absent: ["Deck matches its commitment"] },
+  { screen: "VSMineUnused", labels: ["Your seed was sent but not used"], absent: ["Deck matches its commitment"] },
+  { screen: "VSMineUnusedOften", labels: ["Your seed was sent but not used"], absent: ["Deck matches its commitment"] },
+  { screen: "VSMineRestarted", labels: ["Shuffle restarted after your seed was sent"], absent: ["Deck matches its commitment"] },
   // ---------------------------------------------------------------- seats, waiting and pre-actions
   { screen: "S2SeatRequest", labels: ["Sit in seat 4", "Request seat"], desktop: ["Cancel"] },
   // The same words on both layouts (owner, 2026-12-08): each full label fits at 390 px.

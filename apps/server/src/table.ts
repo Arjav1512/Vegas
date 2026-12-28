@@ -129,9 +129,14 @@ export interface TableDeps {
   readonly fairness?: { readonly seed: () => Buffer; readonly revealMs?: number } | undefined;
   /** Tests only: false plays every hand without its pauses (protocol pace.ts), so a rule can be tested step by step. */
   readonly pacing?: boolean | undefined;
-  /** Overrides for the per-seat/per-participant rate limits; the defaults are the constants above. Tests raise them to
-   * reach a cap (e.g. chip-limits) without fighting the rate limits. */
+  /**
+   * Overrides for tests and the server. The event-log caps (default MAX_EVENTS_PER_TABLE / PARTICIPANT_EVENT_SHARE) and
+   * the per-seat/per-participant rate limits (default the constants above); tests set them low, or raise them to reach a
+   * cap (e.g. chip-limits) without fighting the rate limits.
+   */
   readonly caps?: {
+    readonly tableEvents?: number;
+    readonly participantEvents?: number;
     readonly rebuysPerMinute?: number;
     readonly rebuysPerHour?: number;
     readonly seatInPerMinute?: number;
@@ -179,7 +184,7 @@ const SNAPSHOT_VERSION = 1;
  * A participant as stored in a snapshot: everything but connections and rate-limit state. Fields added later are
  * optional: a snapshot stored by an older server lacks them (restore() fills them in).
  */
-type ParticipantState = Omit<Participant, "sockets" | "intents" | "chatTokens" | "chatRefilledAt" | "lastReactionAt" | "lastRequestEndAt" | "offlineSince" | "cohostSince" | "seatedSince" | "pendingRebuys"> &
+type ParticipantState = Omit<Participant, "sockets" | "intents" | "chatTokens" | "chatRefilledAt" | "lastReactionAt" | "lastRequestEndAt" | "offlineSince" | "cohostSince" | "seatedSince" | "pendingRebuys" | "events"> &
   Partial<Pick<Participant, "cohostSince" | "seatedSince" | "pendingRebuys">>;
 
 /** The table's live state with any hand in progress left out (stacks as before that hand). Never hidden information. */
@@ -256,6 +261,8 @@ interface Participant {
   /** Seconds left in this player's time bank. */
   timeBank: number;
   handsSinceRefill: number;
+  /** Stored events attributed to this participant's intents (PARTICIPANT_EVENT_SHARE). Runtime-only; resets on restart. */
+  events: number;
   lastReactionAt: number;
   /** When the last connection closed (null while connected): others see "disconnected" after a short grace (QA-03). */
   offlineSince: number | null;
@@ -295,6 +302,18 @@ const REACTION_GRACE_MS = 300;
 const LEDGER_EVENTS = new Set(["SEAT_TAKEN", "SEATS_SHUFFLED", "REBUY", "STACK_ADJUSTED", "HAND_CLOSED", "JACKPOT_DROP", "JACKPOT_PAID", "JACKPOT_RETURNED", "SEAT_LEFT", "SESSION_ENDED", "SEAT_REQUESTED", "BOUNTY_PAID", "BLINDS_UP", "HIGH_HAND_SET", "SETTLEMENT_MARKED", ...SETTLEMENT_EVENTS]);
 export const TIMEOUTS_BEFORE_SIT_OUT = 2;
 export const TIME_BANK_TOPUP_SEC = 5;
+
+/**
+ * Event-log size limits (owner, 2026-12-27). The table ends gracefully when its stored events reach
+ * MAX_EVENTS_PER_TABLE: the current hand finishes and the results save first, a session is never cut mid-hand. A
+ * single participant's at-will events (rebuys, seat requests, settings and host controls) are capped at
+ * PARTICIPANT_EVENT_SHARE, so one spammer is limited instead of ending the game for everyone; hand actions are never
+ * refused, so they always finish the hand. Both are overridable per table through TableDeps.caps (tests set them low).
+ */
+export const MAX_EVENTS_PER_TABLE = 100_000;
+export const PARTICIPANT_EVENT_SHARE = 10_000;
+/** Intents refused once a participant reaches their share: optional only, never a hand action. */
+const OPTIONAL_WHEN_FULL = new Set<string>(["REBUY", "REQUEST_SEAT", ...HOST_CONFIG_INTENTS, ...MODERATION_INTENTS]);
 
 /** One engine step. Every hand is paced (game-rules.md §10.4): the engine holds on each moment, the table times it. */
 const step = (state: HandState, input: HandInput) => apply(state, input, { paced: true });
@@ -354,6 +373,12 @@ export class Table {
   private pauseReason: "HOST" | "RESTART" | "RESTART_HAND_CANCELLED" | null = null;
   private ended = false;
   private endPending = false;
+  /** Events this process has stored for the table, against maxTableEvents (owner, 2026-12-27). */
+  private storedEvents = 0;
+  private readonly maxTableEvents: number;
+  private readonly participantShare: number;
+  /** Participants already told about (so the host log line fires once each when a share is reached). */
+  private readonly shareWarned = new Set<string>();
   private turnDeadline: number | null = null;
   private turnTimer: unknown = null;
   /** The acting player's normal timer ran out and their time bank is running. */
@@ -454,6 +479,8 @@ export class Table {
     this.moderationBucket = new TokenBucket(HOST_BUCKET_CAPACITY, HOST_BUCKET_REFILL_MS, deps.clock);
     this.seatInMinute = new RateLimiter(deps.caps?.seatInPerMinute ?? SEAT_IN_PER_MINUTE, 60_000, deps.clock);
     this.seatInHour = new RateLimiter(deps.caps?.seatInPerHour ?? SEAT_IN_PER_HOUR, 3_600_000, deps.clock);
+    this.maxTableEvents = deps.caps?.tableEvents ?? MAX_EVENTS_PER_TABLE;
+    this.participantShare = deps.caps?.participantEvents ?? PARTICIPANT_EVENT_SHARE;
     this.settings = { ...DEFAULT_SETTINGS, ...settings };
     if (!ENABLED_VARIANTS.includes(this.settings.variant)) this.settings.variant = "NLHE";
     this.seats = new Array<string | null>(config.maxSeats).fill(null);
@@ -494,6 +521,7 @@ export class Table {
       pendingRebuys: [],
       timeBank: this.settings.timeBankSec,
       handsSinceRefill: 0,
+      events: 0,
       lastReactionAt: Number.NEGATIVE_INFINITY,
       offlineSince: null,
       cohostSince: null,
@@ -678,13 +706,21 @@ export class Table {
     const seen = p.intents.get(msg.intentId);
     if (seen) return seen;
     const seqBefore = this.seq;
+    const evBefore = this.storedEvents;
     const outcome = this.dispatch(p, msg);
+    // Attribute the events this intent stored to the participant, for PARTICIPANT_EVENT_SHARE (owner, 2026-12-27).
+    p.events += this.storedEvents - evBefore;
     const reply: ServerMessage = outcome.ok
       ? { type: "ACK", intentId: msg.intentId }
       : { type: "REJECT", intentId: msg.intentId, code: outcome.code, message: outcome.message };
     p.intents.set(msg.intentId, reply);
     if (p.intents.size > MAX_REMEMBERED_INTENTS) p.intents.delete(p.intents.keys().next().value!);
     if (outcome.ok && this.seq === seqBefore) this.broadcast();
+    // Event-log cap: over budget and between hands, end the session now; a running hand ends in closeAndContinue.
+    if (!this.ended && this.storedEvents >= this.maxTableEvents && !this.handRunning()) {
+      this.finishSession();
+      this.broadcast();
+    }
     return reply;
   }
 
@@ -703,13 +739,20 @@ export class Table {
   }
 
   private dispatch(p: Participant, msg: IntentMessage): Outcome {
+    // Past their share, a participant's optional intents are refused; hand actions never are (owner, 2026-12-27).
+    if (OPTIONAL_WHEN_FULL.has(msg.type) && p.events >= this.participantShare) {
+      if (!this.shareWarned.has(p.alias)) {
+        this.shareWarned.add(p.alias);
+        this.system(`${p.nickname || "A player"} reached this table's limit for rebuys, seat changes and settings.`);
+      }
+      return no("RATE_LIMITED", "You've reached this table's limit for rebuys, seat changes and settings. You can still finish the hand.");
+    }
     if (HOST_CONFIG_INTENTS.has(msg.type) && !this.hostConfigBucket.take(p.alias)) return no("RATE_LIMITED", "Slow down a little and try again.");
     // Moderation has its own bucket, so a flood of settings changes can never block removing or muting (owner, 2026-12-28).
     if (MODERATION_INTENTS.has(msg.type) && !this.moderationBucket.take(p.alias)) return no("RATE_LIMITED", "Slow down a little and try again.");
     // Only taking a seat and sitting back in are limited (each writes the latest-state row and can be spammed); leaving a
-    // seat and sitting out are never refused. Minute first, so an attempt refused for the minute does not also spend the
-    // hour's budget. A host moving someone away goes through MARK_AWAY, and approving a request through
-    // ANSWER_SEAT_REQUEST, so neither is caught here.
+    // seat and sitting out are never refused. Minute first, so a minute-refused attempt doesn't also spend the hour's
+    // budget. A host moving someone away goes through MARK_AWAY, and approving a request through ANSWER_SEAT_REQUEST.
     if (LIMITED_SEAT_INTENTS.has(msg.type) && !(this.seatInMinute.take(p.alias) && this.seatInHour.take(p.alias))) return no("RATE_LIMITED", "Slow down a little and try again.");
     switch (msg.type) {
       case "REQUEST_SEAT":
@@ -1555,6 +1598,12 @@ export class Table {
       this.broadcast();
       return;
     }
+    // Event-log cap (owner, 2026-12-27): don't start another hand once the table is over budget; end gracefully.
+    if (this.storedEvents >= this.maxTableEvents) {
+      this.finishSession();
+      this.broadcast();
+      return;
+    }
     // Players' seeds: close commits (if the countdown hasn't) and give reveals up to the window to arrive.
     if (this.deps.fairness && this.awaitingReveals()) return;
     if (this.pendingSettings) {
@@ -1770,25 +1819,26 @@ export class Table {
    */
   /** The hands and dealt-in seats of the session's reveal, computed once and reused (owner, 2026-12-23): the whole
    * session's reveal is identical for everyone, so repeated verify requests do not re-read the log. */
-  private revealCache: { hands: FairnessReveal["hands"]; dealtIn: ReadonlySet<string> } | null = null;
+  // Each entry carries the hand's reveal and the aliases dealt into it, so a reveal returns only the requester's own
+  // hands (owner, 2026-12-27): a player dealt into one hand must not receive the seeds of hands they never played.
+  private revealCache: { entries: { hand: FairnessReveal["hands"][number]; dealt: ReadonlySet<string> }[] } | null = null;
 
   fairnessReveal(alias: string): FairnessReveal | null {
     if (!this.ended) return null;
     if (!this.revealCache) {
-      const hands: FairnessReveal["hands"][number][] = [];
-      const dealtIn = new Set<string>();
+      const entries: { hand: FairnessReveal["hands"][number]; dealt: ReadonlySet<string> }[] = [];
       for (let n = 1; n <= this.handNumber; n++) {
         const events = this.deps.log.read(`${this.id}:hand:${n}`);
         const committed = events.find((e) => e.type === "FAIRNESS_COMMITTED");
         const seed = events.find((e) => e.type === "FAIRNESS_SEED");
         if (!committed || !seed) continue;
-        for (const d of (committed.payload as { dealt: { alias: string }[] }).dealt) dealtIn.add(d.alias);
-        hands.push(revealedHand(n, committed.payload, seed.payload));
+        const dealt = new Set<string>((committed.payload as { dealt: { alias: string }[] }).dealt.map((d) => d.alias));
+        entries.push({ hand: revealedHand(n, committed.payload, seed.payload), dealt });
       }
-      this.revealCache = { hands, dealtIn };
+      this.revealCache = { entries };
     }
-    const { hands, dealtIn } = this.revealCache;
-    return dealtIn.has(alias) && hands.length > 0 ? { fairnessVersion: FAIRNESS_VERSION, tableId: this.id, hands } : null;
+    const hands = this.revealCache.entries.filter((e) => e.dealt.has(alias)).map((e) => e.hand);
+    return hands.length > 0 ? { fairnessVersion: FAIRNESS_VERSION, tableId: this.id, hands } : null;
   }
 
   private handStream(): string {
@@ -2128,6 +2178,8 @@ export class Table {
         p.sitOutAfterHand = false;
       }
     }
+    // Event-log cap (owner, 2026-12-27): the hand has finished and results are saved; end now if over budget.
+    if (!this.ended && this.storedEvents >= this.maxTableEvents) this.endPending = true;
     if (this.endPending) {
       this.finishSession();
       this.broadcast();
@@ -2161,6 +2213,7 @@ export class Table {
   private record(streamId: string, events: readonly NewEvent[]): void {
     if (events.length === 0) return;
     const stored = this.deps.log.append(streamId, this.deps.log.lastSeq(streamId), events, new Date(this.deps.clock.now()).toISOString());
+    this.storedEvents += stored.length;
     for (const ev of stored) {
       foldLedger(this.ledger, ev);
       if (LEDGER_EVENTS.has(ev.type)) this.ledgerDirty = true;
@@ -2269,7 +2322,7 @@ export class Table {
       highHand: pre ? pre.highHand : this.highHand,
       counters: { seq: this.seq, chatSeq: this.chatSeq, logSeq: this.logSeq, reactionSeq: this.reactionSeq },
       participants: [...this.participants.values()].map((p) => {
-        const { sockets: _s, intents: _i, chatTokens: _c, chatRefilledAt: _r, lastReactionAt: _l, offlineSince: _o, lastRequestEndAt: _q, ...rest } = p;
+        const { sockets: _s, intents: _i, chatTokens: _c, chatRefilledAt: _r, lastReactionAt: _l, offlineSince: _o, lastRequestEndAt: _q, events: _e, ...rest } = p;
         return { ...rest, needsBigBlind: p.needsBigBlind || needsBB.has(p.alias) };
       }),
     };
@@ -2284,7 +2337,13 @@ export class Table {
     // A table saved before 2026-12-21 may have a house rule on in a game that doesn't play it: it comes back off.
     Object.assign(this.settings, withPlayedRules({ ...this.settings, ...state.settings }));
     this.handNumber = Math.max(state.handNumber, ...voided);
-    for (let n = 1; n <= this.handNumber && !this.uncheckableHand; n++) this.uncheckableHand = !this.deps.log.read(`${this.id}:hand:${n}`).some((e) => e.type === "FAIRNESS_COMMITTED");
+    // Seed the event count from what is already stored, so a restart doesn't reset the per-table cap (owner, 2026-12-27).
+    this.storedEvents = this.deps.log.read(this.sessionStream).length;
+    for (let n = 1; n <= this.handNumber; n++) {
+      const handEvents = this.deps.log.read(`${this.id}:hand:${n}`);
+      this.storedEvents += handEvents.length;
+      if (!this.uncheckableHand) this.uncheckableHand = !handEvents.some((e) => e.type === "FAIRNESS_COMMITTED");
+    }
     this.button = state.button;
     this.started = state.started;
     this.ended = state.ended;
@@ -2307,7 +2366,7 @@ export class Table {
     for (const p of state.participants) {
       // Snapshots from before a field existed lack it: each gets its default (queued rebuys, QA-10).
       const pendingRebuys = p.pendingRebuys ? p.pendingRebuys.map((r) => ({ ...r })) : p.pendingChips > 0 ? [{ amount: p.pendingChips, by: null }] : [];
-      this.participants.set(p.alias, { ...p, account: p.account ?? false, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, pendingRebuys, chatTokens: CHAT_BURST, chatRefilledAt: now, lastReactionAt: Number.NEGATIVE_INFINITY, lastRequestEndAt: Number.NEGATIVE_INFINITY, offlineSince: null, cohostSince: p.cohostSince ?? (p.isCohost ? 0 : null), seatedSince: p.seatedSince ?? (p.seat !== null ? 0 : null), sockets: new Set(), intents: new Map() });
+      this.participants.set(p.alias, { ...p, account: p.account ?? false, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, pendingRebuys, chatTokens: CHAT_BURST, chatRefilledAt: now, events: 0, lastReactionAt: Number.NEGATIVE_INFINITY, lastRequestEndAt: Number.NEGATIVE_INFINITY, offlineSince: null, cohostSince: p.cohostSince ?? (p.isCohost ? 0 : null), seatedSince: p.seatedSince ?? (p.seat !== null ? 0 : null), sockets: new Set(), intents: new Map() });
     }
     Object.assign(this.ledger, rebuildLedger(this.deps.log, this.id));
     this.ledgerDirty = true;

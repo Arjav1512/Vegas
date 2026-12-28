@@ -39,7 +39,6 @@ describe("memory per open table (measurement, not a guard)", () => {
     const atCap = perEvent * 100_000; // one table at the 100k per-table event cap
     const twentyTables = atCap * 20;
     const mb = (n: number) => `${(n / 1_000_000).toFixed(1)} MB`;
-    // eslint-disable-next-line no-console
     console.log(
       `\n=== In-memory event log heap ${gc ? "(GC forced)" : "(no --expose-gc; noisier)"} ===\n` +
         `events measured: ${COUNT}\n` +

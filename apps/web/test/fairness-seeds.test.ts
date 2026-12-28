@@ -133,33 +133,33 @@ describe("the verdict on a hand with players' seeds (A6, A7)", () => {
   it("every seed in: plainly verified", async () => {
     const { r, verdict, script } = await hand();
     expect(r).toMatchObject({ outcome: "verified", playerSeeds: 3, missing: 0, openings: 1, mineUnused: null });
-    expect(verdict).toMatchObject({ tone: "ok", title: "Shuffle verified" });
-    expect(script).toBe("verified");
+    expect(verdict).toMatchObject({ tone: "ok", title: "Deck matches its commitment" });
+    expect(script).toBe("deck matches");
     const mine = (await commitOf(me)).commit;
     expect(playerSeedsLine(r)).toBe(`${mine.slice(0, 8)}… + 2 more · yours ends …${mine.slice(-4)}`);
   });
 
-  it("a player's seed missing: says how many, not \"Shuffle verified\"", async () => {
+  it("a player's seed missing: says how many, not \"Deck matches its commitment\"", async () => {
     const { verdict, script } = await hand({ used: [me, eve] });
-    expect(verdict).toMatchObject({ tone: "warn", title: "Verified · 1 of 3 player seeds missing" });
-    expect(script).toBe("verified (seed missing: seat 7)");
+    expect(verdict).toMatchObject({ tone: "warn", title: "Deck matches · 1 of 3 player seeds missing" });
+    expect(script).toBe("deck matches (seed missing: seat 7)");
   });
 
   it("a commitment the server left out of the hand altogether still counts as missing", async () => {
     const { r, verdict, script } = await hand({ used: [me, eve], listed: [me, eve], missing: [] });
     expect(r.missing).toBe(1);
-    expect(verdict.title).toBe("Verified · 1 of 3 player seeds missing");
-    expect(script).toBe("verified (seed missing: seat 7)");
+    expect(verdict.title).toBe("Deck matches · 1 of 3 player seeds missing");
+    expect(script).toBe("deck matches (seed missing: seat 7)");
     // But a player who committed and then wasn't dealt in (sat out, out of chips) isn't a missing seed.
     const out = await hand({ used: [me, eve], listed: [me, eve], missing: [], dealOrder: [2, 5] });
-    expect(out.verdict.title).toBe("Shuffle verified");
-    expect(out.script).toBe("verified");
+    expect(out.verdict.title).toBe("Deck matches its commitment");
+    expect(out.script).toBe("deck matches");
   });
 
   it("no seed arrived at all: not \"server seed only\", which is for hands nobody committed to", async () => {
     const { r, verdict } = await hand({ used: [], sent: false });
     expect(r.outcome).toBe("server-only");
-    expect(verdict.title).toBe("Verified · 3 of 3 player seeds missing");
+    expect(verdict.title).toBe("Deck matches · 3 of 3 player seeds missing");
   });
 
   it("my seed sent but not used: the stronger warning, whether listed as missing or left out", async () => {
@@ -167,25 +167,25 @@ describe("the verdict on a hand with players' seeds (A6, A7)", () => {
       const { r, verdict, script } = await hand(o);
       expect(r.mineUnused).toBe("left-out");
       expect(verdict).toMatchObject({ tone: "alert", title: "Your seed was sent but not used" });
-      expect(script).toBe("verified (seed missing: seat 2; YOUR SEED WAS SENT BUT NOT USED)");
+      expect(script).toBe("deck matches (seed missing: seat 2; YOUR SEED WAS SENT BUT NOT USED)");
       expect(playerSeedsLine(r)).toMatch(/^[0-9a-f]{8}… \+ 1 more · yours not used$/);
     }
     // Committed but never sent (this browser was offline): an ordinary missing seed.
-    expect((await hand({ used: [eve, gus], sent: false })).verdict).toMatchObject({ tone: "warn", title: "Verified · 1 of 3 player seeds missing" });
+    expect((await hand({ used: [eve, gus], sent: false })).verdict).toMatchObject({ tone: "warn", title: "Deck matches · 1 of 3 player seeds missing" });
   });
 
   it("a restarted shuffle: says so; stronger if my seed had already been sent", async () => {
     const first = { serverCommit: "dd".repeat(32), seed: "44".repeat(32), commit: "ee".repeat(32) };
     const early = await hand({ before: [first] });
-    expect(early.verdict).toMatchObject({ tone: "warn", title: "Verified · this hand's shuffle was restarted" });
-    expect(early.script).toBe("verified (shuffle restarted)");
+    expect(early.verdict).toMatchObject({ tone: "warn", title: "Deck matches · this hand's shuffle was restarted" });
+    expect(early.script).toBe("deck matches (shuffle restarted)");
     // In plain words, as after every server update during a game (owner, 2026-12-16).
     expect(early.verdict.body).toBe("The server restarted before this hand was dealt (for example, for an update), so its shuffle was started again. The deck was still locked before the deal.");
     const both = await hand({ before: [first], used: [me, eve] });
-    expect(both.verdict).toMatchObject({ tone: "warn", title: "Verified · shuffle restarted, 1 of 3 player seeds missing" });
+    expect(both.verdict).toMatchObject({ tone: "warn", title: "Deck matches · shuffle restarted, 1 of 3 player seeds missing" });
     const late = await hand({ before: [{ ...first, sent: true }] });
     expect(late.verdict).toMatchObject({ tone: "alert", title: "Shuffle restarted after your seed was sent" });
-    expect(late.script).toBe("verified (shuffle restarted; YOUR SEED WAS SENT BUT NOT USED)");
+    expect(late.script).toBe("deck matches (shuffle restarted; YOUR SEED WAS SENT BUT NOT USED)");
   });
 
   it("a deck dealt from a commitment this browser was never shown is a restart too", async () => {
@@ -207,7 +207,7 @@ describe("the verdict on a hand with players' seeds (A6, A7)", () => {
   });
 
   it("no combination of warnings reads as plainly verified, and my own unused seed is always the strong one", () => {
-    const plain = new Set(["Shuffle verified", "Shuffle verified · server seed only"]);
+    const plain = new Set(["Deck matches its commitment", "Deck matches its commitment · server seed only"]);
     const titles = new Set<string>();
     for (const outcome of ["verified", "server-only"] as const)
       for (const missing of [0, 1, 2, 9])
@@ -219,7 +219,7 @@ describe("the verdict on a hand with players' seeds (A6, A7)", () => {
             expect(v.tone).toBe(mineUnused ? "alert" : warned ? "warn" : "ok");
             titles.add(v.title);
           }
-    expect(titles).toContain("Verified · 2 of 5 player seeds missing");
+    expect(titles).toContain("Deck matches · 2 of 5 player seeds missing");
     // A mismatch outranks everything.
     expect(verdictOf({ outcome: "mismatch", missing: 1, openings: 2, mineUnused: "left-out" }).title).toBe("This hand didn't verify");
   });

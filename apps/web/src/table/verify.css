@@ -8,3 +8,13 @@
   font: var(--type-caption);
   color: var(--color-text2);
 }
+/* The "How it works" explainer, revealed from the footer button (owner, 2026-12-27). */
+.t-verify__how {
+  margin: 0;
+  font: var(--type-caption);
+  color: var(--color-text2);
+}
+.t-verify__link {
+  color: var(--accent);
+  text-decoration: underline;
+}
