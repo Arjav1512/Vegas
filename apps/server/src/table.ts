@@ -312,8 +312,9 @@ export const TIME_BANK_TOPUP_SEC = 5;
  */
 export const MAX_EVENTS_PER_TABLE = 100_000;
 export const PARTICIPANT_EVENT_SHARE = 10_000;
-/** Intents refused once a participant reaches their share: optional only, never a hand action. */
-const OPTIONAL_WHEN_FULL = new Set<string>(["REBUY", "REQUEST_SEAT", ...HOST_CONFIG_INTENTS, ...MODERATION_INTENTS]);
+/** Intents refused once a participant reaches their share: optional only, never a hand action, and never moderation
+ * (removing or muting must always work, even at a full table; owner, 2026-12-28). */
+const OPTIONAL_WHEN_FULL = new Set<string>(["REBUY", "REQUEST_SEAT", ...HOST_CONFIG_INTENTS]);
 
 /** One engine step. Every hand is paced (game-rules.md §10.4): the engine holds on each moment, the table times it. */
 const step = (state: HandState, input: HandInput) => apply(state, input, { paced: true });

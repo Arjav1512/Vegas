@@ -96,7 +96,10 @@ export function useTableSocket(tableId: string, guestToken: string | null) {
         void accessToken().then((token) => {
           if (ws.readyState !== WebSocket.OPEN) return;
           const seat = seatRef.current;
-          ws.send(JSON.stringify({ type: "HELLO", tableId, ...(seat ? { guestToken: seat } : {}), ...(token ? { accessToken: token } : {}), ...(canInflate ? { compress: true } : {}), ledgerDeltas: true } satisfies ClientMessage));
+          // Opting in to ledger deltas (ledgerDeltas: true) ships in a SECOND PR, once the server that accepts the field
+          // is live — Vercel deploys the web before Render deploys the server, and the old server refuses an unknown
+          // HELLO field (owner, 2026-12-28). The receive handler below is already here and harmless until we opt in.
+          ws.send(JSON.stringify({ type: "HELLO", tableId, ...(seat ? { guestToken: seat } : {}), ...(token ? { accessToken: token } : {}), ...(canInflate ? { compress: true } : {}) } satisfies ClientMessage));
           sendRaw({ type: "PING", t: Date.now() });
         });
       };

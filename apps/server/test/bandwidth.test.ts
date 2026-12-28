@@ -6,8 +6,8 @@ import { MemoryStore, type Batch } from "../src/persist/store";
 import { startServer, waitFor, type TestServer } from "./helpers";
 
 describe("batchBytes: the real size of a database batch, for the bandwidth guard", () => {
-  const ROW = 160; // must match bandwidth.ts
-  const ENC = 48; // must match bandwidth.ts (a private payload is stored encrypted)
+  const ROW = 300; // must match bandwidth.ts
+  const ENC = 1400; // must match bandwidth.ts (private payloads carry the per-player wire cost)
   const ev = (type: string, payload: Record<string, unknown>, visibility: "PUBLIC" | "SEAT_PRIVATE" = "PUBLIC") => ({ streamId: "tbl_x:session", seq: 1, type, visibility, schemaVersion: 1, payload, occurredAt: "2026-12-28T00:00:00.000Z" });
 
   it("counts each event payload and a per-row allowance", () => {

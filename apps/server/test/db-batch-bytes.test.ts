@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { batchBytes } from "../src/bandwidth";
 import { encryptPayload } from "../src/persist/crypto";
 import { MemoryStore, type Batch } from "../src/persist/store";
-import { allUntil, createTable, joinTable, passive, sit, startServer, TestClient, type TestServer } from "./helpers";
+import { allUntil, createTable, joinTable, passive, sit, startServer, sync, TestClient, type TestServer } from "./helpers";
 
 const KEY = Buffer.alloc(32, 7); // any 32-byte key: the ciphertext LENGTH does not depend on the key
 
@@ -68,6 +68,50 @@ async function playOneHand(players: number): Promise<RecordingStore> {
   return store;
 }
 
+/** Seats `players`, then plays one hand all-in to showdown; the store records only that hand's writes. */
+async function showdownHand(players: number): Promise<RecordingStore> {
+  const store = new RecordingStore();
+  srv = await startServer(undefined, { store, deps: { limits: { joinPerMinute: 1000 } } });
+  const t = await createTable(srv.base, { maxSeats: players, minBuyIn: 40 });
+  const host = await TestClient.connect(srv.port, t.tableId, t.hostToken);
+  open.push(host);
+  const all = [host];
+  await sit(host, 1, 1000);
+  for (let seat = 2; seat <= players; seat++) {
+    const c = await TestClient.connect(srv.port, t.tableId, await joinTable(srv.base, t.inviteToken, `P${seat}`));
+    open.push(c);
+    await sit(c, seat, 1000, host);
+    all.push(c);
+  }
+  store.batches.length = 0; // from here on, only the hand's own writes
+  expect(await host.intent({ type: "START" })).toMatchObject({ type: "ACK" });
+  await allUntil(all, (v) => v.handNumber === 1 && v.turn !== null, "dealt");
+  // Everyone goes all-in, so the hand runs out to showdown and every player is dealt in.
+  for (let guard = 0; guard < 80; guard++) {
+    await sync(all);
+    const h = all[0]!.latest?.hand;
+    if (!h || h.status === "SHOWDOWN" || h.status === "POST_HAND" || h.status === "CLOSED") break;
+    if (h.status === "BETTING" && typeof h.toAct === "number") await passive(all, "shove");
+    else {
+      srv.time.advance(5000);
+      await sync(all);
+    }
+  }
+  srv.time.advance(15_000); // let the hand close (HAND_CLOSED / settlement) write
+  await sync(all);
+  return store;
+}
+
+/** The hand's own database bytes: every batch up to and including the one that closes the hand. */
+function handBytes(store: RecordingStore): number {
+  let total = 0;
+  for (const { batch } of store.batches) {
+    total += batchBytes(batch);
+    if ((batch.events ?? []).some((e) => e.type === "HAND_ENDED" || e.type === "HAND_CLOSED")) break;
+  }
+  return total;
+}
+
 describe("batchBytes never counts less than the real database write", () => {
   for (const players of [2, 6, 9]) {
     it(`holds for a ${players}-player hand, including the encrypted hole cards`, async () => {
@@ -79,6 +123,18 @@ describe("batchBytes never counts less than the real database write", () => {
         expect(batchBytes(batch)).toBeGreaterThanOrEqual(realBytes(batch, tableId));
       }
       expect(sawPrivate).toBe(true); // the hand really did write encrypted payloads
+    });
+  }
+
+  // The wire figures the bandwidth guard must never undercount (docs/deploy-checklist.md): 4 KB a hand + 3 KB per player.
+  const wireBytes = (players: number) => 4000 + 3000 * players;
+  for (const players of [2, 6, 9]) {
+    it(`a full ${players}-player hand to showdown writes at least the documented wire figure`, async () => {
+      const store = await showdownHand(players);
+      const ours = handBytes(store);
+      const wire = wireBytes(players);
+      console.log(`${players} players: batchBytes ${(ours / 1024).toFixed(1)} KiB vs wire figure ${(wire / 1024).toFixed(1)} KiB`);
+      expect(ours).toBeGreaterThanOrEqual(wire);
     });
   }
 });

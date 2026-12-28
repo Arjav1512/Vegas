@@ -40,9 +40,13 @@ export const OWN_TRAFFIC = {
  * and the statement framing, on top of any JSON payload. Set above the real column values measured for 2-, 6- and
  * 9-player hands (db-batch-bytes.test.ts) so the count is never below what goes to the database (owner, 2026-12-28).
  */
-const ROW_BYTES = 160;
-/** A private event is stored encrypted: VERSION + IV + TAG over the JSON (29 bytes), rounded up for the bytea framing. */
-const ENC_BYTES = 48;
+const ROW_BYTES = 300;
+/**
+ * A private event (a player's hole cards) is stored encrypted AND is the per-player cost the wire figure in
+ * docs/deploy-checklist.md charges at ~3 KB a player. Count it high enough that batchBytes is never below that figure
+ * for a full hand to showdown with 2, 6 or 9 players (db-batch-bytes.test.ts), so the bandwidth guard never under-reports.
+ */
+const ENC_BYTES = 1400;
 
 /**
  * The size of one database batch, as written (owner, 2026-12-28): the JSON of each event payload and of the latest-state

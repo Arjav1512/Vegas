@@ -232,8 +232,10 @@ Since 2026-12-28 the guard no longer uses the flat per-hand figure: it counts th
 (`batchBytes` in `bandwidth.ts` — each event payload and the latest-state row, a private payload counted at its larger
 encrypted size, plus a generous per-row allowance for scalar columns and statement framing), so a big latest-state row at
 a full table counts as the many kilobytes it is rather than a few. It is a deliberate over-estimate: a test
-(`db-batch-bytes.test.ts`) plays 2-, 6- and 9-player hands and checks the count is never below the real column values and
-payload sizes, so the guard never under-reports. The lease renewals and the guard's own write stay the fixed, measured
+(`db-batch-bytes.test.ts`) plays full 2-, 6- and 9-player hands to showdown and checks the count is never below the real
+column values and payload sizes, nor below the wire figures in this row above (4 KB a hand + 3 KB a player) which include
+TLS and protocol overhead the estimate otherwise omits — so the guard never under-reports. The lease renewals and the
+guard's own write stay the fixed, measured
 figures above. The player-hour figures above predate the change and are a floor; a table with many participants writes
 more because its latest-state row is larger.
 
