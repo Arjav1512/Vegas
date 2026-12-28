@@ -9,6 +9,30 @@ export { mixesScripts, nameSkeleton, normalizeName } from "./names";
 
 export const PROTOCOL_VERSION = 1;
 
+/**
+ * A player's own made-hand name used to be sent raw, so its length varied with the cards ("Pair of twos" vs "Full
+ * house, sevens full of sevens") and leaked the hand to anyone who can watch the byte sizes of that player's own
+ * connection — including after compression, which strips padding. The server now sends it at a fixed width set only by
+ * the public number of boards, blanks the "no made hand yet" case (a pocket pair preflop) the same way, sends it on
+ * every street whether or not it changed, and never compresses a frame that carries it — so a pocket pair, a
+ * seven-deuce and a full house are identical on the wire. The engine's longest label is about 33 characters a board
+ * (`describeHand`), and about 87 across the two-board form "Board 1: … · Board 2: …", so 48 a board leaves clear
+ * margin; a test asserts the longest real label still fits. The client reads the name back with `readHandLabel`.
+ */
+export const LABEL_WIDTH_PER_BOARD = 48;
+
+/** The fixed-width wire form of a player's own made-hand name (or none), for `TableView.you.handLabel`. */
+export function maskHandLabel(label: string | null, boards: number): string {
+  return (label ?? "").padEnd(boards * LABEL_WIDTH_PER_BOARD, " ");
+}
+
+/** The display name from a `maskHandLabel` value: trailing padding removed, an all-blank value meaning no made hand. */
+export function readHandLabel(wire: string | null): string | null {
+  if (wire === null) return null;
+  const name = wire.replace(/ +$/, "");
+  return name === "" ? null : name;
+}
+
 export type ErrorCode =
   | "VALIDATION"
   | "NOT_FOUND"
@@ -686,6 +710,13 @@ export interface TableView {
     readonly request: { readonly seat: number; readonly stack: number } | null;
     /** Chips you asked to add, waiting for the host or a co-host ("Approve added chips"). */
     readonly chipRequest: number | null;
+    /**
+     * Your own made hand (amended INV-8), only when the host setting is on and you are in the hand and not folded. Sent
+     * at a fixed width (`maskHandLabel`), resent only when the public hand state changes (street, board, hand number),
+     * never because your own label changed, and never in a compressed frame — so neither its size nor the timing of its
+     * delta reveals your cards; read the display name with `readHandLabel`. Null when you have no such view (folded, not
+     * in the hand, or the setting is off).
+     */
     readonly handLabel: string | null;
     readonly timeBankSec: number;
     readonly isCohost: boolean;

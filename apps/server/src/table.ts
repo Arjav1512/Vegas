@@ -4,7 +4,7 @@
  * Server authoritative (INV-1): every hand transition goes through the engine; every client-bound hand state
  * comes from viewFor (INV-3). Frames carry per-session aliases only (security.md §7).
  */
-import { diffJson } from "@vegas/protocol";
+import { diffJson, maskHandLabel } from "@vegas/protocol";
 import { clientCommit, deckCommit, deckFor, deckKey, FAIRNESS_VERSION, keyedRng, revealedHand, serverCommit } from "./fairness";
 import {
   apply,
@@ -2451,7 +2451,9 @@ export class Table {
     if (this.settings.showHandStrength && hand && viewerSeat !== null && hand.status !== "CLOSED") {
       const own = hand.seats.find((s) => s.seat === viewerSeat)!;
       if (!own.folded) {
-        handLabel = handLabelFor(hand, own.holeCards);
+        // Fixed width, set only by the public board count, so a pocket pair and a seven-deuce are the same size on the
+        // wire; the "no made hand yet" case becomes all-blank, not null, so its presence never reveals a hand either.
+        handLabel = maskHandLabel(handLabelFor(hand, own.holeCards), hand.boards.length);
         handBest = handBestFor(hand, own.holeCards);
       }
     }
@@ -2612,7 +2614,21 @@ export class Table {
    */
   private sendView(s: Connection, table: TableView, serverNow: number): void {
     const last = this.sentViews.get(s);
-    const ops = last ? diffJson(last.view, table) : null;
+    let ops = last ? diffJson(last.view, table) : null;
+    // Fairness (security.md §3.4): a player's own hand label and best five must not reveal their cards through the size
+    // or the presence of their delta op. So the decision to resend them is driven only by PUBLIC state — the hand's
+    // number, street and board, and the viewer's own (public) discard action, the same for everyone — never by the
+    // player's own label changing. On a public change both are resent whole at their fixed width (and never
+    // compressed); between public changes neither is sent. A private label change never reaches the wire on its own.
+    // The one deliberate exception is a Pineapple discard (see publicHandSig): the whole table discards, so refreshing
+    // the label then is both correct and safe. The label is otherwise constant within a street, so the client is never
+    // left stale across one.
+    if (ops) {
+      ops = ops.filter((op) => !(op[0][0] === "you" && (op[0][1] === "handLabel" || op[0][1] === "handBest")));
+      if (table.you.handLabel !== null && (!last || publicHandSig(last.view) !== publicHandSig(table))) {
+        ops.push([["you", "handLabel"], table.you.handLabel], [["you", "handBest"], table.you.handBest ?? null]);
+      }
+    }
     if (last && ops && ops.length <= MAX_DIFF_OPS) s.send({ type: "SNAPSHOT_DIFF", seq: this.seq, base: last.seq, serverNow, ops });
     else s.send({ type: "SNAPSHOT", seq: this.seq, serverNow, table });
     this.sentViews.set(s, { seq: this.seq, view: structuredClone(table) });
@@ -2724,6 +2740,23 @@ export function crossCheck(t: TableSettings): string | null {
 }
 
 /** The viewer's own made hand (amended INV-8), by the variant's hand-use rule; one label per board. */
+/**
+ * A signature of a view's PUBLIC hand state — the hand number, its street/status, each board's length and whether it is
+ * a bomb pot — all of which every player sees alike. sendView resends a player's own hand label and best five only when
+ * this changes, so the timing of those ops never depends on the player's own cards (security.md §3.4).
+ *
+ * The viewer's own discard-pending flag is part of it too: a Pineapple discard changes the viewer's own label (three
+ * cards become two), and it must refresh the instant they discard, not wait for the flop. That is safe to key on
+ * because discarding is a public action the whole table takes — the waiting list shrinks for everyone to see — so when
+ * a label op is sent reveals nothing a player's own cards do not already; only the label's length would, and the mask
+ * holds that fixed.
+ */
+function publicHandSig(view: TableView): string {
+  const h = view.hand;
+  const disc = view.you.discardPending ? ":d" : "";
+  return h ? `${view.handNumber}:${h.status}:${h.boards.map((b) => b.length).join("-")}:${h.bombPot}${disc}` : `${view.handNumber}:none`;
+}
+
 function handLabelFor(hand: HandState, hole: readonly Card[]): string | null {
   const labels = hand.boards.map((b) => madeHandName(hand.handUse, hole, b));
   if (hand.boards.length === 1) return labels[0] ?? null;
