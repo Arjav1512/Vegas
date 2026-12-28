@@ -35,7 +35,7 @@ import {
   type Rng,
   type RuleErrorCode,
 } from "@vegas/engine";
-import type { ChatMessage, Cue, ErrorCode, FairnessCommitView, FairnessNextView, FairnessReveal, IntentMessage, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, SitOutReason, TableView, TableSettings } from "@vegas/protocol";
+import type { ChatMessage, Cue, ErrorCode, FairnessCommitView, FairnessNextView, FairnessReveal, IntentMessage, LedgerView, LegalView, LogLine, ParticipantView, QuickPhrase, Reaction, SeatRequestView, SeatSlot, ServerMessage, SettingsPatch, SitOutReason, TableView, TableSettings } from "@vegas/protocol";
 import { IMMEDIATE_SETTINGS, cuesMs, LIMITS, PACE_TIMES, PROTOCOL_VERSION, nameSkeleton, playsBounty, playsRunItTwice, REACTION_COOLDOWN_MS, RUNOUT_PAUSE_MS, unplayedRule, withPlayedRules, type Pace, type PaceTimes } from "@vegas/protocol";
 import { blindsAtLevel, levelAt, type Blinds } from "./blinds";
 import { cuesFrom, postHandExtraMs } from "./cues";
@@ -45,7 +45,7 @@ import type { Durable } from "./persist/outbox";
 import { emptyLedger, foldLedger, ledgerView, rebuildLedger, type LedgerState } from "./ledger";
 import { logLines } from "./livelog";
 import { newId } from "./tokens";
-import { RateLimiter } from "./ratelimit";
+import { RateLimiter, TokenBucket } from "./ratelimit";
 import { paidOf, paymentProblem, withinResultsWindow, type PaymentRow, type SessionResultRow, type SettlementRow } from "./persist/store";
 
 /** Fixed for the table's life. Everything the host can change lives in TableSettings. */
@@ -129,21 +129,49 @@ export interface TableDeps {
   readonly fairness?: { readonly seed: () => Buffer; readonly revealMs?: number } | undefined;
   /** Tests only: false plays every hand without its pauses (protocol pace.ts), so a rule can be tested step by step. */
   readonly pacing?: boolean | undefined;
-  /** Event-log caps (owner, 2026-12-27); default MAX_EVENTS_PER_TABLE / PARTICIPANT_EVENT_SHARE. Tests set them low. */
-  readonly caps?: { readonly tableEvents?: number; readonly participantEvents?: number } | undefined;
+  /**
+   * Overrides for tests and the server. The event-log caps (default MAX_EVENTS_PER_TABLE / PARTICIPANT_EVENT_SHARE) and
+   * the per-seat/per-participant rate limits (default the constants above); tests set them low, or raise them to reach a
+   * cap (e.g. chip-limits) without fighting the rate limits.
+   */
+  readonly caps?: {
+    readonly tableEvents?: number;
+    readonly participantEvents?: number;
+    readonly rebuysPerMinute?: number;
+    readonly rebuysPerHour?: number;
+    readonly seatInPerMinute?: number;
+    readonly seatInPerHour?: number;
+  };
 }
 
 /** Settle up after the session ends (P4): stored before they are acknowledged, and a LEDGER frame follows. */
 const SETTLEMENT_EVENTS = ["SETTLEMENT_PLANNED", "SETTLEMENT_PAYMENT_RECORDED", "SETTLEMENT_PAYMENT_REVERSED"];
 /** Payment actions per player per minute (P4). */
 const PAYMENTS_PER_MINUTE = 30;
-/** Added-chip requests (rebuys) per seat per minute (owner, 2026-12-23). */
-const REBUYS_PER_MINUTE = 3;
-/** Host/config intents: about one a second with a short burst, keyed by the host (owner, 2026-12-23). */
-const HOST_INTENT_BURST = 10;
-const HOST_INTENT_WINDOW_MS = 10_000;
-/** The intents that configure the table; a flood of them is limited per host. */
-const HOST_INTENTS = new Set(["UPDATE_SETTINGS", "SET_COHOST", "TRANSFER_HOST", "TRIGGER_BOMB_POT", "SHUFFLE_SEATS", "REMOVE_PLAYER", "MUTE", "ADJUST_STACK"]);
+/** Added-chip requests (rebuys) per seat (owner, 2026-12-28): two a minute and thirty an hour; counted only when the
+ * rebuy will write. The hour cap stops a seat dripping rebuys all session to flood the database. */
+const REBUYS_PER_MINUTE = 2;
+const REBUYS_PER_HOUR = 30;
+/**
+ * Host/config intents, keyed by the host (owner, 2026-12-28): a token bucket of 20, refilling one every five seconds —
+ * a full table's worth of approvals and a few settings changes never hit it, while a sustained flood is held to about
+ * 720 an hour. Removing and muting players run on a SEPARATE bucket (MODERATION_INTENTS), so a flood of settings
+ * changes can never block moderation. Answering seat requests is not a host intent, so it is never counted here.
+ */
+const HOST_BUCKET_CAPACITY = 20;
+const HOST_BUCKET_REFILL_MS = 5000;
+const HOST_CONFIG_INTENTS = new Set(["UPDATE_SETTINGS", "SET_COHOST", "TRANSFER_HOST", "TRIGGER_BOMB_POT", "SHUFFLE_SEATS", "ADJUST_STACK"]);
+/** Moderation, on its own bucket so a settings flood never blocks it (owner, 2026-12-28). */
+const MODERATION_INTENTS = new Set(["REMOVE_PLAYER", "MUTE"]);
+/**
+ * The seat changes that write the latest-state row and can be spammed — taking a seat and sitting back in — are limited
+ * per participant (owner, 2026-12-28): six a minute and thirty an hour. Leaving a seat and sitting out are NEVER refused
+ * (a player must always be able to step away); a redundant one is a no-op that writes nothing, and a real one can only
+ * follow a limited SIT_IN or REQUEST_SEAT, so the pair is bounded too.
+ */
+const SEAT_IN_PER_MINUTE = 6;
+const SEAT_IN_PER_HOUR = 30;
+const LIMITED_SEAT_INTENTS = new Set(["REQUEST_SEAT", "SIT_IN"]);
 /**
  * Events that move chips or end things (decision D2): the table waits for the database to store them before it
  * announces the change, for at most STORE_WAIT_MS. Every other event is queued and never waited for.
@@ -284,8 +312,9 @@ export const TIME_BANK_TOPUP_SEC = 5;
  */
 export const MAX_EVENTS_PER_TABLE = 100_000;
 export const PARTICIPANT_EVENT_SHARE = 10_000;
-/** Intents refused once a participant reaches their share: optional only, never a hand action. */
-const OPTIONAL_WHEN_FULL = new Set<string>(["REBUY", "REQUEST_SEAT", ...HOST_INTENTS]);
+/** Intents refused once a participant reaches their share: optional only, never a hand action, and never moderation
+ * (removing or muting must always work, even at a full table; owner, 2026-12-28). */
+const OPTIONAL_WHEN_FULL = new Set<string>(["REBUY", "REQUEST_SEAT", ...HOST_CONFIG_INTENTS]);
 
 /** One engine step. Every hand is paced (game-rules.md §10.4): the engine holds on each moment, the table times it. */
 const step = (state: HandState, input: HandInput) => apply(state, input, { paced: true });
@@ -320,6 +349,10 @@ export class Table {
   private handNumber = 0;
   /** Snapshot deltas (D6): per connection, the last table view sent and its seq. A copy, so later changes can't hide. */
   private readonly sentViews = new WeakMap<Connection, { seq: number; view: TableView }>();
+  /** How many ledger timeline entries each connection has received, so later ones are sent as deltas (owner, 2026-12-28). */
+  private readonly sentLedger = new WeakMap<Connection, number>();
+  /** Connections that asked for ledger deltas in HELLO; the rest always get the whole ledger. */
+  private readonly ledgerDeltaConns = new WeakSet<Connection>();
   /** The hand in play's commitments (verifiable shuffle on). */
   private fairness: FairnessCommitView | null = null;
   /** A hand of this session was dealt without the verifiable shuffle (FAIRNESS was off then), so it can't be checked. */
@@ -395,8 +428,12 @@ export class Table {
   /** P4 rows that go with this tick's settle-up events (projections, written in the same batch). */
   private unsavedRows: { results: SessionResultRow[]; settlements: SettlementRow[]; payments: PaymentRow[] } = { results: [], settlements: [], payments: [] };
   private readonly paymentLimiter: RateLimiter;
-  private readonly rebuyLimiter: RateLimiter;
-  private readonly hostIntentLimiter: RateLimiter;
+  private readonly rebuyMinute: RateLimiter;
+  private readonly rebuyHour: RateLimiter;
+  private readonly hostConfigBucket: TokenBucket;
+  private readonly moderationBucket: TokenBucket;
+  private readonly seatInMinute: RateLimiter;
+  private readonly seatInHour: RateLimiter;
   private persistQueued = false;
   private snapshotDue = false;
   private chipsDue = false;
@@ -437,8 +474,12 @@ export class Table {
       },
     };
     this.paymentLimiter = new RateLimiter(PAYMENTS_PER_MINUTE, 60_000, deps.clock);
-    this.rebuyLimiter = new RateLimiter(REBUYS_PER_MINUTE, 60_000, deps.clock);
-    this.hostIntentLimiter = new RateLimiter(HOST_INTENT_BURST, HOST_INTENT_WINDOW_MS, deps.clock);
+    this.rebuyMinute = new RateLimiter(deps.caps?.rebuysPerMinute ?? REBUYS_PER_MINUTE, 60_000, deps.clock);
+    this.rebuyHour = new RateLimiter(deps.caps?.rebuysPerHour ?? REBUYS_PER_HOUR, 3_600_000, deps.clock);
+    this.hostConfigBucket = new TokenBucket(HOST_BUCKET_CAPACITY, HOST_BUCKET_REFILL_MS, deps.clock);
+    this.moderationBucket = new TokenBucket(HOST_BUCKET_CAPACITY, HOST_BUCKET_REFILL_MS, deps.clock);
+    this.seatInMinute = new RateLimiter(deps.caps?.seatInPerMinute ?? SEAT_IN_PER_MINUTE, 60_000, deps.clock);
+    this.seatInHour = new RateLimiter(deps.caps?.seatInPerHour ?? SEAT_IN_PER_HOUR, 3_600_000, deps.clock);
     this.maxTableEvents = deps.caps?.tableEvents ?? MAX_EVENTS_PER_TABLE;
     this.participantShare = deps.caps?.participantEvents ?? PARTICIPANT_EVENT_SHARE;
     this.settings = { ...DEFAULT_SETTINGS, ...settings };
@@ -516,6 +557,16 @@ export class Table {
     return this.ended;
   }
 
+  /** Events this process holds in memory for the table — for the open-table memory budget (owner, 2026-12-28). */
+  get eventCount(): number {
+    return this.storedEvents;
+  }
+
+  /** The session will end once the current hand finishes (a cap or a control close is pending). */
+  get isEnding(): boolean {
+    return this.endPending;
+  }
+
   /** Any participant has a live socket: an on-demand ended session with viewers is kept in memory (ADR 0005). */
   get anyConnected(): boolean {
     for (const p of this.participants.values()) if (p.sockets.size > 0) return true;
@@ -533,9 +584,11 @@ export class Table {
     return this.seats.filter((s) => s === null).length;
   }
 
-  connect(alias: string, conn: Connection): void {
+  connect(alias: string, conn: Connection, ledgerDeltas = false): void {
     const p = this.participants.get(alias);
     if (!p) return;
+    // Only a connection that said so in HELLO is sent ledger deltas; every other one gets the whole ledger each time.
+    if (ledgerDeltas) this.ledgerDeltaConns.add(conn);
     if (p.removed) {
       conn.send({ type: "ERROR", code: "REMOVED", message: "The host removed you from this table." });
       conn.close?.();
@@ -552,7 +605,7 @@ export class Table {
     p.offlineSince = null;
     if (p.isHost) this.clearHostAwayTimer();
     conn.send({ type: "WELCOME", you: { alias, nickname: p.nickname, isHost: p.isHost } });
-    conn.send({ type: "LEDGER", ledger: ledgerView(this.ledger) });
+    this.sendLedgerTo(conn, ledgerView(this.ledger));
     conn.send({ type: "CHAT", messages: [...this.chat], replace: true });
     if (this.settings.liveLog) conn.send({ type: "LOG", lines: [...this.logBuffer], replace: true });
     this.broadcast();
@@ -705,7 +758,13 @@ export class Table {
       }
       return no("RATE_LIMITED", "You've reached this table's limit for rebuys, seat changes and settings. You can still finish the hand.");
     }
-    if (HOST_INTENTS.has(msg.type) && !this.hostIntentLimiter.take(p.alias)) return no("RATE_LIMITED", "Slow down a little and try again.");
+    if (HOST_CONFIG_INTENTS.has(msg.type) && !this.hostConfigBucket.take(p.alias)) return no("RATE_LIMITED", "Slow down a little and try again.");
+    // Moderation has its own bucket, so a flood of settings changes can never block removing or muting (owner, 2026-12-28).
+    if (MODERATION_INTENTS.has(msg.type) && !this.moderationBucket.take(p.alias)) return no("RATE_LIMITED", "Slow down a little and try again.");
+    // Only taking a seat and sitting back in are limited (each writes the latest-state row and can be spammed); leaving a
+    // seat and sitting out are never refused. Minute first, so a minute-refused attempt doesn't also spend the hour's
+    // budget. A host moving someone away goes through MARK_AWAY, and approving a request through ANSWER_SEAT_REQUEST.
+    if (LIMITED_SEAT_INTENTS.has(msg.type) && !(this.seatInMinute.take(p.alias) && this.seatInHour.take(p.alias))) return no("RATE_LIMITED", "Slow down a little and try again.");
     switch (msg.type) {
       case "REQUEST_SEAT":
         return this.requestSeat(p, msg.seat, msg.nickname, msg.stack, msg.away);
@@ -996,6 +1055,9 @@ export class Table {
 
   private sitOut(p: Participant, reason: SitOutReason = "self"): Outcome {
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
+    // Sitting out is never rate-limited, so a redundant one must write nothing (owner, 2026-12-28): already out, or
+    // already due to sit out after the hand — no change, nothing to store.
+    if (p.sittingOut || p.sitOutAfterHand) return ok;
     p.sitOutReason = reason;
     if (this.inLiveHand(p)) p.sitOutAfterHand = true;
     else p.sittingOut = true;
@@ -1109,6 +1171,9 @@ export class Table {
 
   private sitIn(p: Participant): Outcome {
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
+    // Already fully in: nothing to change, nothing to store (the client only offers "sit in" when out, so this is a
+    // redundant or spammed call).
+    if (!p.sittingOut && !p.sitOutAfterHand) return ok;
     const wasOut = p.sittingOut;
     Object.assign(p, { sittingOut: false, sitOutAfterHand: false, sitOutReason: null, consecutiveTimeouts: 0 });
     if (wasOut) p.needsBigBlind = this.started && this.handNumber > 0;
@@ -1141,11 +1206,13 @@ export class Table {
   private rebuy(p: Participant, amount: number): Outcome {
     if (this.ended) return no("SESSION_ENDED", "This session has ended.");
     if (p.seat === null) return no("NOT_SEATED", "Take a seat first.");
-    if (!this.rebuyLimiter.take(p.alias)) return no("RATE_LIMITED", "Slow down a little and try again.");
     if (!this.settings.allowRebuys) return no("REBUYS_OFF", "The host turned rebuys off.");
     if (amount < this.settings.minBuyIn) return no("BUY_IN_TOO_SMALL", `Add at least ${this.settings.minBuyIn}.`);
     const limit = this.chipLimit(p, amount, this.liveStack(p));
     if (limit) return limit;
+    // The limit guards database writes, so it counts only a rebuy that will write (a request or a grant), not one
+    // already refused above (owner, 2026-12-28). Minute first, so a minute-refused attempt doesn't spend the hour's.
+    if (!(this.rebuyMinute.take(p.alias) && this.rebuyHour.take(p.alias))) return no("RATE_LIMITED", "Slow down a little and try again.");
     if (this.settings.approveAddedChips && !manages(p)) {
       // Waits for the host or a co-host; a new ask replaces an earlier one.
       p.chipRequest = amount;
@@ -2511,8 +2578,8 @@ export class Table {
     // are unpacked asynchronously, so two messages no longer land in the same tick; the order is what's kept.)
     if (this.ledgerDirty) {
       this.ledgerDirty = false;
-      const msg: ServerMessage = { type: "LEDGER", ledger: ledgerView(this.ledger) };
-      for (const p of this.participants.values()) for (const s of p.sockets) s.send(msg);
+      const view = ledgerView(this.ledger);
+      for (const p of this.participants.values()) for (const s of p.sockets) this.sendLedgerTo(s, view);
     }
     this.seq += 1;
     const serverNow = this.deps.clock.now();
@@ -2522,6 +2589,21 @@ export class Table {
       for (const s of p.sockets) this.sendView(s, table, serverNow);
     }
     this.pendingCues = [];
+  }
+
+  /**
+   * Sends the ledger to one connection: the whole thing the first time, then only the timeline entries added since
+   * (owner, 2026-12-28). The timeline is append-only, so a connection that already holds N entries needs only those
+   * after N; every other field is small and resent whole.
+   */
+  private sendLedgerTo(conn: Connection, view: LedgerView): void {
+    const have = this.sentLedger.get(conn) ?? 0;
+    if (this.ledgerDeltaConns.has(conn) && have > 0 && have <= view.timeline.length) {
+      conn.send({ type: "LEDGER_DELTA", from: have, ledger: { ...view, timeline: view.timeline.slice(have) } });
+    } else {
+      conn.send({ type: "LEDGER", ledger: view });
+    }
+    this.sentLedger.set(conn, view.timeline.length);
   }
 
   /**
@@ -2536,9 +2618,11 @@ export class Table {
     this.sentViews.set(s, { seq: this.seq, view: structuredClone(table) });
   }
 
-  /** RESYNC: this connection's view is out of step; it gets the whole table now. */
+  /** RESYNC: this connection's view (or its ledger) is out of step; it gets the whole table and the whole ledger now. */
   resync(alias: string, s: Connection): void {
     this.sentViews.delete(s);
+    this.sentLedger.delete(s); // the next ledger it gets is the whole thing, not a delta it can't attach
+    this.sendLedgerTo(s, ledgerView(this.ledger));
     const table = this.snapshotFor(alias);
     if (table) this.sendView(s, table, this.deps.clock.now());
   }

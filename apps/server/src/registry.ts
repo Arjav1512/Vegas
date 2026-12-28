@@ -25,6 +25,16 @@ export const MAX_LAZY_TABLES = 20;
 export const BYTES_PER_LOADED_EVENT = 400;
 export const LAZY_EVENT_BUDGET_BYTES = 100 * 1024 * 1024;
 export const MAX_LAZY_EVENTS = Math.floor(LAZY_EVENT_BUDGET_BYTES / BYTES_PER_LOADED_EVENT);
+/**
+ * Open (live) tables' event budget (owner, 2026-12-28), separate from the on-demand budget above. New tables are refused
+ * once open tables together hold OPEN_EVENTS_REFUSE events; past OPEN_EVENTS_SHED the largest open table finishes its
+ * hand, saves its results and ends, bringing the total down. The owner's first figures (600k / 750k) were measured at
+ * 514.5 MB — just over the server's 512 MB — and a restart briefly holds the open events twice (restore clones them),
+ * so these are lower: at the shed mark the open events, the on-demand budget, and a restart's transient all fit under
+ * 512 MB with room to spare (scripts/measure-open-table-memory.mjs).
+ */
+export const OPEN_EVENTS_REFUSE = 300_000;
+export const OPEN_EVENTS_SHED = 400_000;
 /** Time bank (SEAT-004, RQ-31): 60 s per session, +5 s every 10 hands played, capped at 60 s. */
 export const TIME_BANK_SEC = 60;
 export const TIME_BANK_REFILL_HANDS = 10;
@@ -65,6 +75,9 @@ export class Registry {
     private readonly betweenHandsSec: number = BETWEEN_HANDS_SEC,
     private readonly maxLazyTables: number = MAX_LAZY_TABLES,
     private readonly maxLazyEvents: number = MAX_LAZY_EVENTS,
+    /** Open-table event budget (tests set them low): refuse new tables at this total, shed the largest past the next. */
+    readonly openEventsRefuse: number = OPEN_EVENTS_REFUSE,
+    private readonly openEventsShed: number = OPEN_EVENTS_SHED,
   ) {}
 
   /** `accountId`: the signed-in host (required by the app when accounts are on, RQ-83). */
@@ -393,6 +406,31 @@ export class Registry {
     let n = 0;
     for (const t of this.tables.values()) if (!t.isEnded) n += 1;
     return n;
+  }
+
+  /** Events held in memory by all open tables, for the open-table memory budget (owner, 2026-12-28). */
+  openEventTotal(): number {
+    let n = 0;
+    for (const t of this.tables.values()) if (!t.isEnded) n += t.eventCount;
+    return n;
+  }
+
+  /**
+   * If the open tables together hold OPEN_EVENTS_SHED events or more, the largest one finishes its hand, saves its
+   * results and ends (owner, 2026-12-28). One a call: the next poll sheds the next if still over, so memory comes down
+   * without ending every table at once. Returns the id of the table told to end, or null.
+   */
+  shedOverBudget(): string | null {
+    if (this.openEventTotal() < this.openEventsShed) return null;
+    let largest: { id: string; events: number } | null = null;
+    for (const [id, t] of this.tables) {
+      if (t.isEnded || t.isEnding) continue; // one already ending will bring its share down soon
+      if (!largest || t.eventCount > largest.events) largest = { id, events: t.eventCount };
+    }
+    if (!largest) return null;
+    this.deps.logger(`[vegas] open tables hold ${this.openEventTotal()} events; ending the largest (${largest.id}, ${largest.events}) to stay under the memory budget`);
+    this.tables.get(largest.id)!.closeByControl();
+    return largest.id;
   }
 
   /** P5 per-account limits: tables this account created that are still open, and how many it created in 24 hours. */

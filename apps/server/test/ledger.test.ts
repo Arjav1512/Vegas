@@ -233,4 +233,68 @@ describe("session ledger", () => {
     expect(seated.size).toBe(2);
     expect(rebuilt(t.tableId)).toEqual(l);
   });
+
+  it("sends the ledger in full once, then only the new timeline entries as deltas (traffic only)", async () => {
+    const { t, host, others } = await table(["Ben", "Cat"]);
+    const [ben, cat] = others as [TestClient, TestClient];
+    await sit(host, 1, 500);
+    await sit(ben, 2, 500, host);
+    await sit(cat, 3, 500, host);
+    for (let i = 0; i < 2; i++) {
+      srv.time.advance(60_000); // the rebuy limiter is 2 a minute per seat
+      expect(await host.intent({ type: "REBUY", amount: 100 })).toMatchObject({ type: "ACK" });
+    }
+    await sync([host, ben, cat]);
+    // The host was sent one full ledger (on connect) and then only deltas as the timeline grew.
+    expect(host.frames.filter((f) => f.type === "LEDGER")).toHaveLength(1);
+    expect(host.frames.filter((f) => f.type === "LEDGER_DELTA").length).toBeGreaterThan(0);
+    // The delta-applied ledger the client holds matches the full ledger rebuilt from the log (behaviour-preserving).
+    expect(host.ledger!.timeline).toEqual(rebuilt(t.tableId).timeline);
+    expect(host.ledger).toEqual(rebuilt(t.tableId));
+    // A connection that joins late gets one full ledger covering the whole timeline, never a delta it can't attach.
+    const late = await TestClient.connect(srv.port, t.tableId, await joinTable(srv.base, t.inviteToken, "Dee"));
+    open.push(late);
+    await late.until(() => late.ledger !== null, "late ledger");
+    expect(late.frames.filter((f) => f.type === "LEDGER")).toHaveLength(1);
+    expect(late.frames.filter((f) => f.type === "LEDGER_DELTA")).toHaveLength(0);
+    expect(late.ledger!.timeline.length).toBe(rebuilt(t.tableId).timeline.length);
+  });
+
+  it("a client that doesn't ask for deltas gets the whole ledger every time, never a delta", async () => {
+    const { t, host, others } = await table(["Ben"]);
+    const [ben] = others as [TestClient];
+    // A spectator that opts out of deltas (an older client).
+    const plain = await TestClient.connect(srv.port, t.tableId, await joinTable(srv.base, t.inviteToken, "Plain"), { ledgerDeltas: false });
+    open.push(plain);
+    await sit(host, 1, 500);
+    await sit(ben, 2, 500, host);
+    for (let i = 0; i < 2; i++) {
+      srv.time.advance(60_000);
+      expect(await host.intent({ type: "REBUY", amount: 100 })).toMatchObject({ type: "ACK" });
+    }
+    await sync([host, ben, plain]);
+    expect(plain.frames.filter((f) => f.type === "LEDGER_DELTA")).toHaveLength(0); // never a delta
+    expect(plain.frames.filter((f) => f.type === "LEDGER").length).toBeGreaterThan(1); // the whole ledger on each change
+    expect(plain.ledger!.timeline).toEqual(rebuilt(t.tableId).timeline); // and it stays correct
+  });
+
+  it("on a lost ledger delta, the client drops the old ledger, asks for the whole one, and recovers", async () => {
+    const { t, host, others } = await table(["Ben"]);
+    const [ben] = others as [TestClient];
+    await sit(host, 1, 500);
+    await sit(ben, 2, 500, host);
+    srv.time.advance(60_000);
+    expect(await host.intent({ type: "REBUY", amount: 100 })).toMatchObject({ type: "ACK" });
+    await sync([host, ben]);
+    // Pretend a delta was lost: the client now holds one fewer entry than the server thinks it sent.
+    host.simulateLostLedgerEntry();
+    const fullLedgersBefore = host.frames.filter((f) => f.type === "LEDGER").length;
+    // The next change sends a delta the client can't attach: it must ask for the whole ledger, not keep the stale one.
+    srv.time.advance(60_000);
+    expect(await host.intent({ type: "REBUY", amount: 100 })).toMatchObject({ type: "ACK" });
+    await host.until(() => host.ledger !== null && host.ledger.timeline.length === rebuilt(t.tableId).timeline.length, "recovered the full ledger");
+    expect(host.ledger).toEqual(rebuilt(t.tableId));
+    // It recovered by getting a fresh WHOLE ledger (the RESYNC response), not by keeping or patching the stale one.
+    expect(host.frames.filter((f) => f.type === "LEDGER").length).toBeGreaterThan(fullLedgersBefore);
+  });
 });

@@ -64,6 +64,8 @@ export interface AppDeps {
   readonly betweenHandsSec?: number;
   /** Tests only: false plays hands without their pauses (TableDeps.pacing). */
   readonly pacing?: boolean;
+  /** Tests only: override the per-seat/per-participant table rate limits (TableDeps.caps). */
+  readonly caps?: { readonly rebuysPerMinute?: number; readonly rebuysPerHour?: number; readonly seatInPerMinute?: number; readonly seatInPerHour?: number };
   /** Durable storage (ADR 0005); without it everything lives in memory. */
   readonly store?: Store;
   /** P5: the most tables open at once (MAX_OPEN_TABLES, default 20: owner's D5, docs/capacity-render-free.md). */
@@ -72,6 +74,9 @@ export interface AppDeps {
   readonly maxLazyTables?: number;
   /** Hard memory budget for on-demand sessions, in events (MAX_LAZY_EVENTS, ~100 MiB); tests use a small value. */
   readonly maxLazyEvents?: number;
+  /** Open-table event budget (OPEN_EVENTS_REFUSE / OPEN_EVENTS_SHED); tests use small values. */
+  readonly openEventsRefuse?: number;
+  readonly openEventsShed?: number;
   /** P5: the day Render's billing period starts, for the bandwidth guard (BANDWIDTH_PERIOD_START_DAY; default 1). */
   readonly bandwidthPeriodStartDay?: number;
   /** WebSocket permessage-deflate (default on). Off only in tests that stand in for Render's edge, which drops it. */
@@ -252,8 +257,13 @@ export function createApp(deps: AppDeps): App {
   const timers = deps.timers ?? realTimers;
   const logger = deps.logger ?? (() => {});
   const outbox = deps.store ? new Outbox(deps.store, { logger, ...(deps.retryDelayMs ? { retryDelayMs: deps.retryDelayMs } : {}) }) : null;
-  const caps = { ...(deps.limits?.tableEvents === undefined ? {} : { tableEvents: deps.limits.tableEvents }), ...(deps.limits?.participantEvents === undefined ? {} : { participantEvents: deps.limits.participantEvents }) };
-  const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger, ...(outbox ? { durable: outbox } : {}), ...(deps.fairness ? { fairness: deps.fairness } : {}), ...(deps.pacing === undefined ? {} : { pacing: deps.pacing }), ...(Object.keys(caps).length ? { caps } : {}) }, deps.betweenHandsSec, deps.maxLazyTables, deps.maxLazyEvents);
+  // The table caps combine the event budgets (event-size limits) and the rate-limit overrides (write-budget work).
+  const caps = {
+    ...(deps.caps ?? {}),
+    ...(deps.limits?.tableEvents === undefined ? {} : { tableEvents: deps.limits.tableEvents }),
+    ...(deps.limits?.participantEvents === undefined ? {} : { participantEvents: deps.limits.participantEvents }),
+  };
+  const registry = new Registry({ rng: deps.rng, clock, timers, log: deps.log ?? new InMemoryEventLog(), logger, ...(outbox ? { durable: outbox } : {}), ...(deps.fairness ? { fairness: deps.fairness } : {}), ...(deps.pacing === undefined ? {} : { pacing: deps.pacing }), ...(Object.keys(caps).length ? { caps } : {}) }, deps.betweenHandsSec, deps.maxLazyTables, deps.maxLazyEvents, deps.openEventsRefuse, deps.openEventsShed);
   const putBack = (tables: readonly LoadedTable[]) => {
     if (tables.length > 0) logger(`[vegas] restored ${registry.restore(tables)} table(s) from the database`);
   };
@@ -357,6 +367,8 @@ export function createApp(deps: AppDeps): App {
   let dbBytes: number | null = null;
   let dbWarned = false;
   const applyControls = async (): Promise<void> => {
+    // Keep open tables' events within the memory budget: the largest finishes its hand and ends if the total is too high.
+    registry.shedOverBudget();
     if (deps.store?.readControls) {
       const c = await deps.store.readControls();
       paused = c.paused;
@@ -505,7 +517,7 @@ export function createApp(deps: AppDeps): App {
           if (mine.lastDay >= HOST_TABLES_PER_DAY) return sendError(res, 429, "HOST_DAILY_LIMIT", `You've created ${HOST_TABLES_PER_DAY} tables in the last 24 hours. Try again later.`);
         }
         // The global cap on open tables, and the bandwidth guard: open tables keep playing, new ones wait.
-        if (registry.openCount() >= maxOpenTables || meter.refusing || paused || (dbBytes !== null && dbBytes >= DB_REFUSE_BYTES)) return sendError(res, 503, "SERVER_FULL", "Vegas is full right now. Try again later.");
+        if (registry.openCount() >= maxOpenTables || registry.openEventTotal() >= registry.openEventsRefuse || meter.refusing || paused || (dbBytes !== null && dbBytes >= DB_REFUSE_BYTES)) return sendError(res, 503, "SERVER_FULL", "Vegas is full right now. Try again later.");
         const { table, guestToken, inviteToken } = registry.createTable(parsed.value, who.accountId);
         await registry.settled(table.id);
         const out: CreateTableResponse = { tableId: table.id, guestToken, invitePath: `/join/${inviteToken}` };
@@ -742,7 +754,7 @@ export function createApp(deps: AppDeps): App {
           }
           clearTimeout(helloTimer);
           session = found;
-          found.table.connect(found.alias, conn);
+          found.table.connect(found.alias, conn, msg.ledgerDeltas === true);
         })();
         return;
       }

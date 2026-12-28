@@ -33,7 +33,7 @@ describe("chip maximums (SEC-04)", () => {
     open.push(host, mallory);
     await sit(mallory, 2, 10_000_000, host);
     for (let i = 0; i < 9; i++) {
-      if (i % 3 === 0) s.time.advance(60_000); // rebuys are limited to three a minute; a fresh window every three
+      if (i % 2 === 0) s.time.advance(60_000); // rebuys are limited to two a minute; a fresh window every two
       expect(await mallory.intent({ type: "REBUY", amount: 10_000_000 })).toMatchObject({ type: "ACK" });
     }
     s.time.advance(60_000);
@@ -42,7 +42,9 @@ describe("chip maximums (SEC-04)", () => {
   });
 
   it("a player's buy-ins in one session stop at 1,000,000,000, also across seat changes", async () => {
-    const s = (srv = await startServer());
+    // This checks the chip cap, not the rate limits: raise the rebuy and seat limits so ninety top-ups and ten seat
+    // changes aren't throttled (reaching the cap the real way would take hours).
+    const s = (srv = await startServer(undefined, { deps: { caps: { rebuysPerMinute: 10_000, rebuysPerHour: 10_000, seatInPerMinute: 10_000, seatInPerHour: 10_000 } } }));
     const t = await createTable(s.base);
     const host = await TestClient.connect(s.port, t.tableId, t.hostToken);
     const mallory = await TestClient.connect(s.port, t.tableId, await joinTable(s.base, t.inviteToken, "Mallory"));
@@ -52,7 +54,7 @@ describe("chip maximums (SEC-04)", () => {
       s.time.advance(1000); // a new second for the per-connection message limit
       expect(await sit(mallory, 2, 10_000_000, host)).toMatchObject({ type: "ACK" });
       for (let i = 0; i < 9; i++) {
-        if (i % 3 === 0) s.time.advance(60_000); // rebuys are limited to three a minute; a fresh window every three
+        if (i % 2 === 0) s.time.advance(60_000); // rebuys are limited to two a minute; a fresh window every two
         expect(await mallory.intent({ type: "REBUY", amount: 10_000_000 })).toMatchObject({ type: "ACK" });
       }
       expect(await mallory.intent({ type: "LEAVE_SEAT" })).toMatchObject({ type: "ACK" });

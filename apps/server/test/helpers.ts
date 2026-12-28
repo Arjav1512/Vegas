@@ -167,6 +167,10 @@ export class TestClient {
   /** Every table view this client held, in order (whole snapshots and deltas applied). */
   readonly views: { seq: number; table: TableView }[] = [];
   private listeners: (() => void)[] = [];
+  /** The ledger as the client holds it: set by LEDGER, grown by LEDGER_DELTA. */
+  private ledgerState: LedgerView | null = null;
+  /** Whether this client asked for ledger deltas in HELLO (for tests to assert on). */
+  supportsLedgerDeltas = true;
   closed = false;
 
   name = "Player";
@@ -191,6 +195,17 @@ export class TestClient {
         this.latest = applyDiff(this.latest, msg.ops);
         this.latestSeq = msg.seq;
         this.views.push({ seq: msg.seq, table: this.latest });
+      } else if (msg.type === "LEDGER") {
+        this.ledgerState = msg.ledger;
+      } else if (msg.type === "LEDGER_DELTA") {
+        // The delta appends to the timeline we hold. Out of step: drop the old ledger and ask for the whole thing, like
+        // the browser (owner, 2026-12-28) — never keep a stale one.
+        if (!this.ledgerState || this.ledgerState.timeline.length !== msg.from) {
+          this.ledgerState = null;
+          this.sendRaw({ type: "RESYNC" });
+        } else {
+          this.ledgerState = { ...msg.ledger, timeline: [...this.ledgerState.timeline, ...msg.ledger.timeline] };
+        }
       }
       for (const l of [...this.listeners]) l();
     });
@@ -210,10 +225,13 @@ export class TestClient {
     return new TestClient(ws);
   }
 
-  static async connect(port: number, tableId: string, guestToken: string, opts: { compress?: boolean } = {}): Promise<TestClient> {
+  static async connect(port: number, tableId: string, guestToken: string, opts: { compress?: boolean; ledgerDeltas?: boolean } = {}): Promise<TestClient> {
     const c = await TestClient.open(port, opts.compress === true);
     c.name = NAMES.get(guestToken) ?? "Player";
-    c.sendRaw({ type: "HELLO", tableId, guestToken, ...(opts.compress ? { compress: true } : {}) });
+    // Ask for ledger deltas by default (what the browser does); a test opts out with ledgerDeltas: false.
+    const wantDeltas = opts.ledgerDeltas !== false;
+    c.supportsLedgerDeltas = wantDeltas;
+    c.sendRaw({ type: "HELLO", tableId, guestToken, ...(opts.compress ? { compress: true } : {}), ...(wantDeltas ? { ledgerDeltas: true } : {}) });
     await c.until(() => c.latest !== null, "first snapshot");
     return c;
   }
@@ -258,13 +276,14 @@ export class TestClient {
     return this.intent(amount === undefined ? { type: "ACTION", handNumber, action } : { type: "ACTION", handNumber, action, amount });
   }
 
-  /** The most recent LEDGER frame. */
+  /** The ledger as the client holds it (LEDGER then any LEDGER_DELTA applied). */
   get ledger(): LedgerView | null {
-    for (let i = this.frames.length - 1; i >= 0; i--) {
-      const f = this.frames[i]!;
-      if (f.type === "LEDGER") return f.ledger;
-    }
-    return null;
+    return this.ledgerState;
+  }
+
+  /** Tests only: pretend the last ledger delta was lost, so the next one can't attach — to check recovery. */
+  simulateLostLedgerEntry(): void {
+    if (this.ledgerState) this.ledgerState = { ...this.ledgerState, timeline: this.ledgerState.timeline.slice(0, -1) };
   }
 
   get seat(): number | null {
