@@ -556,6 +556,16 @@ export class Table {
     return this.ended;
   }
 
+  /** Events this process holds in memory for the table — for the open-table memory budget (owner, 2026-12-28). */
+  get eventCount(): number {
+    return this.storedEvents;
+  }
+
+  /** The session will end once the current hand finishes (a cap or a control close is pending). */
+  get isEnding(): boolean {
+    return this.endPending;
+  }
+
   /** Any participant has a live socket: an on-demand ended session with viewers is kept in memory (ADR 0005). */
   get anyConnected(): boolean {
     for (const p of this.participants.values()) if (p.sockets.size > 0) return true;
