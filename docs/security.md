@@ -346,6 +346,13 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
   repository became public, its backup workflow is disabled and its artifacts deleted (2026-12-18); backups move to
   the private `vegas-backup` repository (`ops/vegas-backup/SETUP.md`) in January 2027.
 - An automated test fails the build if the server's logs or console contain a card, a seed, a long hex string or a token, through a whole session with the shuffle on, including an error whose message holds cards and a seed (`apps/server/test/log-scrub.test.ts`). `[C]`
+- **Contributor builds never run outside code with access to secrets** (owner, 2026-12-28): the production builds run
+  `pnpm install --frozen-lockfile` while holding the deploy secrets. A fork PR builds only in CI, which has no secrets,
+  but a *merged* PR builds with them — so the danger is install-time code a PR could add: a project `package.json`
+  install/`prepare` lifecycle script, a repo `.pnpmfile.cjs`, or a dependency enabled to run its own install script.
+  pnpm's `allowBuilds` blocks the last for dependencies only; a guard (`tests/install-scripts.test.ts`) fails CI if a
+  PR introduces any of the three, so a reviewer sees it before it can reach a build. A genuine need is met by the owner
+  updating the guard deliberately, reviewed.
 
 ---
 
