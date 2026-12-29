@@ -346,6 +346,7 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
   repository became public, its backup workflow is disabled and its artifacts deleted (2026-12-18); backups move to
   the private `vegas-backup` repository (`ops/vegas-backup/SETUP.md`) in January 2027.
 - An automated test fails the build if the server's logs or console contain a card, a seed, a long hex string or a token, through a whole session with the shuffle on, including an error whose message holds cards and a seed (`apps/server/test/log-scrub.test.ts`). `[C]`
+- **Writes failing stop new hands, not the current one** (owner, 2026-12-29): once database writes have been failing for 30 s (`DB_STALL_MS`), the table deals no new hand until they work again, so nothing played is ever lost to a database that is down or over quota. The hand in progress still finishes — live play never waits for the write queue mid-hand (INV-13) — and dealing resumes on its own when writes recover (`apps/server/test/db-stall.test.ts`). `[C]`
 
 ---
 
