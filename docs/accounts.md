@@ -51,8 +51,19 @@ RQ-7 (a guest can move the current session to an account), RQ-85 (deleting an ac
      what proves the person at the keyboard knows it, and it makes the session recent for Supabase's "secure
      password change");
   2. updates it with `updateUser({ password, current_password })`. Supabase refuses the same password again
-     (`same_password`) and anything under its own minimum (`weak_password`);
-  3. signs out the account's other devices (`signOut({ scope: "others" })`); this browser stays signed in.
+     (`same_password`) and anything under its own minimum (`weak_password`). `current_password` is enforced
+     server-side once the project's **Require current password when changing password** setting is on;
+  3. if the project's **Secure password change** setting then asks to reauthenticate (only when the session is older
+     than 24 h — the sign-in in step 1 normally keeps it recent), the app emails a code (`reauthenticate()`) and
+     retries the update with it as `nonce` (owner, 2026-12-29);
+  4. signs out the account's other devices (`signOut({ scope: "others" })`); this browser stays signed in.
+
+  **Forgot password** (A10) must keep working without a current password: the reset flow verifies the emailed code and
+  calls `updateUser({ password })` with no `current_password`. Note GoTrue bug supabase/auth#2497 — "Require current
+  password" only exempts sessions with an `otp`/`magiclink` AMR, not a `recovery` one, so before enabling it the owner
+  must test that Forgot password still works (sign out → Forgot password → set a new password); if it breaks, leave
+  "Require current password" off and rely on "Secure password change" plus the step-1 sign-in. "Set a password" (A11,
+  an account that never had one) likewise sends no current password.
 
   The game server isn't involved: it only checks access tokens, which keep working until they expire (at most an
   hour, as after sign-out).
@@ -181,8 +192,10 @@ Decisions: ADR 0005 amendment (2026-12-12), TD-012 (amended), TD-029 (Cloudflare
   Create an account / Forgot password again.
 - **No enumeration:** a new and an existing address get the same answers and screens; a wrong password is one message.
 - **Turnstile** on sign-up, reset and every password sign-in (Supabase's CAPTCHA protection covers all of them, so
-  A6 Change password's check of the current password needs a token too). Supabase ignores `current_password` in its
-  update (GoTrue v2.199.0), so A6 keeps its own sign-in check; leave Supabase's "require current password" off.
+  A6 Change password's check of the current password needs a token too). A6 keeps its own sign-in check regardless of
+  the server settings, and also sends `current_password` and handles a reauthentication code, so both "Require current
+  password" and "Secure password change" can be turned on — subject to the Forgot-password test noted at A6 (owner,
+  2026-12-29).
 - **Where the person returns:** every step runs in the same dialog over the page they were on: an invite takes them to
   that table (A4 Keep this session follows for a guest); otherwise the landing page or the Create table form, filled in.
 - **Hosting (migration `20261212120000_vegas_open_hosting.sql`):** a verified account hosts automatically. The game
