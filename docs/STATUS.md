@@ -5,7 +5,7 @@
 > "Status" section; to contribute, see `CONTRIBUTING.md`.
 
 Where Vegas stands, for the owner or a fresh session resuming without chat history. Updated after every PR.
-**Last updated:** 2026-12-21: pilot feedback batch 3 is merged and live (#77 to #79); next, a security audit in a new session.
+**Last updated:** 2026-12-30: a batch of pre-launch hardening fixes is merged and live (#93 to #98); next, the owner turns on the Supabase Auth settings for the new change-password flow (`docs/accounts.md`).
 
 ## How we work
 The owner's working agreement (2026-12-08):
@@ -207,6 +207,24 @@ The owner's working agreement (2026-12-08):
     validation + `apps/server` `eventlog`/`registry`.
   - #82 (merged, live 2026-12-22): handle malformed HTTP requests and WebSocket upgrades per connection, with
     process-level handlers for otherwise-unhandled errors. `apps/server`.
+  - #93–#98 (merged, live 2026-12-30; owner confirmed no game on, evening IST): a batch of behaviour-preserving
+    fixes, each failing-test-first, pushed and merged one by one with both required checks green.
+    - #93: a host (or co-host) cannot end another player's hand. A removed or marked-away player keeps their seat,
+      cards and normal timer and may act and reconnect until the hand ends; only then are they removed (cashed out,
+      tab disconnected) or sat out. The pending removal survives a server restart. `apps/server`; PRD HOST-006.
+    - #94: a player's own hand label and best five are sent at a fixed width, resent only when the public hand state
+      changes, and never compressed — so message sizes never reveal a hand. A Pineapple discard refreshes the
+      player's own label at once (the whole table discards, so it leaks nothing). +1.0% bandwidth per player-hour.
+      `apps/server` + `apps/web` + `packages/protocol`; security.md §3.4.
+    - #95: a bomb pot never freezes the table; a scheduled (every-N) or requested bomb that cannot run this hand is
+      held over to the next, not skipped. `apps/server`; game-rules.md.
+    - #96: a CI guard so dependency install-time scripts can never run where secrets are present — no package
+      lifecycle scripts, no `.pnpmfile.cjs`, no broad `allowBuilds`. `tests/install-scripts.test.ts`; security.md §8.
+    - #97: once database writes have been failing for 30 s, no new hand is dealt until they recover; the current hand
+      still finishes and dealing resumes on its own. `apps/server`; security.md §3.4.
+    - #98: the change-password flow supports Supabase "Secure password change" (emailed code) and "Require current
+      password", with Forgot password still working without one. `apps/web`; accounts.md. **Owner action:** turn on
+      the matching Auth settings and the reauthentication email template (see `docs/accounts.md`).
   - Owner stop-switch and close-a-table (local, this branch): an owner control read from the database on the server's
     periodic poll — pause new tables while open games keep playing, and end a chosen table — both set from SQL, no
     admin route; last known state kept if the read fails. Migration `20261222120000_vegas_server_controls`
@@ -255,7 +273,9 @@ The owner's working agreement (2026-12-08):
     turn on push protection (D9).
 
 ## Next step
-1. A security audit, in a new session (owner, 2026-12-21).
+1. The owner turns on the Supabase Auth settings for the new change-password flow (#98): "Secure password change"
+   and, after testing that Forgot password still works, "Require current password", plus the reauthentication email
+   template — the exact switches, token and timing are in `docs/accounts.md`.
 2. The next batch of pilot feedback from the owner.
 3. Then, by `docs/mvp-plan.md`, the next phase the owner picks.
 
