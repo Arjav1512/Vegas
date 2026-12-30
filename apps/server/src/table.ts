@@ -4,7 +4,7 @@
  * Server authoritative (INV-1): every hand transition goes through the engine; every client-bound hand state
  * comes from viewFor (INV-3). Frames carry per-session aliases only (security.md §7).
  */
-import { diffJson } from "@vegas/protocol";
+import { diffJson, maskHandLabel } from "@vegas/protocol";
 import { clientCommit, deckCommit, deckFor, deckKey, FAIRNESS_VERSION, keyedRng, revealedHand, serverCommit } from "./fairness";
 import {
   apply,
@@ -248,6 +248,14 @@ interface Participant {
   /** Why the player is away or going away (E4); null while playing. */
   sitOutReason: SitOutReason | null;
   leaveAfterHand: boolean;
+  /**
+   * The host removed this player while they were in a live hand. The removal takes effect only when the hand closes
+   * (owner, 2026-12-28): until then they keep their seat, their cards and their normal action timer, and may act and
+   * reconnect — a host must not be able to end another player's hand. `removeAfterHandBy` is the remover's name, kept
+   * for the PLAYER_REMOVED record that is written when the removal actually lands.
+   */
+  removeAfterHand: boolean;
+  removeAfterHandBy: string | null;
   needsBigBlind: boolean;
   consecutiveTimeouts: number;
   /** Rebuys requested during a hand, added when it closes (RQ-44). */
@@ -274,6 +282,11 @@ interface Participant {
 
 const MAX_REMEMBERED_INTENTS = 200;
 /** A session nobody has been connected to for this long ends on its own (owner, 2026-12-09; SEC-12). */
+/** Once database writes have been failing this long, no new hand is dealt until they work again (owner, 2026-12-29).
+ *  The hand in progress still finishes; play never waits for the queue mid-hand (INV-13). */
+export const DB_STALL_MS = 30_000;
+/** How often to re-check the database while the next hand is held back for it. */
+export const DB_RECHECK_MS = 5_000;
 export const IDLE_END_MS = 2 * 60 * 60_000;
 /** A session that has played no hand for this long ends on its own (owner, 2026-12-26). Reset when a hand starts. */
 export const NO_HAND_END_MS = 2 * 60 * 60_000;
@@ -438,6 +451,11 @@ export class Table {
   private snapshotDue = false;
   private chipsDue = false;
   private endSaved = false;
+  /** When database writes were first seen failing (this table's clock), else null; drives DB_STALL_MS (owner, 2026-12-29). */
+  private dbUnhealthySince: number | null = null;
+  /** Re-check timer while the next hand is held back for the database, else null. */
+  private dbStallTimer: unknown = null;
+  private dbStallAnnounced = false;
   private holds = 0;
   private holdWaiters: (() => void)[] = [];
   private deferredBroadcast = false;
@@ -514,6 +532,8 @@ export class Table {
       sitOutAfterHand: false,
       sitOutReason: null,
       leaveAfterHand: false,
+      removeAfterHand: false,
+      removeAfterHandBy: null,
       needsBigBlind: false,
       consecutiveTimeouts: 0,
       pendingChips: 0,
@@ -924,7 +944,7 @@ export class Table {
 
   private seatPlayer(p: Participant, seat: number, stack: number, away: boolean, approvedBy: "HOST" | "AUTO"): void {
     this.seats[seat - 1] = p.alias;
-    Object.assign(p, { seat, stack, sittingOut: away, sitOutReason: away ? "self" : null, sitOutAfterHand: false, leaveAfterHand: false, consecutiveTimeouts: 0, request: null, seatedSince: this.deps.clock.now() });
+    Object.assign(p, { seat, stack, sittingOut: away, sitOutReason: away ? "self" : null, sitOutAfterHand: false, leaveAfterHand: false, removeAfterHand: false, removeAfterHandBy: null, consecutiveTimeouts: 0, request: null, seatedSince: this.deps.clock.now() });
     p.needsBigBlind = this.started && this.handNumber > 0;
     this.record(this.sessionStream, [{ type: "SEAT_TAKEN", visibility: "PUBLIC", payload: { alias: p.alias, nickname: p.nickname, seat, buyIn: stack, away, approvedBy } }]);
     this.maybeResume();
@@ -1386,21 +1406,44 @@ export class Table {
   private removePlayer(by: Participant, alias: string): Outcome {
     if (!manages(by)) return no("NOT_HOST", "Only the host or a co-host can remove players.");
     const target = this.participants.get(alias);
-    if (!target || target.removed) return no("VALIDATION", "That player is not here.");
+    if (!target || target.removed || target.removeAfterHand) return no("VALIDATION", "That player is not here.");
     if (target.isHost) return no("NOT_HOST", "The host cannot be removed.");
     if (target === by) return no("VALIDATION", "Use Leave seat instead.");
+    // A host must not end another player's hand (owner, 2026-12-28). If the target is in the live hand, defer the whole
+    // removal to hand end: they keep their seat, their cards, their normal action timer, and may act and reconnect
+    // until then. Co-host and any pending seat request are dropped at once (neither affects their current hand).
+    if (this.inLiveHand(target)) {
+      target.removeAfterHand = true;
+      target.removeAfterHandBy = by.nickname || "Host";
+      target.isCohost = false;
+      target.request = null;
+      this.system(`${by.nickname || "The host"} will remove ${target.nickname || "a guest"} after this hand.`);
+      // Make the pending removal durable now: the "will remove" chat isn't stored, so without this a crash before the
+      // hand ends would lose it. Persist a snapshot (which carries removeAfterHand) so a restart still removes them.
+      this.snapshotDue = true;
+      this.persistNow();
+      return ok;
+    }
+    this.finishRemove(target, by.nickname || "Host");
+    return ok;
+  }
+
+  /** Carries out a removal: vacates the seat (no fold — only ever called between hands or at hand end), records it,
+   *  and closes the player's sockets. See removePlayer for why a live hand defers to here. */
+  private finishRemove(target: Participant, byNickname: string): void {
     target.removed = true;
     target.isCohost = false;
     target.request = null;
-    if (target.seat !== null) this.leaveSeat(target);
-    this.record(this.sessionStream, [{ type: "PLAYER_REMOVED", visibility: "PUBLIC", payload: { alias, byNickname: by.nickname || "Host" } }]);
-    this.system(`${by.nickname || "The host"} removed ${target.nickname || "a guest"} from the table.`);
+    target.removeAfterHand = false;
+    target.removeAfterHandBy = null;
+    if (target.seat !== null) this.vacate(target);
+    this.record(this.sessionStream, [{ type: "PLAYER_REMOVED", visibility: "PUBLIC", payload: { alias: target.alias, byNickname } }]);
+    this.system(`${byNickname} removed ${target.nickname || "a guest"} from the table.`);
     for (const conn of [...target.sockets]) {
       conn.send({ type: "ERROR", code: "REMOVED", message: "The host removed you from this table." });
       conn.close?.();
     }
     target.sockets.clear();
-    return ok;
   }
 
   private mute(by: Participant, alias: string, on: boolean): Outcome {
@@ -1559,22 +1602,30 @@ export class Table {
   private vacate(p: Participant): void {
     if (p.seat !== null) this.seats[p.seat - 1] = null;
     this.record(this.sessionStream, [{ type: "SEAT_LEFT", visibility: "PUBLIC", payload: { alias: p.alias, stack: p.stack } }]);
-    Object.assign(p, { seat: null, seatedSince: null, stack: 0, pendingChips: 0, pendingRebuys: [], pendingAdjust: null, chipRequest: null, leaveAfterHand: false, sitOutAfterHand: false, sittingOut: false, sitOutReason: null, needsBigBlind: false });
+    Object.assign(p, { seat: null, seatedSince: null, stack: 0, pendingChips: 0, pendingRebuys: [], pendingAdjust: null, chipRequest: null, leaveAfterHand: false, removeAfterHand: false, removeAfterHandBy: null, sitOutAfterHand: false, sittingOut: false, sitOutReason: null, needsBigBlind: false });
   }
 
   // ------------------------------------------------------------ hand lifecycle
 
   /** Seated players with chips who will be dealt in. Away players too when "deal to away players" is on (RQ-56). */
   private eligible(): Participant[] {
-    const seated = [...this.participants.values()].filter((p) => p.seat !== null && p.stack > 0 && !p.leaveAfterHand);
+    const seated = [...this.participants.values()].filter((p) => p.seat !== null && p.stack > 0 && !p.leaveAfterHand && !p.removeAfterHand);
     const present = seated.filter((p) => !p.sittingOut);
     // Never deal a hand with nobody actually at the table.
     if (this.settings.dealToAway && present.length > 0) return seated;
     return present;
   }
 
+  /**
+   * A player whose turn is taken for them this hand — sitting out but dealt in anyway (RQ-56), leaving the table, or
+   * sitting out by their own choice (or after repeated timeouts) from this hand on. It deliberately does NOT include a
+   * player a host marked away mid-hand (`sitOutAfterHand` with reason "host") or removed mid-hand (`removeAfterHand`):
+   * those take effect only after the hand, and until then that player keeps their normal action timer (owner,
+   * 2026-12-28) — a host can't end another player's hand, though a player can always end their own by leaving.
+   */
   private isAway(p: Participant | undefined): boolean {
-    return Boolean(p && (p.sittingOut || p.sitOutAfterHand || p.leaveAfterHand));
+    if (!p) return false;
+    return p.sittingOut || p.leaveAfterHand || (p.sitOutAfterHand && p.sitOutReason !== "host");
   }
 
   /** Starts or stops the play clock behind rising blind levels (paused time does not count). */
@@ -1615,6 +1666,23 @@ export class Table {
       this.broadcast();
       return;
     }
+    // Database down (owner, 2026-12-29): once writes have been failing DB_STALL_MS, deal no new hand until they work
+    // again, so nothing played would be lost. The current hand already finished; here we only hold the next one back.
+    if (this.dbStalled()) {
+      this.hand = null;
+      if (!this.dbStallAnnounced) {
+        this.dbStallAnnounced = true;
+        this.system("Saving to the server is failing; the next hand will start once it is working again.", true);
+      }
+      if (this.dbStallTimer === null) this.dbStallTimer = this.timers.setTimeout(() => ((this.dbStallTimer = null), this.startHand()), DB_RECHECK_MS);
+      this.broadcast();
+      return;
+    }
+    if (this.dbStallTimer !== null) {
+      this.timers.clearTimeout(this.dbStallTimer);
+      this.dbStallTimer = null;
+    }
+    this.dbStallAnnounced = false;
     // Players' seeds: close commits (if the countdown hasn't) and give reveals up to the window to arrive.
     if (this.deps.fairness && this.awaitingReveals()) return;
     if (this.pendingSettings) {
@@ -1630,10 +1698,15 @@ export class Table {
       this.record(this.sessionStream, [{ type: "BLINDS_UP", visibility: "PUBLIC", payload: { level: blindsNow.level, smallBlind: blindsNow.smallBlind, bigBlind: blindsNow.bigBlind, ante: blindsNow.ante } }]);
       this.system(`Blinds are up: ${blindsNow.smallBlind}/${blindsNow.bigBlind}${blindsNow.ante ? `, ante ${blindsNow.ante}` : ""} (level ${blindsNow.level + 1}).`);
     }
-    const bomb = this.bombPotNext || (st.bombPotEvery > 0 && (this.handNumber + 1) % st.bombPotEvery === 0);
-    // Players waiting to post a big blind sit out a bomb pot (§15.2): there are no blinds to post.
-    let players = this.eligible().sort((a, b) => a.seat! - b.seat!);
-    if (bomb) players = players.filter((p) => !p.needsBigBlind);
+    // A bomb pot has no blinds to post, so players waiting to post a big blind sit it out (§15.2). Run it only if at
+    // least two others can; otherwise hold it over (set bombPotNext) and deal a normal hand meanwhile — a scheduled
+    // bomb (every N hands) must be held over too, not skipped, or too few non-waiters would both skip the bomb and, as
+    // happened before, freeze the table (owner, 2026-12-28).
+    const wantBomb = this.bombPotNext || (st.bombPotEvery > 0 && (this.handNumber + 1) % st.bombPotEvery === 0);
+    const allEligible = this.eligible().sort((a, b) => a.seat! - b.seat!);
+    const bomb = wantBomb && allEligible.filter((p) => !p.needsBigBlind).length >= 2;
+    if (wantBomb && !bomb) this.bombPotNext = true;
+    const players = bomb ? allEligible.filter((p) => !p.needsBigBlind) : allEligible;
     if (players.length < 2) {
       this.hand = null;
       this.broadcast();
@@ -2178,12 +2251,15 @@ export class Table {
         p.pendingAdjust = null;
         this.applyAdjust(p, a.delta, a.reason, a.byNickname);
       }
-      if (p.pendingChips > 0 && p.seat !== null && !p.leaveAfterHand) {
+      if (p.pendingChips > 0 && p.seat !== null && !p.leaveAfterHand && !p.removeAfterHand) {
         for (const r of p.pendingRebuys) this.addChips(p, r.amount, r.by ?? undefined);
         p.pendingChips = 0;
         p.pendingRebuys = [];
       }
-      if (p.leaveAfterHand) this.vacate(p);
+      // A host removal deferred during the hand (removeAfterHand) now lands: the player played this hand out on their
+      // normal timer, and only here are they vacated, marked removed and disconnected.
+      if (p.removeAfterHand) this.finishRemove(p, p.removeAfterHandBy || "Host");
+      else if (p.leaveAfterHand) this.vacate(p);
       else if (p.sitOutAfterHand) {
         p.sittingOut = true;
         p.sitOutAfterHand = false;
@@ -2251,9 +2327,24 @@ export class Table {
    * Queues this tick's events (and a snapshot when the session changed) as one batch. When it holds chip events,
    * broadcasts and acknowledgements wait until it is stored (bounded), unless the database is already failing.
    */
+  /** Notes when database writes started failing, by this table's clock, so dbStalled can measure how long (owner, 2026-12-29). */
+  private sampleDb(): void {
+    const durable = this.deps.durable;
+    if (!durable) return;
+    if (durable.healthy()) this.dbUnhealthySince = null;
+    else if (this.dbUnhealthySince === null) this.dbUnhealthySince = this.deps.clock.now();
+  }
+
+  /** True when writes have been failing at least DB_STALL_MS — long enough to stop dealing new hands. */
+  private dbStalled(): boolean {
+    this.sampleDb();
+    return this.dbUnhealthySince !== null && this.deps.clock.now() - this.dbUnhealthySince >= DB_STALL_MS;
+  }
+
   private persist(): void {
     this.persistQueued = false;
     const durable = this.deps.durable;
+    this.sampleDb();
     if (!durable || (this.unsaved.length === 0 && !this.snapshotDue)) return;
     const endedAt = this.ended && !this.endSaved ? new Date(this.deps.clock.now()).toISOString() : undefined;
     if (endedAt) this.endSaved = true;
@@ -2377,8 +2468,12 @@ export class Table {
     for (const p of state.participants) {
       // Snapshots from before a field existed lack it: each gets its default (queued rebuys, QA-10).
       const pendingRebuys = p.pendingRebuys ? p.pendingRebuys.map((r) => ({ ...r })) : p.pendingChips > 0 ? [{ amount: p.pendingChips, by: null }] : [];
-      this.participants.set(p.alias, { ...p, account: p.account ?? false, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, pendingRebuys, chatTokens: CHAT_BURST, chatRefilledAt: now, events: 0, lastReactionAt: Number.NEGATIVE_INFINITY, lastRequestEndAt: Number.NEGATIVE_INFINITY, offlineSince: null, cohostSince: p.cohostSince ?? (p.isCohost ? 0 : null), seatedSince: p.seatedSince ?? (p.seat !== null ? 0 : null), sockets: new Set(), intents: new Map() });
+      this.participants.set(p.alias, { ...p, account: p.account ?? false, removeAfterHand: p.removeAfterHand ?? false, removeAfterHandBy: p.removeAfterHandBy ?? null, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, pendingRebuys, chatTokens: CHAT_BURST, chatRefilledAt: now, events: 0, lastReactionAt: Number.NEGATIVE_INFINITY, lastRequestEndAt: Number.NEGATIVE_INFINITY, offlineSince: null, cohostSince: p.cohostSince ?? (p.isCohost ? 0 : null), seatedSince: p.seatedSince ?? (p.seat !== null ? 0 : null), sockets: new Set(), intents: new Map() });
     }
+    // A removal the host had deferred to hand end, caught mid-hand by this restart (which voids that hand): carry it
+    // out now, before the ledger is rebuilt, so the removal still happens and the player is never dealt back in
+    // (owner, 2026-12-29). The snapshot persisted when the host asked carries removeAfterHand.
+    for (const p of [...this.participants.values()]) if (p.removeAfterHand) this.finishRemove(p, p.removeAfterHandBy || "Host");
     Object.assign(this.ledger, rebuildLedger(this.deps.log, this.id));
     this.ledgerDirty = true;
     for (const n of voided) this.record(this.sessionStream, [{ type: "HAND_VOIDED", visibility: "PUBLIC", payload: { handNumber: n, reason: "SERVER_RESTART" } }]);
@@ -2451,7 +2546,9 @@ export class Table {
     if (this.settings.showHandStrength && hand && viewerSeat !== null && hand.status !== "CLOSED") {
       const own = hand.seats.find((s) => s.seat === viewerSeat)!;
       if (!own.folded) {
-        handLabel = handLabelFor(hand, own.holeCards);
+        // Fixed width, set only by the public board count, so a pocket pair and a seven-deuce are the same size on the
+        // wire; the "no made hand yet" case becomes all-blank, not null, so its presence never reveals a hand either.
+        handLabel = maskHandLabel(handLabelFor(hand, own.holeCards), hand.boards.length);
         handBest = handBestFor(hand, own.holeCards);
       }
     }
@@ -2612,7 +2709,21 @@ export class Table {
    */
   private sendView(s: Connection, table: TableView, serverNow: number): void {
     const last = this.sentViews.get(s);
-    const ops = last ? diffJson(last.view, table) : null;
+    let ops = last ? diffJson(last.view, table) : null;
+    // Fairness (security.md §3.4): a player's own hand label and best five must not reveal their cards through the size
+    // or the presence of their delta op. So the decision to resend them is driven only by PUBLIC state — the hand's
+    // number, street and board, and the viewer's own (public) discard action, the same for everyone — never by the
+    // player's own label changing. On a public change both are resent whole at their fixed width (and never
+    // compressed); between public changes neither is sent. A private label change never reaches the wire on its own.
+    // The one deliberate exception is a Pineapple discard (see publicHandSig): the whole table discards, so refreshing
+    // the label then is both correct and safe. The label is otherwise constant within a street, so the client is never
+    // left stale across one.
+    if (ops) {
+      ops = ops.filter((op) => !(op[0][0] === "you" && (op[0][1] === "handLabel" || op[0][1] === "handBest")));
+      if (table.you.handLabel !== null && (!last || publicHandSig(last.view) !== publicHandSig(table))) {
+        ops.push([["you", "handLabel"], table.you.handLabel], [["you", "handBest"], table.you.handBest ?? null]);
+      }
+    }
     if (last && ops && ops.length <= MAX_DIFF_OPS) s.send({ type: "SNAPSHOT_DIFF", seq: this.seq, base: last.seq, serverNow, ops });
     else s.send({ type: "SNAPSHOT", seq: this.seq, serverNow, table });
     this.sentViews.set(s, { seq: this.seq, view: structuredClone(table) });
@@ -2655,6 +2766,7 @@ export class Table {
     this.hostAwayTimer = null;
     this.noHandTimer = null;
     this.noSeatTimer = null;
+    this.dbStallTimer = null;
   }
 }
 
@@ -2724,6 +2836,23 @@ export function crossCheck(t: TableSettings): string | null {
 }
 
 /** The viewer's own made hand (amended INV-8), by the variant's hand-use rule; one label per board. */
+/**
+ * A signature of a view's PUBLIC hand state — the hand number, its street/status, each board's length and whether it is
+ * a bomb pot — all of which every player sees alike. sendView resends a player's own hand label and best five only when
+ * this changes, so the timing of those ops never depends on the player's own cards (security.md §3.4).
+ *
+ * The viewer's own discard-pending flag is part of it too: a Pineapple discard changes the viewer's own label (three
+ * cards become two), and it must refresh the instant they discard, not wait for the flop. That is safe to key on
+ * because discarding is a public action the whole table takes — the waiting list shrinks for everyone to see — so when
+ * a label op is sent reveals nothing a player's own cards do not already; only the label's length would, and the mask
+ * holds that fixed.
+ */
+function publicHandSig(view: TableView): string {
+  const h = view.hand;
+  const disc = view.you.discardPending ? ":d" : "";
+  return h ? `${view.handNumber}:${h.status}:${h.boards.map((b) => b.length).join("-")}:${h.bombPot}${disc}` : `${view.handNumber}:none`;
+}
+
 function handLabelFor(hand: HandState, hole: readonly Card[]): string | null {
   const labels = hand.boards.map((b) => madeHandName(hand.handUse, hole, b));
   if (hand.boards.length === 1) return labels[0] ?? null;
