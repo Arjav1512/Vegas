@@ -22,10 +22,28 @@ export function carriesCards(json: string): boolean {
   return CARD.test(json);
 }
 
+/**
+ * True when the message carries a player's own made-hand label with content (security.md §3.4). The label is sent at a
+ * fixed width, but DEFLATE strips the padding, so compressing it would put the hand back into the frame size; such a
+ * frame is therefore never compressed. A null (or deleted) handLabel carries nothing and is left to the usual rules.
+ */
+export function carriesHandLabel(msg: unknown): boolean {
+  if (!msg || typeof msg !== "object") return false;
+  const m = msg as { type?: string; table?: { you?: { handLabel?: unknown } }; ops?: readonly (readonly unknown[])[] };
+  if (m.type === "SNAPSHOT") return typeof m.table?.you?.handLabel === "string";
+  if (m.type === "SNAPSHOT_DIFF" && Array.isArray(m.ops)) {
+    return m.ops.some((op) => {
+      const path = op[0];
+      return op.length === 2 && Array.isArray(path) && path[path.length - 1] === "handLabel" && typeof op[1] === "string";
+    });
+  }
+  return false;
+}
+
 /** The frame to send: the JSON text, or (where allowed and worth it) its raw-DEFLATE bytes as a binary frame. */
 export function encodeForWire(msg: unknown, compress: boolean): string | Buffer {
   const json = JSON.stringify(msg);
-  if (!compress || json.length <= COMPRESS_MIN || carriesCards(json)) return json;
+  if (!compress || json.length <= COMPRESS_MIN || carriesCards(json) || carriesHandLabel(msg)) return json;
   const packed = deflateRawSync(json);
   return packed.length < Buffer.byteLength(json) ? packed : json;
 }
