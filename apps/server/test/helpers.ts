@@ -164,6 +164,11 @@ export class TestClient {
   binaryFrames = 0;
   /** D7's rule: this must stay 0 (a compressed frame never carries a card). */
   binaryFramesWithCards = 0;
+  /**
+   * Every frame as it arrived on the wire: its byte length, whether it came compressed (binary), its type, and — for a
+   * table frame — the board length and hand status after applying it, so tests can group frames by street.
+   */
+  readonly wire: { bytes: number; binary: boolean; type: string; boardLen: number | null; status: string | null }[] = [];
   /** Every table view this client held, in order (whole snapshots and deltas applied). */
   readonly views: { seq: number; table: TableView }[] = [];
   private listeners: (() => void)[] = [];
@@ -207,6 +212,7 @@ export class TestClient {
           this.ledgerState = { ...msg.ledger, timeline: [...this.ledgerState.timeline, ...msg.ledger.timeline] };
         }
       }
+      this.wire.push({ bytes: d.length, binary: isBinary, type: msg.type, boardLen: this.latest?.hand?.boards[0]?.length ?? null, status: this.latest?.hand?.status ?? null });
       for (const l of [...this.listeners]) l();
     });
     ws.on("close", () => {

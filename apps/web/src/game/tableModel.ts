@@ -1,6 +1,6 @@
 // What the Counter table shows for a TableView: seat states, bets, pot or result, board rows and the console mode.
 // Pure: no React, no DOM, no clocks (callers pass `now`). The screen components render these models.
-import type { TableView } from "@vegas/protocol";
+import { readHandLabel, type TableView } from "@vegas/protocol";
 import { winningCards } from "../lib/cuePlan";
 import { rankText } from "../lib/cards";
 import { resultLines as resultLinesFor } from "./hand";
@@ -468,7 +468,8 @@ function resultWords(view: TableView): ResultText | null {
   // H5 phone has room for less: "Everyone folded. The rabbit is shown for fun; it doesn't change the result."
   const short = rabbit ? { line: `Everyone ${w === me ? "" : "else "}folded. The rabbit is shown for fun; it doesn't change the result.`, longLine: [folded, rabbit].join(" ") } : null;
   if (w === me) return { kicker, title: `You win ${amount}`, ...(showdown ? { line: `${handName}.` } : (short ?? { line: folded })) };
-  const mine = view.you.handLabel && showdown && hand.seats.find((x) => x.seat === me && !x.folded) ? view.you.handLabel : null;
+  const myLabel = readHandLabel(view.you.handLabel);
+  const mine = myLabel && showdown && hand.seats.find((x) => x.seat === me && !x.folded) ? myLabel : null;
   if (!showdown && short) return { kicker, title: `${name(w)} wins ${amount}`, ...short };
   // Same hand, decided by the kicker: "Pair of kings, ace kicker beats your pair of kings, queen kicker."
   const wk = seatKicker(view, w);
