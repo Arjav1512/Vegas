@@ -32,6 +32,8 @@ describe("maskHandLabel: a hand label the same size whatever the hand", () => {
     expect(readHandLabel(maskHandLabel(null, 1))).toBeNull();
     expect(readHandLabel(maskHandLabel("", 1))).toBeNull();
     expect(readHandLabel(null)).toBeNull();
+    // A long all-blank value (the padded "no made hand" case) reads as none and is handled in linear time.
+    expect(readHandLabel(" ".repeat(4096))).toBeNull();
   });
 
   it("round-trips any label through mask then read (trailing spaces in a real name would be lost, and none have them)", () => {

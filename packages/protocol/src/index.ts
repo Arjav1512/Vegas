@@ -29,7 +29,9 @@ export function maskHandLabel(label: string | null, boards: number): string {
 /** The display name from a `maskHandLabel` value: trailing padding removed, an all-blank value meaning no made hand. */
 export function readHandLabel(wire: string | null): string | null {
   if (wire === null) return null;
-  const name = wire.replace(/ +$/, "");
+  // trimEnd, not a ` +$` regex: the padding is only ever spaces and real labels never end in whitespace, so this
+  // recovers the same name in linear time (no backtracking on a long run of padding — js/polynomial-redos).
+  const name = wire.trimEnd();
   return name === "" ? null : name;
 }
 
