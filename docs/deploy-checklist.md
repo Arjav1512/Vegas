@@ -180,6 +180,10 @@ for 60 hands an hour; paced hands take longer, so an hour holds fewer. `BW_PACIN
 In the 2026-12-15 run, 842 of the host's 1,431 messages came compressed; none of them mentioned a card. From the start of this work (whole
 snapshots, uncompressed, 6.95 MiB per player-hour) production now sends about 13 times less.
 
+Size-normalising a player's own hand label (security.md §3.4): measured 2026-12-29, same script, `edge-d7` went from
+0.76 to 0.77 MiB per player-hour (**+1%**) — the label and best five are resent only on a public hand change, so they
+do not block compression on every frame.
+
 The figures below are from before deltas (2026-12-09), kept for the record.
 
 Since PR #18 the server offers to compress WebSocket messages over 1 KiB, each message on its own (permessage-deflate

@@ -75,7 +75,7 @@ describe("co-hosts", () => {
 });
 
 describe("removing a player", () => {
-  it("is cashed out after the hand, disconnected, and cannot reconnect with the same tab; the host cannot be removed", async () => {
+  it("stays in the hand when removed mid-hand, then is cashed out, disconnected and barred from reconnecting once it ends; the host cannot be removed", async () => {
     const { t, host, others, tokens } = await table(["Ben", "Cat"]);
     const [ben, cat] = others as [TestClient, TestClient];
     await sit(host, 1, 100, host);
@@ -88,21 +88,37 @@ describe("removing a player", () => {
     await allUntil([host, ben, cat], (v) => v.hand?.status === "BETTING", "hand");
     const catAlias = alias(cat);
     expect(await ben.intent({ type: "REMOVE_PLAYER", alias: catAlias })).toMatchObject({ type: "ACK" });
-    await cat.until(() => cat.closed, "Cat disconnected");
+
+    // A host (or co-host) must not end another player's hand (owner, 2026-12-28): the removal is deferred, so Cat stays
+    // connected, still in the hand and un-folded, until the hand closes.
+    await sync([host, ben, cat]);
+    expect(cat.closed).toBe(false);
+    expect(cat.frames.some((f) => f.type === "ERROR" && f.code === "REMOVED")).toBe(false);
+    expect(host.latest!.hand!.seats.some((s) => s.seat === 3 && !s.folded)).toBe(true);
+
+    // Cat can even reconnect while the hand is still running.
+    const midHand = await TestClient.open(srv.port);
+    open.push(midHand);
+    midHand.sendRaw({ type: "HELLO", tableId: t.tableId, guestToken: tokens[1] });
+    await midHand.until(() => midHand.latest !== null, "reconnected mid-hand");
+    expect(midHand.frames.some((f) => f.type === "ERROR" && f.code === "REMOVED")).toBe(false);
+
+    // Play the hand out (Cat acts normally); only when it ends is Cat cashed out, disconnected and the seat freed.
+    while (host.latest!.hand?.status === "BETTING") await passive([host, ben, cat]);
+    await srv.time.advance(10_000);
+    await sync([host, ben]);
+    await cat.until(() => cat.closed, "Cat disconnected at hand end");
     expect(cat.frames.some((f) => f.type === "ERROR" && f.code === "REMOVED")).toBe(true);
-    // Reconnecting with the same tab is refused.
+    expect(host.latest!.seats[2]!.player).toBeNull();
+    expect(host.ledger!.rows.find((r) => r.alias === catAlias)).toMatchObject({ seat: null, stack: 0 });
+    expect(host.latest!.players.some((p) => p.alias === catAlias)).toBe(false);
+
+    // Now reconnecting with the same tab is refused.
     const again = await TestClient.open(srv.port);
     open.push(again);
     again.sendRaw({ type: "HELLO", tableId: t.tableId, guestToken: tokens[1] });
     await again.until(() => again.closed, "refused");
     expect(again.frames).toContainEqual(expect.objectContaining({ type: "ERROR", code: "REMOVED" }));
-    // The hand goes on without Cat; when it ends Cat is cashed out and the seat is free.
-    while (host.latest!.hand?.status === "BETTING") await passive([host, ben]);
-    await srv.time.advance(10_000);
-    await sync([host, ben]);
-    expect(host.latest!.seats[2]!.player).toBeNull();
-    expect(host.ledger!.rows.find((r) => r.alias === catAlias)).toMatchObject({ seat: null, stack: 0 });
-    expect(host.latest!.players.some((p) => p.alias === catAlias)).toBe(false);
   });
 });
 
