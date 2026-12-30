@@ -101,6 +101,9 @@ host answers it (SEC-02).
     inside other text, hole card or board card. Those go as plain text frames. This is stricter than "not with
     player-controlled text": nicknames are in almost every table message, so any message with a card is treated as if
     it also had text a player chose. A false match ("As you like") only costs that message its compression.
+  - **Never compress a message that carries a player's own made-hand label** (`carriesHandLabel`, `wire.ts`): the label
+    is sent at a fixed width, but DEFLATE strips the padding, so compressing it would put the hand's length back into
+    the frame size. A null label carries nothing and is left to the rules above.
   - Only messages over 256 bytes, and only when the compressed form is smaller.
   - Chat stays in its own messages (`CHAT`), never with cards.
   - Tests: `apps/server/test/wire.test.ts`; every server test client that asks for compression counts compressed
@@ -284,7 +287,7 @@ Goal `[C]`: make third-party HUDs and scrapers difficult. Absolute prevention is
 | Run-it-twice votes | Public as they arrive (RQ-45): a vote is a public choice, not hidden information |
 | Rabbit hunt cards | Public once a dealt-in player asks; burns are skipped and never shown; only after a hand ended by folds |
 | All-in reveal | With the host setting on, live hands are shown when no more betting is possible: the same cards §11.3 reveals at showdown, only earlier |
-| Own hand label | Only the viewer's own made-hand name and the five cards that make it (amended INV-8), computed server-side from that viewer's cards and the public board, in that viewer's frame only, when the host setting is on. Folded players get none. |
+| Own hand label | Only the viewer's own made-hand name and the five cards that make it (amended INV-8), computed server-side from that viewer's cards and the public board, in that viewer's frame only, when the host setting is on. Folded players get none. Sent at a fixed width set only by the public board count (`maskHandLabel`), resent only when the public hand state changes (street, board, hand number) and never because the player's own label changed, and never in a compressed frame — so neither its size nor the timing of its delta reveals the hand; a pocket pair, a seven-deuce and a full house are identical on the wire (`apps/server/test/card-size-secrecy.test.ts`). The resend adds about 1% to per-player-hour bandwidth (`docs/deploy-checklist.md` §3). |
 | Seat requests | Only the host's frames carry pending seat requests (nickname, seat, intended stack). Other viewers see only seated players. A visitor who opened the invite link but has not asked for a seat has no nickname and is not shown to anyone. |
 | Reactions | Emoji reactions are a fixed set of 8, from seated players only, at most one per 2 s per player (server-enforced), broadcast and never written to the event log. They carry a seat number and an emoji, nothing else. |
 | No public API | There is no documented third-party API for live tables. |

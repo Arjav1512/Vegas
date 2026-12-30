@@ -2,7 +2,7 @@
 // the other console states (waiting room, viewing, between hands, after the hand, sitting out). Game rules stay in the
 // server and in lib/ and game/ modules; this file holds only local UI state (chosen pre-action, raise amount).
 import { usePushToast } from "../toasts";
-import type { TableView } from "@vegas/protocol";
+import { readHandLabel, type TableView } from "@vegas/protocol";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { anchorSeat, type Frame } from "../../game/seating";
 import { boardRule, bestBadges, bestCards, consoleMode, facingLine, heroCards, heroWon, orderLine, restLine, potModel, presetLabel, bombIntro, discardProgress, heroRunHands, jackpotShare, newHighHand, seatKicker, resultText, shownByOthers, ritSummary, ritVotes, runRows, runSummary, sitOutText, toCall, toCome, turnClock } from "../../game/tableModel";
@@ -118,7 +118,7 @@ function heroHand(view: TableView, phone: boolean, sub?: string, over?: { label:
   const { cards, folded, lifted, best } = heroCards(view);
   const stack = view.seats.find((s) => s.seat === view.you.seat)?.player?.stack ?? 0;
   if (cards.length === 0) return null;
-  const label = view.you.handLabel ?? undefined;
+  const label = readHandLabel(view.you.handLabel) ?? undefined;
   const boards = label && label.includes(" · Board 2") ? label.split(" · ").map((x) => x.replace(/^Board \d+: /, "")) : undefined;
   // V4: after a double-board hand, which boards you won (desktop: bold lines; phone: only those, short).
   const dbo = boards && view.hand?.result && !view.hand.secondRun ? runRows(view) : [];
@@ -586,7 +586,7 @@ function AfterHandConsole(p: StateProps) {
   const runs = view.hand?.result && view.hand.result.runs > 1 && view.hand.boards.length === 1 ? runRows(view) : [];
   // V4 phone: a row per board ("B1 Maya · Flush, ace high 180").
   const boardRows = view.hand?.result && view.hand.result.runs === 1 && view.hand.boards.length > 1 && phone ? runRows(view) : [];
-  const label = view.you.handLabel ?? "";
+  const label = readHandLabel(view.you.handLabel) ?? "";
   const hand = runs.length
     ? heroHand(view, phone, undefined, phone ? { label: "Ran it twice", sub: runSummary(view) } : { runs: heroRunHands(view) })
     : showPicker && phone && label && view.hand?.result?.endedBy === "FOLD"
