@@ -88,36 +88,54 @@ export async function signIn(email: string, password: string, captchaToken?: str
   }
 }
 
-export type ChangePasswordError = "current" | "same" | "weak" | "rate" | "network" | "other";
+export type ChangePasswordError = "current" | "same" | "weak" | "rate" | "reauth" | "network" | "other";
 
 /** The shortest new password the dialog accepts (owner, 2026-12-09). The project's Auth setting should match. */
 export const MIN_PASSWORD = 10;
 
+/** A reauthentication-required response from GoTrue (the project's "Secure password change" setting, when the session
+ *  is not recent): the password update must carry a nonce the user receives by email. */
+function needsReauth(e: AuthErr): boolean {
+  return e.code === "reauthentication_needed" || /reauthentication/i.test(e.message ?? "");
+}
+
 /**
- * A6 · Change password for the signed-in account. Supabase's update needs only the session, so the current password
- * is checked first by signing in with it (which also makes the session recent, as Supabase's "secure password
- * change" asks). Then the password is updated, and every other device's session is signed out.
+ * A6 · Change password for the signed-in account. The current password is checked by signing in with it (which also
+ * keeps the session recent, so Supabase's "Secure password change" does not ask for a code in normal use); it is also
+ * sent as `current_password`, which the "Require current password" setting enforces server-side. Then the password is
+ * updated and every other device's session is signed out.
+ *
+ * `nonce`: the code emailed by Supabase when it does ask to reauthenticate (an older session, say). The dialog calls
+ * this again with it; `error: "reauth"` means a code was just emailed and is needed to finish.
  */
-export async function changePassword(current: string, next: string, captchaToken?: string): Promise<{ ok: true } | { ok: false; error: ChangePasswordError }> {
+export async function changePassword(current: string, next: string, captchaToken?: string, nonce?: string): Promise<{ ok: true } | { ok: false; error: ChangePasswordError }> {
   const c = await supabase();
   if (!c) return { ok: false, error: "other" };
   try {
     const email = (await c.auth.getSession()).data.session?.user.email;
     if (!email) return { ok: false, error: "other" };
-    // Supabase ignores current_password in its update (checked on GoTrue v2.199.0, 2026-12-12), so this sign-in is
-    // what proves the current password. It needs a Turnstile token like any password sign-in (P5).
-    const check = await c.auth.signInWithPassword({ email, password: current, ...(captchaToken ? { options: { captchaToken } } : {}) });
-    if (check.error) {
-      if (check.error.status === 429 || check.error.code === "over_request_rate_limit") return { ok: false, error: "rate" };
-      if (check.error.status === 400 || check.error.code === "invalid_credentials") return { ok: false, error: "current" };
-      if (!check.error.status || check.error.name === "AuthRetryableFetchError") return { ok: false, error: "network" };
-      return { ok: false, error: "other" };
+    // The sign-in proves the current password (whatever the server settings) and makes the session recent. It needs a
+    // Turnstile token like any password sign-in (P5). Skipped on a retry that only carries the emailed reauth code.
+    if (!nonce) {
+      const check = await c.auth.signInWithPassword({ email, password: current, ...(captchaToken ? { options: { captchaToken } } : {}) });
+      if (check.error) {
+        if (check.error.status === 429 || check.error.code === "over_request_rate_limit") return { ok: false, error: "rate" };
+        if (check.error.status === 400 || check.error.code === "invalid_credentials") return { ok: false, error: "current" };
+        if (!check.error.status || check.error.name === "AuthRetryableFetchError") return { ok: false, error: "network" };
+        return { ok: false, error: "other" };
+      }
     }
-    const { error } = await c.auth.updateUser({ password: next, current_password: current });
+    const { error } = await c.auth.updateUser({ password: next, current_password: current, ...(nonce ? { nonce } : {}) });
     if (error) {
       if (error.code === "same_password") return { ok: false, error: "same" };
       if (error.code === "weak_password") return { ok: false, error: "weak" };
       if (error.status === 429 || error.code === "over_request_rate_limit") return { ok: false, error: "rate" };
+      // Secure password change on an older session: email a code and ask the dialog to send it back with the change.
+      if (needsReauth(error) && !nonce) {
+        await c.auth.reauthenticate().catch(() => undefined);
+        return { ok: false, error: "reauth" };
+      }
+      if (needsReauth(error)) return { ok: false, error: "current" }; // a wrong/expired code reuses the "try again" field
       if (!error.status || error.name === "AuthRetryableFetchError") return { ok: false, error: "network" };
       return { ok: false, error: "other" };
     }

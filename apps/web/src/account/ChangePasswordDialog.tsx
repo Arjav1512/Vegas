@@ -14,11 +14,12 @@ const MESSAGES: Record<ChangePasswordError, string> = {
   same: "That's your current password. Choose a new one.",
   weak: "That password is too easy to guess. Try a longer one.",
   rate: "Too many tries. Wait a minute, then try again.",
+  reauth: "Enter the code we emailed to confirm this change.",
   network: "Can't reach sign-in. Check your connection.",
   other: "Couldn't change your password. Try again.",
 };
 /** Which field shows each error: the one to fix. The others go on the last field, as in A1. */
-const FIELD: Record<ChangePasswordError, "current" | "next" | "confirm"> = { current: "current", same: "next", weak: "next", rate: "confirm", network: "confirm", other: "confirm" };
+const FIELD: Record<ChangePasswordError, "current" | "next" | "confirm" | "code"> = { current: "current", same: "next", weak: "next", rate: "confirm", reauth: "code", network: "confirm", other: "confirm" };
 
 export const MISMATCH = "The new passwords don't match.";
 
@@ -30,6 +31,10 @@ export function ChangePasswordDialog({ email, phone, onClose, keyboardInset, ini
   const [current, setCurrent] = useState(initial?.current ?? "");
   const [next, setNext] = useState(initial?.next ?? "");
   const [confirm, setConfirm] = useState(initial?.confirm ?? "");
+  // Shown only if Supabase's "Secure password change" asks to reauthenticate (an older session): a code is emailed and
+  // entered here. The re-sign-in usually keeps the session recent, so this step is rarely seen.
+  const [code, setCode] = useState("");
+  const [reauth, setReauth] = useState(initial?.error === "reauth");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ChangePasswordError | null>(initial?.error ?? null);
   const [done, setDone] = useState(initial?.done ?? false);
@@ -51,17 +56,18 @@ export function ChangePasswordDialog({ email, phone, onClose, keyboardInset, ini
 
   // The mismatch shows once the confirmation is as long as the new password, not at the first keystroke.
   const mismatch = confirm.length >= next.length && confirm.length > 0 && confirm !== next;
-  const valid = current.length > 0 && next.length >= MIN_PASSWORD && confirm === next;
-  const errorFor = (field: "current" | "next" | "confirm") => (error && FIELD[error] === field ? MESSAGES[error] : null);
+  const valid = current.length > 0 && next.length >= MIN_PASSWORD && confirm === next && (!reauth || code.trim().length > 0);
+  const errorFor = (field: "current" | "next" | "confirm" | "code") => (error && FIELD[error] === field ? MESSAGES[error] : null);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || !valid) return;
     setBusy(true);
     setError(null);
-    const r = await changePassword(current, next, await captcha.token());
+    const r = await changePassword(current, next, await captcha.token(), reauth ? code.trim() : undefined);
     setBusy(false);
     if (r.ok) setDone(true);
+    else if (r.error === "reauth") setReauth(true); // Supabase emailed a code; show the field to enter it.
     else setError(r.error);
   };
 
@@ -121,6 +127,26 @@ export function ChangePasswordDialog({ email, phone, onClose, keyboardInset, ini
         required
         error={mismatch ? MISMATCH : errorFor("confirm")}
       />
+      {reauth && (
+        // SPEC-GAP: A6 has no code field; this reuses the standard Field, shown only when Supabase asks to reauthenticate.
+        <Field
+          id={`${id}-code`}
+          label="Emailed code"
+          type="text"
+          name="one-time-code"
+          autoComplete="one-time-code"
+          numeric
+          value={code}
+          onChange={(e) => {
+            setCode(e.target.value);
+            if (error === "reauth") setError(null);
+          }}
+          disabled={busy}
+          required
+          hint="We emailed you a code to confirm this change."
+          error={errorFor("code")}
+        />
+      )}
       <CaptchaSlot>{captcha.slot}</CaptchaSlot>
     </form>
   );
