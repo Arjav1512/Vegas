@@ -282,6 +282,11 @@ interface Participant {
 
 const MAX_REMEMBERED_INTENTS = 200;
 /** A session nobody has been connected to for this long ends on its own (owner, 2026-12-09; SEC-12). */
+/** Once database writes have been failing this long, no new hand is dealt until they work again (owner, 2026-12-29).
+ *  The hand in progress still finishes; play never waits for the queue mid-hand (INV-13). */
+export const DB_STALL_MS = 30_000;
+/** How often to re-check the database while the next hand is held back for it. */
+export const DB_RECHECK_MS = 5_000;
 export const IDLE_END_MS = 2 * 60 * 60_000;
 /** A session that has played no hand for this long ends on its own (owner, 2026-12-26). Reset when a hand starts. */
 export const NO_HAND_END_MS = 2 * 60 * 60_000;
@@ -446,6 +451,11 @@ export class Table {
   private snapshotDue = false;
   private chipsDue = false;
   private endSaved = false;
+  /** When database writes were first seen failing (this table's clock), else null; drives DB_STALL_MS (owner, 2026-12-29). */
+  private dbUnhealthySince: number | null = null;
+  /** Re-check timer while the next hand is held back for the database, else null. */
+  private dbStallTimer: unknown = null;
+  private dbStallAnnounced = false;
   private holds = 0;
   private holdWaiters: (() => void)[] = [];
   private deferredBroadcast = false;
@@ -1656,6 +1666,23 @@ export class Table {
       this.broadcast();
       return;
     }
+    // Database down (owner, 2026-12-29): once writes have been failing DB_STALL_MS, deal no new hand until they work
+    // again, so nothing played would be lost. The current hand already finished; here we only hold the next one back.
+    if (this.dbStalled()) {
+      this.hand = null;
+      if (!this.dbStallAnnounced) {
+        this.dbStallAnnounced = true;
+        this.system("Saving to the server is failing; the next hand will start once it is working again.", true);
+      }
+      if (this.dbStallTimer === null) this.dbStallTimer = this.timers.setTimeout(() => ((this.dbStallTimer = null), this.startHand()), DB_RECHECK_MS);
+      this.broadcast();
+      return;
+    }
+    if (this.dbStallTimer !== null) {
+      this.timers.clearTimeout(this.dbStallTimer);
+      this.dbStallTimer = null;
+    }
+    this.dbStallAnnounced = false;
     // Players' seeds: close commits (if the countdown hasn't) and give reveals up to the window to arrive.
     if (this.deps.fairness && this.awaitingReveals()) return;
     if (this.pendingSettings) {
@@ -2300,9 +2327,24 @@ export class Table {
    * Queues this tick's events (and a snapshot when the session changed) as one batch. When it holds chip events,
    * broadcasts and acknowledgements wait until it is stored (bounded), unless the database is already failing.
    */
+  /** Notes when database writes started failing, by this table's clock, so dbStalled can measure how long (owner, 2026-12-29). */
+  private sampleDb(): void {
+    const durable = this.deps.durable;
+    if (!durable) return;
+    if (durable.healthy()) this.dbUnhealthySince = null;
+    else if (this.dbUnhealthySince === null) this.dbUnhealthySince = this.deps.clock.now();
+  }
+
+  /** True when writes have been failing at least DB_STALL_MS — long enough to stop dealing new hands. */
+  private dbStalled(): boolean {
+    this.sampleDb();
+    return this.dbUnhealthySince !== null && this.deps.clock.now() - this.dbUnhealthySince >= DB_STALL_MS;
+  }
+
   private persist(): void {
     this.persistQueued = false;
     const durable = this.deps.durable;
+    this.sampleDb();
     if (!durable || (this.unsaved.length === 0 && !this.snapshotDue)) return;
     const endedAt = this.ended && !this.endSaved ? new Date(this.deps.clock.now()).toISOString() : undefined;
     if (endedAt) this.endSaved = true;
@@ -2724,6 +2766,7 @@ export class Table {
     this.hostAwayTimer = null;
     this.noHandTimer = null;
     this.noSeatTimer = null;
+    this.dbStallTimer = null;
   }
 }
 
