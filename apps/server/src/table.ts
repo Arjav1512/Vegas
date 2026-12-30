@@ -248,6 +248,14 @@ interface Participant {
   /** Why the player is away or going away (E4); null while playing. */
   sitOutReason: SitOutReason | null;
   leaveAfterHand: boolean;
+  /**
+   * The host removed this player while they were in a live hand. The removal takes effect only when the hand closes
+   * (owner, 2026-12-28): until then they keep their seat, their cards and their normal action timer, and may act and
+   * reconnect — a host must not be able to end another player's hand. `removeAfterHandBy` is the remover's name, kept
+   * for the PLAYER_REMOVED record that is written when the removal actually lands.
+   */
+  removeAfterHand: boolean;
+  removeAfterHandBy: string | null;
   needsBigBlind: boolean;
   consecutiveTimeouts: number;
   /** Rebuys requested during a hand, added when it closes (RQ-44). */
@@ -514,6 +522,8 @@ export class Table {
       sitOutAfterHand: false,
       sitOutReason: null,
       leaveAfterHand: false,
+      removeAfterHand: false,
+      removeAfterHandBy: null,
       needsBigBlind: false,
       consecutiveTimeouts: 0,
       pendingChips: 0,
@@ -924,7 +934,7 @@ export class Table {
 
   private seatPlayer(p: Participant, seat: number, stack: number, away: boolean, approvedBy: "HOST" | "AUTO"): void {
     this.seats[seat - 1] = p.alias;
-    Object.assign(p, { seat, stack, sittingOut: away, sitOutReason: away ? "self" : null, sitOutAfterHand: false, leaveAfterHand: false, consecutiveTimeouts: 0, request: null, seatedSince: this.deps.clock.now() });
+    Object.assign(p, { seat, stack, sittingOut: away, sitOutReason: away ? "self" : null, sitOutAfterHand: false, leaveAfterHand: false, removeAfterHand: false, removeAfterHandBy: null, consecutiveTimeouts: 0, request: null, seatedSince: this.deps.clock.now() });
     p.needsBigBlind = this.started && this.handNumber > 0;
     this.record(this.sessionStream, [{ type: "SEAT_TAKEN", visibility: "PUBLIC", payload: { alias: p.alias, nickname: p.nickname, seat, buyIn: stack, away, approvedBy } }]);
     this.maybeResume();
@@ -1386,21 +1396,44 @@ export class Table {
   private removePlayer(by: Participant, alias: string): Outcome {
     if (!manages(by)) return no("NOT_HOST", "Only the host or a co-host can remove players.");
     const target = this.participants.get(alias);
-    if (!target || target.removed) return no("VALIDATION", "That player is not here.");
+    if (!target || target.removed || target.removeAfterHand) return no("VALIDATION", "That player is not here.");
     if (target.isHost) return no("NOT_HOST", "The host cannot be removed.");
     if (target === by) return no("VALIDATION", "Use Leave seat instead.");
+    // A host must not end another player's hand (owner, 2026-12-28). If the target is in the live hand, defer the whole
+    // removal to hand end: they keep their seat, their cards, their normal action timer, and may act and reconnect
+    // until then. Co-host and any pending seat request are dropped at once (neither affects their current hand).
+    if (this.inLiveHand(target)) {
+      target.removeAfterHand = true;
+      target.removeAfterHandBy = by.nickname || "Host";
+      target.isCohost = false;
+      target.request = null;
+      this.system(`${by.nickname || "The host"} will remove ${target.nickname || "a guest"} after this hand.`);
+      // Make the pending removal durable now: the "will remove" chat isn't stored, so without this a crash before the
+      // hand ends would lose it. Persist a snapshot (which carries removeAfterHand) so a restart still removes them.
+      this.snapshotDue = true;
+      this.persistNow();
+      return ok;
+    }
+    this.finishRemove(target, by.nickname || "Host");
+    return ok;
+  }
+
+  /** Carries out a removal: vacates the seat (no fold — only ever called between hands or at hand end), records it,
+   *  and closes the player's sockets. See removePlayer for why a live hand defers to here. */
+  private finishRemove(target: Participant, byNickname: string): void {
     target.removed = true;
     target.isCohost = false;
     target.request = null;
-    if (target.seat !== null) this.leaveSeat(target);
-    this.record(this.sessionStream, [{ type: "PLAYER_REMOVED", visibility: "PUBLIC", payload: { alias, byNickname: by.nickname || "Host" } }]);
-    this.system(`${by.nickname || "The host"} removed ${target.nickname || "a guest"} from the table.`);
+    target.removeAfterHand = false;
+    target.removeAfterHandBy = null;
+    if (target.seat !== null) this.vacate(target);
+    this.record(this.sessionStream, [{ type: "PLAYER_REMOVED", visibility: "PUBLIC", payload: { alias: target.alias, byNickname } }]);
+    this.system(`${byNickname} removed ${target.nickname || "a guest"} from the table.`);
     for (const conn of [...target.sockets]) {
       conn.send({ type: "ERROR", code: "REMOVED", message: "The host removed you from this table." });
       conn.close?.();
     }
     target.sockets.clear();
-    return ok;
   }
 
   private mute(by: Participant, alias: string, on: boolean): Outcome {
@@ -1559,22 +1592,30 @@ export class Table {
   private vacate(p: Participant): void {
     if (p.seat !== null) this.seats[p.seat - 1] = null;
     this.record(this.sessionStream, [{ type: "SEAT_LEFT", visibility: "PUBLIC", payload: { alias: p.alias, stack: p.stack } }]);
-    Object.assign(p, { seat: null, seatedSince: null, stack: 0, pendingChips: 0, pendingRebuys: [], pendingAdjust: null, chipRequest: null, leaveAfterHand: false, sitOutAfterHand: false, sittingOut: false, sitOutReason: null, needsBigBlind: false });
+    Object.assign(p, { seat: null, seatedSince: null, stack: 0, pendingChips: 0, pendingRebuys: [], pendingAdjust: null, chipRequest: null, leaveAfterHand: false, removeAfterHand: false, removeAfterHandBy: null, sitOutAfterHand: false, sittingOut: false, sitOutReason: null, needsBigBlind: false });
   }
 
   // ------------------------------------------------------------ hand lifecycle
 
   /** Seated players with chips who will be dealt in. Away players too when "deal to away players" is on (RQ-56). */
   private eligible(): Participant[] {
-    const seated = [...this.participants.values()].filter((p) => p.seat !== null && p.stack > 0 && !p.leaveAfterHand);
+    const seated = [...this.participants.values()].filter((p) => p.seat !== null && p.stack > 0 && !p.leaveAfterHand && !p.removeAfterHand);
     const present = seated.filter((p) => !p.sittingOut);
     // Never deal a hand with nobody actually at the table.
     if (this.settings.dealToAway && present.length > 0) return seated;
     return present;
   }
 
+  /**
+   * A player whose turn is taken for them this hand — sitting out but dealt in anyway (RQ-56), leaving the table, or
+   * sitting out by their own choice (or after repeated timeouts) from this hand on. It deliberately does NOT include a
+   * player a host marked away mid-hand (`sitOutAfterHand` with reason "host") or removed mid-hand (`removeAfterHand`):
+   * those take effect only after the hand, and until then that player keeps their normal action timer (owner,
+   * 2026-12-28) — a host can't end another player's hand, though a player can always end their own by leaving.
+   */
   private isAway(p: Participant | undefined): boolean {
-    return Boolean(p && (p.sittingOut || p.sitOutAfterHand || p.leaveAfterHand));
+    if (!p) return false;
+    return p.sittingOut || p.leaveAfterHand || (p.sitOutAfterHand && p.sitOutReason !== "host");
   }
 
   /** Starts or stops the play clock behind rising blind levels (paused time does not count). */
@@ -2178,12 +2219,15 @@ export class Table {
         p.pendingAdjust = null;
         this.applyAdjust(p, a.delta, a.reason, a.byNickname);
       }
-      if (p.pendingChips > 0 && p.seat !== null && !p.leaveAfterHand) {
+      if (p.pendingChips > 0 && p.seat !== null && !p.leaveAfterHand && !p.removeAfterHand) {
         for (const r of p.pendingRebuys) this.addChips(p, r.amount, r.by ?? undefined);
         p.pendingChips = 0;
         p.pendingRebuys = [];
       }
-      if (p.leaveAfterHand) this.vacate(p);
+      // A host removal deferred during the hand (removeAfterHand) now lands: the player played this hand out on their
+      // normal timer, and only here are they vacated, marked removed and disconnected.
+      if (p.removeAfterHand) this.finishRemove(p, p.removeAfterHandBy || "Host");
+      else if (p.leaveAfterHand) this.vacate(p);
       else if (p.sitOutAfterHand) {
         p.sittingOut = true;
         p.sitOutAfterHand = false;
@@ -2377,8 +2421,12 @@ export class Table {
     for (const p of state.participants) {
       // Snapshots from before a field existed lack it: each gets its default (queued rebuys, QA-10).
       const pendingRebuys = p.pendingRebuys ? p.pendingRebuys.map((r) => ({ ...r })) : p.pendingChips > 0 ? [{ amount: p.pendingChips, by: null }] : [];
-      this.participants.set(p.alias, { ...p, account: p.account ?? false, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, pendingRebuys, chatTokens: CHAT_BURST, chatRefilledAt: now, events: 0, lastReactionAt: Number.NEGATIVE_INFINITY, lastRequestEndAt: Number.NEGATIVE_INFINITY, offlineSince: null, cohostSince: p.cohostSince ?? (p.isCohost ? 0 : null), seatedSince: p.seatedSince ?? (p.seat !== null ? 0 : null), sockets: new Set(), intents: new Map() });
+      this.participants.set(p.alias, { ...p, account: p.account ?? false, removeAfterHand: p.removeAfterHand ?? false, removeAfterHandBy: p.removeAfterHandBy ?? null, request: p.request ? { ...p.request } : null, pendingAdjust: p.pendingAdjust ? { ...p.pendingAdjust } : null, pendingRebuys, chatTokens: CHAT_BURST, chatRefilledAt: now, events: 0, lastReactionAt: Number.NEGATIVE_INFINITY, lastRequestEndAt: Number.NEGATIVE_INFINITY, offlineSince: null, cohostSince: p.cohostSince ?? (p.isCohost ? 0 : null), seatedSince: p.seatedSince ?? (p.seat !== null ? 0 : null), sockets: new Set(), intents: new Map() });
     }
+    // A removal the host had deferred to hand end, caught mid-hand by this restart (which voids that hand): carry it
+    // out now, before the ledger is rebuilt, so the removal still happens and the player is never dealt back in
+    // (owner, 2026-12-29). The snapshot persisted when the host asked carries removeAfterHand.
+    for (const p of [...this.participants.values()]) if (p.removeAfterHand) this.finishRemove(p, p.removeAfterHandBy || "Host");
     Object.assign(this.ledger, rebuildLedger(this.deps.log, this.id));
     this.ledgerDirty = true;
     for (const n of voided) this.record(this.sessionStream, [{ type: "HAND_VOIDED", visibility: "PUBLIC", payload: { handNumber: n, reason: "SERVER_RESTART" } }]);
