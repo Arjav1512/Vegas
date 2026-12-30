@@ -473,6 +473,9 @@ Implemented 2026-12-04 (engine 0.2.0). Extra modifier: `revealAllIn` ("reveal ha
 - Postflop betting starts with the first active seat left of the button. `lastFullRaiseSize = bigBlind`.
 - Works in every variant. `bombPot.boards = 2` makes a double-board bomb pot in any variant (NLHE included); pots then split per §12.2. A double-board bomb pot is never run twice (§15.1).
 - The button moves as usual. Seats sitting out or waiting for the BB are not included.
+- If that leaves fewer than two players, the bomb is **held over to a later hand, never skipped, and never freezes the
+  table** (owner, 2026-12-28): a normal hand is dealt instead (the waiters post their big blind in it), and the bomb —
+  whether called by the host or due from the every-N-hands schedule — lands the next hand that two or more can play.
 - Bomb pots never take a jackpot drop and never qualify for the bad beat jackpot `[A]`.
 
 ### 15.3 7-2 game (bounty) `[C]` RQ-20
